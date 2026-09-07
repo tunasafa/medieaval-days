@@ -4,9 +4,15 @@
 
 const SFX = (function () {
     let ctx = null, masterGain = null, enabled = true, lastPlayed = {};
+    const noiseBuffers = new Map();
 
     function ensureContext() {
-        if (ctx) return true;
+        if (ctx) {
+            if (ctx.state === 'suspended' && window.navigator?.userActivation?.isActive) {
+                ctx.resume().catch(() => {});
+            }
+            return true;
+        }
         try {
             const AC = window.AudioContext || window.webkitAudioContext;
             ctx = new AC();
@@ -18,31 +24,40 @@ const SFX = (function () {
     }
 
     function canPlay(name) {
-        if (!enabled || !ensureContext()) return false;
+        if (!enabled || !ensureContext() || ctx.state !== 'running') return false;
         const now = performance.now();
         if (lastPlayed[name] && now - lastPlayed[name] < 80) return false;
         lastPlayed[name] = now; return true;
     }
 
     function playTone(freq, duration, type, volume) {
-        if (!ctx) return;
+        if (!enabled || !ctx || ctx.state !== 'running') return;
         const osc = ctx.createOscillator(), gain = ctx.createGain();
         osc.type = type || 'square'; osc.frequency.value = freq;
         gain.gain.value = (volume || 0.15) * masterGain.gain.value;
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
         osc.connect(gain); gain.connect(ctx.destination);
+        osc.onended = () => { osc.disconnect(); gain.disconnect(); };
         osc.start(ctx.currentTime); osc.stop(ctx.currentTime + duration);
     }
 
     function playNoise(duration, volume, filterFreq) {
-        if (!ctx) return;
-        const bs = ctx.sampleRate * duration, buf = ctx.createBuffer(1, bs, ctx.sampleRate), data = buf.getChannelData(0);
-        for (let i = 0; i < bs; i++) data[i] = Math.random() * 2 - 1;
+        if (!enabled || !ctx || ctx.state !== 'running') return;
+        let buf = noiseBuffers.get(duration);
+        if (!buf) {
+            const bs = Math.ceil(ctx.sampleRate * duration);
+            buf = ctx.createBuffer(1, bs, ctx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < bs; i++) data[i] = Math.random() * 2 - 1;
+            if (noiseBuffers.size >= 8) noiseBuffers.delete(noiseBuffers.keys().next().value);
+            noiseBuffers.set(duration, buf);
+        }
         const src = ctx.createBufferSource(); src.buffer = buf;
         const filter = ctx.createBiquadFilter(); filter.type = 'highpass'; filter.frequency.value = filterFreq || 2000;
         const gain = ctx.createGain(); gain.gain.value = (volume || 0.1) * masterGain.gain.value;
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
         src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+        src.onended = () => { src.disconnect(); filter.disconnect(); gain.disconnect(); src.buffer = null; };
         src.start(ctx.currentTime); src.stop(ctx.currentTime + duration);
     }
 

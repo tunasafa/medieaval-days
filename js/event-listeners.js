@@ -345,10 +345,10 @@ function setupEventListeners() {
 function resizeCanvas() {
     const canvas = document.getElementById('gameCanvas');
     const area = canvas.parentElement;
-    const rect = area.getBoundingClientRect();
-    const cssWidth = Math.max(480, Math.floor(rect.width));
-    const cssHeight = Math.max(320, Math.floor(rect.height));
-    const dpr = window.devicePixelRatio || 1;
+    // Use the content box: including borders feeds growth back into ResizeObserver.
+    const cssWidth = Math.max(1, area.clientWidth);
+    const cssHeight = Math.max(1, area.clientHeight);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
 
     canvas.style.width = cssWidth + 'px';
     canvas.style.height = cssHeight + 'px';
@@ -362,6 +362,7 @@ function resizeCanvas() {
 
     GAME_CONFIG.canvas.width = cssWidth;
     GAME_CONFIG.canvas.height = cssHeight;
+    GAME_CONFIG.canvas.pixelRatio = dpr;
 }
 
 function toggleFullscreen() {

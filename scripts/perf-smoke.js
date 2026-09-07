@@ -4,6 +4,8 @@ const WebSocket = require('ws');
 const URL = process.env.PERF_URL || 'http://127.0.0.1:8000/';
 const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const DEBUG_PORT = Number(process.env.CDP_PORT || 9223);
+const UNIT_SCALE = Math.max(1, Number(process.env.PERF_UNIT_SCALE || 1));
+const SAMPLE_FRAMES = Math.max(260, Number(process.env.PERF_FRAMES || 260));
 
 function delay(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
@@ -77,7 +79,7 @@ async function evaluate(client, expression) {
     return result.result.value;
 }
 
-(async () => {
+async function main() {
     const chrome = spawn(CHROME, [
         '--headless=new',
         `--remote-debugging-port=${DEBUG_PORT}`,
@@ -101,6 +103,7 @@ async function evaluate(client, expression) {
         });
         await client.send('Page.enable');
         await client.send('Runtime.enable');
+        await client.send('Performance.enable');
         const loaded = new Promise(resolve => client.on('Page.loadEventFired', resolve));
         await client.send('Page.navigate', { url: URL });
         await loaded;
@@ -147,6 +150,7 @@ async function evaluate(client, expression) {
                 };
             };
             const addAround = (container, type, player, origin, count, radius) => {
+                count *= ${UNIT_SCALE};
                 for (let i = 0; i < count; i++) {
                     const a = (i / Math.max(1, count)) * Math.PI * 2;
                     const r = radius + (i % 5) * 11;
@@ -167,6 +171,10 @@ async function evaluate(client, expression) {
             };
         })()`);
 
+        await client.send('HeapProfiler.collectGarbage');
+        const before = await client.send('Performance.getMetrics');
+        await client.send('Profiler.enable');
+        await client.send('Profiler.start');
         const result = await evaluate(client, `new Promise(resolve => {
             const frames = [];
             let last = performance.now();
@@ -175,7 +183,7 @@ async function evaluate(client, expression) {
                 frames.push(now - last);
                 last = now;
                 n++;
-                if (n >= 260) {
+                if (n >= ${SAMPLE_FRAMES}) {
                     const usable = frames.slice(20);
                     const sorted = usable.slice().sort((a, b) => a - b);
                     const avg = usable.reduce((sum, value) => sum + value, 0) / usable.length;
@@ -193,15 +201,29 @@ async function evaluate(client, expression) {
             }
             requestAnimationFrame(sample);
         })`);
+        const { profile } = await client.send('Profiler.stop');
+        await client.send('HeapProfiler.collectGarbage');
+        const after = await client.send('Performance.getMetrics');
+        const metrics = data => Object.fromEntries(data.metrics.filter(m =>
+            ['JSHeapUsedSize', 'Nodes', 'Documents'].includes(m.name)).map(m => [m.name, m.value]));
+        const hot = profile.nodes.filter(n => n.hitCount).sort((a, b) => b.hitCount - a.hitCount)
+            .slice(0, 12).map(n => ({ fn: n.callFrame.functionName, file: n.callFrame.url.split('/').pop(), samples: n.hitCount }));
+        const diagnostics = { before: metrics(before), after: metrics(after), hot };
 
         if (errors.length) {
-            console.error(JSON.stringify({ setup, result, errors }, null, 2));
+            console.error(JSON.stringify({ setup, result, diagnostics, errors }, null, 2));
             process.exitCode = 1;
         } else {
-            console.log(JSON.stringify({ setup, result }, null, 2));
+            console.log(JSON.stringify({ setup, result, diagnostics }, null, 2));
         }
     } finally {
         if (client) client.close();
         chrome.kill('SIGTERM');
     }
-})();
+}
+
+module.exports = { connect, evaluate, fetchJson, delay };
+if (require.main === module) main().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});

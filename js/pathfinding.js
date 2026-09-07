@@ -281,9 +281,10 @@ class PathfindingGrid {
 
 // Binary min-heap keyed by fScore for O(log n) A* open list operations
 class BinaryMinHeap {
-    constructor() {
+    constructor(stride = 65536) {
+        this.stride = stride;
         this.data = [];       // [{key, x, y}]
-        this.posMap = new Map(); // "x,y" -> index in data
+        this.posMap = new Map(); // numeric cell ID -> index in data
     }
 
     get size() { return this.data.length; }
@@ -292,8 +293,8 @@ class BinaryMinHeap {
         const tmp = this.data[i];
         this.data[i] = this.data[j];
         this.data[j] = tmp;
-        this.posMap.set(`${this.data[i].x},${this.data[i].y}`, i);
-        this.posMap.set(`${this.data[j].x},${this.data[j].y}`, j);
+        this.posMap.set(this.data[i].y * this.stride + this.data[i].x, i);
+        this.posMap.set(this.data[j].y * this.stride + this.data[j].x, j);
     }
 
     _bubbleUp(i) {
@@ -323,29 +324,29 @@ class BinaryMinHeap {
         const node = { key, x, y };
         const idx = this.data.length;
         this.data.push(node);
-        this.posMap.set(`${x},${y}`, idx);
+        this.posMap.set(y * this.stride + x, idx);
         this._bubbleUp(idx);
     }
 
     pop() {
         if (this.data.length === 0) return null;
         const top = this.data[0];
-        this.posMap.delete(`${top.x},${top.y}`);
+        this.posMap.delete(top.y * this.stride + top.x);
         const last = this.data.pop();
         if (this.data.length > 0) {
             this.data[0] = last;
-            this.posMap.set(`${last.x},${last.y}`, 0);
+            this.posMap.set(last.y * this.stride + last.x, 0);
             this._sinkDown(0);
         }
         return top;
     }
 
     contains(x, y) {
-        return this.posMap.has(`${x},${y}`);
+        return this.posMap.has(y * this.stride + x);
     }
 
     decreaseKey(x, y, newKey) {
-        const idx = this.posMap.get(`${x},${y}`);
+        const idx = this.posMap.get(y * this.stride + x);
         if (idx === undefined) return;
         if (newKey < this.data[idx].key) {
             this.data[idx].key = newKey;
@@ -549,13 +550,14 @@ class AStarPathfinder {
             }
         }
 
-        const openHeap = new BinaryMinHeap();
+        const stride = this.grid.width;
+        const openHeap = new BinaryMinHeap(stride);
         const closedList = new Set();
         const cameFrom = new Map();
         const gScore = new Map();
 
-        const startKey = `${start.x},${start.y}`;
-        const endKey = `${end.x},${end.y}`;
+        const startKey = start.y * stride + start.x;
+        const endKey = end.y * stride + end.x;
         const maxSearchCells = GAME_CONFIG.pathfinding?.maxSearchCells || 60000;
         let expandedCells = 0;
 
@@ -570,7 +572,7 @@ class AStarPathfinder {
             }
 
             const current = openHeap.pop();
-            const currentKey = `${current.x},${current.y}`;
+            const currentKey = current.y * stride + current.x;
 
             if (currentKey === endKey) {
                 // Reconstruct path
@@ -578,9 +580,10 @@ class AStarPathfinder {
                 let temp = current;
                 while (temp) {
                     const worldPos = this.grid.gridToWorld(temp.x, temp.y);
-                    path.unshift(worldPos);
-                    temp = cameFrom.get(`${temp.x},${temp.y}`);
+                    path.push(worldPos);
+                    temp = cameFrom.get(temp.y * stride + temp.x);
                 }
+                path.reverse();
                 // Post-process for smoother paths
                 const simplified = this.simplifyPathLOS(path, isShip, clearanceCells);
                 const rounded = this.roundCorners(simplified, isShip, clearanceCells);
@@ -603,7 +606,7 @@ class AStarPathfinder {
             // Check neighbors
             const neighbors = this.getNeighbors(current.x, current.y);
             for (const neighbor of neighbors) {
-                const neighborKey = `${neighbor.x},${neighbor.y}`;
+                const neighborKey = neighbor.y * stride + neighbor.x;
                 // Prevent diagonal corner-cutting through tight gaps
                 const isDiag = (neighbor.x !== current.x) && (neighbor.y !== current.y);
                 if (isDiag) {

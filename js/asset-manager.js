@@ -31,16 +31,6 @@ class AssetManager {
                 const img = new Image();
 
         img.onload = () => {
-                    if (category === 'units') {
-                        const container = this._getOrCreateGifContainer();
-            img.style.position = 'absolute';
-            img.style.left = '0px';
-            img.style.top = '0px';
-            img.style.opacity = '0';
-            img.style.pointerEvents = 'none';
-                        container.appendChild(img);
-                    }
-
                     this.assets.set(assetKey, img);
                     this.loadPromises.delete(assetKey);
                     resolve(img);
@@ -59,25 +49,8 @@ class AssetManager {
         return loadPromise;
     }
 
-    _getOrCreateGifContainer() {
-        let container = document.getElementById('unit-gif-container');
-        if (!container) {
-            container = document.createElement('div');
-            container.id = 'unit-gif-container';
-            container.style.position = 'fixed';
-            container.style.left = '0px';
-            container.style.top = '0px';
-            container.style.width = '100%';
-            container.style.height = '100%';
-            container.style.overflow = 'hidden';
-            container.style.pointerEvents = 'none';
-            container.style.zIndex = '0';
-            document.body.appendChild(container);
-        }
-        return container;
-    }
-
     createFallbackAsset() {
+        if (this.fallbackAsset) return this.fallbackAsset;
         const canvas = document.createElement('canvas');
         canvas.width = 32;
         canvas.height = 32;
@@ -95,6 +68,7 @@ class AssetManager {
         ctx.textAlign = 'center';
         ctx.fillText('?', 16, 22);
 
+        this.fallbackAsset = canvas;
         return canvas;
     }
 

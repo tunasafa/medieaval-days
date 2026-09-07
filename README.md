@@ -40,6 +40,8 @@ there are now different player kinds / faction looks, not only one same kingdom 
 
 latest changes:
 
+- bounded long-match growth (200 units per human player, 120 per computer faction, 20 queued units per building), lighter path searches, and cleanup of dead/offscreen unit sprites
+- fixed simulation timing across display refresh rates, added guest movement interpolation, and bounded multiplayer snapshot buffering with acknowledgements and slow-guest recovery
 - prepared online multiplayer for GitHub Pages by adding a Render free-tier signaling server Blueprint and wiring the game to `wss://medieaval-days-signal.onrender.com`
 - made multiplayer players real opposing sides: host is Player One, connected friend is Player Two, with separate units, buildings, resources, population, age, tech, fog of war and command control
 - added Player Two desert faction visuals for multiplayer and expanded faction/player-kind support with different town center and building art
@@ -77,3 +79,34 @@ possible future updates:
 - more maps
 - zoom in and out from the map
 - 2 and more player real time playable option
+
+## Performance and multiplayer validation
+
+Run `npm install`, then `npm test` for runtime, population, relay-buffer, movement,
+spawn, and resource-delivery regressions. The reinforcement test advances four
+hours of wave timers; it is not a four-hour real-time browser match.
+
+Serve the game with `python3 -m http.server 8000 --bind 127.0.0.1` and run:
+
+```sh
+CHROME_BIN="/path/to/chrome" npm run test:performance
+CHROME_BIN="/path/to/chrome" SOAK_SECONDS=180 npm run test:multiplayer
+CHROME_BIN="/path/to/chrome" SOAK_DIRECT=1 npm run test:multiplayer
+```
+
+The multiplayer soak starts its own local signaling server and two browser
+windows. It checks real host/guest startup, guest commands, visible armies,
+resource deliveries, retained JavaScript heap, sprite counts, and recovery after
+the guest stops applying snapshots. `PERF_UNIT_SCALE` and `PERF_FRAMES` increase
+the standalone benchmark's workload. These local measurements do not guarantee
+a frame rate on every device or internet connection.
+
+Deploy both the browser files and `server.js`, and have both players reload
+before starting a new match. The server must include snapshot backpressure and
+heartbeat cleanup. Compact unit snapshots require the updated guest code.
+
+The host still owns the simulation. Hidden hosting tabs use a timer instead of
+animation frames, but browsers may throttle timers or suspend pages, and a
+sleeping/closed host cannot continue the match. Keep the hosting device awake
+and the game visible for reliable full-speed play; an always-running dedicated
+simulation server would be required to remove that browser limitation.

@@ -15,9 +15,11 @@ function getCombatDistance(a, b) {
 function findNearestHostileUnit(source, maxDistance = Infinity) {
     let nearest = null;
     let bestDistance = maxDistance;
-    const units = typeof getAllUnits === 'function' ? getAllUnits() : [...gameState.units, ...gameState.enemyUnits];
+    const units = Number.isFinite(maxDistance) && typeof getNearbyUnits === 'function'
+        ? getNearbyUnits(source, maxDistance)
+        : getAllUnits();
     for (const unit of units) {
-        if (unit === source || unit.state === 'embarked' || !areHostile(source, unit)) continue;
+        if (unit === source || unit.health <= 0 || unit.state === 'embarked' || !areHostile(source, unit)) continue;
         const distance = getCombatDistance(source, unit);
         if (distance < bestDistance) {
             bestDistance = distance;
@@ -249,10 +251,14 @@ const AIManager = (function() {
         let spawnedCount = 0;
         const totalUnits = composition.reduce((sum, group) => sum + group.count, 0);
         enemyTCs.forEach(enemyTC => {
+            let remaining = (GAME_CONFIG.limits?.unitsPerComputer || 120) -
+                gameState.enemyUnits.filter(unit => unit.player === enemyTC.player && unit.health > 0).length;
+            if (remaining <= 0) return;
             const targetBuilding = selectWaveTarget(enemyTC);
             let baseSpawnedCount = 0;
             composition.forEach(group => {
                 for (let i = 0; i < group.count; i++) {
+                    if (remaining <= 0) break;
                     const cfg = GAME_CONFIG.units[group.type];
                     if (!cfg) continue;
                     const spawn = findWaveSpawn(enemyTC, group.type, baseSpawnedCount, totalUnits);
@@ -284,6 +290,7 @@ const AIManager = (function() {
                     };
 
                     gameState.enemyUnits.push(newUnit);
+                    remaining--;
                     spawnedCount++;
                     baseSpawnedCount++;
                 }

@@ -1,10 +1,14 @@
 // Resource-related Functions
+let __resourceRatesUpdatedAt = -Infinity;
 function setResourceRateText(id, value) {
     const el = document.getElementById(id);
     if (el && el.textContent !== value) el.textContent = value;
 }
 
 function updateResourceRates() {
+    const now = performance.now();
+    if (now - __resourceRatesUpdatedAt < 250) return;
+    __resourceRatesUpdatedAt = now;
     const makeRates = () => ({ food: 0, wood: 0, stone: 0, gold: 0 });
     gameState.resourceRates = makeRates();
     gameState.p2ResourceRates = makeRates();

@@ -8,14 +8,14 @@ const EDGE_CLEARANCE = 20;
 const HUMAN_FACTIONS = ['player', 'player2'];
 const DEFAULT_RESOURCE_POOL = { food: 999999, wood: 999999, stone: 999999, gold: 999999 };
 const DEFAULT_POPULATION_POOL = { current: 0, max: 5 };
+let nextEntityId = Date.now() * 1024;
 
 /**
- * Generates a unique identifier combining current timestamp with random number.
- * Used for creating unique IDs for game entities like units and buildings.
- * @returns {number} Unique identifier with high collision resistance
+ * Host-owned monotonic IDs avoid collisions during large same-frame spawns.
+ * @returns {number} Unique identifier within this page's lifetime
  */
 function generateId() {
-    return Date.now() + Math.random();
+    return ++nextEntityId;
 }
 
 function getFactionId(entityOrFaction) {
@@ -90,11 +90,13 @@ function getAllBuildings() {
 }
 
 function findUnitById(id) {
-    return getAllUnits().find(unit => unit.id === id) || null;
+    return gameState.units.find(unit => unit.id === id) ||
+        gameState.enemyUnits.find(unit => unit.id === id) || null;
 }
 
 function findBuildingById(id) {
-    return getAllBuildings().find(building => building.id === id) || null;
+    return gameState.buildings.find(building => building.id === id) ||
+        gameState.enemyBuildings.find(building => building.id === id) || null;
 }
 
 function getUnitsForPlayer(owner = getLocalPlayerId()) {
@@ -231,7 +233,8 @@ function addPopulationForPlayer(owner, amount) {
 
 function addPopulationCapForPlayer(owner, amount) {
     const population = getPopulationForPlayer(owner);
-    population.max = Math.max(0, (population.max || 0) + amount);
+    population.housing = Math.max(0, (population.housing ?? population.max ?? 0) + amount);
+    population.max = Math.min(GAME_CONFIG.limits?.unitsPerPlayer || 200, population.housing);
 }
 
 function getAgeForPlayer(owner = getLocalPlayerId()) {

@@ -5,6 +5,11 @@ const GAME_CONFIG = {
     multiplayer: {
         signalUrl: 'wss://medieaval-days-signal.onrender.com'
     },
+    limits: {
+        unitsPerPlayer: 200,
+        unitsPerComputer: 120,
+        trainingQueue: 20
+    },
     pathfinding: {
         cellSize: 32,
         maxSearchCells: 30000,

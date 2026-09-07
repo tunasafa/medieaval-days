@@ -45,7 +45,9 @@ const server = http.createServer((req, res) => {
     res.end('Not found\n');
 });
 
-const wss = new WebSocketServer({ server });
+const MAX_BUFFERED_BYTES = 256 * 1024;
+const MAX_RELIABLE_BUFFERED_BYTES = 2 * 1024 * 1024;
+const wss = new WebSocketServer({ server, maxPayload: 2 * 1024 * 1024, perMessageDeflate: false });
 
 function logServerError(err) {
     if (err.code === 'EADDRINUSE') {
@@ -60,7 +62,14 @@ function sanitizeRoomId(value) {
 }
 
 function send(ws, message) {
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (message.type === 'relay' && message.data?.type === 'state-snapshot' &&
+        ws.bufferedAmount > MAX_BUFFERED_BYTES) return;
+    if (ws.bufferedAmount > MAX_RELIABLE_BUFFERED_BYTES) {
+        ws.terminate();
+        return;
+    }
+    ws.send(JSON.stringify(message));
 }
 
 function getRoom(roomId) {
@@ -94,6 +103,11 @@ function leaveCurrentRoom(ws) {
         room.host = null;
         for (const client of room.clients.values()) {
             send(client, { type: 'host-disconnected', roomId: info.roomId });
+            const clientInfo = clients.get(client);
+            if (clientInfo) {
+                clientInfo.roomId = null;
+                clientInfo.role = null;
+            }
         }
         room.clients.clear();
     } else {
@@ -133,6 +147,10 @@ function joinRoom(ws, message) {
         return;
     }
 
+    if (room.clients.size >= 1) {
+        send(ws, { type: 'error', message: `Room ${roomId} is full.` });
+        return;
+    }
     room.clients.set(info.id, ws);
     info.roomId = roomId;
     info.role = 'client';
@@ -212,6 +230,8 @@ function relayRoomMessage(ws, message) {
 }
 
 wss.on('connection', ws => {
+    ws.isAlive = true;
+    ws.on('pong', () => { ws.isAlive = true; });
     const playerId = nextPlayerId++;
     clients.set(ws, { id: playerId, roomId: null, role: null });
     send(ws, {
@@ -229,6 +249,7 @@ wss.on('connection', ws => {
             return;
         }
 
+        if (!message || typeof message !== 'object') return;
         switch (message.type) {
             case 'join-room':
                 joinRoom(ws, message);
@@ -259,6 +280,20 @@ wss.on('connection', ws => {
         console.error(`WebSocket error for player ${info?.id || '?'}:`, err.message);
     });
 });
+
+// Reclaim rooms whose browsers or network connections disappeared without closing.
+const heartbeat = setInterval(() => {
+    for (const ws of wss.clients) {
+        if (!ws.isAlive) {
+            ws.terminate();
+            continue;
+        }
+        ws.isAlive = false;
+        ws.ping();
+    }
+}, 30000);
+heartbeat.unref();
+wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, HOST, () => {
     console.log('');

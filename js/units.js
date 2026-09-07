@@ -93,9 +93,7 @@ function getDeterministicSeparationDirection(unit, other) {
 function hasUnitNearTarget(unit, targetX, targetY) {
     if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) return false;
     const desired = getUnitSeparationDistance(unit);
-    const units = typeof getAllUnits === 'function'
-        ? getAllUnits()
-        : [...gameState.units, ...gameState.enemyUnits];
+    const units = getNearbyUnits({ x: targetX, y: targetY }, desired);
     return units.some(other => other && other !== unit && other.health > 0 &&
         other.state !== 'embarked' &&
         Math.hypot(other.x - targetX, other.y - targetY) < desired);
@@ -316,11 +314,11 @@ function resolveUnitCrowding() {
 
     units.forEach((unit, index) => { unit.__crowdOrder = index; });
     const maxDistance = Math.max(UNIT_MIN_SEPARATION, VESSEL_MIN_SEPARATION);
+    buildUnitSpatialIndex();
 
     // Multiple short passes converge dense groups without teleporting them or
     // allowing a correction to cross water, buildings, or an unsafe shoreline.
     for (let pass = 0; pass < 4; pass++) {
-        buildUnitSpatialIndex();
         let moved = false;
 
         for (const unit of units) {
@@ -523,20 +521,26 @@ function getResourceDeliveryCandidates(unit, building) {
 function planResourceDelivery(unit, building) {
     if (!unit || !building) return false;
     let best = null;
-    for (const candidate of getResourceDeliveryCandidates(unit, building)) {
+    const candidates = getResourceDeliveryCandidates(unit, building).sort((a, b) =>
+        Math.hypot(a.x - unit.x, a.y - unit.y) - Math.hypot(b.x - unit.x, b.y - unit.y));
+    let searches = 0;
+    const start = unit.__deliveryCandidateOffset || 0;
+    for (let i = 0; i < candidates.length; i++) {
+        const index = (start + i) % candidates.length;
+        const candidate = candidates[index];
         if (!validateTerrainMovement(unit, candidate.x, candidate.y)) continue;
         if (typeof isSpawnPathable === 'function' &&
             !isSpawnPathable(candidate.x, candidate.y, unit.type)) continue;
-
+        if (searches++ >= 4) {
+            unit.__deliveryCandidateOffset = index;
+            break;
+        }
         const path = findPath(unit.x, unit.y, candidate.x, candidate.y, unit.type);
         if (!(path && path.length > 1)) continue;
         const finalPoint = path[path.length - 1];
-        const pathLength = path.reduce((total, point, index) => {
-            if (index === 0) return total;
-            return total + Math.hypot(point.x - path[index - 1].x, point.y - path[index - 1].y);
-        }, 0);
-        const score = pathLength + getBuildingBoundaryDistance(finalPoint.x, finalPoint.y, building) * 0.25;
-        if (!best || score < best.score) best = { path, point: finalPoint, score };
+        best = { path, point: finalPoint };
+        unit.__deliveryCandidateOffset = 0;
+        break;
     }
 
     if (!best) {
@@ -595,16 +599,20 @@ function updateUnits(deltaTime) {
     updateResourceRates();
     buildUnitSpatialIndex();
     gameState.units.forEach(unit => {
+        if (unit.health <= 0) return;
         updateUnit(unit, deltaTime);
         updateUnitAnimation(unit, deltaTime);
         // Keep spacing even when idle or moving
         applyUnitSeparation(unit);
+        updateUnitSpatialIndexEntry(unit);
     });
     gameState.enemyUnits.forEach(unit => {
+        if (unit.health <= 0) return;
         updateUnit(unit, deltaTime);
         updateEnemyAI(unit, deltaTime);
         updateUnitAnimation(unit, deltaTime);
         applyUnitSeparation(unit);
+        updateUnitSpatialIndexEntry(unit);
     });
     resolveUnitCrowding();
     if (typeof updateConstructionSites === 'function') {
@@ -1124,10 +1132,9 @@ function updateUnit(unit, deltaTime) {
                         if (!moved) {
                             // Force recalculate path if completely stuck
                             unit.attackPath = null;
-                            unit.attackPathTimer = 2600 + Math.random() * 350;
-                            unit.attackPathFailed = false;
-                            unit.attackPathFailCount = 0;
-                            unit.attackPathRetryDelay = 0;
+                            unit.attackPathTimer = 0;
+                            unit.attackPathFailed = true;
+                            unit.attackPathRetryDelay = 750 + Math.random() * 750;
                         }
                     }
                 }
@@ -1144,8 +1151,9 @@ function updateUnit(unit, deltaTime) {
                 }
             }
         } else {
-            if (!unit.lastAttack || Date.now() - unit.lastAttack > 1000) {
-                unit.lastAttack = Date.now();
+            const combatTime = gameState.gameTime ?? Date.now();
+            if (unit.lastAttack == null || combatTime - unit.lastAttack >= 1000) {
+                unit.lastAttack = combatTime;
                 const hasProjectile = typeof ProjectileSystem !== 'undefined' &&
                     ProjectileSystem.getProjectileType(unit.type);
 
@@ -1288,10 +1296,9 @@ function updateUnit(unit, deltaTime) {
                         }
                         if (!moved) {
                             unit.gatherPath = null; // Recalculate path
-                            unit.gatherPathTimer = 2000;
-                            unit.gatherPathFailed = false;
-                            unit.gatherPathFailCount = 0;
-                            unit.gatherPathRetryDelay = 0;
+                            unit.gatherPathTimer = 0;
+                            unit.gatherPathFailed = true;
+                            unit.gatherPathRetryDelay = 750 + Math.random() * 750;
                         }
                     }
                 }
@@ -1336,9 +1343,8 @@ function updateUnit(unit, deltaTime) {
                 }
             }
         } else {
-            if (!unit.gatherStartTime) unit.gatherStartTime = Date.now();
-            const gatherTime = (Date.now() - unit.gatherStartTime) / 1000;
-            const gathered = Math.min(gatherTime * config.gatherRate, unit.targetResource.amount);
+            const gathered = Math.min((unit.gatheredAmount || 0) + deltaTime / 1000 * config.gatherRate,
+                unit.targetResource.amount, carryCapacity);
             unit.gatheredAmount = gathered;
 
             if (gathered >= unit.targetResource.amount || gathered >= carryCapacity) {
@@ -1498,11 +1504,10 @@ function updateUnit(unit, deltaTime) {
                             }
                         }
                         if (!moved) {
-                            // If stuck, force path recompute next tick
-                            unit.returnPathTimer = 3001;
-                            unit.returnPathFailed = false;
-                            unit.returnPathFailCount = 0;
-                            unit.returnPathRetryDelay = 0;
+                            unit.returnPath = null;
+                            unit.returnPathTimer = 0;
+                            unit.returnPathFailed = true;
+                            unit.returnPathRetryDelay = 750 + Math.random() * 750;
                         }
                     }
                 }
@@ -1643,6 +1648,8 @@ function updateTrainingQueue(deltaTime) {
     for (const b of allPlayerBuildings) {
         if (b.underConstruction) continue;
         if (!b.trainingQueue || b.trainingQueue.length === 0) continue;
+        const population = getPopulationForPlayer(b.player);
+        if (population.current >= population.max) continue;
         const t = b.trainingQueue[0];
         t.timeRemaining -= deltaTime;
         if (t.timeRemaining <= 0) {
@@ -2060,7 +2067,6 @@ function trainUnit(type, producingBuilding = null) {
         showNotification('Population limit reached. Build more houses.');
         return;
     }
-    deductResources(unitConfig.cost, owner);
     if (!b) {
         showNotification('Select a building to train from.');
         return;
@@ -2069,6 +2075,11 @@ function trainUnit(type, producingBuilding = null) {
         showNotification(`${displayName(b.type)} is still under construction.`);
         return;
     }
+    if ((b.trainingQueue?.length || 0) >= (GAME_CONFIG.limits?.trainingQueue || 20)) {
+        showNotification('Training queue is full.');
+        return;
+    }
+    deductResources(unitConfig.cost, owner);
     // Initialize per-building queue
     const trainingTime = typeof getProductionTimeMs === 'function'
         ? getProductionTimeMs(unitConfig.buildTime, 'unit', owner)
@@ -2222,6 +2233,21 @@ function disembarkCargoNearShore(transport) {
 }
 
 function handleUnitDeath(unit) {
+    if (unit._deathHandled) return;
+    unit._deathHandled = true;
+    if (unit._domGif) {
+        unit._domGif.remove();
+        unit._domGif = null;
+    }
+    gameState.selectedUnits = gameState.selectedUnits.filter(selected => selected !== unit);
+    if (Array.isArray(unit.cargo)) {
+        for (const passenger of unit.cargo) {
+            if (isHumanFaction(passenger)) addPopulationForPlayer(passenger.player, -1);
+        }
+        unit.cargo.length = 0;
+    }
+    unit.path = unit.attackPath = unit.returnPath = unit.gatherPath = null;
+    unit.target = unit.targetResource = null;
     if (typeof ParticleSystem !== 'undefined') {
         ParticleSystem.emitBlood(unit.x, unit.y);
     }

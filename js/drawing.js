@@ -20,6 +20,7 @@ function getUnitOverlay() {
         __unitOverlayDiv.style.width = '0px';
         __unitOverlayDiv.style.height = '0px';
         __unitOverlayDiv.style.pointerEvents = 'none';
+        __unitOverlayDiv.style.overflow = 'hidden';
         __unitOverlayDiv.style.zIndex = '2'; // above canvas
         document.body.appendChild(__unitOverlayDiv);
     }
@@ -515,18 +516,22 @@ function getUnitDomId(unit) {
 function drawUnits(ctx) {
 
     syncOverlayToCanvas();
-    const visibleUnits = getAllUnits().filter(unit =>
-        isLocalPlayerEntity(unit) ||
-        typeof canPlayerSeeEnemyUnit !== 'function' ||
-        canPlayerSeeEnemyUnit(unit)
-    );
-    visibleUnits.forEach(unit => drawUnit(ctx, unit));
+    const allUnits = getAllUnits();
+    for (const unit of allUnits) {
+        if (unit.health > 0 && (isLocalPlayerEntity(unit) ||
+            typeof canPlayerSeeEnemyUnit !== 'function' || canPlayerSeeEnemyUnit(unit))) {
+            drawUnit(ctx, unit);
+        } else if (unit._domGif) {
+            unit._domGif.remove();
+            unit._domGif = null;
+        }
+    }
 
     const now = performance.now();
     if (now - __unitOverlayCleanupAt < 500) return;
     __unitOverlayCleanupAt = now;
     const overlay = getUnitOverlay();
-    const validIds = new Set(visibleUnits.map(u => getUnitDomId(u)));
+    const validIds = new Set(allUnits.map(u => getUnitDomId(u)));
     overlay.querySelectorAll('img[data-unit-id]').forEach(img => {
         if (!validIds.has(img.dataset.unitId)) {
             if (img.parentNode) img.parentNode.removeChild(img);
@@ -535,16 +540,20 @@ function drawUnits(ctx) {
 }
 
 function drawUnit(ctx, unit) {
-    const drawX = unit.x - gameState.camera.x;
-    const drawY = unit.y - gameState.camera.y;
+    const drawX = (unit.__renderX ?? unit.x) - gameState.camera.x;
+    const drawY = (unit.__renderY ?? unit.y) - gameState.camera.y;
     const zoom = gameState.zoomLevel || 1.0;
     const viewW = GAME_CONFIG.canvas.width / zoom;
     const viewH = GAME_CONFIG.canvas.height / zoom;
 
-    const inView = !(drawX < -30 || drawX > viewW + 30 ||
-                    drawY < -30 || drawY > viewH + 30);
+    const margin = Math.max(110, unit.__spriteDrawWidth || 0, unit.__spriteDrawHeight || 0) / 2;
+    const inView = !(drawX < -margin || drawX > viewW + margin ||
+                    drawY < -margin || drawY > viewH + margin);
     if (!inView) {
-        if (unit._domGif) unit._domGif.style.display = 'none';
+        if (unit._domGif) {
+            unit._domGif.remove();
+            unit._domGif = null;
+        }
         return;
     }
 
@@ -1096,7 +1105,6 @@ function drawUnit(ctx, unit) {
             el.src = img.src;
             el.style.position = 'absolute';
             el.style.pointerEvents = 'none';
-            el.style.willChange = 'transform';
             el.dataset.unitId = getUnitDomId(unit);
             unit._domGif = el;
             getUnitOverlay().appendChild(el);
@@ -1128,7 +1136,6 @@ function drawUnit(ctx, unit) {
                 const el = document.createElement('img');
                 el.style.position = 'absolute';
                 el.style.pointerEvents = 'none';
-                el.style.willChange = 'transform';
                 el.dataset.unitId = getUnitDomId(unit);
                 unit._domGif = el;
                 getUnitOverlay().appendChild(el);

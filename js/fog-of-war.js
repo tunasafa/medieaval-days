@@ -13,6 +13,7 @@ const FogOfWar = (function () {
     let visibleStampCache = new Map();
     let lastVisionSignature = '';
     let lastGridUpdateAt = 0;
+    let visionSources = [];
 
     const SIGHT_RANGES = { villager: 7, militia: 6, warrior: 6, axeman: 6, archer: 9, crossbowman: 9, catapult: 7, ballista: 8, fishingBoat: 6, transportLarge: 6, warship: 8 };
     const BUILDING_SIGHT = { 'town-center': 12, 'house': 4, 'barracks': 6, 'archeryRange': 6, 'craftery': 6, 'navy': 6 };
@@ -23,7 +24,6 @@ const FogOfWar = (function () {
     const EXPLORED_CLEAR_ALPHA = 1 - EXPLORED_FOG_ALPHA;
     const EXPLORED_MASK_SCALE = 1 / 16;
     const GRID_UPDATE_MIN_MS = 110;
-    const STAMP_PHASE_MS = 1600;
     const STAMP_VARIANTS = 8;
 
     function init(mapWidth, mapHeight) {
@@ -38,6 +38,7 @@ const FogOfWar = (function () {
         visibleStampCache = new Map();
         lastVisionSignature = '';
         lastGridUpdateAt = 0;
+        visionSources = [];
         ensureExploredWorldCanvas();
     }
 
@@ -138,13 +139,12 @@ const FogOfWar = (function () {
     function update() {
         if (!grid || !enabled) return;
         const now = performance.now();
-        const sources = getVisionSources();
-        const signature = visionSignature(sources);
-        if (signature === lastVisionSignature && now - lastGridUpdateAt < GRID_UPDATE_MIN_MS) {
-            return;
-        }
-        lastVisionSignature = signature;
+        if (now - lastGridUpdateAt < GRID_UPDATE_MIN_MS) return;
         lastGridUpdateAt = now;
+        const sources = visionSources = getVisionSources();
+        const signature = visionSignature(sources);
+        if (signature === lastVisionSignature) return;
+        lastVisionSignature = signature;
 
         for (const index of visibleCells) {
             const r = (index / cols) | 0;
@@ -283,24 +283,24 @@ const FogOfWar = (function () {
 
         ctx.putImageData(imageData, 0, 0);
         canvas.__maxRadius = maxRadius;
+        if (visibleStampCache.size >= 96) visibleStampCache.delete(visibleStampCache.keys().next().value);
         visibleStampCache.set(key, canvas);
         return canvas;
     }
 
     function drawVisibleCutouts(camera, viewW, viewH) {
-        const sources = getVisionSources();
+        const sources = visionSources;
         const scale = VISIBLE_MASK_SCALE;
-        const phase = Math.floor((gameState.gameTime || 0) / STAMP_PHASE_MS) % 4;
 
         visibleMaskCtx.setTransform(1, 0, 0, 1, 0, 0);
         visibleMaskCtx.clearRect(0, 0, visibleMaskCanvas.width, visibleMaskCanvas.height);
         visibleMaskCtx.globalCompositeOperation = 'lighter';
         for (const source of sources) {
-            const stamp = getVisibleStamp(source.range, phase, source.seed || 0);
             const sx = (source.x - camera.x) * scale;
             const sy = (source.y - camera.y) * scale;
-            const r = (stamp.__maxRadius || 0) * scale;
+            const r = (source.range * cellSize + cellSize * 0.5 + VISIBLE_EDGE_NOISE) * scale;
             if (sx < -r || sy < -r || sx > visibleMaskCanvas.width + r || sy > visibleMaskCanvas.height + r) continue;
+            const stamp = getVisibleStamp(source.range, 0, source.seed || 0);
             visibleMaskCtx.drawImage(stamp, sx - stamp.width / 2, sy - stamp.height / 2);
         }
         visibleMaskCtx.globalCompositeOperation = 'source-over';

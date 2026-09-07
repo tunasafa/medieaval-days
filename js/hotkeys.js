@@ -3,7 +3,7 @@
 // ============================================================
 
 const Hotkeys = (function() {
-    const controlGroups = {}; // Maps '1' through '9' to arrays of unit/building references
+    const controlGroups = {}; // IDs do not retain dead entities or their targets.
 
     // Quick train bindings (for selected buildings)
     const quickTrainMap = {
@@ -45,9 +45,9 @@ const Hotkeys = (function() {
             e.preventDefault();
             if (e.ctrlKey || e.metaKey) {
                 // Save selection to control group
-                controlGroups[key] = [...gameState.selectedUnits];
+                controlGroups[key] = gameState.selectedUnits.map(unit => unit.id);
                 if (gameState.selectedBuilding) {
-                    controlGroups[key].push(gameState.selectedBuilding);
+                    controlGroups[key].push(gameState.selectedBuilding.id);
                 }
                 showNotification(`Control group ${key} saved`);
                 if (typeof SFX !== 'undefined') SFX.unitCommanded();
@@ -56,17 +56,15 @@ const Hotkeys = (function() {
                 const group = controlGroups[key];
                 if (group && group.length > 0) {
                         // Filter out dead units/buildings
-                        const validGroup = group.filter(entity => {
+                        const validGroup = group.map(id => findUnitById(id) || findBuildingById(id)).filter(entity => {
+                            if (!entity) return false;
                             if (entity.health <= 0) return false;
                             if (typeof isLocalPlayerEntity === 'function' && !isLocalPlayerEntity(entity)) return false;
-                            if (entity.width) {
-                                return getAllBuildings().includes(entity);
-                            }
-                            return getAllUnits().includes(entity);
+                            return true;
                         });
 
                     // Update the group with only alive entities
-                    controlGroups[key] = validGroup;
+                    controlGroups[key] = validGroup.map(entity => entity.id);
 
                     if (validGroup.length > 0) {
                         // Clear current selection

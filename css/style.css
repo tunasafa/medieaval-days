@@ -1659,11 +1659,13 @@ button:active {
     }
 
     .game-container {
+        flex: none;
         min-height: 100vh;
         height: auto;
     }
 
     .header {
+        flex: none;
         grid-template-columns: 1fr;
         min-height: 0;
     }
@@ -1673,6 +1675,7 @@ button:active {
     }
 
     .main-content {
+        flex: none;
         flex-direction: column;
         min-height: 760px;
     }

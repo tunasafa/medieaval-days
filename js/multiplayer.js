@@ -27,6 +27,13 @@ const Multiplayer = (() => {
     let pendingClientSnapshot = null;
     let gameStartRetryInterval = null;
     let gameStartRetryCount = 0;
+    let snapshotSequence = 0;
+    let lastReceivedSnapshot = -1;
+    let lastSnapshotAck = 0;
+    let lastSnapshotSent = 0;
+    let lastSnapshotSentAt = 0;
+    let lastWorldSentAt = -Infinity;
+    let lastWorldObjectCount = -1;
 
     const peers = new Map();
     const dataChannels = new Map();
@@ -41,8 +48,12 @@ const Multiplayer = (() => {
     const START_RETRY_MS = 1000;
     const START_RETRY_LIMIT = 10;
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
-    const MAX_SNAPSHOT_BUFFERED_BYTES = 900000;
+    const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
     const CLIENT_PLAYER_SLOTS = ['player2'];
+    // Compact snapshots share this field order instead of repeating keys per unit.
+    const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
+        'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -198,6 +209,10 @@ const Multiplayer = (() => {
     }
 
     function closeAllPeers() {
+        lastReceivedSnapshot = -1;
+        lastSnapshotAck = lastSnapshotSent = snapshotSequence = 0;
+        lastWorldSentAt = -Infinity;
+        lastWorldObjectCount = -1;
         for (const remoteId of [...peers.keys()]) closePeer(remoteId);
         for (const remoteId of [...dataChannels.keys()]) closePeer(remoteId);
         pendingCandidates.clear();
@@ -560,14 +575,22 @@ const Multiplayer = (() => {
     }
 
     function sendDataMessage(message, targetId = null) {
-        const payload = JSON.stringify(message);
+        let payload = null;
         let sent = false;
         for (const [remoteId, channel] of dataChannels.entries()) {
             if (targetId != null && String(remoteId) !== String(targetId)) continue;
             if (channel.readyState !== 'open') continue;
             if (message.type === 'state-snapshot' && channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
-            channel.send(payload);
-            sent = true;
+            payload ??= JSON.stringify(message);
+            const maxMessageSize = peers.get(remoteId)?.sctp?.maxMessageSize || 65536;
+            if (new TextEncoder().encode(payload).byteLength > maxMessageSize) continue;
+            try {
+                channel.send(payload);
+                sent = true;
+            } catch (err) {
+                // The channel can close between the ready-state check and send.
+                console.warn('[MP] Direct send failed:', err.message);
+            }
         }
         return sent;
     }
@@ -585,6 +608,11 @@ const Multiplayer = (() => {
     }
 
     function sendGameplayMessage(message, options = {}) {
+        if (message.type === 'state-snapshot' && hasOpenDataChannel(options.targetId)) {
+            for (const channel of dataChannels.values()) {
+                if (channel.readyState === 'open' && channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) return false;
+            }
+        }
         const directSent = sendDataMessage(message, options.targetId);
         if (options.alwaysRelay || !directSent) {
             const relaySent = sendRelayMessage(message, options.targetId);
@@ -621,6 +649,12 @@ const Multiplayer = (() => {
             case 'state-snapshot':
                 if (_role === 'client') receiveSnapshot(message.state);
                 break;
+            case 'snapshot-ack':
+                if (_role === 'host' && Number.isSafeInteger(message.sequence)) {
+                    lastSnapshotAck = Math.max(lastSnapshotAck, Math.min(lastSnapshotSent, message.sequence));
+                    if (gameState.gameOver && lastSnapshotAck === lastSnapshotSent) stopBroadcasting();
+                }
+                break;
 
             case 'command':
                 if (_role === 'host') executeRemoteCommand(message, remoteId);
@@ -645,22 +679,44 @@ const Multiplayer = (() => {
     }
 
     function receiveSnapshot(state) {
-        if (!clientGameReady || gameStartInProgress) {
-            pendingClientSnapshot = state;
-            return;
+        if (!state) return;
+        if (Number.isSafeInteger(state.sequence)) {
+            if (state.sequence <= lastReceivedSnapshot) return;
+            lastReceivedSnapshot = state.sequence;
         }
-        deserializeState(state);
+        // Keep one pending state, retaining a full world update until it is applied.
+        if (!state.worldObjects && pendingClientSnapshot?.worldObjects) {
+            state.worldObjects = pendingClientSnapshot.worldObjects;
+        }
+        pendingClientSnapshot = state;
+        if (clientGameReady && gameState.gameOver && !gameStartInProgress) updateClient();
+    }
+
+    function updateClient(now = performance.now()) {
+        if (_role !== 'client' || !clientGameReady || gameStartInProgress) return;
+        if (pendingClientSnapshot) {
+            const state = pendingClientSnapshot;
+            pendingClientSnapshot = null;
+            deserializeState(state);
+            if (Number.isSafeInteger(state.sequence)) sendGameplayMessage({ type: 'snapshot-ack', sequence: state.sequence });
+        }
+        for (const units of [gameState.units, gameState.enemyUnits]) {
+            for (const unit of units) {
+                if (unit.__snapshotAt == null) continue;
+                const t = Math.max(0, Math.min(1, (now - unit.__snapshotAt) / TICK_MS));
+                unit.__renderX = unit.__snapshotX + (unit.x - unit.__snapshotX) * t;
+                unit.__renderY = unit.__snapshotY + (unit.y - unit.__snapshotY) * t;
+            }
+        }
     }
 
     async function receiveGameStart(message) {
         if (clientGameReady || gameState.ui.hasStarted) {
-            deserializeState(message.state);
-            hydrateWaterState(message.state);
             sendStartAck();
             return;
         }
         if (gameStartInProgress) {
-            pendingClientSnapshot = message.state || pendingClientSnapshot;
+            receiveSnapshot(message.state);
             return;
         }
 
@@ -754,19 +810,26 @@ const Multiplayer = (() => {
         });
     }
 
-    function serializeState() {
+    function serializeState(includeWorld = true) {
         ensureWorldObjectIds();
+        const encodeUnit = includeWorld ? serializeUnit : unit => {
+            const state = serializeUnit(unit);
+            return UNIT_SNAPSHOT_FIELDS.map(field => state[field] ?? null);
+        };
         return {
+            sequence: ++snapshotSequence,
             resources: gameState.resources,
             resourceRates: gameState.resourceRates,
             population: gameState.population,
             upgrades: gameState.upgrades,
             modifiers: gameState.modifiers,
-            units: gameState.units.map(serializeUnit),
+            units: gameState.units.map(encodeUnit),
             buildings: gameState.buildings.map(serializeBuilding),
-            enemyUnits: gameState.enemyUnits.map(serializeUnit),
+            enemyUnits: gameState.enemyUnits.map(encodeUnit),
             enemyBuildings: gameState.enemyBuildings.map(serializeBuilding),
-            worldObjects: (gameState.worldObjects || []).map(serializeWorldObject),
+            worldObjects: includeWorld ? (gameState.worldObjects || []).map(serializeWorldObject) : undefined,
+            resourceAmounts: (gameState.worldObjects || [])
+                .filter(obj => obj.type === 'resource').map(obj => [obj.id, obj.amount]),
             gameTime: gameState.gameTime,
             currentAge: gameState.currentAge,
             gameOver: gameState.gameOver,
@@ -850,6 +913,7 @@ const Multiplayer = (() => {
 
     function deserializeState(state) {
         if (!state) return;
+        const wasGameOver = gameState.gameOver;
 
         gameState.resources = state.resources;
         gameState.resourceRates = state.resourceRates;
@@ -869,11 +933,23 @@ const Multiplayer = (() => {
         if (state.p2Upgrades) gameState.p2Upgrades = state.p2Upgrades;
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
         if (state.worldObjects) mergeWorldObjects(state.worldObjects);
+        if (state.resourceAmounts) {
+            const amounts = new Map(state.resourceAmounts);
+            for (const obj of gameState.worldObjects) {
+                if (amounts.has(obj.id)) obj.amount = amounts.get(obj.id);
+            }
+        }
 
         mergeEntityArray(gameState.units, state.units);
         mergeEntityArray(gameState.buildings, state.buildings);
         mergeEntityArray(gameState.enemyUnits, state.enemyUnits);
         mergeEntityArray(gameState.enemyBuildings, state.enemyBuildings);
+        const selectedIds = new Set(gameState.selectedUnits.map(unit => unit.id));
+        gameState.selectedUnits = getAllUnits().filter(unit => selectedIds.has(unit.id));
+        for (const unit of gameState.selectedUnits) unit.isSelected = true;
+        if (gameState.selectedBuilding) {
+            gameState.selectedBuilding = findBuildingById(gameState.selectedBuilding.id);
+        }
         relinkSnapshotReferences();
         if (typeof ensurePlayerEconomy === 'function') {
             ensurePlayerEconomy('player');
@@ -884,21 +960,42 @@ const Multiplayer = (() => {
             ensureUpgradeState('player2');
         }
         if (typeof syncAgeUiForLocalPlayer === 'function') syncAgeUiForLocalPlayer();
+        if (state.gameOver && !wasGameOver && typeof endGame === 'function') {
+            const survived = getBuildingsForPlayer('player2').some(building =>
+                building.type === 'town-center' && building.health > 0);
+            endGame(survived, survived ? 'Victory! The opposing command has fallen.' : 'Defeat! Your empire has fallen!');
+        }
     }
 
     function mergeEntityArray(localArr, remoteArr) {
         if (!remoteArr) return;
 
         const remoteMap = new Map();
-        for (const entity of remoteArr) remoteMap.set(entity.id, entity);
+        for (const row of remoteArr) {
+            const entity = Array.isArray(row)
+                ? Object.fromEntries(UNIT_SNAPSHOT_FIELDS.map((field, i) => [field, row[i]]))
+                : row;
+            remoteMap.set(entity.id, entity);
+        }
 
         for (let i = localArr.length - 1; i >= 0; i--) {
             const local = localArr[i];
             const remote = remoteMap.get(local.id);
             if (remote) {
+                if (clientGameReady && Number.isFinite(local.x) && remote.width == null) {
+                    const dx = remote.x - local.x;
+                    const dy = remote.y - local.y;
+                    const teleport = dx * dx + dy * dy > 256 * 256;
+                    local.__snapshotX = teleport ? remote.x : (local.__renderX ?? local.x);
+                    local.__snapshotY = teleport ? remote.y : (local.__renderY ?? local.y);
+                    local.__snapshotAt = performance.now();
+                }
                 Object.assign(local, remote);
                 remoteMap.delete(local.id);
             } else {
+                if (local._domGif) local._domGif.remove();
+                local._domGif = null;
+                local.target = local.targetResource = null;
                 localArr.splice(i, 1);
             }
         }
@@ -1147,11 +1244,28 @@ const Multiplayer = (() => {
         if (snapshotInterval) return;
         snapshotInterval = setInterval(() => {
             if (_role !== 'host' || !_connected) return;
+            const now = performance.now();
+            if (lastSnapshotSent - lastSnapshotAck >= 2 && now - lastSnapshotSentAt < 1000) return;
+            if (hasOpenDataChannel()) {
+                if ([...dataChannels.values()].some(channel => channel.readyState === 'open' &&
+                    channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES)) return;
+            } else if (ws?.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) return;
             try {
-                sendGameplayMessage({
+                const includeWorld = now - lastWorldSentAt >= 5000 ||
+                    lastWorldObjectCount !== gameState.worldObjects.length;
+                const state = serializeState(includeWorld);
+                const sent = sendGameplayMessage({
                     type: 'state-snapshot',
-                    state: serializeState()
+                    state
                 });
+                if (sent) {
+                    lastSnapshotSent = state.sequence;
+                    lastSnapshotSentAt = now;
+                    if (includeWorld) {
+                        lastWorldSentAt = now;
+                        lastWorldObjectCount = gameState.worldObjects.length;
+                    }
+                }
             } catch (err) {
                 console.error('[MP] Failed to send snapshot:', err);
             }
@@ -1168,8 +1282,7 @@ const Multiplayer = (() => {
     function createGameStartPayload() {
         return {
             type: 'game-start',
-            state: serializeState(),
-            worldObjects: gameState.worldObjects
+            state: serializeState()
         };
     }
 
@@ -1223,6 +1336,7 @@ const Multiplayer = (() => {
         broadcastGameStart,
         startBroadcasting,
         stopBroadcasting,
+        updateClient,
 
         get role() { return _role; },
         get connected() { return _connected; },

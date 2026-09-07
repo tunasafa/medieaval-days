@@ -3,45 +3,81 @@
  * calculation, input processing, game state updates, and rendering pipeline. Manages
  * camera position snapping, unit animation updates, and conditional tilemap rendering.
  */
-function gameLoop() {
-    const now = Date.now();
-    const rawDeltaTime = Math.min(80, Math.max(0, now - gameState.lastUpdate));
-    gameState.lastUpdate = now;
+const SIMULATION_STEP_MS = 1000 / 60;
+let __gameFrameId = null;
+let __gameFrameAt = null;
+let __simulationAccumulator = 0;
+let __gameBackgroundTimer = null;
+
+function scheduleGameFrame() {
+    if (gameState.gameOver) return;
+    if (document.hidden && typeof Multiplayer !== 'undefined' && Multiplayer.isHost) {
+        __gameBackgroundTimer = setTimeout(() => gameLoop(performance.now()), SIMULATION_STEP_MS);
+    } else {
+        __gameFrameId = requestAnimationFrame(gameLoop);
+    }
+}
+
+document.addEventListener('visibilitychange', () => {
+    if (__gameFrameAt === null || gameState.gameOver) return;
+    // rAF is suspended in hidden tabs; keep a hosting tab on a bounded timer.
+    gameLoop();
+});
+
+function gameLoop(timestamp) {
+    if (__gameFrameId !== null) cancelAnimationFrame(__gameFrameId);
+    if (__gameBackgroundTimer !== null) clearTimeout(__gameBackgroundTimer);
+    __gameFrameId = null;
+    __gameBackgroundTimer = null;
+    const now = Number.isFinite(timestamp) ? timestamp : performance.now();
+    if (!Number.isFinite(timestamp)) {
+        __gameFrameAt = now;
+        __simulationAccumulator = 0;
+    }
+    const rawDeltaTime = Math.min(100, Math.max(0, now - (__gameFrameAt ?? now)));
+    __gameFrameAt = now;
+    gameState.lastUpdate = Date.now();
     const uiPaused = !!gameState.ui?.modalOpen;
     // Multiplayer client skips all simulation — state comes from host snapshots
     const isClientMP = typeof Multiplayer !== 'undefined' && Multiplayer.isClient;
-    const deltaTime = (uiPaused || isClientMP) ? 0 : rawDeltaTime;
-    if (!uiPaused) {
-        if (!isClientMP) {
-            gameState.gameTime = (gameState.gameTime || 0) + deltaTime;
-        }
-        handleInput(); // Camera movement still runs on client
-    }
+    const isHostMP = typeof Multiplayer !== 'undefined' && Multiplayer.isHost;
+    const simulationPaused = (uiPaused && !isHostMP) || isClientMP;
+    const deltaTime = uiPaused && !isHostMP ? 0 : rawDeltaTime;
+    if (isClientMP) Multiplayer.updateClient(now);
+    if (!uiPaused) handleInput(rawDeltaTime);
     gameState.camera.x = Math.round(gameState.camera.x || 0);
     gameState.camera.y = Math.round(gameState.camera.y || 0);
-    if (!uiPaused && !isClientMP && typeof updateResearchQueues === 'function') {
-        updateResearchQueues(deltaTime);
+    if (simulationPaused) __simulationAccumulator = 0;
+    else __simulationAccumulator = Math.min(__simulationAccumulator + rawDeltaTime, SIMULATION_STEP_MS * 3);
+    // Bound catch-up work so a delayed frame cannot cause an endless backlog.
+    const simulationStartedAt = performance.now();
+    while (__simulationAccumulator + 0.001 >= SIMULATION_STEP_MS && !gameState.gameOver) {
+        __simulationAccumulator -= SIMULATION_STEP_MS;
+        gameState.gameTime = (gameState.gameTime || 0) + SIMULATION_STEP_MS;
+        if (typeof updateResearchQueues === 'function') updateResearchQueues(SIMULATION_STEP_MS);
+        updateUnits(SIMULATION_STEP_MS);
+        if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.update(SIMULATION_STEP_MS);
+        if (typeof AIManager !== 'undefined') AIManager.tick(SIMULATION_STEP_MS);
+        checkWinConditions();
+        if (performance.now() - simulationStartedAt >= 10) {
+            __simulationAccumulator %= SIMULATION_STEP_MS;
+            break;
+        }
     }
-    if (!uiPaused && !isClientMP) updateUnits(deltaTime);
-    if (!uiPaused && !isClientMP && typeof ProjectileSystem !== 'undefined') {
-        ProjectileSystem.update(deltaTime);
-    }
-    if (!uiPaused && !isClientMP && typeof ParticleSystem !== 'undefined') {
-        ParticleSystem.update(deltaTime);
-    }
-    if (!uiPaused && typeof FogOfWar !== 'undefined') {
+    if (typeof ParticleSystem !== 'undefined') ParticleSystem.update(deltaTime);
+    if ((!uiPaused || isHostMP) && typeof FogOfWar !== 'undefined') {
         FogOfWar.update();
     }
-    if (!uiPaused && !isClientMP && typeof AIManager !== 'undefined') {
-        AIManager.tick(deltaTime);
+    if (document.hidden && isHostMP) {
+        scheduleGameFrame();
+        return;
     }
     if (!uiPaused && tilemap && typeof tilemap.tickWaterAnimation === 'function') {
         tilemap.tickWaterAnimation(deltaTime);
     }
-    if (!uiPaused && !isClientMP) checkWinConditions();
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
-    const dpr = window.devicePixelRatio || 1;
+    const dpr = GAME_CONFIG.canvas.pixelRatio || Math.min(2, window.devicePixelRatio || 1);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
@@ -85,9 +121,7 @@ function gameLoop() {
     if (typeof updateTimedUI === 'function') {
         updateTimedUI(deltaTime);
     }
-    if (!gameState.gameOver) {
-        requestAnimationFrame(gameLoop);
-    }
+    scheduleGameFrame();
 }
 
 /**
@@ -95,9 +129,9 @@ function gameLoop() {
  * based on currently pressed keys, enforcing world boundaries to prevent camera from
  * moving outside the playable area. Uses configurable camera speed for smooth movement.
  */
-function handleInput() {
-    const cameraSpeed = 10;
-    const edgeSpeed = 12;
+function handleInput(deltaTime = SIMULATION_STEP_MS) {
+    const cameraSpeed = 10 * deltaTime / SIMULATION_STEP_MS;
+    const edgeSpeed = 12 * deltaTime / SIMULATION_STEP_MS;
     const edgeSize = 20;
     const zoom = gameState.zoomLevel || 1;
     const visibleWidth = GAME_CONFIG.canvas.width / zoom;

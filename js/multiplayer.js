@@ -1,10 +1,11 @@
 /**
  * Medieval Days client-side multiplayer networking.
  *
- * Architecture: WebRTC data channel with WebSocket signaling.
- * - The signaling server only introduces peers and relays SDP/ICE messages.
- * - The host runs the simulation and sends snapshots over WebRTC.
- * - The client renders host snapshots and sends player commands over WebRTC.
+ * Architecture: WebRTC data channel with WebSocket room relay fallback.
+ * - The host runs the simulation and sends snapshots.
+ * - WebRTC is preferred when the direct data channel opens.
+ * - The signaling server relays gameplay packets when WebRTC cannot connect.
+ * - The client renders host snapshots and sends player commands.
  */
 
 const Multiplayer = (() => {
@@ -15,19 +16,30 @@ const Multiplayer = (() => {
     let _roomId = '';
     let _signalUrl = '';
     let _connected = false;
+    let _relayReady = false;
+    let _serverRelaySupported = false;
     let snapshotInterval = null;
     let connectResolve = null;
     let connectReject = null;
     let connectTimer = null;
+    let gameStartInProgress = false;
+    let clientGameReady = false;
+    let pendingClientSnapshot = null;
+    let gameStartRetryInterval = null;
+    let gameStartRetryCount = 0;
 
     const peers = new Map();
     const dataChannels = new Map();
     const pendingCandidates = new Map();
     const remoteOwners = new Map();
+    const roomPeerIds = new Set();
+    const startAcks = new Set();
 
     const TICK_RATE = 15;
     const TICK_MS = Math.round(1000 / TICK_RATE);
     const CONNECT_TIMEOUT_MS = 22000;
+    const START_RETRY_MS = 1000;
+    const START_RETRY_LIMIT = 10;
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
     const MAX_SNAPSHOT_BUFFERED_BYTES = 900000;
     const CLIENT_PLAYER_SLOTS = ['player2'];
@@ -116,8 +128,25 @@ const Multiplayer = (() => {
         });
     }
 
+    function isSignalSocketOpen() {
+        return !!ws && ws.readyState === WebSocket.OPEN;
+    }
+
+    function hasOpenDataChannel(targetId = null) {
+        for (const [remoteId, channel] of dataChannels.entries()) {
+            if (targetId != null && String(remoteId) !== String(targetId)) continue;
+            if (channel.readyState === 'open') return true;
+        }
+        return false;
+    }
+
+    function hasRelayGameplayPeer() {
+        if (!_serverRelaySupported || !isSignalSocketOpen() || !_relayReady) return false;
+        return _role === 'host' ? roomPeerIds.size > 0 : _role === 'client';
+    }
+
     function updateConnectedFlag() {
-        _connected = [...dataChannels.values()].some(channel => channel.readyState === 'open');
+        _connected = hasOpenDataChannel() || hasRelayGameplayPeer();
         if (!_connected) stopBroadcasting();
         return _connected;
     }
@@ -157,23 +186,32 @@ const Multiplayer = (() => {
         }
         peers.delete(remoteId);
         pendingCandidates.delete(remoteId);
-        remoteOwners.delete(remoteId);
         updateConnectedFlag();
+    }
+
+    function stopGameStartRetries() {
+        if (gameStartRetryInterval) {
+            clearInterval(gameStartRetryInterval);
+            gameStartRetryInterval = null;
+        }
+        gameStartRetryCount = 0;
     }
 
     function closeAllPeers() {
         for (const remoteId of [...peers.keys()]) closePeer(remoteId);
         for (const remoteId of [...dataChannels.keys()]) closePeer(remoteId);
         pendingCandidates.clear();
+        remoteOwners.clear();
+        roomPeerIds.clear();
+        startAcks.clear();
+        stopGameStartRetries();
+        _relayReady = false;
         _connected = false;
     }
 
     function connect(optionsOrHost, roomOrPort, mode) {
         if (typeof WebSocket === 'undefined') {
             return Promise.reject(new Error('This browser does not support multiplayer rooms.'));
-        }
-        if (typeof RTCPeerConnection === 'undefined') {
-            return Promise.reject(new Error('This browser does not support browser multiplayer.'));
         }
 
         const options = normalizeConnectOptions(optionsOrHost, roomOrPort, mode);
@@ -235,6 +273,11 @@ const Multiplayer = (() => {
                 _role = null;
                 _playerId = null;
                 _roomId = '';
+                _relayReady = false;
+                _serverRelaySupported = false;
+                gameStartInProgress = false;
+                clientGameReady = false;
+                pendingClientSnapshot = null;
                 if (!wasManual) {
                     rejectConnection(new Error('Multiplayer server disconnected.'));
                     showMultiplayerNotice('Multiplayer server disconnected.');
@@ -265,6 +308,12 @@ const Multiplayer = (() => {
         _roomId = '';
         _signalUrl = '';
         _connected = false;
+        _relayReady = false;
+        _serverRelaySupported = false;
+        gameStartInProgress = false;
+        clientGameReady = false;
+        pendingClientSnapshot = null;
+        startAcks.clear();
         connectResolve = null;
         connectReject = null;
         manualDisconnect = false;
@@ -272,26 +321,56 @@ const Multiplayer = (() => {
 
     function handleSignalServerMessage(message) {
         switch (message.type) {
+            case 'connected':
+                _serverRelaySupported = !!message.capabilities?.relay || message.relay === true;
+                updateConnectedFlag();
+                break;
+
             case 'role-assigned':
                 _role = message.role;
                 _playerId = message.playerId;
                 _roomId = message.roomId || _roomId;
+                _relayReady = true;
                 if (_role === 'host') {
                     resolveConnection({ role: _role, playerId: _playerId, roomId: _roomId });
+                } else if (_role === 'client') {
+                    updateConnectedFlag();
+                    if (_serverRelaySupported) {
+                        resolveConnection({ role: _role, playerId: _playerId, roomId: _roomId });
+                    }
                 }
                 console.log(`[MP] Joined room ${_roomId} as ${_role}`);
                 break;
 
             case 'player-joined':
                 if (_role === 'host') {
+                    if (!claimRemoteOwner(message.playerId)) {
+                        sendRelayMessage({
+                            type: 'room-full',
+                            message: 'This match currently supports one friend.'
+                        }, message.playerId);
+                        closePeer(message.playerId);
+                        emitStatus('Room is full.', 'error');
+                        break;
+                    }
+                    roomPeerIds.add(message.playerId);
+                    updateConnectedFlag();
                     startOffer(message.playerId);
-                    emitStatus('Friend found. Connecting...', 'neutral');
-                    showMultiplayerNotice('Friend found. Connecting...');
+                    emitStatus(
+                        hasRelayGameplayPeer() ? 'Friend joined. Start Game is ready.' : 'Friend found. Connecting...',
+                        hasRelayGameplayPeer() ? 'success' : 'neutral'
+                    );
+                    showMultiplayerNotice('Friend joined the multiplayer room.');
+                    sendGameStartToPeerIfRunning(message.playerId);
                 }
                 break;
 
             case 'player-left':
+                roomPeerIds.delete(message.playerId);
+                remoteOwners.delete(message.playerId);
+                startAcks.delete(message.playerId);
                 closePeer(message.playerId);
+                updateConnectedFlag();
                 emitStatus('Friend left the room.', 'neutral');
                 showMultiplayerNotice('Friend left the multiplayer room.');
                 break;
@@ -306,6 +385,10 @@ const Multiplayer = (() => {
                 handlePeerSignal(message);
                 break;
 
+            case 'relay':
+                handleRelayMessage(message);
+                break;
+
             case 'error':
                 rejectConnection(new Error(message.message || 'Multiplayer server error.'));
                 emitStatus(message.message || 'Multiplayer server error.', 'error');
@@ -317,6 +400,7 @@ const Multiplayer = (() => {
     }
 
     function createPeer(remoteId, isOfferer) {
+        if (typeof RTCPeerConnection === 'undefined') return null;
         closePeer(remoteId);
         const peer = new RTCPeerConnection({ iceServers: ICE_SERVERS });
         peers.set(remoteId, peer);
@@ -327,7 +411,10 @@ const Multiplayer = (() => {
 
         peer.onconnectionstatechange = () => {
             if (peer.connectionState === 'failed') {
-                emitStatus('Connection failed.', 'error');
+                emitStatus(
+                    hasRelayGameplayPeer() ? 'Direct connection failed. Using relay.' : 'Connection failed.',
+                    hasRelayGameplayPeer() ? 'neutral' : 'error'
+                );
                 closePeer(remoteId);
             } else if (peer.connectionState === 'disconnected' || peer.connectionState === 'closed') {
                 closePeer(remoteId);
@@ -344,8 +431,19 @@ const Multiplayer = (() => {
     }
 
     async function startOffer(remoteId) {
+        if (typeof RTCPeerConnection === 'undefined') {
+            emitStatus(
+                hasRelayGameplayPeer()
+                    ? 'Friend joined through relay. Start Game is ready.'
+                    : 'This browser cannot create a direct multiplayer connection.',
+                hasRelayGameplayPeer() ? 'success' : 'error'
+            );
+            return;
+        }
+
         try {
             const peer = createPeer(remoteId, true);
+            if (!peer) return;
             const channel = peer.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true });
             registerDataChannel(remoteId, channel);
             const offer = await peer.createOffer();
@@ -358,11 +456,13 @@ const Multiplayer = (() => {
     }
 
     async function handlePeerSignal(message) {
+        if (typeof RTCPeerConnection === 'undefined') return;
         const remoteId = message.fromId;
         if (!remoteId || !message.data) return;
 
         let peer = peers.get(remoteId);
         if (!peer) peer = createPeer(remoteId, false);
+        if (!peer) return;
 
         try {
             if (message.data.description) {
@@ -387,8 +487,12 @@ const Multiplayer = (() => {
             }
         } catch (err) {
             console.error('[MP] Failed to apply WebRTC signal:', err);
-            emitStatus('Connection setup failed.', 'error');
-            rejectConnection(err);
+            if (hasRelayGameplayPeer()) {
+                emitStatus('Direct connection setup failed. Using relay.', 'neutral');
+            } else {
+                emitStatus('Connection setup failed.', 'error');
+                rejectConnection(err);
+            }
         }
     }
 
@@ -410,6 +514,8 @@ const Multiplayer = (() => {
                 emitStatus('Room is full.', 'error');
                 return;
             }
+            if (_role === 'host') roomPeerIds.add(remoteId);
+            if (_role === 'client') _relayReady = true;
             updateConnectedFlag();
             if (_role === 'client') {
                 resolveConnection({ role: _role, playerId: _playerId, roomId: _roomId });
@@ -421,6 +527,7 @@ const Multiplayer = (() => {
                 'success'
             );
             showMultiplayerNotice('Friend connected.');
+            sendGameStartToPeerIfRunning(remoteId);
         };
 
         channel.onmessage = event => {
@@ -437,18 +544,26 @@ const Multiplayer = (() => {
         channel.onclose = () => {
             dataChannels.delete(remoteId);
             updateConnectedFlag();
-            if (_role === 'host') emitStatus('Waiting for friend...', 'neutral');
+            if (_role === 'host' && hasRelayGameplayPeer()) {
+                emitStatus('Direct connection closed. Using relay.', 'neutral');
+            } else if (_role === 'host') {
+                emitStatus('Waiting for friend...', 'neutral');
+            }
         };
 
         channel.onerror = () => {
-            emitStatus('Connection error.', 'error');
+            emitStatus(
+                hasRelayGameplayPeer() ? 'Direct connection error. Using relay.' : 'Connection error.',
+                hasRelayGameplayPeer() ? 'neutral' : 'error'
+            );
         };
     }
 
-    function sendDataMessage(message) {
+    function sendDataMessage(message, targetId = null) {
         const payload = JSON.stringify(message);
         let sent = false;
-        for (const channel of dataChannels.values()) {
+        for (const [remoteId, channel] of dataChannels.entries()) {
+            if (targetId != null && String(remoteId) !== String(targetId)) continue;
             if (channel.readyState !== 'open') continue;
             if (message.type === 'state-snapshot' && channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
             channel.send(payload);
@@ -457,21 +572,62 @@ const Multiplayer = (() => {
         return sent;
     }
 
+    function sendRelayMessage(message, targetId = null) {
+        if (!_serverRelaySupported) return false;
+        if (!isSignalSocketOpen()) return false;
+        if (message.type === 'state-snapshot' && ws.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) return false;
+        return sendSignalServerMessage({
+            type: 'relay',
+            roomId: _roomId,
+            targetId,
+            data: message
+        });
+    }
+
+    function sendGameplayMessage(message, options = {}) {
+        const directSent = sendDataMessage(message, options.targetId);
+        if (options.alwaysRelay || !directSent) {
+            const relaySent = sendRelayMessage(message, options.targetId);
+            return directSent || relaySent;
+        }
+        return directSent;
+    }
+
+    function handleRelayMessage(message) {
+        if (!message.data || message.fromId === _playerId) return;
+        if (_role === 'host' && message.fromId) {
+            if (!remoteOwners.has(message.fromId) && !claimRemoteOwner(message.fromId)) {
+                sendRelayMessage({
+                    type: 'room-full',
+                    message: 'This match currently supports one friend.'
+                }, message.fromId);
+                return;
+            }
+            roomPeerIds.add(message.fromId);
+            updateConnectedFlag();
+        }
+        handleDataMessage(message.data, message.fromId || null);
+    }
+
     function handleDataMessage(message, remoteId = null) {
         switch (message.type) {
             case 'game-start':
                 if (_role === 'client') {
                     console.log('[MP] Received game-start from host. Initializing...');
-                    applyGameStart(message);
+                    receiveGameStart(message);
                 }
                 break;
 
             case 'state-snapshot':
-                if (_role === 'client') deserializeState(message.state);
+                if (_role === 'client') receiveSnapshot(message.state);
                 break;
 
             case 'command':
                 if (_role === 'host') executeRemoteCommand(message, remoteId);
+                break;
+
+            case 'start-ack':
+                if (_role === 'host') handleStartAck(remoteId);
                 break;
 
             case 'chat':
@@ -486,6 +642,57 @@ const Multiplayer = (() => {
             default:
                 break;
         }
+    }
+
+    function receiveSnapshot(state) {
+        if (!clientGameReady || gameStartInProgress) {
+            pendingClientSnapshot = state;
+            return;
+        }
+        deserializeState(state);
+    }
+
+    async function receiveGameStart(message) {
+        if (clientGameReady || gameState.ui.hasStarted) {
+            deserializeState(message.state);
+            hydrateWaterState(message.state);
+            sendStartAck();
+            return;
+        }
+        if (gameStartInProgress) {
+            pendingClientSnapshot = message.state || pendingClientSnapshot;
+            return;
+        }
+
+        gameStartInProgress = true;
+        try {
+            await applyGameStart(message);
+            clientGameReady = true;
+            if (pendingClientSnapshot) {
+                deserializeState(pendingClientSnapshot);
+                pendingClientSnapshot = null;
+            }
+            sendStartAck();
+            emitStatus('Joined match as Player 2.', 'success');
+        } catch (err) {
+            console.error('[MP] Failed to join host game:', err);
+            emitStatus('Could not join the host game.', 'error');
+            showMultiplayerNotice('Could not join the host game. Check the console for details.');
+        } finally {
+            gameStartInProgress = false;
+        }
+    }
+
+    function sendStartAck() {
+        sendGameplayMessage({ type: 'start-ack' });
+    }
+
+    function handleStartAck(remoteId) {
+        if (remoteId != null) startAcks.add(remoteId);
+        if (!remoteId || [...roomPeerIds].every(id => startAcks.has(id))) {
+            stopGameStartRetries();
+        }
+        emitStatus('Friend joined the match.', 'success');
     }
 
     async function applyGameStart(message) {
@@ -734,7 +941,7 @@ const Multiplayer = (() => {
 
     function sendCommand(command) {
         if (_role !== 'client' || !_connected) return;
-        sendDataMessage({ type: 'command', ...command });
+        sendGameplayMessage({ type: 'command', ...command });
     }
 
     function getOwnedCommandUnits(ids, owner, predicate = null) {
@@ -941,7 +1148,7 @@ const Multiplayer = (() => {
         snapshotInterval = setInterval(() => {
             if (_role !== 'host' || !_connected) return;
             try {
-                sendDataMessage({
+                sendGameplayMessage({
                     type: 'state-snapshot',
                     state: serializeState()
                 });
@@ -958,14 +1165,54 @@ const Multiplayer = (() => {
         }
     }
 
-    function broadcastGameStart() {
-        if (_role !== 'host' || !_connected) return;
-        console.log('[MP] Sending game-start over WebRTC...');
-        sendDataMessage({
+    function createGameStartPayload() {
+        return {
             type: 'game-start',
             state: serializeState(),
             worldObjects: gameState.worldObjects
+        };
+    }
+
+    function sendGameStartPayload(targetId = null) {
+        console.log('[MP] Sending game-start to client...');
+        return sendGameplayMessage(createGameStartPayload(), {
+            targetId,
+            alwaysRelay: true
         });
+    }
+
+    function startGameStartRetries(targetId = null) {
+        if (gameStartRetryInterval) return;
+        gameStartRetryCount = 0;
+        gameStartRetryInterval = setInterval(() => {
+            if (_role !== 'host' || !_connected) {
+                stopGameStartRetries();
+                return;
+            }
+            const allAcked = [...roomPeerIds].every(id => startAcks.has(id));
+            if (allAcked || gameStartRetryCount >= START_RETRY_LIMIT) {
+                stopGameStartRetries();
+                return;
+            }
+            gameStartRetryCount += 1;
+            sendGameStartPayload(targetId);
+        }, START_RETRY_MS);
+    }
+
+    function sendGameStartToPeerIfRunning(remoteId) {
+        if (_role !== 'host' || !remoteId || !gameState.ui?.hasStarted) return;
+        startAcks.delete(remoteId);
+        sendGameStartPayload(remoteId);
+        startGameStartRetries(remoteId);
+        startBroadcasting();
+    }
+
+    function broadcastGameStart() {
+        updateConnectedFlag();
+        if (_role !== 'host' || !_connected) return;
+        startAcks.clear();
+        sendGameStartPayload();
+        startGameStartRetries();
         startBroadcasting();
     }
 

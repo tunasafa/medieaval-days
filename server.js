@@ -5,8 +5,10 @@
  *   npm install
  *   npm run server
  *
- * The server does not run game logic and does not relay gameplay traffic.
- * It only places players in rooms and forwards WebRTC offer/answer/ICE messages.
+ * The server does not run game logic.
+ * It places players in rooms, forwards WebRTC offer/answer/ICE messages, and
+ * relays gameplay packets as a fallback when direct browser-to-browser traffic
+ * cannot be established over the public internet.
  */
 
 const http = require('http');
@@ -165,10 +167,58 @@ function relaySignal(ws, message) {
     });
 }
 
+function relayRoomMessage(ws, message) {
+    const info = clients.get(ws);
+    if (!info || !info.roomId) return;
+    const room = rooms.get(info.roomId);
+    if (!room) return;
+
+    if (!message.data || typeof message.data !== 'object') {
+        send(ws, { type: 'error', message: 'Bad relay message.' });
+        return;
+    }
+
+    const relay = {
+        type: 'relay',
+        roomId: info.roomId,
+        fromId: info.id,
+        data: message.data
+    };
+
+    if (info.role === 'host') {
+        if (message.targetId != null) {
+            const target = room.clients.get(Number(message.targetId));
+            if (target) {
+                send(target, relay);
+            } else {
+                send(ws, { type: 'error', message: 'Relay target is no longer available.' });
+            }
+            return;
+        }
+
+        for (const client of room.clients.values()) {
+            send(client, relay);
+        }
+        return;
+    }
+
+    if (info.role === 'client') {
+        if (room.host && room.host.readyState === WebSocket.OPEN) {
+            send(room.host, relay);
+        } else {
+            send(ws, { type: 'host-disconnected', roomId: info.roomId });
+        }
+    }
+}
+
 wss.on('connection', ws => {
     const playerId = nextPlayerId++;
     clients.set(ws, { id: playerId, roomId: null, role: null });
-    send(ws, { type: 'connected', playerId });
+    send(ws, {
+        type: 'connected',
+        playerId,
+        capabilities: { relay: true }
+    });
 
     ws.on('message', raw => {
         let message;
@@ -186,6 +236,10 @@ wss.on('connection', ws => {
 
             case 'signal':
                 relaySignal(ws, message);
+                break;
+
+            case 'relay':
+                relayRoomMessage(ws, message);
                 break;
 
             default:

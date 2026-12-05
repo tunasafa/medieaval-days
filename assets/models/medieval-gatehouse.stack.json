@@ -1,0 +1,18 @@
+{
+  "sliceWidth": 65,
+  "sliceDepth": 23,
+  "columns": 8,
+  "sliceCount": 57,
+  "origin": [
+    -32,
+    0,
+    -11
+  ],
+  "voxelSize": 0.08,
+  "elevation": 60,
+  "yaw": 25,
+  "spritePivot": [
+    31,
+    39
+  ]
+}

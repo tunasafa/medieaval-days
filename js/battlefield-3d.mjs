@@ -14,10 +14,15 @@ const chunks = new Map();
 const visionTexture = { value: null };
 const worldSize = new THREE.Vector2(16000, 16000);
 const projected = new THREE.Vector3();
-const pitchRange = [0.46, 1.42];
 const elevations = [];
-let yaw = 0.30;
-let pitch = 1.05;
+const viewSettings = GAME_CONFIG.battlefieldView;
+const radians = THREE.MathUtils.degToRad;
+const restingYaw = radians(viewSettings.heading);
+const restingPitch = radians(viewSettings.elevation);
+const minPitch = radians(viewSettings.minElevation);
+const maxPitch = radians(viewSettings.maxElevation);
+let yaw = restingYaw;
+let pitch = restingPitch;
 let renderer = null;
 let permanentlyUnavailable = false;
 let tiles = null;
@@ -31,7 +36,9 @@ let visionVersion = -1;
 let visibilityPixels;
 let focusX = 0;
 let focusY = 0;
-let viewRadius = 0;
+let terrainHalfWidth = 0;
+let terrainHalfHeight = 0;
+let groundHalfDepth = 0;
 let hoverPoint = null;
 let hoveredUnit = null;
 
@@ -178,7 +185,11 @@ function updateCamera() {
     const halfHeight = height / (2 * zoom);
     focusX = gameState.camera.x + halfWidth;
     focusY = gameState.camera.y + halfHeight;
-    viewRadius = Math.hypot(halfWidth, halfHeight / Math.sin(pitch)) + 370;
+    groundHalfDepth = halfHeight / Math.sin(pitch);
+    const across = Math.abs(Math.cos(yaw));
+    const along = Math.abs(Math.sin(yaw));
+    terrainHalfWidth = across * halfWidth + along * groundHalfDepth + 250;
+    terrainHalfHeight = along * halfWidth + across * groundHalfDepth + 250;
     camera.left = -halfWidth;
     camera.right = halfWidth;
     camera.top = halfHeight;
@@ -225,10 +236,10 @@ function updateTerrain() {
     }
     for (const mesh of chunks.values()) mesh.visible = false;
     const size = RiverValley.chunkSize;
-    const startX = Math.max(0, Math.floor((focusX - viewRadius) / size) * size);
-    const startY = Math.max(0, Math.floor((focusY - viewRadius) / size) * size);
-    for (let y = startY; y <= Math.min(worldSize.y, focusY + viewRadius); y += size) {
-        for (let x = startX; x <= Math.min(worldSize.x, focusX + viewRadius); x += size) {
+    const startX = Math.max(0, Math.floor((focusX - terrainHalfWidth) / size) * size);
+    const startY = Math.max(0, Math.floor((focusY - terrainHalfHeight) / size) * size);
+    for (let y = startY; y <= Math.min(worldSize.y, focusY + terrainHalfHeight); y += size) {
+        for (let x = startX; x <= Math.min(worldSize.x, focusX + terrainHalfWidth); x += size) {
             const key = `${x},${y}`;
             const mesh = chunks.get(key) || addGroundChunk(x, y);
             mesh.visible = true;
@@ -260,13 +271,14 @@ function updateVision() {
 }
 
 function onScreen(x, y, margin = 0) {
-    return Math.abs(x - focusX) <= viewRadius + margin && Math.abs(y - focusY) <= viewRadius + margin;
+    return Math.abs(x - focusX) <= terrainHalfWidth + margin && Math.abs(y - focusY) <= terrainHalfHeight + margin;
 }
 
 function submit(key, geometry, entity, x, y, z, direction = 0, scale = [1, 1, 1]) {
     let batch = batches.get(key);
     if (!batch) {
         batch = new THREE.InstancedMesh(geometry(), modelMaterial, 768);
+        batch.geometry.computeBoundingBox();
         batch.count = 0;
         batch.frustumCulled = false;
         batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -281,10 +293,21 @@ function submit(key, geometry, entity, x, y, z, direction = 0, scale = [1, 1, 1]
     transform.updateMatrix();
     batch.userData.entities[batch.count] = entity;
     batch.setMatrixAt(batch.count++, transform.matrix);
+    return batch.geometry.boundingBox.max.y * scale[1];
 }
 
 function styleFor(entity) {
     return factionStyle(getFactionConfig(entity.player)?.assetFolder);
+}
+
+function sceneryScale(object) {
+    const name = object.spriteName;
+    const variance = Math.sqrt(object.width / 124);
+    if (name.startsWith('tree') || name.startsWith('wood') || name === 'food3') {
+        return THREE.MathUtils.clamp(variance * 1.16, 1.04, 1.5);
+    }
+    if (name === 'food2' || name === 'food4') return variance * 1.22;
+    return THREE.MathUtils.clamp(variance, 0.76, 1.22);
 }
 
 function getBuildingMesh(building, style) {
@@ -341,7 +364,7 @@ function drawEntities(now) {
             const width = vertical ? object.width : object.height;
             submit(`bridge:${length}:${width}`, () => bridgeModel(length, width), null, x, 0, z, vertical ? Math.PI / 2 : 0);
         } else if (object.spriteName && (object.type === 'decoration' || (object.type === 'resource' && object.amount > 0))) {
-            const size = Math.max(0.55, object.width / 124);
+            const size = sceneryScale(object);
             submit(`prop:${object.spriteName}`, () => propModel(object.spriteName), object, x,
                 RiverValley.elevation(x, z), z, (Number(object.id) % 12 || 0) * 0.27, [size, size, size]);
         }
@@ -355,10 +378,10 @@ function drawEntities(now) {
         const progress = building.underConstruction ? 0.19 + getConstructionProgressPct(building) / 125 : 1;
         const key = `building:${style}:${building.type}:${building.width}:${building.height}`;
         const height = RiverValley.elevation(x, z);
-        submit(key, () => getBuildingMesh(building, style), building, x, height, z, 0, [1, progress, 1]);
+        const modelHeight = submit(key, () => getBuildingMesh(building, style), building, x, height, z, 0, [1, progress, 1]);
         const research = getActiveResearchForBuilding(building);
         if (building.isSelected || building.underConstruction || building.health < building.maxHealth || research) {
-            surfaces.push({ entity: building, x, z, height, building: true, research });
+            surfaces.push({ entity: building, x, z, height, modelHeight, building: true, research });
         }
     }
     for (const unit of getAllUnits()) {
@@ -371,7 +394,7 @@ function drawEntities(now) {
         const key = `unit:${style}:${unit.type}:${pose}`;
         const vessel = GAME_CONFIG.units[unit.type]?.vessel;
         const height = vessel ? Math.sin(now / 580 + x / 100) * 0.8 : RiverValley.elevation(x, z);
-        submit(key, () => unitModel(unit.type, style, pose), unit, x, height, z, unit.__modelYaw);
+        const modelHeight = submit(key, () => unitModel(unit.type, style, pose), unit, x, height, z, unit.__modelYaw);
         if (!vessel && unitShadows.count < unitShadows.instanceMatrix.count) {
             const size = unit.type === 'catapult' || unit.type === 'ballista' ? 77 : 37;
             transform.position.set(x, height + 0.7, z);
@@ -381,15 +404,15 @@ function drawEntities(now) {
             unitShadows.setMatrixAt(unitShadows.count++, transform.matrix);
         }
         if (hoverPoint && !gameState.placingBuilding && !gameState.isSelecting) {
-            const body = project(x, z, height + 32);
+            const body = project(x, z, height + (modelHeight || 60) * 0.53);
             const distance = (body.x - hoverPoint.x) ** 2 + (body.y - hoverPoint.y) ** 2;
             if (distance < hoverDistance) {
                 hoverDistance = distance;
-                hoveredUnit = { unit, x, z, height };
+                hoveredUnit = { unit, x, z, height: height + (modelHeight || 60) + 10 };
             }
         }
         if (unit.isSelected || unit.health < getEffectiveUnitConfig(unit).maxHealth) {
-            surfaces.push({ entity: unit, x, z, height, building: false });
+            surfaces.push({ entity: unit, x, z, height, modelHeight, building: false });
         }
     }
     for (const batch of batches.values()) {
@@ -441,7 +464,7 @@ function project(x, y, height = RiverValley.elevation(x, y)) {
 
 function drawOverlay(ctx) {
     const zoom = gameState.zoomLevel || 1;
-    for (const { entity, x, z, height, building, research } of surfaces) {
+    for (const { entity, x, z, height, modelHeight, building, research } of surfaces) {
         if (entity.isSelected && !building) {
             const marker = project(x, z, height + 2);
             ctx.beginPath();
@@ -461,7 +484,7 @@ function drawOverlay(ctx) {
             ctx.fillStyle = '#d7eaa1';
             ctx.fillRect(to.x - 2, to.y - 7, 5, 9);
         }
-        const h = building ? Math.min(entity.width, entity.height) * 0.39 : 75;
+        const h = (modelHeight || 60) + 10;
         const marker = project(x, z, height + h);
         const width = building ? 52 : 30;
         const max = entity.maxHealth || (building ? getBuildingConfig(entity.type).maxHealth : getEffectiveUnitConfig(entity).maxHealth);
@@ -492,7 +515,7 @@ function drawOverlay(ctx) {
         onScreen(x, y) && FogOfWar.isVisible(x, y) ? project(x, y, RiverValley.elevation(x, y) + 22) : null);
     if (hoveredUnit) {
         const { unit, x, z, height } = hoveredUnit;
-        const marker = project(x, z, height + 87);
+        const marker = project(x, z, height);
         const role = unit.type === 'villager' ? 'Worker' : displayName(unit.type);
         const text = `${getFactionName(unit)} · ${role}`;
         ctx.save();
@@ -557,13 +580,51 @@ function entityAt(x, y) {
 
 function rotate(horizontal, vertical = 0) {
     yaw = (yaw + horizontal) % (2 * Math.PI);
-    pitch = Math.max(pitchRange[0], Math.min(pitchRange[1], pitch + vertical));
+    pitch = Math.max(minPitch, Math.min(maxPitch, pitch + vertical));
+}
+
+function zoomAt(screenX, screenY, zoom) {
+    const previous = gameState.zoomLevel;
+    if (zoom === previous) return;
+    const halfWidth = GAME_CONFIG.canvas.width / 2;
+    const halfHeight = GAME_CONFIG.canvas.height / 2;
+    const delta = 1 / previous - 1 / zoom;
+    // At a fixed orthographic angle this offset holds at every terrain height.
+    const shift = panVector((screenX - halfWidth) * delta, (screenY - halfHeight) * delta / Math.sin(pitch));
+    gameState.zoomLevel = zoom;
+    gameState.camera.x += halfWidth * delta + shift.x;
+    gameState.camera.y += halfHeight * delta + shift.y;
+    clampCameraToBounds();
+}
+
+function resetView() {
+    updateCamera();
+    yaw = restingYaw;
+    pitch = restingPitch;
+    gameState.zoomLevel = getBattlefieldZoomRange().min;
+    gameState.camera.x = focusX - GAME_CONFIG.canvas.width / (2 * gameState.zoomLevel);
+    gameState.camera.y = focusY - GAME_CONFIG.canvas.height / (2 * gameState.zoomLevel);
+    clampCameraToBounds();
 }
 
 function panVector(x, y) {
     return { x: x * Math.cos(yaw) + y * Math.sin(yaw), y: -x * Math.sin(yaw) + y * Math.cos(yaw) };
 }
 
+function screenPanVector(x, y) {
+    const zoom = gameState.zoomLevel;
+    return panVector(x / zoom, y / (zoom * Math.sin(pitch)));
+}
+
+function groundViewCorners() {
+    updateCamera();
+    return [[camera.left, -groundHalfDepth], [camera.right, -groundHalfDepth],
+        [camera.right, groundHalfDepth], [camera.left, groundHalfDepth]].map(([x, y]) => {
+        const offset = panVector(x, y);
+        return { x: focusX + offset.x, y: focusY + offset.y };
+    });
+}
+
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
-    screenToWorld, entityAt, rotate, panVector,
+    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewCorners,
     active: () => !!renderer, setHoverPoint: point => { hoverPoint = point; } };

@@ -15,7 +15,7 @@ async function initGame() {
 
     // Now create world objects (water/resources) with knowledge of existing buildings
     createWorldObjects();
-    if (typeof RiverValley !== 'undefined' && RiverValley.active()) gameState.zoomLevel = RiverValley.openingZoom;
+    gameState.zoomLevel = getBattlefieldZoomRange().min;
 
     // Initialize tilemap system after world objects are created
     console.log('Initializing tilemap system...');
@@ -30,12 +30,11 @@ async function initGame() {
         enforceLandForWorldObjects();
     }
 
-    // Create enemy base after water, so it can adapt to river placement
-    createEnemyBase();
     // Build the navigation grid before placing units so spawn validation can
     // reject positions A* would not be able to route out of. It is rebuilt again
     // below once every late terrain adjustment has settled.
     initializePathfinding();
+    createEnemyBase();
     createInitialUnits();
     // Ensure water does not overlap buildings or units by re-marking after spawns
     if (tilemap && gameState && gameState.worldObjects) {
@@ -252,38 +251,9 @@ function createWorldObjectsLegacyRects() {
 function createStartingVillagerForTownCenter(playerTC) {
     if (!playerTC) return;
 
-    // Reuse the exact spawn validation spawnUnit() uses. Rolling a bespoke
-    // ring here is what left the starting villager parked in the tight band
-    // against the town center, where it is legal to stand but impossible to
-    // path out of — it would sit selected but unresponsive to Move orders.
     const owner = playerTC.player || 'player';
-    const centerX = playerTC.x + playerTC.width / 2;
-    const centerY = playerTC.y + playerTC.height / 2;
-
-    let spawnPosition = typeof findSpawnPointNearBuilding === 'function'
-        ? findSpawnPointNearBuilding(playerTC, 'villager')
-        : null;
-
-    if (!spawnPosition) {
-        const clearance = typeof getSpawnClearance === 'function'
-            ? getSpawnClearance('villager')
-            : 49;
-        const ringRadius = Math.max(playerTC.width, playerTC.height) / 2 + clearance;
-        for (let radius = ringRadius; radius <= ringRadius + 400 && !spawnPosition; radius += 24) {
-            for (let i = 0; i < 24; i++) {
-                const theta = (i / 24) * Math.PI * 2;
-                const tx = centerX + Math.cos(theta) * radius;
-                const ty = centerY + Math.sin(theta) * radius;
-                if (isValidSpawnPosition(tx, ty, 'villager', { x: centerX, y: centerY })) {
-                    spawnPosition = { x: tx, y: ty };
-                    break;
-                }
-            }
-        }
-        if (!spawnPosition) {
-            spawnPosition = { x: centerX, y: centerY + ringRadius };
-        }
-    }
+    const spawnPosition = findSpawnPointNearBuilding(playerTC, 'villager');
+    if (!spawnPosition) return;
 
     const unit = {
         id: generateId(),

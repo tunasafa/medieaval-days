@@ -62,6 +62,51 @@ test('canvas resizing uses the content box and bounds high-DPI work', () => {
     assert.equal(canvas.style.width,'350px');
 });
 
+test('battlefield resizing preserves the camera focus and zoom relative to the overview', () => {
+    const canvas = { parentElement: { clientWidth: 380, clientHeight: 535 }, style: {} };
+    const context = load(['js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/event-listeners.js'], {
+        document: { getElementById: () => canvas }, window: { devicePixelRatio: 2 }
+    });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.canvas, { width: 1018, height: 711 });
+        gameState.waterLayout = RiverValley.layout;
+        gameState.ui.hasStarted = true;
+        gameState.zoomLevel = getBattlefieldZoomRange().min * 1.2;
+        gameState.camera = { x: 7000, y: 6800 };
+        const focus = () => ({ x: gameState.camera.x + GAME_CONFIG.canvas.width / (2 * gameState.zoomLevel),
+            y: gameState.camera.y + GAME_CONFIG.canvas.height / (2 * gameState.zoomLevel) });
+        const before = focus();
+        resizeCanvas();
+        return { before, after: focus(), relative: gameState.zoomLevel / getBattlefieldZoomRange().min };
+    })())`, context));
+    assert.ok(Math.hypot(result.before.x - result.after.x, result.before.y - result.after.y) < 0.001);
+    assert.ok(Math.abs(result.relative - 1.2) < 0.001);
+});
+
+test('edge scrolling follows the inset battlefield and stays off outside its playable area', () => {
+    const canvas = { getBoundingClientRect: () => ({ left: 80, top: 150, width: 900, height: 500 }) };
+    const context = load(['js/config.js', 'js/game-state.js', 'js/game-loop.js'], {
+        document: { addEventListener: () => {}, getElementById: () => canvas },
+        window: { innerWidth: 1400, innerHeight: 900 }
+    });
+    const moves = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        gameState.ui.modalOpen = null;
+        const pan = (mouseX, mouseY, mouseOverBattlefield = true) => {
+            gameState.camera = { x: 4000, y: 4000 };
+            Object.assign(gameState.input, { mouseX, mouseY, mouseOverBattlefield });
+            handleInput();
+            return [gameState.camera.x - 4000, gameState.camera.y - 4000];
+        };
+        const active = [[84, 400], [976, 400], [530, 154], [530, 646]].map(([x, y]) => pan(x, y));
+        const inactive = [pan(530, 400), pan(2, 400), pan(1398, 400), pan(982, 400), pan(976, 400, false)];
+        gameState.settings.edgeScrolling = false;
+        inactive.push(pan(84, 400));
+        return { active, inactive };
+    })())`, context));
+    assert.deepEqual(moves.active, [[-12, 0], [12, 0], [0, -12], [0, 12]]);
+    assert.ok(moves.inactive.every(([x, y]) => x === 0 && y === 0));
+});
+
 test('River Valley cliff footprints block movement and placement while the ramp stays open', () => {
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/water-shape.js',
@@ -100,9 +145,14 @@ test('River Valley routes through the castle gate and uses exact points around i
         const nextGoal = { x:1595, y:1698 };
         const repeatedCell = findPath(start.x + 1, start.y, nextGoal.x, nextGoal.y, probe.type);
         const around = findPath(1600, 1700, 1030, 1680, probe.type);
-        return { open, wall, gate, repeatedCell, around: around?.length,
-            safe: around?.slice(1).every((point,i) => pathfinder.hasTerrainFootprintLineOfSight(
-              around[i].x, around[i].y, point.x, point.y, probe.type)) };
+        const safe = around?.slice(1).every((point,i) => pathfinder.hasTerrainFootprintLineOfSight(
+            around[i].x, around[i].y, point.x, point.y, probe.type));
+        const size = GAME_CONFIG.buildings.townCenter;
+        Object.assign(gameState.buildings[0], { width: size.width, height: size.height });
+        updatePathfindingGrid();
+        const smallerGate = findPath(1000 + size.width * 0.5, 980 + size.height * 0.92,
+            1000 + size.width * 0.50, 980 + size.height * 0.61, probe.type);
+        return { open, wall, gate, repeatedCell, around: around?.length, safe, smallerGate: smallerGate?.length };
     })())`, context);
     const actual = JSON.parse(result);
     assert.equal(actual.open, true);
@@ -111,6 +161,7 @@ test('River Valley routes through the castle gate and uses exact points around i
     assert.deepEqual(actual.repeatedCell, [{ x: 1604, y: 2122 }, { x: 1595, y: 1698 }]);
     assert.ok(actual.around > 2);
     assert.equal(actual.safe, true);
+    assert.equal(actual.smallerGate, 2);
 });
 
 test('suspended audio does not accumulate scheduled sound nodes', () => {
@@ -135,14 +186,16 @@ test('rapid entity creation does not collide and surplus housing survives the po
     assert.equal(vm.runInContext('gameState.population.max', context), 155);
 });
 
-test('four hours of reinforcements stay capped and losses open space for later waves', () => {
-    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/ai.js'], {
-        isPointInRoundedRectangle:() => false, isPointInWater:() => false, showNotification:() => {}
+test('four hours of reinforcements deploy in front, stay capped, and replace losses', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/units.js', 'js/ai.js'], {
+        tilemap:null, showNotification:() => {}
     });
     vm.runInContext(`gameState.buildings.push({id:1, player:'player',type:'town-center',x:2000,y:2000,width:100,height:100});
         gameState.enemyBuildings.push({id:2,player:'enemy-1',type:'town-center',x:6000,y:6000,width:100,height:100});
+        createEnemyBase();
         for(let minute=0;minute<240;minute++) AIManager.tick(60000);`, context);
     assert.equal(vm.runInContext('gameState.enemyUnits.length', context), 120);
+    assert.equal(vm.runInContext('gameState.enemyUnits.every(unit => unit.y > 6100)', context), true);
     vm.runInContext('gameState.enemyUnits.splice(0,10); AIManager.tick(60000)', context);
     assert.equal(vm.runInContext('gameState.enemyUnits.length', context), 120);
 });

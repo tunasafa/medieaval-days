@@ -31,6 +31,7 @@ const Multiplayer = (() => {
     let lastReceivedSnapshot = -1;
     let lastSnapshotAck = 0;
     let lastSnapshotSent = 0;
+    let lastSnapshotWasFinal = false;
     let lastSnapshotSentAt = 0;
     let lastWorldSentAt = -Infinity;
     let lastWorldObjectCount = -1;
@@ -211,6 +212,7 @@ const Multiplayer = (() => {
     function closeAllPeers() {
         lastReceivedSnapshot = -1;
         lastSnapshotAck = lastSnapshotSent = snapshotSequence = 0;
+        lastSnapshotWasFinal = false;
         lastWorldSentAt = -Infinity;
         lastWorldObjectCount = -1;
         for (const remoteId of [...peers.keys()]) closePeer(remoteId);
@@ -652,7 +654,7 @@ const Multiplayer = (() => {
             case 'snapshot-ack':
                 if (_role === 'host' && Number.isSafeInteger(message.sequence)) {
                     lastSnapshotAck = Math.max(lastSnapshotAck, Math.min(lastSnapshotSent, message.sequence));
-                    if (gameState.gameOver && lastSnapshotAck === lastSnapshotSent) stopBroadcasting();
+                    if (lastSnapshotWasFinal && lastSnapshotAck === lastSnapshotSent) stopBroadcasting();
                 }
                 break;
 
@@ -758,7 +760,6 @@ const Multiplayer = (() => {
         if (message.worldObjects) gameState.worldObjects = message.worldObjects;
         deserializeState(message.state);
         hydrateWaterState(message.state);
-        if (typeof RiverValley !== 'undefined' && RiverValley.active()) gameState.zoomLevel = RiverValley.openingZoom;
 
         document.body.classList.remove('menu-open');
         const mainMenu = document.getElementById('main-menu');
@@ -776,6 +777,7 @@ const Multiplayer = (() => {
         }
 
         if (typeof resizeCanvas === 'function') resizeCanvas();
+        gameState.zoomLevel = getBattlefieldZoomRange().min;
         if (typeof initTilemap === 'function') await initTilemap();
         if (tilemap && gameState.worldObjects) tilemap.markWaterAreas(gameState.worldObjects);
         if (typeof initializePathfinding === 'function') initializePathfinding();
@@ -1261,6 +1263,7 @@ const Multiplayer = (() => {
                 });
                 if (sent) {
                     lastSnapshotSent = state.sequence;
+                    lastSnapshotWasFinal = state.gameOver;
                     lastSnapshotSentAt = now;
                     if (includeWorld) {
                         lastWorldSentAt = now;

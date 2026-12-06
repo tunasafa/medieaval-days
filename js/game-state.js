@@ -40,7 +40,7 @@ const gameState = {
     input: {
         mouseX: 0,
         mouseY: 0,
-        mouseInsideWindow: false
+        mouseOverBattlefield: false
     },
     ui: {
         idleVillagers: [],

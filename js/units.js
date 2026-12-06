@@ -1702,64 +1702,6 @@ function hasLOSForUnit(x0, y0, x1, y1, unit) {
     return true;
 }
 
-// Compute minimum outward clearance from a building edge along a given side
-// side: 'top' | 'right' | 'bottom' | 'left'
-function computeSideMinClearance(building, unitType, side) {
-    // Probe at least as deep as a spawn needs to be legal, otherwise every side
-    // reports the same saturated depth and the "prefer the roomiest side" sort
-    // below degenerates into a tie.
-    const minProbeDepth = Math.ceil(getSpawnClearance(unitType) * 1.5);
-    const stepAlong = 8; // sample along the side every 8px
-    const stepOut = 4; // step outward when probing clearance
-    let minClear = Infinity;
-    const dummyUnit = { type: unitType };
-
-    if (side === 'top' || side === 'bottom') {
-        const yEdge = side === 'top' ? building.y : (building.y + building.height);
-        const outSign = side === 'top' ? -1 : 1;
-        for (let x = building.x + 4; x <= building.x + building.width - 4; x += stepAlong) {
-            let depth = 0;
-            // probe outward until blocked or reaching minProbeDepth
-            while (depth <= minProbeDepth) {
-                const px = x;
-                const py = yEdge + outSign * (1 + depth);
-                // keep within world
-                if (px < 0 || py < 0 || px >= GAME_CONFIG.world.width || py >= GAME_CONFIG.world.height) break;
-                if (!validateTerrainMovement(dummyUnit, px, py)) break;
-                depth += stepOut;
-            }
-            minClear = Math.min(minClear, depth);
-        }
-    } else {
-        const xEdge = side === 'left' ? building.x : (building.x + building.width);
-        const outSign = side === 'left' ? -1 : 1;
-        for (let y = building.y + 4; y <= building.y + building.height - 4; y += stepAlong) {
-            let depth = 0;
-            while (depth <= minProbeDepth) {
-                const px = xEdge + outSign * (1 + depth);
-                const py = y;
-                if (px < 0 || py < 0 || px >= GAME_CONFIG.world.width || py >= GAME_CONFIG.world.height) break;
-                if (!validateTerrainMovement(dummyUnit, px, py)) break;
-                depth += stepOut;
-            }
-            minClear = Math.min(minClear, depth);
-        }
-    }
-    if (!isFinite(minClear)) return 0;
-    return minClear;
-}
-
-function getAllowedSpawnSides(building, unitType) {
-    const minRequired = Math.ceil(getSpawnClearance(unitType));
-    const sides = ['top', 'right', 'bottom', 'left'];
-    const allowed = [];
-    for (const s of sides) {
-        const clear = computeSideMinClearance(building, unitType, s);
-        if (clear >= minRequired) allowed.push(s);
-    }
-    return allowed;
-}
-
 // Minimum distance a spawn must keep from any building edge. It is not enough to
 // merely satisfy validateTerrainMovement(): the A* grid quantises clearance to
 // whole cells, so a unit can sit at a legal-but-tight offset whose grid cell is
@@ -1847,60 +1789,24 @@ function isValidSpawnPosition(x, y, unitType, buildingCenter) {
     return true;
 }
 
-// Search along building borders with outward offsets to find a safe spawn location
+// Deploy beyond the front of the model, starting on the door or gate's centerline.
 function findSpawnPointNearBuilding(building, unitType) {
-    building = buildingInteractionBounds(building);
-    const center = { x: building.x + building.width / 2, y: building.y + building.height / 2 };
-    const sides = ['top', 'right', 'bottom', 'left'];
-    // Prefer sides with larger clearance
-    const byClear = sides.map(s => ({ side: s, clear: computeSideMinClearance(building, unitType, s) }))
-        .sort((a, b) => b.clear - a.clear)
-        .map(e => e.side);
-    const stepAlong = 8;
-    const pad = 6; // avoid exact corners
-    // Start at the real minimum safe distance rather than a hardcoded 18px. The
-    // old first ring sat 1px inside the terrain radius and on an unwalkable A*
-    // cell, so the very first spawn attempt usually "succeeded" into a pocket the
-    // unit could never path out of.
-    const minOffset = Math.ceil(getSpawnClearance(unitType)) + 2;
-    const offsets = [];
-    for (let off = minOffset; off <= minOffset + 200; off += 12) offsets.push(off);
-
-    for (const off of offsets) {
-        for (const side of byClear) {
-            if (side === 'top' || side === 'bottom') {
-                const y = side === 'top' ? (building.y - off) : (building.y + building.height + off);
-                const x1 = building.x + pad, x2 = building.x + building.width - pad;
-                for (let x = x1; x <= x2; x += stepAlong) {
-                    if (isValidSpawnPosition(x, y, unitType, center)) return { x, y };
-                }
-            } else {
-                const x = side === 'left' ? (building.x - off) : (building.x + building.width + off);
-                const y1 = building.y + pad, y2 = building.y + building.height - pad;
-                for (let y = y1; y <= y2; y += stepAlong) {
-                    if (isValidSpawnPosition(x, y, unitType, center)) return { x, y };
-                }
+    const bounds = buildingInteractionBounds(building);
+    const isVessel = !!GAME_CONFIG.units[unitType]?.vessel;
+    const entrance = getBuildingGroundParts(building)?.find(part => part.name === (isVessel ? 'dock' : 'hall')) || building;
+    const center = { x: entrance.x + entrance.width / 2, y: bounds.y + bounds.height / 2 };
+    const frontY = bounds.y + bounds.height;
+    const spacing = 24;
+    const firstRow = frontY + Math.ceil(getSpawnClearance(unitType)) + 2;
+    const searchDepth = isVessel ? 120 : 480;
+    for (let depth = 0; depth <= searchDepth; depth += spacing) {
+        const y = firstRow + depth;
+        if (isValidSpawnPosition(center.x, y, unitType, center)) return { x: center.x, y };
+        const halfWidth = bounds.width / 2 + spacing + depth / 2;
+        for (let offset = spacing; offset <= halfWidth; offset += spacing) {
+            for (const x of [center.x - offset, center.x + offset]) {
+                if (isValidSpawnPosition(x, y, unitType, center)) return { x, y };
             }
-        }
-        // Try diagonals (corners) for this offset
-        const corners = [
-            { x: building.x - off, y: building.y - off },
-            { x: building.x + building.width + off, y: building.y - off },
-            { x: building.x - off, y: building.y + building.height + off },
-            { x: building.x + building.width + off, y: building.y + building.height + off },
-        ];
-        for (const c of corners) { if (isValidSpawnPosition(c.x, c.y, unitType, center)) return c; }
-    }
-
-    // Spiral/radial fallback around center if edge scanning failed
-    const maxR = Math.max(GAME_CONFIG.world.width, GAME_CONFIG.world.height) * 0.25; // bounded search
-    for (let r = 24; r <= maxR; r += 16) {
-        const steps = 24;
-        for (let i = 0; i < steps; i++) {
-            const theta = (i / steps) * Math.PI * 2;
-            const x = center.x + Math.cos(theta) * r;
-            const y = center.y + Math.sin(theta) * r;
-            if (isValidSpawnPosition(x, y, unitType, center)) return { x, y };
         }
     }
     return null;
@@ -1909,8 +1815,9 @@ function findSpawnPointNearBuilding(building, unitType) {
 // BFS outward from building to find the nearest water cell for vessel spawning
 function findWaterSpawnPoint(building, unitType = 'transportLarge') {
     if (!pathfindingGrid) return null;
-    const cx = building.x + building.width / 2;
-    const cy = building.y + building.height / 2;
+    const dock = getBuildingGroundParts(building)?.find(part => part.name === 'dock') || building;
+    const cx = dock.x + dock.width / 2;
+    const cy = dock.y + dock.height / 2;
     const startCell = pathfindingGrid.worldToGrid(cx, cy);
     const visited = new Set();
     const bfsQ = [startCell];
@@ -1973,12 +1880,6 @@ function spawnUnit(type, spawnAnchor) {
     }
     if (!spawnBuilding) return;
 
-    const centerX = spawnBuilding.x + spawnBuilding.width / 2;
-    const centerY = spawnBuilding.y + spawnBuilding.height / 2;
-    const isVessel = !!GAME_CONFIG.units[type]?.vessel;
-    const spawnClearance = getSpawnClearance(type);
-    const ringRadius = Math.max(spawnBuilding.width, spawnBuilding.height) / 2 + spawnClearance;
-
     // The grid must reflect current buildings before any spawn decision, or the
     // clearance checks below read a stale map and place the unit in a pocket.
     if (typeof pathfindingGrid !== 'undefined' && pathfindingGrid?._dirty &&
@@ -1986,35 +1887,13 @@ function spawnUnit(type, spawnAnchor) {
         updatePathfindingGrid();
     }
 
-    // For vessels, use water-specific BFS spawn first
-    let position = null;
-    if (isVessel) {
+    let position = findSpawnPointNearBuilding(spawnBuilding, type);
+    if (!position && GAME_CONFIG.units[type]?.vessel) {
         position = findWaterSpawnPoint(spawnBuilding, type);
     }
     if (!position) {
-        position = findSpawnPointNearBuilding(spawnBuilding, type);
-    }
-
-    // Last-resort placement. Sweep a widening ring and take the first spot that
-    // fully validates. If none exists, do not deploy: spawning into a merely
-    // terrain-legal fallback is exactly how units end up selected-but-immobile.
-    if (!position) {
-        outer:
-        for (let radius = ringRadius; radius <= ringRadius + 600; radius += 24) {
-            for (let i = 0; i < 24; i++) {
-                const theta = (i / 24) * Math.PI * 2;
-                const px = centerX + Math.cos(theta) * radius;
-                const py = centerY + Math.sin(theta) * radius;
-                if (isValidSpawnPosition(px, py, type, { x: centerX, y: centerY })) {
-                    position = { x: px, y: py };
-                    break outer;
-                }
-            }
-        }
-        if (!position) {
-            showNotification(`No clear space to deploy ${type} — clear the area around the building.`);
-            return null;
-        }
+        showNotification(`No clear space to deploy ${type} near this building.`);
+        return null;
     }
 
     const newUnit = {

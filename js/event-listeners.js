@@ -20,20 +20,22 @@ function setupEventListeners() {
         };
     };
 
-    window.addEventListener('mousemove', (e) => {
+    canvas.addEventListener('mousemove', (e) => {
         gameState.input.mouseX = e.clientX;
         gameState.input.mouseY = e.clientY;
-        gameState.input.mouseInsideWindow = true;
+        gameState.input.mouseOverBattlefield = true;
     });
-    window.addEventListener('mouseleave', () => {
-        gameState.input.mouseInsideWindow = false;
+    canvas.addEventListener('mouseleave', () => {
+        gameState.input.mouseOverBattlefield = false;
+        view3D()?.setHoverPoint(null);
     });
     window.addEventListener('blur', () => {
-        gameState.input.mouseInsideWindow = false;
+        gameState.input.mouseOverBattlefield = false;
         orbitStart = null;
     });
     document.getElementById('camera-turn-left')?.addEventListener('click', () => view3D()?.rotate(-Math.PI / 6));
     document.getElementById('camera-turn-right')?.addEventListener('click', () => view3D()?.rotate(Math.PI / 6));
+    document.getElementById('camera-reset-view')?.addEventListener('click', () => view3D()?.resetView());
     window.addEventListener('mouseup', (e) => { if (e.button === 1) orbitStart = null; });
 
     // Minimap click-to-navigate support
@@ -219,7 +221,6 @@ function setupEventListeners() {
         const canvasEl = document.getElementById('game-canvas');
         if (canvasEl) canvasEl.style.cursor = cursor;
     });
-    canvas.addEventListener('mouseleave', () => view3D()?.setHoverPoint(null));
     canvas.addEventListener('mouseup', (e) => {
         if (gameState.placingBuilding) return;
         if (e.button === 0 && mouseDown) {
@@ -273,24 +274,26 @@ function setupEventListeners() {
 
     canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
-        const zoomSensitivity = 0.001;
         const previousZoom = gameState.zoomLevel;
-        const before = view3D() && getCanvasPoint(e);
-        gameState.zoomLevel -= e.deltaY * zoomSensitivity;
-        gameState.zoomLevel = Math.max(0.5, Math.min(2.0, gameState.zoomLevel)); // Clamp between 0.5x and 2.0x
-        if (before) {
-            const after = getCanvasPoint(e);
-            gameState.camera.x += before.worldX - after.worldX;
-            gameState.camera.y += before.worldY - after.worldY;
-            clampCameraToBounds();
-            return;
-        }
-
-        // Adjust camera to zoom into mouse cursor
+        const view = view3D();
         const rect = canvas.getBoundingClientRect();
         const mouseX = e.clientX - rect.left;
         const mouseY = e.clientY - rect.top;
+        const { min, max } = getBattlefieldZoomRange();
+        let nextZoom;
+        if (view || (typeof RiverValley !== 'undefined' && RiverValley.active())) {
+            const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? GAME_CONFIG.canvas.height : 1);
+            nextZoom = clamp(previousZoom * Math.exp(-delta * 0.0015), min, max);
+        } else {
+            nextZoom = clamp(previousZoom - e.deltaY * 0.001, min, max);
+        }
+        if (view) {
+            view.zoomAt(mouseX, mouseY, nextZoom);
+            return;
+        }
+        gameState.zoomLevel = nextZoom;
 
+        // Adjust camera to zoom into mouse cursor
         const worldX = mouseX / previousZoom + gameState.camera.x;
         const worldY = mouseY / previousZoom + gameState.camera.y;
 
@@ -380,6 +383,7 @@ function resizeCanvas() {
     const cssWidth = Math.max(1, area.clientWidth);
     const cssHeight = Math.max(1, area.clientHeight);
     const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const { width: oldWidth, height: oldHeight } = GAME_CONFIG.canvas;
 
     canvas.style.width = cssWidth + 'px';
     canvas.style.height = cssHeight + 'px';
@@ -394,6 +398,16 @@ function resizeCanvas() {
     GAME_CONFIG.canvas.width = cssWidth;
     GAME_CONFIG.canvas.height = cssHeight;
     GAME_CONFIG.canvas.pixelRatio = dpr;
+    if ((oldWidth !== cssWidth || oldHeight !== cssHeight) && typeof gameState !== 'undefined' &&
+        gameState.ui?.hasStarted && typeof RiverValley !== 'undefined' && RiverValley.active()) {
+        const oldZoom = gameState.zoomLevel;
+        const previousMin = getBattlefieldZoomRange(oldWidth, oldHeight).min;
+        const { min, max } = getBattlefieldZoomRange();
+        const zoom = Math.max(min, Math.min(max, min * (oldZoom / previousMin)));
+        gameState.zoomLevel = zoom;
+        gameState.camera.x += oldWidth / (2 * oldZoom) - cssWidth / (2 * zoom);
+        gameState.camera.y += oldHeight / (2 * oldZoom) - cssHeight / (2 * zoom);
+    }
 }
 
 function toggleFullscreen() {

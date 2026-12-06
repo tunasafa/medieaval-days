@@ -1,5 +1,15 @@
 const GAME_CONFIG = {
     canvas: { width: 5000, height: 2500 },
+    battlefieldView: {
+        heading: 45,
+        elevation: 42,
+        minElevation: 39,
+        maxElevation: 84,
+        fitWidth: 1780,
+        fitHeight: 1160,
+        overviewScale: 0.56,
+        inspectionZoom: 1.55
+    },
     minimap: { width: 200, height: 200 },
     world: { width: 16000, height: 16000, radius: 8000, numPlayers: 3, enemyCount: 2 },
     multiplayer: {
@@ -167,9 +177,8 @@ const GAME_CONFIG = {
             health: 2400,
             maxHealth: 2400,
             buildTime: 120,
-            // Town centers have a larger strategic footprint than ordinary buildings.
-            width: 1200,
-            height: 1200
+            width: 740,
+            height: 640
         },
         house: {
             cost: { wood: 25 },
@@ -177,56 +186,56 @@ const GAME_CONFIG = {
             maxHealth: 550,
             buildTime: 18,
             population: 5,
-            width: 270,
-            height: 270
+            width: 180,
+            height: 156
         },
         barracks: {
             cost: { wood: 175 },
             health: 1200,
             maxHealth: 1200,
             buildTime: 45,
-            width: 405,
-            height: 405
+            width: 288,
+            height: 244
         },
         archeryRange: {
             cost: { wood: 150 },
             health: 1000,
             maxHealth: 1000,
             buildTime: 40,
-            width: 405,
-            height: 405
+            width: 320,
+            height: 262
         },
         craftery: {
             cost: { wood: 200, stone: 100 },
             health: 1500,
             maxHealth: 1500,
             buildTime: 50,
-            width: 473,
-            height: 473
+            width: 284,
+            height: 234
         },
         blacksmith: {
             cost: { wood: 150, gold: 100 },
             health: 1200,
             maxHealth: 1200,
             buildTime: 45,
-            width: 405,
-            height: 405
+            width: 268,
+            height: 230
         },
         university: {
             cost: { wood: 200, stone: 150 },
             health: 1400,
             maxHealth: 1400,
             buildTime: 55,
-            width: 473,
-            height: 473
+            width: 322,
+            height: 280
         },
         navy: {
             cost: { wood: 200, stone: 50 },
             health: 1000,
             maxHealth: 1000,
             buildTime: 45,
-            width: 378,
-            height: 324
+            width: 300,
+            height: 250
         },
         bridge: {
             cost: { wood: 15, stone: 5 },
@@ -246,6 +255,16 @@ const GAME_CONFIG = {
         lake: { type: 'water', width: 1000, height: 800, color: '#3A9391' },
     }
 };
+
+function getBattlefieldZoomRange(width = GAME_CONFIG.canvas.width, height = GAME_CONFIG.canvas.height) {
+    if (typeof RiverValley === 'undefined' || !RiverValley.active()) return { min: 0.5, max: 2 };
+    const view = GAME_CONFIG.battlefieldView;
+    const fit = Math.min(width / view.fitWidth, height / view.fitHeight);
+    return {
+        min: fit * view.overviewScale,
+        max: Math.max(view.inspectionZoom, fit * 1.35)
+    };
+}
 
 // Natural water palette. Index 0 is shallow shore water through 3 deep water.
 // The renderer uses broad animated bands, not high-frequency dither.

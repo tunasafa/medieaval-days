@@ -1443,6 +1443,18 @@ function drawMinimap() {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     const zoom = gameState.zoomLevel || 1;
+    const corners = typeof Battlefield3D !== 'undefined' && Battlefield3D.active() && Battlefield3D.groundViewCorners();
+    if (corners) {
+        ctx.beginPath();
+        corners.forEach((point, index) => {
+            if (index === 0) ctx.moveTo(point.x * scaleX, point.y * scaleY);
+            else ctx.lineTo(point.x * scaleX, point.y * scaleY);
+        });
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+        return;
+    }
     const camW = (GAME_CONFIG.canvas.width / zoom) * scaleX;
     const camH = (GAME_CONFIG.canvas.height / zoom) * scaleY;
     const camCX = (gameState.camera.x * scaleX) + (camW / 2);

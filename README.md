@@ -82,7 +82,7 @@ possible future updates:
 
 ## River Valley art
 
-River Valley launches in a 3D orthographic view on browsers with WebGL 2. Use the rotation buttons or `[` and `]` to turn the camera. Middle-drag turns and tilts it. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. The castle gate and courtyard are open to units.
+River Valley launches fully zoomed out at 42° above the ground and 45° to building fronts in browsers with WebGL 2. Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom around the pointer, use the rotation buttons or `[` and `]` to turn, and middle-drag to turn and tilt. The center camera button restores the starting angle and zoom around the current location. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. Land units deploy in front of the building that produces them, with completed training held until a clear spot opens.
 
 The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. The 2D view uses cached terrain chunks and the baked Kingdom sprites.
 

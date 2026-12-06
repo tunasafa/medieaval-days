@@ -63,19 +63,20 @@ console.log('\n[1] Every land unit type spawns pathable and accepts a Move order
     for (const [bType, uType] of cases) {
         const ctx = makeCtx();
         const b = addBuilding(ctx, bType, 2000, 2000);
-        let stuck = 0, unpathable = 0, insideBuffer = 0;
+        let stuck = 0, unpathable = 0, insideBuffer = 0, behindFront = 0;
         const N = 10;
         for (let i = 0; i < N; i++) {
             const u = R(ctx, `spawnUnit(${JSON.stringify(uType)}, gameState.buildings[0])`);
             if (!u) { stuck++; continue; }
             if (!R(ctx, `isSpawnPathable(${u.x}, ${u.y}, ${JSON.stringify(uType)})`)) unpathable++;
             if (R(ctx, `isPointInRoundedRectangle(${u.x}, ${u.y}, gameState.buildings[0], 17)`)) insideBuffer++;
+            if (u.y <= b.y + b.height) behindFront++;
             const moved = R(ctx, `setUnitDestination(gameState.units[${i}], 2900, 2900)`);
             if (!moved) stuck++;
         }
-        ok(stuck === 0 && unpathable === 0 && insideBuffer === 0,
-           `${bType} -> ${uType}: ${N} spawns all pathable + movable`,
-           `stuckOrders=${stuck} unpathableSpawns=${unpathable} insideBuildingBuffer=${insideBuffer}`);
+        ok(stuck === 0 && unpathable === 0 && insideBuffer === 0 && behindFront === 0,
+           `${bType} -> ${uType}: ${N} spawns in front, pathable and movable`,
+           `stuckOrders=${stuck} unpathableSpawns=${unpathable} insideBuildingBuffer=${insideBuffer} behindFront=${behindFront}`);
     }
 }
 
@@ -237,9 +238,9 @@ console.log('\n[9] Units still cannot cheat terrain (regression guard)');
 }
 
 // =====================================================================
-console.log('\n[10] Fully blocked deployment waits instead of unsafe-spawning');
+console.log('\n[10] A blocked entrance holds the queue even when the rear is open');
 {
-    const blocked = [{ type: 'no-go', x: 0, y: 0, width: 4000, height: 4000 }];
+    const blocked = [{ type: 'no-go', x: 0, y: 2110, width: 4000, height: 1890 }];
     const ctx = makeCtx(blocked);
     R(ctx, `
         var cfg = getBuildingConfig('barracks');
@@ -250,12 +251,15 @@ console.log('\n[10] Fully blocked deployment waits instead of unsafe-spawning');
         initializePathfinding();
         updateTrainingQueue(16);
     `);
-    ok(ctx.gameState.units.length === 0,
-       'no unit is created when every deployment point is unsafe',
+    ok(R(ctx, `isValidSpawnPosition(2000, 1750, 'militia')`) && ctx.gameState.units.length === 0,
+       'no unit is created behind the building when all front deployment points are blocked',
        `units=${ctx.gameState.units.length}`);
     ok(ctx.gameState.buildings[0].trainingQueue.length === 1,
        'completed training stays queued until clear space opens',
        `queue=${ctx.gameState.buildings[0].trainingQueue.length}`);
+    R(ctx, `gameState.worldObjects = []; updatePathfindingGrid(); updateTrainingQueue(250);`);
+    ok(ctx.gameState.units[0]?.y > 2122 && ctx.gameState.buildings[0].trainingQueue.length === 0,
+       'the queued unit deploys in front once the obstruction is cleared');
 }
 
 // =====================================================================

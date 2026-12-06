@@ -278,7 +278,7 @@ export function buildingModel(building, parts, styleName) {
                 pitchedRoof(model, x, h, z, w, d, d * (styleName === 'gothic' ? 0.51 : 0.29), style);
             }
             if (large || building.type === 'barracks') {
-                flag(model, x, h + d * 0.23, z, large ? 74 : 32, style);
+                flag(model, x, h + d * 0.23, z, d * (large ? 0.24 : 0.22), style);
             }
             if (building.type === 'blacksmith' || building.type === 'house') {
                 model.box(x + w * 0.25, h + d * 0.18, z - d * 0.2, w * 0.11, h * 0.8, d * 0.10, style.shade);

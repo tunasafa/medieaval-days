@@ -1,11 +1,10 @@
 const RiverValley = (() => {
     const layout = 'river-valley';
     const seed = 937621;
-    const openingZoom = 0.58;
     const chunkSize = 768;
     const chunkPixels = 192;
     const ridgeHeight = 96;
-    const terraceHeight = 128;
+    const terraceHeight = 96;
     const hills = [
         { x: 13056, y: 8050, w: 920, h: 610, ramp: 523, width: 240 },
         { x: 11700, y: 6320, w: 1090, h: 630, ramp: 310, width: 270 },
@@ -249,6 +248,6 @@ const RiverValley = (() => {
         return paintChunk(parts, x, y, true);
     }
 
-    return { layout, seed, openingZoom, active, addWater, addCliffs, intersectsCliff, decorationPosition, drawTerrain,
+    return { layout, seed, active, addWater, addCliffs, intersectsCliff, decorationPosition, drawTerrain,
         elevation, flatGround, hills, cliffRects, terraceHeight, rampLength: ridgeHeight + 64, patternSet, groundTexture, chunkSize };
 })();

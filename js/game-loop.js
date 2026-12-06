@@ -133,8 +133,9 @@ function gameLoop(timestamp) {
  * moving outside the playable area. Uses configurable camera speed for smooth movement.
  */
 function handleInput(deltaTime = SIMULATION_STEP_MS) {
-    const cameraSpeed = 10 * deltaTime / SIMULATION_STEP_MS;
-    const edgeSpeed = 12 * deltaTime / SIMULATION_STEP_MS;
+    const view = typeof Battlefield3D !== 'undefined' && Battlefield3D.active() ? Battlefield3D : null;
+    const cameraSpeed = (view ? 6 : 10) * deltaTime / SIMULATION_STEP_MS;
+    const edgeSpeed = (view ? 7 : 12) * deltaTime / SIMULATION_STEP_MS;
     const edgeSize = 20;
     const zoom = gameState.zoomLevel || 1;
     const visibleWidth = GAME_CONFIG.canvas.width / zoom;
@@ -158,20 +159,25 @@ function handleInput(deltaTime = SIMULATION_STEP_MS) {
     }
 
     const edgeEnabled = gameState.settings?.edgeScrolling &&
-        gameState.input?.mouseInsideWindow &&
+        gameState.input?.mouseOverBattlefield &&
         !gameState.ui?.modalOpen;
     if (edgeEnabled) {
-        if (gameState.input.mouseX < edgeSize) moveX -= edgeSpeed;
-        else if (gameState.input.mouseX > window.innerWidth - edgeSize) moveX += edgeSpeed;
-        if (gameState.input.mouseY < edgeSize) moveY -= edgeSpeed;
-        else if (gameState.input.mouseY > window.innerHeight - edgeSize) moveY += edgeSpeed;
+        const rect = document.getElementById('gameCanvas').getBoundingClientRect();
+        const x = gameState.input.mouseX - rect.left;
+        const y = gameState.input.mouseY - rect.top;
+        if (x >= 0 && x < rect.width && y >= 0 && y < rect.height) {
+            if (x < edgeSize) moveX -= edgeSpeed;
+            else if (x >= rect.width - edgeSize) moveX += edgeSpeed;
+            if (y < edgeSize) moveY -= edgeSpeed;
+            else if (y >= rect.height - edgeSize) moveY += edgeSpeed;
+        }
     }
 
-    if (typeof Battlefield3D !== 'undefined' && Battlefield3D.active()) {
+    if (view) {
         const rotation = Number(!!gameState.keys[']']) - Number(!!gameState.keys['[']);
-        if (rotation) Battlefield3D.rotate(rotation * deltaTime * 0.0016);
+        if (rotation) view.rotate(rotation * deltaTime * 0.0016);
         if (moveX || moveY) {
-            const direction = Battlefield3D.panVector(moveX, moveY);
+            const direction = view.screenPanVector(moveX, moveY);
             moveX = direction.x;
             moveY = direction.y;
         }

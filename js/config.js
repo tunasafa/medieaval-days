@@ -20,6 +20,13 @@ const GAME_CONFIG = {
         unitsPerComputer: 120,
         trainingQueue: 20
     },
+    production: {
+        'town-center': ['villager'],
+        barracks: ['militia', 'warrior', 'axeman'],
+        archeryRange: ['archer', 'crossbowman'],
+        craftery: ['ballista', 'catapult'],
+        navy: ['fishingBoat', 'transportLarge', 'warship']
+    },
     pathfinding: {
         cellSize: 32,
         maxSearchCells: 30000,
@@ -236,6 +243,12 @@ const GAME_CONFIG = {
             buildTime: 45,
             width: 300,
             height: 250
+        },
+        defenseTower: {
+            cost: { wood: 70, stone: 80 },
+            health: 500, maxHealth: 500, buildTime: 38,
+            width: 110, height: 110, capacity: 4,
+            attackRange: 540, reloadMs: 1800, projectileDamage: 6, crewDamage: 3, firingHeight: 74
         },
         bridge: {
             cost: { wood: 15, stone: 5 },

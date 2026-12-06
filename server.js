@@ -16,6 +16,12 @@ const { WebSocketServer, WebSocket } = require('ws');
 
 const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 9000);
+const lanMode = !!process.argv?.includes('--lan');
+const lanFiles = lanMode ? require('./lan-files') : null;
+const lanRules = lanMode ? require('./js/lan-rules') : null;
+const lanAddresses = lanMode ? lanFiles.addresses(HOST) : [];
+const lanOrigins = lanMode ? new Set(['localhost', '127.0.0.1', ...lanAddresses].map(address =>
+    new URL(`http://${address}:${PORT}`).origin)) : null;
 
 const clients = new Map(); // ws -> { id, roomId, role }
 const rooms = new Map();   // roomId -> { host, clients: Map<number, WebSocket> }
@@ -30,10 +36,13 @@ const server = http.createServer((req, res) => {
             ok: true,
             service: 'medieval-days-signaling',
             rooms: rooms.size,
-            clients: clients.size
+            clients: clients.size,
+            ...(lanMode ? { protocolVersion: lanRules.protocolVersion } : {})
         }));
         return;
     }
+
+    if (lanMode) return lanFiles.serveLanGame(req, res);
 
     if (path === '/') {
         res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
@@ -47,7 +56,17 @@ const server = http.createServer((req, res) => {
 
 const MAX_BUFFERED_BYTES = 256 * 1024;
 const MAX_RELIABLE_BUFFERED_BYTES = 2 * 1024 * 1024;
-const wss = new WebSocketServer({ server, maxPayload: 2 * 1024 * 1024, perMessageDeflate: false });
+const LAN_GUEST_MESSAGE_LIMIT = 16384;
+const LAN_GUEST_RATE = 40;
+const lanHostMessages = new Set(['state-snapshot', 'game-start', 'room-full']);
+const lanGuestMessages = new Set(['command', 'snapshot-ack', 'start-ack']);
+const wss = new WebSocketServer({
+    server, maxPayload: 2 * 1024 * 1024, perMessageDeflate: false,
+    ...(lanMode ? {
+        path: '/lan',
+        verifyClient: ({ origin, req }) => lanOrigins.has(origin) && origin === `http://${req.headers.host}`
+    } : {})
+});
 
 function logServerError(err) {
     if (err.code === 'EADDRINUSE') {
@@ -113,6 +132,7 @@ function leaveCurrentRoom(ws) {
     } else {
         room.clients.delete(info.id);
         if (room.host) send(room.host, { type: 'player-left', playerId: info.id, roomId: info.roomId });
+        if (lanMode) sendLanLobby(room);
     }
 
     removeEmptyRoom(info.roomId);
@@ -124,6 +144,11 @@ function joinRoom(ws, message) {
     const info = clients.get(ws);
     const roomId = sanitizeRoomId(message.roomId);
     const requestedMode = message.mode || 'auto';
+    if (lanMode && (message.protocolVersion !== lanRules.protocolVersion ||
+        !Object.hasOwn(lanRules.civilizations, message.civilization) || !['host', 'client'].includes(requestedMode))) {
+        send(ws, { type: 'error', message: 'LAN setup mismatch. Reload the game from the host address and choose a civilization.' });
+        return;
+    }
 
     leaveCurrentRoom(ws);
     const room = getRoom(roomId);
@@ -136,7 +161,13 @@ function joinRoom(ws, message) {
         room.host = ws;
         info.roomId = roomId;
         info.role = 'host';
+        if (lanMode) {
+            info.civilization = message.civilization;
+            room.preset = message.preset === 'sandbox' ? 'sandbox' : 'standard';
+            room.started = false;
+        }
         send(ws, { type: 'role-assigned', role: 'host', playerId: info.id, roomId });
+        if (lanMode) sendLanLobby(room);
         console.log(`[room ${roomId}] Player ${info.id} joined as host`);
         return;
     }
@@ -151,9 +182,14 @@ function joinRoom(ws, message) {
         send(ws, { type: 'error', message: `Room ${roomId} is full.` });
         return;
     }
+    if (lanMode && room.started) {
+        send(ws, { type: 'error', message: 'This LAN match has started. Ask the host to open a new room.' });
+        return;
+    }
     room.clients.set(info.id, ws);
     info.roomId = roomId;
     info.role = 'client';
+    if (lanMode) info.civilization = message.civilization;
     send(ws, {
         type: 'role-assigned',
         role: 'client',
@@ -162,7 +198,30 @@ function joinRoom(ws, message) {
         hostId: clients.get(room.host)?.id
     });
     send(room.host, { type: 'player-joined', playerId: info.id, roomId });
+    if (lanMode) sendLanLobby(room);
     console.log(`[room ${roomId}] Player ${info.id} joined as client`);
+}
+
+function sendLanLobby(room) {
+    if (!room.host) return;
+    const guest = room.clients.values().next().value;
+    const message = {
+        type: 'lan-lobby', preset: room.preset, started: room.started,
+        civilizations: { player: clients.get(room.host)?.civilization, player2: clients.get(guest)?.civilization || null }
+    };
+    send(room.host, { ...message, addresses: lanAddresses });
+    if (guest) send(guest, message);
+}
+
+function startLanMatch(ws) {
+    const room = rooms.get(clients.get(ws)?.roomId);
+    const guest = room?.clients.values().next().value;
+    if (room?.host !== ws || room.started || guest?.readyState !== WebSocket.OPEN) {
+        send(ws, { type: 'error', message: 'Both players must be ready to start the LAN match.' });
+        return;
+    }
+    room.started = true;
+    sendLanLobby(room);
 }
 
 function relaySignal(ws, message) {
@@ -190,10 +249,15 @@ function relayRoomMessage(ws, message) {
     if (!info || !info.roomId) return;
     const room = rooms.get(info.roomId);
     if (!room) return;
+    if (lanMode && !room.started) return;
 
     if (!message.data || typeof message.data !== 'object') {
         send(ws, { type: 'error', message: 'Bad relay message.' });
         return;
+    }
+    if (lanMode) {
+        if (info.role === 'host' && !lanHostMessages.has(message.data.type)) return;
+        if (info.role === 'client' && !lanGuestMessages.has(message.data.type)) return;
     }
 
     const relay = {
@@ -230,10 +294,15 @@ function relayRoomMessage(ws, message) {
 }
 
 wss.on('connection', ws => {
+    if (lanMode && clients.size >= 24) {
+        ws.close(1013, 'LAN server is busy.');
+        return;
+    }
     ws.isAlive = true;
     ws.on('pong', () => { ws.isAlive = true; });
     const playerId = nextPlayerId++;
-    clients.set(ws, { id: playerId, roomId: null, role: null });
+    const info = { id: playerId, roomId: null, role: null, tokens: LAN_GUEST_RATE, rateAt: Date.now() };
+    clients.set(ws, info);
     send(ws, {
         type: 'connected',
         playerId,
@@ -241,6 +310,14 @@ wss.on('connection', ws => {
     });
 
     ws.on('message', raw => {
+        if (lanMode && info.role !== 'host') {
+            if (raw.length > LAN_GUEST_MESSAGE_LIMIT) return;
+            const now = Date.now();
+            info.tokens = Math.min(LAN_GUEST_RATE, info.tokens + Math.max(0, now - info.rateAt) * LAN_GUEST_RATE / 1000);
+            info.rateAt = now;
+            if (info.tokens < 1) return;
+            info.tokens--;
+        }
         let message;
         try {
             message = JSON.parse(raw);
@@ -250,13 +327,23 @@ wss.on('connection', ws => {
         }
 
         if (!message || typeof message !== 'object') return;
+        if (lanMode && info.role === 'client' && message.type === 'relay' && message.data?.type === 'command') {
+            const ids = message.data.unitIds || message.data.workerIds;
+            const extraCost = Array.isArray(ids) ? Math.min(20, ids.length / 10) : 0;
+            if (info.tokens < extraCost) return;
+            info.tokens -= extraCost;
+        }
         switch (message.type) {
             case 'join-room':
                 joinRoom(ws, message);
                 break;
 
             case 'signal':
-                relaySignal(ws, message);
+                if (!lanMode) relaySignal(ws, message);
+                break;
+
+            case 'start-lan-match':
+                if (lanMode) startLanMatch(ws);
                 break;
 
             case 'relay':
@@ -297,8 +384,12 @@ wss.on('close', () => clearInterval(heartbeat));
 
 server.listen(PORT, HOST, () => {
     console.log('');
-    console.log('Medieval Days WebRTC signaling server');
+    console.log(lanMode ? 'Medieval Days LAN server' : 'Medieval Days WebRTC signaling server');
     console.log(`Listening on ${HOST}:${PORT}`);
+    if (lanMode) {
+        console.log(`On this machine: http://localhost:${PORT}/`);
+        for (const address of lanAddresses) console.log(`On your network: http://${address}:${PORT}/`);
+    }
     console.log('Waiting for rooms...');
     console.log('');
 });

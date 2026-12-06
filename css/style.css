@@ -685,6 +685,9 @@ body.menu-open .game-container {
     transform: translateY(-1px);
 }
 
+#lan-tower-tile[hidden] { display: none; }
+.tower-icon { font: 40px/46px Georgia, serif; }
+
 .unit.disabled,
 .building.disabled,
 .unit.unavailable,
@@ -1216,6 +1219,11 @@ button:active {
     display: grid;
     gap: 16px;
     padding: 18px;
+}
+
+#lan-setup:not([hidden]), #lan-lobby:not([hidden]), #lan-share:not([hidden]) {
+    display: grid;
+    gap: 7px;
 }
 
 .mp-section {

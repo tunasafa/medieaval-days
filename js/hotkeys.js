@@ -59,6 +59,7 @@ const Hotkeys = (function() {
                         const validGroup = group.map(id => findUnitById(id) || findBuildingById(id)).filter(entity => {
                             if (!entity) return false;
                             if (entity.health <= 0) return false;
+                            if (!entity.width && (entity.state === 'embarked' || entity.state === 'garrisoned')) return false;
                             if (typeof isLocalPlayerEntity === 'function' && !isLocalPlayerEntity(entity)) return false;
                             return true;
                         });

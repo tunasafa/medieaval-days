@@ -18,6 +18,9 @@ const Multiplayer = (() => {
     let _connected = false;
     let _relayReady = false;
     let _serverRelaySupported = false;
+    let lan = false;
+    let lanLobby = null;
+    let pendingLanStart = null;
     let snapshotInterval = null;
     let connectResolve = null;
     let connectReject = null;
@@ -42,6 +45,7 @@ const Multiplayer = (() => {
     const remoteOwners = new Map();
     const roomPeerIds = new Set();
     const startAcks = new Set();
+    const guestKnownBridges = new Set();
 
     const TICK_RATE = 15;
     const TICK_MS = Math.round(1000 / TICK_RATE);
@@ -51,10 +55,11 @@ const Multiplayer = (() => {
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
     const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
     const CLIENT_PLAYER_SLOTS = ['player2'];
+    const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower']);
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
-        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim'];
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -72,9 +77,13 @@ const Multiplayer = (() => {
     function normalizeConnectOptions(optionsOrHost, roomOrPort, mode) {
         if (optionsOrHost && typeof optionsOrHost === 'object') {
             return {
-                signalUrl: normalizeSignalUrl(optionsOrHost.signalUrl),
+                signalUrl: optionsOrHost.lan ? new URL('/lan', location.origin.replace(/^http/, 'ws')).href
+                    : normalizeSignalUrl(optionsOrHost.signalUrl),
                 roomId: String(optionsOrHost.roomId || '').trim().toUpperCase(),
-                mode: optionsOrHost.mode || 'auto'
+                mode: optionsOrHost.mode || 'auto',
+                lan: !!optionsOrHost.lan,
+                civilization: optionsOrHost.civilization,
+                preset: optionsOrHost.preset
             };
         }
 
@@ -123,6 +132,34 @@ const Multiplayer = (() => {
         connectReject(error);
         connectResolve = null;
         connectReject = null;
+    }
+
+    function finishLanStart(error = null) {
+        if (!pendingLanStart) return;
+        const { resolve, reject, timer } = pendingLanStart;
+        pendingLanStart = null;
+        clearTimeout(timer);
+        if (error) reject(error);
+        else resolve(lanLobby);
+    }
+
+    function canStartLanMatch() {
+        return lan && _role === 'host' && _connected && !!lanLobby?.civilizations.player2 && !lanLobby.started;
+    }
+
+    function lockLanMatch() {
+        if (!canStartLanMatch() || pendingLanStart) return Promise.reject(new Error('Both LAN players must be ready.'));
+        return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => finishLanStart(new Error('LAN start timed out.')), 5000);
+            pendingLanStart = { resolve, reject, timer };
+            if (!sendSignalServerMessage({ type: 'start-lan-match' })) finishLanStart(new Error('LAN host disconnected.'));
+        });
+    }
+
+    function applyLanLineup(lobby) {
+        gameState.civilizations = { ...lobby.civilizations };
+        GAME_CONFIG.world.enemyCount = 1;
+        GAME_CONFIG.world.numPlayers = 2;
     }
 
     function sendSignalServerMessage(message) {
@@ -221,6 +258,7 @@ const Multiplayer = (() => {
         remoteOwners.clear();
         roomPeerIds.clear();
         startAcks.clear();
+        guestKnownBridges.clear();
         stopGameStartRetries();
         _relayReady = false;
         _connected = false;
@@ -238,12 +276,14 @@ const Multiplayer = (() => {
         manualDisconnect = false;
         _roomId = options.roomId;
         _signalUrl = options.signalUrl;
+        lan = !!options.lan;
 
         return new Promise((resolve, reject) => {
             connectResolve = resolve;
             connectReject = reject;
             connectTimer = setTimeout(() => {
                 rejectConnection(new Error('Connection timed out. Check the room code and try again.'));
+                disconnect({ quiet: true });
             }, CONNECT_TIMEOUT_MS);
 
             let signalSocket;
@@ -251,6 +291,7 @@ const Multiplayer = (() => {
                 signalSocket = new WebSocket(_signalUrl);
             } catch (err) {
                 rejectConnection(err);
+                if (lan) disconnect({ quiet: true });
                 return;
             }
 
@@ -260,7 +301,8 @@ const Multiplayer = (() => {
                 sendSignalServerMessage({
                     type: 'join-room',
                     roomId: _roomId,
-                    mode: options.mode
+                    mode: options.mode,
+                    ...(lan ? { protocolVersion: LAN_RULES.protocolVersion, civilization: options.civilization, preset: options.preset } : {})
                 });
             };
 
@@ -278,16 +320,22 @@ const Multiplayer = (() => {
 
             signalSocket.onerror = () => {
                 if (ws !== signalSocket) return;
+                const joiningLan = lan && !!connectReject;
                 rejectConnection(new Error('Could not reach the multiplayer server.'));
+                if (joiningLan) disconnect({ quiet: true });
             };
 
             signalSocket.onclose = () => {
                 if (ws !== signalSocket) return;
                 const wasManual = manualDisconnect;
+                const keepGuestView = lan && _role === 'client' && gameState.ui?.hasStarted;
                 ws = null;
+                finishLanStart(new Error('LAN server disconnected.'));
+                lanLobby = null;
+                lan = false;
                 clearConnectTimer();
                 closeAllPeers();
-                _role = null;
+                _role = keepGuestView ? 'client' : null;
                 _playerId = null;
                 _roomId = '';
                 _relayReady = false;
@@ -308,6 +356,10 @@ const Multiplayer = (() => {
     function disconnect(options = {}) {
         const quiet = !!options.quiet;
         manualDisconnect = true;
+        rejectConnection(new Error('Connection closed.'));
+        finishLanStart(new Error('LAN connection closed.'));
+        lanLobby = null;
+        lan = false;
         stopBroadcasting();
         closeAllPeers();
         if (ws) {
@@ -372,7 +424,7 @@ const Multiplayer = (() => {
                     }
                     roomPeerIds.add(message.playerId);
                     updateConnectedFlag();
-                    startOffer(message.playerId);
+                    if (!lan) startOffer(message.playerId);
                     emitStatus(
                         hasRelayGameplayPeer() ? 'Friend joined. Start Game is ready.' : 'Friend found. Connecting...',
                         hasRelayGameplayPeer() ? 'success' : 'neutral'
@@ -393,23 +445,45 @@ const Multiplayer = (() => {
                 break;
 
             case 'host-disconnected':
-                closeAllPeers();
+                if (lan && !gameState.ui?.hasStarted && !gameStartInProgress) disconnect({ quiet: true });
+                else {
+                    closeAllPeers();
+                    lanLobby = null;
+                }
                 emitStatus('Host disconnected.', 'error');
                 showMultiplayerNotice('Host disconnected. Game cannot continue.');
                 break;
 
             case 'signal':
-                handlePeerSignal(message);
+                if (!lan) handlePeerSignal(message);
+                break;
+
+            case 'lan-lobby':
+                if (!lan) break;
+                lanLobby = message;
+                if (message.started) {
+                    finishLanStart();
+                    if (message.civilizations.player2) emitStatus('Starting LAN match…', 'success');
+                    else emitStatus('Your guest left the match.', 'error');
+                } else if (message.civilizations.player2) {
+                    emitStatus('Both players are ready.', 'success');
+                } else {
+                    emitStatus('LAN room open. Share the link with your guest.');
+                }
                 break;
 
             case 'relay':
                 handleRelayMessage(message);
                 break;
 
-            case 'error':
+            case 'error': {
+                const joiningLan = lan && !!connectReject;
                 rejectConnection(new Error(message.message || 'Multiplayer server error.'));
+                finishLanStart(new Error(message.message || 'Could not start the LAN match.'));
+                if (joiningLan) disconnect({ quiet: true });
                 emitStatus(message.message || 'Multiplayer server error.', 'error');
                 break;
+            }
 
             default:
                 break;
@@ -652,8 +726,9 @@ const Multiplayer = (() => {
                 if (_role === 'client') receiveSnapshot(message.state);
                 break;
             case 'snapshot-ack':
-                if (_role === 'host' && Number.isSafeInteger(message.sequence)) {
-                    lastSnapshotAck = Math.max(lastSnapshotAck, Math.min(lastSnapshotSent, message.sequence));
+                if (_role === 'host' && Number.isSafeInteger(message.sequence) &&
+                    message.sequence > lastSnapshotAck && message.sequence <= lastSnapshotSent) {
+                    lastSnapshotAck = message.sequence;
                     if (lastSnapshotWasFinal && lastSnapshotAck === lastSnapshotSent) stopBroadcasting();
                 }
                 break;
@@ -713,12 +788,12 @@ const Multiplayer = (() => {
     }
 
     async function receiveGameStart(message) {
-        if (clientGameReady || gameState.ui.hasStarted) {
-            sendStartAck();
-            return;
-        }
         if (gameStartInProgress) {
             receiveSnapshot(message.state);
+            return;
+        }
+        if (clientGameReady || gameState.ui.hasStarted) {
+            sendStartAck();
             return;
         }
 
@@ -754,6 +829,10 @@ const Multiplayer = (() => {
     }
 
     async function applyGameStart(message) {
+        if (lan) {
+            if (!lanLobby?.started || !lanLobby.civilizations.player2) throw new Error('LAN lineup is not ready.');
+            applyLanLineup(lanLobby);
+        }
         if (typeof assetManager !== 'undefined' && typeof assetManager.preloadGameAssets === 'function') {
             await assetManager.preloadGameAssets();
         }
@@ -815,26 +894,36 @@ const Multiplayer = (() => {
 
     function serializeState(includeWorld = true) {
         ensureWorldObjectIds();
-        const encodeUnit = includeWorld ? serializeUnit : unit => {
-            const state = serializeUnit(unit);
-            return UNIT_SNAPSHOT_FIELDS.map(field => state[field] ?? null);
+        const visible = entity => !lan || canFactionSeeEntity('player2', entity);
+        const unitVisible = unit => !lan || unit.player === 'player2' || (isUnitOnBattlefield(unit) && visible(unit));
+        const encodeUnit = unit => {
+            const ownUnit = !lan || unit.player === 'player2';
+            const state = serializeUnit(unit, ownUnit, !unit.target || visible(unit.target));
+            return includeWorld ? state : UNIT_SNAPSHOT_FIELDS.map(field => state[field] ?? null);
         };
+        const encodeBuilding = building => serializeBuilding(building, !lan || building.player === 'player2');
+        const resourceVisible = object => !lan || visible(object);
         return {
             sequence: ++snapshotSequence,
-            resources: gameState.resources,
-            resourceRates: gameState.resourceRates,
-            population: gameState.population,
-            upgrades: gameState.upgrades,
-            modifiers: gameState.modifiers,
-            units: gameState.units.map(encodeUnit),
-            buildings: gameState.buildings.map(serializeBuilding),
-            enemyUnits: gameState.enemyUnits.map(encodeUnit),
-            enemyBuildings: gameState.enemyBuildings.map(serializeBuilding),
-            worldObjects: includeWorld ? (gameState.worldObjects || []).map(serializeWorldObject) : undefined,
+            resources: lan ? undefined : gameState.resources,
+            resourceRates: lan ? undefined : gameState.resourceRates,
+            population: lan ? undefined : gameState.population,
+            upgrades: lan ? undefined : gameState.upgrades,
+            modifiers: lan ? undefined : gameState.modifiers,
+            units: gameState.units.filter(unitVisible).map(encodeUnit),
+            buildings: gameState.buildings.filter(visible).map(encodeBuilding),
+            enemyUnits: gameState.enemyUnits.filter(unitVisible).map(encodeUnit),
+            enemyBuildings: gameState.enemyBuildings.filter(visible).map(encodeBuilding),
+            worldObjects: includeWorld ? gameState.worldObjects.filter(object => {
+                if (!lan || object.type !== 'bridge') return true;
+                if (visible(object)) guestKnownBridges.add(object.id);
+                return guestKnownBridges.has(object.id);
+            }).map(object =>
+                object.type === 'resource' && !resourceVisible(object) ? { ...object, amount: undefined } : object) : undefined,
             resourceAmounts: (gameState.worldObjects || [])
-                .filter(obj => obj.type === 'resource').map(obj => [obj.id, obj.amount]),
+                .filter(obj => obj.type === 'resource' && resourceVisible(obj)).map(obj => [obj.id, obj.amount]),
             gameTime: gameState.gameTime,
-            currentAge: gameState.currentAge,
+            currentAge: lan ? undefined : gameState.currentAge,
             gameOver: gameState.gameOver,
             waterLayout: gameState.waterLayout,
             waterSeed: gameState.waterSeed,
@@ -843,7 +932,8 @@ const Multiplayer = (() => {
             p2Population: gameState.p2Population || null,
             p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
             p2Upgrades: gameState.p2Upgrades || null,
-            p2Modifiers: gameState.p2Modifiers || null
+            p2Modifiers: gameState.p2Modifiers || null,
+            towerShots: lan ? ProjectileSystem.serializeTowerShots(visible) : undefined
         };
     }
 
@@ -855,11 +945,7 @@ const Multiplayer = (() => {
         });
     }
 
-    function serializeWorldObject(obj) {
-        return { ...obj };
-    }
-
-    function serializeUnit(unit) {
+    function serializeUnit(unit, ownUnit, visibleTarget) {
         return {
             id: unit.id,
             type: unit.type,
@@ -870,15 +956,16 @@ const Multiplayer = (() => {
             health: Math.round(unit.health),
             maxHealth: unit.maxHealth || GAME_CONFIG.units[unit.type]?.maxHealth,
             state: unit.state,
-            gatherType: unit.gatherType || null,
-            gatheredAmount: unit.gatheredAmount || 0,
-            targetX: Number.isFinite(unit.targetX) ? Math.round(unit.targetX * 10) / 10 : undefined,
-            targetY: Number.isFinite(unit.targetY) ? Math.round(unit.targetY * 10) / 10 : undefined,
-            targetId: unit.target?.id || null,
-            targetResourceId: unit.targetResource?.id || null,
-            buildTargetId: unit.buildTargetId || null,
-            rallyPoint: unit.rallyPoint || null,
+            gatherType: ownUnit ? unit.gatherType || null : null,
+            gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,
+            targetX: ownUnit && Number.isFinite(unit.targetX) ? Math.round(unit.targetX * 10) / 10 : undefined,
+            targetY: ownUnit && Number.isFinite(unit.targetY) ? Math.round(unit.targetY * 10) / 10 : undefined,
+            targetId: ownUnit && visibleTarget ? unit.target?.id || null : null,
+            targetResourceId: ownUnit ? unit.targetResource?.id || null : null,
+            buildTargetId: ownUnit ? unit.buildTargetId || null : null,
+            rallyPoint: ownUnit ? unit.rallyPoint || null : null,
             isSelected: false,
+            cargo: ownUnit && unit.cargo?.length ? unit.cargo.map(passenger => ({ id: passenger.id, type: passenger.type })) : null,
             anim: unit.anim ? {
                 action: unit.anim.action,
                 direction: unit.anim.direction,
@@ -887,7 +974,7 @@ const Multiplayer = (() => {
         };
     }
 
-    function serializeBuilding(building) {
+    function serializeBuilding(building, ownBuilding) {
         return {
             id: building.id,
             type: building.type,
@@ -902,9 +989,10 @@ const Multiplayer = (() => {
             health: Math.round(building.health),
             maxHealth: building.maxHealth,
             underConstruction: building.underConstruction || false,
-            rallyPoint: building.rallyPoint || null,
-            activeResearchId: building.activeResearchId || null,
-            trainingQueue: Array.isArray(building.trainingQueue)
+            rallyPoint: ownBuilding ? building.rallyPoint || null : null,
+            activeResearchId: ownBuilding ? building.activeResearchId || null : null,
+            garrisonCount: ownBuilding && building.type === 'defenseTower' ? (building.crew?.length || 0) : undefined,
+            trainingQueue: ownBuilding && Array.isArray(building.trainingQueue)
                 ? building.trainingQueue.map(item => ({ ...item }))
                 : [],
             construction: building.underConstruction ? {
@@ -917,14 +1005,16 @@ const Multiplayer = (() => {
     function deserializeState(state) {
         if (!state) return;
         const wasGameOver = gameState.gameOver;
+        const selected = gameState.selectedBuilding;
+        const wasUnderConstruction = selected?.underConstruction;
 
-        gameState.resources = state.resources;
-        gameState.resourceRates = state.resourceRates;
-        gameState.population = state.population;
+        if (state.resources) gameState.resources = state.resources;
+        if (state.resourceRates) gameState.resourceRates = state.resourceRates;
+        if (state.population) gameState.population = state.population;
         if (state.upgrades) gameState.upgrades = state.upgrades;
         if (state.modifiers) gameState.modifiers = state.modifiers;
         gameState.gameTime = state.gameTime;
-        gameState.currentAge = state.currentAge;
+        if (state.currentAge) gameState.currentAge = state.currentAge;
         gameState.gameOver = state.gameOver;
         if (state.waterLayout) gameState.waterLayout = state.waterLayout;
         if (state.waterSeed != null) gameState.waterSeed = state.waterSeed;
@@ -935,6 +1025,7 @@ const Multiplayer = (() => {
         if (state.p2CurrentAge) gameState.p2CurrentAge = state.p2CurrentAge;
         if (state.p2Upgrades) gameState.p2Upgrades = state.p2Upgrades;
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
+        if (state.towerShots) ProjectileSystem.showRemoteTowerShots(state.towerShots);
         if (state.worldObjects) mergeWorldObjects(state.worldObjects);
         if (state.resourceAmounts) {
             const amounts = new Map(state.resourceAmounts);
@@ -952,6 +1043,10 @@ const Multiplayer = (() => {
         for (const unit of gameState.selectedUnits) unit.isSelected = true;
         if (gameState.selectedBuilding) {
             gameState.selectedBuilding = findBuildingById(gameState.selectedBuilding.id);
+            if (gameState.selectedBuilding && wasUnderConstruction && !gameState.selectedBuilding.underConstruction) {
+                showBuildingActions(gameState.selectedBuilding);
+                updateSelectionInfo();
+            }
         }
         relinkSnapshotReferences();
         if (typeof ensurePlayerEconomy === 'function') {
@@ -1045,19 +1140,21 @@ const Multiplayer = (() => {
     }
 
     function getOwnedCommandUnits(ids, owner, predicate = null) {
-        return (ids || [])
+        if (!Array.isArray(ids) || ids.length > GAME_CONFIG.limits.unitsPerPlayer) return [];
+        return [...new Set(ids)]
             .map(id => (typeof findUnitById === 'function' ? findUnitById(id) : null))
             .filter(unit =>
                 unit &&
-                unit.player === owner &&
+                unit.health > 0 && unit.player === owner &&
                 unit.state !== 'embarked' &&
+                unit.state !== 'garrisoned' &&
                 (!predicate || predicate(unit))
             );
     }
 
     function getOwnedCommandBuilding(id, owner) {
         const building = typeof findBuildingById === 'function' ? findBuildingById(id) : null;
-        return building && building.player === owner ? building : null;
+        return building && building.health > 0 && building.player === owner ? building : null;
     }
 
     function getCommandTarget(id) {
@@ -1074,7 +1171,6 @@ const Multiplayer = (() => {
             ? computeFormationOffsets(units.length, 28)
             : units.map(() => ({ dx: 0, dy: 0 }));
         units.forEach((unit, idx) => {
-            unit.state = 'moving';
             const off = offsets[idx] || { dx: 0, dy: 0 };
             const clamped = typeof clampTargetToAllowed === 'function'
                 ? clampTargetToAllowed(unit, targetX + off.dx, targetY + off.dy)
@@ -1083,15 +1179,15 @@ const Multiplayer = (() => {
                 ? getAvailablePosition(clamped.x, clamped.y, 15)
                 : clamped;
             if (typeof setUnitDestination === 'function') {
-                setUnitDestination(unit, free.x, free.y);
-                unit.targetX = free.x;
-                unit.targetY = free.y;
+                if (!setUnitDestination(unit, free.x, free.y)) return;
             } else {
+                unit.state = 'moving';
                 unit.targetX = free.x;
                 unit.targetY = free.y;
             }
             unit.target = null;
             unit.targetResource = null;
+            unit.autoDefensePost = null;
         });
     }
 
@@ -1133,15 +1229,18 @@ const Multiplayer = (() => {
     }
 
     function executeRemoteCommand(command, remoteId = null) {
+        if (!gameState.ui.hasStarted || gameState.gameOver || !remoteOwners.has(remoteId)) return;
         const owner = getRemoteOwner(remoteId);
         if (!owner) {
             console.warn('[MP] Ignoring remote command without an assigned player slot:', command.action);
             return;
         }
-        console.log(`[MP] Executing ${owner} command: ${command.action}`, command);
+        const validPoint = (x, y) => Number.isFinite(x) && Number.isFinite(y) &&
+            x >= 0 && x < GAME_CONFIG.world.width && y >= 0 && y < GAME_CONFIG.world.height;
 
         switch (command.action) {
             case 'MOVE': {
+                if (!validPoint(command.targetX, command.targetY)) break;
                 const units = getOwnedCommandUnits(command.unitIds, owner);
                 issueMoveCommand(units, command.targetX, command.targetY);
                 break;
@@ -1150,7 +1249,8 @@ const Multiplayer = (() => {
             case 'ATTACK': {
                 const attackers = getOwnedCommandUnits(command.unitIds, owner);
                 const target = getCommandTarget(command.targetId);
-                if (attackers.length && target && typeof assignAttackTarget === 'function') {
+                if (attackers.length && target?.health > 0 && target.state !== 'embarked' && target.state !== 'garrisoned' &&
+                    (!lan || canFactionSeeEntity(owner, target)) && typeof assignAttackTarget === 'function') {
                     attackers
                         .filter(unit => typeof areHostile !== 'function' || areHostile(unit, target))
                         .forEach(unit => assignAttackTarget(unit, target));
@@ -1159,6 +1259,9 @@ const Multiplayer = (() => {
             }
 
             case 'BUILD': {
+                if (!validPoint(command.x, command.y) || typeof command.buildingType !== 'string' ||
+                    !Object.hasOwn(GAME_CONFIG.buildings, command.buildingType) ||
+                    (lan && !LAN_BUILDINGS.has(command.buildingType))) break;
                 if (
                     typeof canPlaceBuilding === 'function' &&
                     typeof placeBuilding === 'function' &&
@@ -1166,7 +1269,8 @@ const Multiplayer = (() => {
                 ) {
                     placeBuilding(command.buildingType, command.x, command.y, {
                         owner,
-                        workerIds: command.workerIds || []
+                        workerIds: getOwnedCommandUnits(command.workerIds, owner, unit => unit.type === 'villager')
+                            .slice(0, GAME_CONFIG.construction.maxWorkers).map(unit => unit.id)
                     });
                 }
                 break;
@@ -1183,7 +1287,7 @@ const Multiplayer = (() => {
 
             case 'RALLY': {
                 const building = getOwnedCommandBuilding(command.buildingId, owner);
-                if (building && Number.isFinite(command.targetX) && Number.isFinite(command.targetY)) {
+                if (building && validPoint(command.targetX, command.targetY)) {
                     building.rallyPoint = { x: command.targetX, y: command.targetY };
                 }
                 break;
@@ -1197,7 +1301,9 @@ const Multiplayer = (() => {
 
             case 'RESEARCH': {
                 const building = getOwnedCommandBuilding(command.buildingId, owner);
-                if (building && typeof startResearchUpgrade === 'function') startResearchUpgrade(command.upgradeId, building);
+                if (building && typeof command.upgradeId === 'string' && Object.hasOwn(GAME_UPGRADES, command.upgradeId)) {
+                    startResearchUpgrade(command.upgradeId, building);
+                }
                 break;
             }
 
@@ -1207,7 +1313,8 @@ const Multiplayer = (() => {
 
             case 'GATHER': {
                 const gatherers = getOwnedCommandUnits(command.unitIds, owner);
-                issueGatherCommand(gatherers, getWorldObjectById(command.resourceId));
+                const resource = getWorldObjectById(command.resourceId);
+                if (resource && (!lan || canFactionSeeEntity(owner, resource, false))) issueGatherCommand(gatherers, resource);
                 break;
             }
 
@@ -1228,13 +1335,25 @@ const Multiplayer = (() => {
                 const transport = getOwnedCommandUnits([command.transportId], owner, unit =>
                     typeof isTransport === 'function' && isTransport(unit)
                 )[0];
-                if (transport && transport.cargo?.length && Number.isFinite(command.targetX) && Number.isFinite(command.targetY)) {
+                if (transport && transport.cargo?.length && validPoint(command.targetX, command.targetY)) {
                     const clamped = typeof clampTargetToAllowed === 'function'
                         ? clampTargetToAllowed(transport, command.targetX, command.targetY)
                         : { x: command.targetX, y: command.targetY };
                     if (typeof setUnitDestination === 'function') setUnitDestination(transport, clamped.x, clamped.y);
                     transport._pendingDisembark = true;
                 }
+                break;
+            }
+
+            case 'GARRISON': {
+                const tower = getOwnedCommandBuilding(command.buildingId, owner);
+                if (lan && tower?.type === 'defenseTower') assignTowerCrew(tower, getOwnedCommandUnits(command.unitIds, owner));
+                break;
+            }
+
+            case 'UNGARRISON': {
+                const tower = getOwnedCommandBuilding(command.buildingId, owner);
+                if (lan && tower?.type === 'defenseTower') releaseDefenseTowerCrew(tower);
                 break;
             }
 
@@ -1341,8 +1460,13 @@ const Multiplayer = (() => {
         startBroadcasting,
         stopBroadcasting,
         updateClient,
+        canStartLanMatch,
+        lockLanMatch,
+        applyLanLineup,
 
         get role() { return _role; },
+        get isLan() { return lan; },
+        get lanLobby() { return lanLobby; },
         get connected() { return _connected; },
         get playerId() { return _playerId; },
         get roomId() { return _roomId; },

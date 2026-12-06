@@ -310,9 +310,9 @@ function sceneryScale(object) {
     return THREE.MathUtils.clamp(variance, 0.76, 1.22);
 }
 
-function getBuildingMesh(building, style) {
+function getBuildingMesh(building, style, teamColor) {
     const groundPlan = getBuildingGroundParts(building) || [ { ...building, name: 'hall' } ];
-    return buildingModel(building, groundPlan, style);
+    return buildingModel(building, groundPlan, style, teamColor);
 }
 
 function unitPose(unit, x, y, now) {
@@ -375,26 +375,28 @@ function drawEntities(now) {
         const z = building.y + building.height / 2;
         if (!onScreen(x, z, Math.max(building.width, building.height))) continue;
         const style = styleFor(building);
+        const teamColor = gameState.civilizations?.[building.player] && getFactionColor(building);
         const progress = building.underConstruction ? 0.19 + getConstructionProgressPct(building) / 125 : 1;
-        const key = `building:${style}:${building.type}:${building.width}:${building.height}`;
+        const key = `building:${style}:${teamColor || ''}:${building.type}:${building.width}:${building.height}`;
         const height = RiverValley.elevation(x, z);
-        const modelHeight = submit(key, () => getBuildingMesh(building, style), building, x, height, z, 0, [1, progress, 1]);
+        const modelHeight = submit(key, () => getBuildingMesh(building, style, teamColor), building, x, height, z, 0, [1, progress, 1]);
         const research = getActiveResearchForBuilding(building);
         if (building.isSelected || building.underConstruction || building.health < building.maxHealth || research) {
             surfaces.push({ entity: building, x, z, height, modelHeight, building: true, research });
         }
     }
     for (const unit of getAllUnits()) {
-        if (unit.health <= 0 || unit.state === 'embarked' || !canPlayerSeeEntity(unit)) continue;
+        if (!isUnitOnBattlefield(unit) || !canPlayerSeeEntity(unit)) continue;
         const x = unit.__renderX ?? unit.x;
         const z = unit.__renderY ?? unit.y;
         if (!onScreen(x, z)) continue;
         const style = styleFor(unit);
+        const teamColor = gameState.civilizations?.[unit.player] && getFactionColor(unit);
         const pose = unitPose(unit, x, z, now);
-        const key = `unit:${style}:${unit.type}:${pose}`;
+        const key = `unit:${style}:${teamColor || ''}:${unit.type}:${pose}`;
         const vessel = GAME_CONFIG.units[unit.type]?.vessel;
         const height = vessel ? Math.sin(now / 580 + x / 100) * 0.8 : RiverValley.elevation(x, z);
-        const modelHeight = submit(key, () => unitModel(unit.type, style, pose), unit, x, height, z, unit.__modelYaw);
+        const modelHeight = submit(key, () => unitModel(unit.type, style, pose, teamColor), unit, x, height, z, unit.__modelYaw);
         if (!vessel && unitShadows.count < unitShadows.instanceMatrix.count) {
             const size = unit.type === 'catapult' || unit.type === 'ballista' ? 77 : 37;
             transform.position.set(x, height + 0.7, z);
@@ -502,9 +504,10 @@ function drawOverlay(ctx) {
     }
     if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.forEachActive(p => {
         if (!onScreen(p.x, p.y) || !FogOfWar.isVisible(p.x, p.y)) return;
-        const t = Math.min(1, p.traveled / p.totalDist);
+        const t = p.totalDist ? Math.min(1, p.traveled / p.totalDist) : 0;
         const groundY = p.config.arc ? p.startY + (p.targetY - p.startY) * t : p.y;
-        const height = RiverValley.elevation(p.x, groundY) + 22 + (p.config.arc ? 180 * t * (1 - t) : 0);
+        const height = RiverValley.elevation(p.x, groundY) + (p.height ?? (22 + ((p.firingHeight || 22) - 22) * (1 - t))) +
+            (p.config.arc ? 180 * t * (1 - t) : 0);
         const head = project(p.x, groundY, height);
         const tail = project(p.x - p.vx * 0.022, groundY - p.vy * 0.022, height);
         ctx.strokeStyle = p.config.tipColor;

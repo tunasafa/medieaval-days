@@ -8,11 +8,14 @@ const browserPath = process.env.CHROME_BIN || '/Applications/Brave Browser.app/C
 const debugPort = Number(process.env.CDP_PORT || 9225);
 const signalPort = Number(process.env.SOAK_SIGNAL_PORT || 9105);
 const duration = Number(process.env.SOAK_SECONDS || 60);
-const relayOnly = process.env.SOAK_DIRECT !== '1';
-const url = process.env.PERF_URL || 'http://127.0.0.1:8000/';
+const lan = process.env.SOAK_LAN === '1';
+const lanGuest = process.env.SOAK_LAN_MIRROR === '1' ? 'emirate' : 'kingdom';
+const lanPreset = process.env.SOAK_LAN_SANDBOX === '1' ? 'sandbox' : 'standard';
+const relayOnly = lan || process.env.SOAK_DIRECT !== '1';
+const url = lan ? `http://127.0.0.1:${signalPort}/` : process.env.PERF_URL || 'http://127.0.0.1:8000/';
 
 async function main() {
-    const server = spawn(process.execPath, ['server.js'], {
+    const server = spawn(process.execPath, lan ? ['server.js', '--lan'] : ['server.js'], {
         cwd: require('node:path').join(__dirname, '..'),
         env: { ...process.env, HOST: '127.0.0.1', PORT: String(signalPort) },
         stdio: 'ignore'
@@ -25,6 +28,7 @@ async function main() {
     ], { stdio: 'ignore' });
     const clients = [];
     const errors = [];
+    const externalRequests = [];
     let control;
     try {
         await fetchJson(`http://127.0.0.1:${signalPort}/healthz`);
@@ -42,9 +46,18 @@ async function main() {
             client.on('Runtime.consoleAPICalled', e => {
                 if (e.type === 'error') console.error('Browser:', ...e.args.map(arg => arg.description || arg.value));
             });
+            if (lan) {
+                await client.send('Network.enable');
+                await client.send('Network.setBlockedURLs', { urls: ['https://*'] });
+                client.on('Network.requestWillBeSent', ({ request }) => {
+                    if (/^https?:/.test(request.url) && !request.url.startsWith(url)) externalRequests.push(request.url);
+                });
+            }
             await client.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
             await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `
-                ${relayOnly ? 'window.RTCPeerConnection = undefined;' : ''}
+                ${lan ? `window.rtcAttempts = 0;
+                    window.RTCPeerConnection = class { constructor() { window.rtcAttempts++; throw Error('LAN attempted WebRTC'); } };`
+                    : relayOnly ? 'window.RTCPeerConnection = undefined;' : ''}
                 let seed = 12345;
                 Math.random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
                 window.networkStats = { snapshots: 0, compact: 0, direct: 0, bytes: 0, largest: 0 };
@@ -67,13 +80,29 @@ async function main() {
                 };
             ` });
             const loaded = new Promise(resolve => client.on('Page.loadEventFired', resolve));
-            await client.send('Page.navigate', { url });
+            await client.send('Page.navigate', { url: lan && i === 1 ? `${url}?room=SOAK` : url });
             await loaded;
         }
         const [host, guest] = clients;
-        await evaluate(host, `Multiplayer.connect({signalUrl:'ws://127.0.0.1:${signalPort}', roomId:'SOAK', mode:'host'})`);
-        await evaluate(guest, `Multiplayer.connect({signalUrl:'ws://127.0.0.1:${signalPort}', roomId:'SOAK', mode:'client'})`);
-        assert.equal(await evaluate(host, 'beginGameFromMenu()'), true);
+        if (lan) {
+            await evaluate(host, `document.getElementById('btn-menu-mp').click();
+                document.getElementById('mp-room-input').value = 'SOAK';
+                document.getElementById('lan-civilization').value = 'emirate';
+                document.getElementById('lan-preset').value = '${lanPreset}';
+                document.getElementById('btn-mp-host').click()`);
+            await waitFor(host, 'Multiplayer.lanLobby?.civilizations.player === "emirate"');
+            assert(await evaluate(host, 'document.getElementById("btn-mp-start-game").disabled'), 'host waits for the guest');
+            assert(await evaluate(host, 'document.getElementById("lan-invite").value.endsWith("?room=SOAK")'), 'invite includes room code');
+            assert(await evaluate(guest, 'document.getElementById("mp-modal").classList.contains("open")'), 'invite opens the LAN lobby');
+            await evaluate(guest, `document.getElementById('lan-civilization').value = '${lanGuest}';
+                document.getElementById('btn-mp-join').click()`);
+            await waitFor(host, 'Multiplayer.canStartLanMatch()');
+            await evaluate(host, 'document.getElementById("btn-mp-start-game").click()');
+        } else {
+            await evaluate(host, `Multiplayer.connect({signalUrl:'ws://127.0.0.1:${signalPort}', roomId:'SOAK', mode:'host'})`);
+            await evaluate(guest, `Multiplayer.connect({signalUrl:'ws://127.0.0.1:${signalPort}', roomId:'SOAK', mode:'client'})`);
+            assert.equal(await evaluate(host, 'beginGameFromMenu()'), true);
+        }
         for (let attempt = 0; attempt < 240; attempt++) {
             if (await evaluate(guest, 'gameState.ui.hasStarted && !!tilemap && !gameState.ui.modalOpen && gameState.gameTime > 0')) break;
             await delay(250);
@@ -82,6 +111,29 @@ async function main() {
         const joined = await evaluate(guest, "({ owner:getLocalPlayerId(), time:gameState.gameTime, started:gameState.ui.hasStarted, modal:gameState.ui.modalOpen })");
         const hostState = await evaluate(host, '({time:gameState.gameTime,over:gameState.gameOver,connected:Multiplayer.connected,network:window.networkStats})');
         assert(joined.owner === 'player2' && joined.time > 0, JSON.stringify({ joined, hostState, errors }));
+        if (lan) {
+            const expected = lanPreset === 'standard' ? require('../js/lan-rules').startingResources
+                : { food: 999999, wood: 999999, stone: 999999, gold: 999999 };
+            for (const client of clients) {
+                const lineup = await evaluate(client, `({ host: getFactionConfig('player'), guest: getFactionConfig('player2'),
+                    resources: gameState.resources, guestResources: gameState.p2Resources, towns: getAllBuildings().length,
+                    rtcAttempts: window.rtcAttempts })`);
+                assert.equal(lineup.host.assetFolder, 'desert');
+                assert.equal(lineup.guest.name, lanGuest === 'kingdom' ? 'Crown Kingdom' : 'Sun Emirate');
+                assert.notEqual(lineup.host.color, lineup.guest.color);
+                if (client === host) assert.deepEqual(lineup.resources, expected);
+                assert.deepEqual(lineup.guestResources, expected);
+                assert.equal(lineup.towns, client === host ? 2 : 1);
+                assert.equal(lineup.rtcAttempts, 0);
+            }
+            assert.equal(await evaluate(guest, 'gameState.units.length'), 0, 'unseen rival units are absent from LAN state');
+            const startingSites = await evaluate(host, `gameState.worldObjects.filter(object => object.type === 'resource').slice(0, 8).map(object =>
+                [object.resourceType, object.amount, isRectOnLand(object.x, object.y, object.width, object.height) && RiverValley.flatGround(object)])`);
+            assert.deepEqual(startingSites.slice(0, 4), startingSites.slice(4));
+            assert.equal(new Set(startingSites.map(site => site[0])).size, 4);
+            assert(startingSites.every(site => site[2]), 'starting resources are on flat land');
+            await verifyDefenseTowers(host, guest);
+        }
 
         const setup = await evaluate(host, `(() => {
             for (const owner of ['player', 'player2']) {
@@ -190,7 +242,8 @@ async function main() {
         await delay(1200);
         assert.equal(await evaluate(host, 'networkStats.snapshots+networkStats.direct'), finalCount, 'snapshot timer stops after the final state is acknowledged');
         assert.deepEqual(errors, [], 'no browser exceptions');
-        console.log(JSON.stringify({ passed:true, relayOnly, duration, setup, lag, errors }));
+        assert.deepEqual(externalRequests, [], 'LAN runs without requests outside the game server');
+        console.log(JSON.stringify({ passed:true, lan, relayOnly, duration, setup, lag, errors }));
     } finally {
         for (const client of clients) client.close();
         if (control) control.close();
@@ -199,6 +252,54 @@ async function main() {
         server.kill('SIGTERM');
         await Promise.all(exits);
     }
+}
+
+async function verifyDefenseTowers(host, guest) {
+    const tower = await evaluate(host, `(() => {
+        const town = getBuildingsForPlayer('player2').find(b => b.type === 'town-center');
+        const config = GAME_CONFIG.buildings.defenseTower;
+        const cx = town.x + town.width / 2, cy = town.y + town.height / 2;
+        const site = [[535,120],[500,-180],[-510,100],[440,310]].map(([x,y]) => [cx+x,cy+y])
+            .find(([x,y]) => canPlaceBuilding('defenseTower',x,y) && canFactionSeeEntity('player2',{x,y}));
+        if (!site) return null;
+        const [x,y] = site;
+        const guard = { id:generateId(), type:'defenseTower', player:'player2', faction:'player2',
+            x:x-config.width/2, y:y-config.height/2, width:config.width, height:config.height,
+            health:config.maxHealth, maxHealth:config.maxHealth };
+        gameState.enemyBuildings.push(guard);
+        updatePathfindingGrid();
+        const point = findSpawnPointNearBuilding(guard, 'archer');
+        const bow = { id:generateId(), type:'archer', player:'player2', faction:'player2',
+            x:point.x, y:point.y, health:30, state:'idle' };
+        gameState.enemyUnits.push(bow);
+        return {id:guard.id, crewId:bow.id, x,y};
+    })()`);
+    assert(tower, 'a visible tower site is reachable');
+    await waitFor(guest, `!!findBuildingById(${tower.id}) && !!findUnitById(${tower.crewId})`);
+    await evaluate(guest, `gameState.selectedUnits=[findUnitById(${tower.crewId})];
+        handleRightClick(${tower.x},${tower.y},findBuildingById(${tower.id}))`);
+    await waitFor(guest, `findBuildingById(${tower.id})?.garrisonCount === 1`);
+    const target = await evaluate(host, `(() => {
+        const target = { id:generateId(),type:'villager',player:'player',faction:'player',
+            x:${tower.x + 242}, y:${tower.y}, health:100, state:'idle' };
+        gameState.units.push(target);
+        return target.id;
+    })()`);
+    await waitFor(host, `findUnitById(${target})?.health <= 91`);
+    await evaluate(guest, `selectBuilding(findBuildingById(${tower.id})); document.getElementById('btn-unload-tower').click()`);
+    await waitFor(guest, `findBuildingById(${tower.id})?.garrisonCount === 0 && findUnitById(${tower.crewId})?.state !== 'garrisoned'`);
+    await evaluate(host, `gameState.units = gameState.units.filter(u => u.id !== ${target});
+        gameState.enemyUnits = gameState.enemyUnits.filter(u => u.id !== ${tower.crewId});
+        gameState.enemyBuildings = gameState.enemyBuildings.filter(b => b.id !== ${tower.id});
+        updatePathfindingGrid()`);
+}
+
+async function waitFor(client, expression) {
+    for (let attempt = 0; attempt < 120; attempt++) {
+        if (await evaluate(client, expression)) return;
+        await delay(100);
+    }
+    assert.fail(`Timed out waiting for ${expression}`);
 }
 
 main().catch(error => { console.error(error); process.exitCode=1; });

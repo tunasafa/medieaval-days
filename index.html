@@ -5,11 +5,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>MEDIEVAL DAYS</title>
+    <!-- LAN mode -->
+    <!-- Online fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link
         href="https://fonts.googleapis.com/css2?family=Almendra+SC&family=MedievalSharp&family=Uncial+Antiqua&display=swap"
         rel="stylesheet">
+    <!-- End online fonts -->
     <link rel="stylesheet" href="css/style.css">
 </head>
 
@@ -198,6 +201,11 @@
                             <div class="command-name">Navy</div>
                             <div class="command-cost">200W, 50S</div>
                         </div>
+                        <button class="building command-tile" id="lan-tower-tile" data-type="defenseTower" type="button" hidden>
+                            <span class="building-icon tower-icon" aria-hidden="true">♜</span>
+                            <span class="command-name">Defense Tower</span>
+                            <span class="command-cost">70W, 80S</span>
+                        </button>
                     </div>
                 </div>
                 <div class="ai-status command-panel">
@@ -255,10 +263,19 @@
     <div class="modal-overlay" id="mp-modal" aria-hidden="true">
         <div class="modal-panel mp-panel">
             <div class="modal-header">
-                <div>Multiplayer</div>
+                <div id="mp-title">Multiplayer</div>
                 <button class="modal-close" id="mp-close" aria-label="Close multiplayer">x</button>
             </div>
             <div class="mp-options">
+                <div id="lan-setup" hidden>
+                    <label class="mp-label" for="lan-civilization">Civilization</label>
+                    <select class="mp-input" id="lan-civilization"></select>
+                    <label class="mp-label" for="lan-preset">Rules when hosting</label>
+                    <select class="mp-input" id="lan-preset">
+                        <option value="standard">Standard · finite resources</option>
+                        <option value="sandbox">Sandbox · abundant resources</option>
+                    </select>
+                </div>
                 <div class="mp-section">
                     <label class="mp-label" for="mp-room-input">Room Code</label>
                     <div class="mp-room-row">
@@ -276,11 +293,19 @@
                 <div class="mp-section">
                     <button id="btn-mp-join" class="mp-action">Join Room</button>
                 </div>
+                <div id="lan-lobby" hidden>
+                    <p id="lan-lineup" aria-live="polite"></p>
+                    <div id="lan-share" hidden>
+                        <label class="mp-label" for="lan-invite">Invite link</label>
+                        <input class="mp-input" type="url" id="lan-invite" readonly>
+                    </div>
+                    <button id="btn-lan-leave" type="button">Leave Room</button>
+                </div>
                 <div class="mp-section mp-start-section">
                     <button id="btn-mp-start-game" class="mp-action mp-start-action" disabled
                         aria-describedby="mp-status">Start Game</button>
                 </div>
-                <details class="mp-advanced">
+                <details class="mp-advanced" id="mp-advanced">
                     <summary>Advanced</summary>
                     <div class="mp-section">
                         <label class="mp-label" for="mp-signal-input">Signal Server</label>
@@ -295,6 +320,7 @@
 
     <!-- JavaScript Files -->
     <script src="js/config.js"></script>
+    <script src="js/lan-rules.js"></script>
     <script src="js/game-state.js"></script>
     <script src="js/upgrades.js"></script>
     <script src="js/hotkeys.js"></script>
@@ -310,6 +336,7 @@
     <script src="js/sfx.js"></script>
     <script src="js/particles.js"></script>
     <script src="js/projectiles.js"></script>
+    <script src="js/defense-towers.js"></script>
     <script src="js/fog-of-war.js"></script>
     <script src="js/units.js"></script>
     <script src="js/buildings.js"></script>

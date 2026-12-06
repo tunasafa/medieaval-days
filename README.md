@@ -88,6 +88,18 @@ The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. T
 
 Regenerate the atlases and portraits with `python3 scripts/bake-kingdom-art.py` using Python 3 and Pillow. The town center entrance uses the existing Forma gatehouse in `assets/models`.
 
+## Play on a local network
+
+Run `npm install` once on the host computer, then run `npm run lan`. Open one of the LAN addresses printed by the server. Choose **LAN Multiplayer**, select a civilization and rules preset, and click **Host LAN**. Share the invite link with a guest on the same network. The guest chooses a civilization and clicks **Join LAN**. The host can start after both civilization picks appear.
+
+LAN supports two human players on River Valley. Either seat can pick Crown Kingdom or Sun Emirate, and both can pick the same civilization. Team colors distinguish the players. **Standard** starts each player with 300 food, 250 wood, 125 stone, and 100 gold. **Sandbox** uses the showcase resource pool. Both presets place matching resource nodes near the starting gates. The host serves the game files and runs the WebSocket relay locally. `npm run server` continues to run the existing online signaling service.
+
+In LAN matches, idle troops defend against nearby visible enemies. Ranged defenders hold their position, and melee defenders can pursue a short distance before returning. Ridges can block shots. Select villagers to build a **Defense Tower** for 70 wood and 80 stone. Select archers or crossbowmen and right-click a completed friendly tower to garrison them. Each crew member adds one projectile to the volley, up to four crew. Select the tower to unload them. The Feudal Age Blacksmith can research **Improved Tower Ammunition**.
+
+LAN uses a host-authoritative simulation. Guests receive their own economy and visible rival forces. Use the same build on both computers. Hosts can inspect the complete simulation because it runs in their browser.
+
+To run the LAN browser test with the existing multiplayer suite, use `SOAK_LAN=1 CHROME_BIN="/path/to/chrome" npm run test:multiplayer`.
+
 ## Performance and multiplayer validation
 
 Run `npm install`, then `npm test` for runtime, population, relay-buffer, movement,

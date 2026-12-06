@@ -105,6 +105,29 @@ function placementRectsOverlap(a, b) {
         a.y + a.height > b.y && a.y < b.y + b.height;
 }
 
+function createResourceNode(resourceType, variant, x, y, amount) {
+    const { width, height, spriteName } = variant;
+    const placement = getWorldObjectPlacementRect({ type: 'resource', width, height, x, y });
+    return {
+        id: generateId(), type: 'resource', resourceType, resourceVariant: variant.variant,
+        amount, width, height, placementWidth: placement.width, placementHeight: placement.height,
+        x, y, color: '#696969', spriteName
+    };
+}
+
+function addLanStartingResources() {
+    // Both River Valley starts have open ground on either side of the front gate.
+    const offsets = [ ['food', -255, 485], ['wood', 255, 485], ['stone', -460, 370], ['gold', 460, 370] ];
+    for (const town of getAllBuildings().filter(building => building.type === 'town-center')) {
+        for (const [type, dx, dy] of offsets) {
+            const variant = RESOURCE_VARIANTS[type][0];
+            const x = town.x + (town.width - variant.width) / 2 + dx;
+            const y = town.y + (town.height - variant.height) / 2 + dy;
+            gameState.worldObjects.push(createResourceNode(type, variant, x, y, variant.amountRange[0]));
+        }
+    }
+}
+
 // Randomly scatter resources across the map with sprite variety per category
 function scatterResourcesAcrossWorld(options = {}) {
     const {
@@ -115,7 +138,7 @@ function scatterResourcesAcrossWorld(options = {}) {
         minSpacing = 24
     } = options;
 
-    const placed = [];
+    const placed = gameState.worldObjects.filter(object => object.type === 'resource');
     const tryPlace = (resourceType, count) => {
         let attempts = 0;
         const maxAttempts = count * 75;
@@ -153,21 +176,7 @@ function scatterResourcesAcrossWorld(options = {}) {
 
             const amount = Math.floor(variant.amountRange[0] +
                 Math.random() * (variant.amountRange[1] - variant.amountRange[0] + 1));
-            const obj = {
-                id: generateId(),
-                type: 'resource',
-                resourceType,
-                resourceVariant: variant.variant,
-                amount,
-                width,
-                height,
-                placementWidth: placementRect.width,
-                placementHeight: placementRect.height,
-                x,
-                y,
-                color: '#696969',
-                spriteName: variant.spriteName // custom field: resources/<sprite>.png
-            };
+            const obj = createResourceNode(resourceType, variant, x, y, amount);
             gameState.worldObjects.push(obj);
             placed.push(obj);
             count--;

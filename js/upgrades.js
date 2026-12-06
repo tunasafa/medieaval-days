@@ -64,6 +64,16 @@ const GAME_UPGRADES = {
             state.modifiers.projectileFire = true;
         }
     },
+    tower_ammunition: {
+        name: 'Improved Tower Ammunition',
+        desc: 'Tower projectiles deal 2 more damage, including shots from garrisoned archers.',
+        cost: { stone: 100, gold: 80 },
+        time: 40,
+        researchedAt: 'blacksmith',
+        requiredAge: 'feudal',
+        lanOnly: true,
+        effect: state => { state.modifiers.towerDamage += 2; }
+    },
     ballistics: {
         name: 'Ballistics',
         desc: 'Projectiles travel 40% faster and track better.',
@@ -87,7 +97,8 @@ const UPGRADE_DEFAULT_MODIFIERS = {
     projectileSpeedMult: 0,
     trainingSpeedMult: 0,
     researchSpeedMult: 0,
-    projectileFire: false
+    projectileFire: false,
+    towerDamage: 0
 };
 
 const UPGRADE_MELEE_TYPES = new Set(['militia', 'warrior', 'axeman']);
@@ -167,7 +178,7 @@ function formatUpgradeCost(cost) {
 }
 
 function getUpgradeEntries() {
-    return Object.entries(GAME_UPGRADES);
+    return Object.entries(GAME_UPGRADES).filter(([, upgrade]) => !upgrade.lanOnly || gameState.civilizations);
 }
 
 function getUpgradesForBuilding(buildingType) {
@@ -196,7 +207,7 @@ function getActiveResearchForBuilding(building) {
 function getUpgradeStatus(upgradeId, building = null) {
     const owner = building?.player || getLocalPlayerId();
     const upgrade = GAME_UPGRADES[upgradeId];
-    if (!upgrade) return { state: 'missing', label: 'Missing' };
+    if (!upgrade || (upgrade.lanOnly && !gameState.civilizations)) return { state: 'missing', label: 'Missing' };
     if (isUpgradeResearched(upgradeId, owner)) return { state: 'researched', label: 'Researched' };
     const active = getActiveResearchForUpgrade(upgradeId, owner);
     if (active) return { state: 'researching', label: 'Researching', active };

@@ -4,6 +4,7 @@
 
 const ProjectileSystem = (function () {
     const projectiles = [];
+    let remoteTowerShots = [];
     const PROJECTILE_TYPES = {
         arrow: { speed: 600, size: 8, width: 1.5, color: '#8B5A2B', tipColor: '#CFD8DC', trailLength: 3, arc: false, impactFn: 'emitArrowImpact' },
         bolt: { speed: 550, size: 10, width: 2, color: '#5D4037', tipColor: '#B0BEC5', trailLength: 4, arc: false, impactFn: 'emitArrowImpact' },
@@ -19,8 +20,8 @@ const ProjectileSystem = (function () {
         }
     }
 
-    function spawn(fromUnit, target, targetPoint) {
-        const projType = getProjectileType(fromUnit.type);
+    function spawn(fromUnit, target, targetPoint, options = {}) {
+        const projType = options.type || getProjectileType(fromUnit.type);
         if (!projType) return null;
         const config = PROJECTILE_TYPES[projType];
 
@@ -37,9 +38,9 @@ const ProjectileSystem = (function () {
         const dist = Math.hypot(dx, dy);
         if (dist < 1) return null;
 
-        const damage = typeof getUnitAttack === 'function'
+        const damage = options.damage ?? (typeof getUnitAttack === 'function'
             ? getUnitAttack(fromUnit)
-            : GAME_CONFIG.units[fromUnit.type]?.attack || 0;
+            : GAME_CONFIG.units[fromUnit.type]?.attack || 0);
 
         const modifiers = typeof getModifiersForPlayer === 'function' && typeof isHumanFaction === 'function' && isHumanFaction(fromUnit)
             ? getModifiersForPlayer(fromUnit.player)
@@ -49,6 +50,7 @@ const ProjectileSystem = (function () {
         const finalSpeed = config.speed * speedMult;
 
         const proj = { x: fromUnit.x, y: fromUnit.y, startX: fromUnit.x, startY: fromUnit.y, targetX: tx, targetY: ty, totalDist: dist, traveled: 0, vx: (dx/dist)*finalSpeed, vy: (dy/dist)*finalSpeed, type: projType, config, target, damage, fromPlayer: fromUnit.player, angle: Math.atan2(dy, dx), trail: [], alive: true };
+        if (options.firingHeight) proj.firingHeight = options.firingHeight;
         projectiles.push(proj);
         return proj;
     }
@@ -73,7 +75,7 @@ const ProjectileSystem = (function () {
 
             if (p.traveled >= p.totalDist - 5 || Math.hypot(p.targetX - p.x, p.targetY - p.y) < 12) {
                 p.alive = false;
-                if (p.target && p.target.health > 0) {
+                if (p.target && p.target.health > 0 && p.target.state !== 'embarked' && p.target.state !== 'garrisoned') {
                     p.target.health -= p.damage;
                     if (typeof ParticleSystem !== 'undefined') ParticleSystem.emitDamageText(p.target.x + (p.target.width||0)/2, p.target.y, p.damage);
                     if (p.target.health <= 0) {
@@ -114,9 +116,9 @@ const ProjectileSystem = (function () {
     }
 
     function draw(ctx, camera) {
-        if (!projectiles.length) return;
+        if (!projectiles.length && !remoteTowerShots.length) return;
         ctx.save();
-        for (const p of projectiles) {
+        for (const p of [...projectiles, ...remoteTowerShots]) {
             const sx = p.x - camera.x, sy = p.y - camera.y;
             if (sx < -30 || sx > GAME_CONFIG.canvas.width + 30 || sy < -30 || sy > GAME_CONFIG.canvas.height + 30) continue;
 
@@ -149,6 +151,23 @@ const ProjectileSystem = (function () {
         ctx.restore();
     }
 
-    return { spawn, update, draw, getProjectileType, getCount: () => projectiles.length,
-        forEachActive: visit => projectiles.forEach(p => { if (p.alive) visit(p); }) };
+    function serializeTowerShots(canSee) {
+        return projectiles.filter(p => p.alive && p.firingHeight && canSee(p)).slice(0, 256).map(p => ({
+            x: Math.round(p.x), y: Math.round(p.y), vx: p.vx, vy: p.vy, type: p.type,
+            angle: p.angle, height: 22 + (p.firingHeight - 22) * (1 - Math.min(1, p.traveled / p.totalDist))
+        }));
+    }
+
+    function showRemoteTowerShots(shots) {
+        remoteTowerShots = shots.filter(shot => PROJECTILE_TYPES[shot.type]).map(shot => ({
+            ...shot, config: PROJECTILE_TYPES[shot.type], trail: [], alive: true
+        }));
+    }
+
+    return { spawn, update, draw, getProjectileType, serializeTowerShots, showRemoteTowerShots,
+        getCount: () => projectiles.length,
+        forEachActive: visit => {
+            projectiles.forEach(p => { if (p.alive) visit(p); });
+            remoteTowerShots.forEach(visit);
+        } };
 })();

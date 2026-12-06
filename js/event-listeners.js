@@ -1,6 +1,8 @@
 // Event Listeners
 function setupEventListeners() {
     const canvas = document.getElementById('gameCanvas');
+    const towerTile = document.getElementById('lan-tower-tile');
+    if (towerTile) towerTile.hidden = !gameState.civilizations;
     let mouseDown = false;
     let orbitStart = null;
     let dragStart = { x: 0, y: 0 };
@@ -123,7 +125,7 @@ function setupEventListeners() {
 
             // Check for unit clicks with a small tolerance area (20 pixels radius)
             const clickedUnit = picked ? (picked.player && !picked.width && isLocalPlayerEntity(picked) ? picked : null) : getAllUnits().find(unit => {
-                if (!isLocalPlayerEntity(unit)) return false;
+                if (!isUnitOnBattlefield(unit) || !isLocalPlayerEntity(unit)) return false;
                 const distance = Math.hypot(unit.x - worldX, unit.y - worldY);
                 return distance <= 20; // 20 pixel radius for easier clicking
             });
@@ -459,7 +461,7 @@ function finishSelection(start, end, isMultiSelect = false) {
 
     // More precise unit selection - check if unit center or any part is within selection box
     getAllUnits().forEach(unit => {
-        if (isLocalPlayerEntity(unit)) {
+        if (isUnitOnBattlefield(unit) && isLocalPlayerEntity(unit)) {
             // Check if unit center is in selection box OR if selection box overlaps with unit area
             const unitLeft = unit.x - 8; // Small buffer around unit
             const unitRight = unit.x + 8;
@@ -525,6 +527,16 @@ function handleRightClick(x, y, picked = null) {
     }
 
     if (gameState.selectedUnits.length === 0) return;
+    const tower = gameState.civilizations && getBuildingsForPlayer(getLocalPlayerId()).find(building =>
+        building.type === 'defenseTower' && !building.underConstruction &&
+        (picked === building || pointOnBuildingGround(x, y, building)));
+    if (tower) {
+        const archers = gameState.selectedUnits.filter(canCrewDefenseTower);
+        if (!archers.length) showNotification('Select archers or crossbowmen to crew the tower.');
+        else if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'GARRISON', buildingId: tower.id, unitIds: archers.map(unit => unit.id) });
+        else if (!assignTowerCrew(tower, archers)) showNotification('No crew can reach a free slot at this tower.');
+        return;
+    }
     const constructionTarget = getBuildingsForPlayer(getLocalPlayerId()).find(building =>
         building.underConstruction &&
         (picked === building || pointOnBuildingGround(x, y, building))

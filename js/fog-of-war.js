@@ -16,9 +16,10 @@ const FogOfWar = (function () {
     let revision = 0;
     let lastGridUpdateAt = 0;
     let visionSources = [];
+    const simulationVision = new Map();
 
     const SIGHT_RANGES = { villager: 7, militia: 6, warrior: 6, axeman: 6, archer: 9, crossbowman: 9, catapult: 7, ballista: 8, fishingBoat: 6, transportLarge: 6, warship: 8 };
-    const BUILDING_SIGHT = { 'town-center': 12, 'house': 4, 'barracks': 6, 'archeryRange': 6, 'craftery': 6, 'navy': 6 };
+    const BUILDING_SIGHT = { 'town-center': 12, 'house': 4, 'barracks': 6, 'archeryRange': 6, 'craftery': 6, 'navy': 6, defenseTower: 10 };
     const VISIBLE_EDGE_FEATHER = 210;
     const VISIBLE_EDGE_NOISE = 190;
     const VISIBLE_MASK_SCALE = 1 / 5;
@@ -44,6 +45,7 @@ const FogOfWar = (function () {
         revision++;
         lastGridUpdateAt = 0;
         visionSources = [];
+        simulationVision.clear();
         ensureExploredWorldCanvas();
     }
 
@@ -103,15 +105,15 @@ const FogOfWar = (function () {
         );
     }
 
-    function revealCircle(cx, cy, radius) {
+    function revealCircle(cx, cy, radius, targetGrid = grid, revealed = visibleCells) {
         const cellCX = Math.floor(cx / cellSize), cellCY = Math.floor(cy / cellSize), r = Math.ceil(radius);
         for (let dy = -r; dy <= r; dy++) {
             for (let dx = -r; dx <= r; dx++) {
                 if (dx * dx + dy * dy > r * r) continue;
                 const gx = cellCX + dx, gy = cellCY + dy;
                 if (gx >= 0 && gy >= 0 && gx < cols && gy < rows) {
-                    if (grid[gy][gx] !== STATE_VISIBLE) visibleCells.push(gy * cols + gx);
-                    grid[gy][gx] = STATE_VISIBLE;
+                    if (targetGrid[gy][gx] !== STATE_VISIBLE) revealed.push(gy * cols + gx);
+                    targetGrid[gy][gx] = STATE_VISIBLE;
                 }
             }
         }
@@ -162,15 +164,14 @@ const FogOfWar = (function () {
         }
     }
 
-    function getVisionSources() {
+    function getVisionSources(owner = typeof getLocalPlayerId === 'function' ? getLocalPlayerId() : 'player') {
         const sources = [];
-        const owner = typeof getLocalPlayerId === 'function' ? getLocalPlayerId() : 'player';
         const units = typeof getAllUnits === 'function' ? getAllUnits() : (gameState.units || []);
         const buildings = typeof getAllBuildings === 'function' ? getAllBuildings() : (gameState.buildings || []);
 
         for (const unit of units) {
             if (unit.player !== owner) continue;
-            if (unit.health <= 0) continue;
+            if (unit.health <= 0 || unit.state === 'embarked' || unit.state === 'garrisoned') continue;
             sources.push({
                 id: unit.id,
                 x: unit.x,
@@ -180,7 +181,7 @@ const FogOfWar = (function () {
             });
         }
         for (const building of buildings) {
-            if (building.player !== owner) continue;
+            if (building.player !== owner || building.health <= 0 || building.underConstruction) continue;
             const x = building.x + building.width / 2;
             const y = building.y + building.height / 2;
             sources.push({
@@ -198,6 +199,31 @@ const FogOfWar = (function () {
         if (!grid || !enabled) return STATE_VISIBLE;
         const c = Math.floor(worldX / cellSize), r = Math.floor(worldY / cellSize);
         return (c >= 0 && r >= 0 && c < cols && r < rows) ? grid[r][c] : STATE_UNEXPLORED;
+    }
+
+    // Authoritative visibility stays independent of the local fog display toggle.
+    function getOwnerState(owner, worldX, worldY) {
+        if (!grid) return STATE_UNEXPLORED;
+        const col = Math.floor(worldX / cellSize), row = Math.floor(worldY / cellSize);
+        if (row < 0 || row >= rows || col < 0 || col >= cols) return STATE_UNEXPLORED;
+        let vision = simulationVision.get(owner);
+        if (!vision) {
+            vision = { grid: Array.from({ length: rows }, () => new Uint8Array(cols)), visible: [], signature: '', updatedAt: -Infinity };
+            simulationVision.set(owner, vision);
+        }
+        const now = gameState.gameTime || 0;
+        if (now - vision.updatedAt >= GRID_UPDATE_MIN_MS) {
+            const sources = getVisionSources(owner);
+            const signature = visionSignature(sources);
+            vision.updatedAt = now;
+            if (signature !== vision.signature) {
+                vision.signature = signature;
+                for (const index of vision.visible) vision.grid[(index / cols) | 0][index % cols] = STATE_EXPLORED;
+                vision.visible.length = 0;
+                for (const source of sources) revealCircle(source.x, source.y, source.range, vision.grid, vision.visible);
+            }
+        }
+        return vision.grid[row][col];
     }
 
     function draw(ctx, camera) {
@@ -337,6 +363,6 @@ const FogOfWar = (function () {
         revision++;
     }
 
-    return { init, update, draw, getState, getRevision: () => revision, setEnabled, isEnabled: () => enabled,
+    return { init, update, draw, getState, getOwnerState, getRevision: () => revision, setEnabled, isEnabled: () => enabled,
         isVisible: (x, y) => getState(x, y) === STATE_VISIBLE, isExplored: (x, y) => getState(x, y) >= STATE_EXPLORED };
 })();

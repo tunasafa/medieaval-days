@@ -414,9 +414,26 @@ function startPlacingBuilding(type) {
 }
 
 function placeBuilding(type, x, y, options = {}) {
+    if (type === 'defenseTower' && !gameState.civilizations) return;
     const buildingConfig = getBuildingConfig(type);
     const owner = options.owner || getLocalPlayerId();
     const workerIds = options.workerIds || gameState.placingWorkerIds || [];
+    const footprint = { type, x: x - buildingConfig.width / 2, y: y - buildingConfig.height / 2,
+        width: buildingConfig.width, height: buildingConfig.height };
+    if (gameState.civilizations) {
+        if (!canFactionSeeEntity(owner, { x, y })) {
+            if (owner === getLocalPlayerId()) showNotification('Scout this area before building there.');
+            return;
+        }
+        if (type === 'bridge' && !getBuildingsForPlayer(owner).some(building =>
+            building.type === 'craftery' && !building.underConstruction && building.health > 0)) return;
+        if (type !== 'bridge' && getAllUnits().some(unit => unit.health > 0 && unit.state !== 'embarked' &&
+            unit.state !== 'garrisoned' && areHostile(owner, unit) &&
+            isPointInRoundedRectangle(unit.x, unit.y, footprint, getTerrainClearanceRadius(unit)))) {
+            if (owner === getLocalPlayerId()) showNotification('Enemy units occupy this building site.');
+            return;
+        }
+    }
     if (type !== 'bridge') {
         if (!canAfford(buildingConfig.cost, owner)) {
             showNotification(`Not enough resources!`);
@@ -447,6 +464,7 @@ function placeBuilding(type, x, y, options = {}) {
         const bridge = {
             id: generateId(),
             type: 'bridge',
+            player: owner,
             x: blk.x,
             y: blk.y,
             width: blk.width,
@@ -465,10 +483,9 @@ function placeBuilding(type, x, y, options = {}) {
         showNotification(`Bridge built (${formatCost(bridgeCost)}).`);
         return;
     }
-    const footprint = { type, x: buildingX, y: buildingY, width: buildingConfig.width, height: buildingConfig.height };
     const allUnits = [...gameState.units, ...gameState.enemyUnits];
     for (const u of allUnits) {
-        if (u.state === 'embarked') continue;
+        if (!isUnitOnBattlefield(u)) continue;
         const inside = isPointInRoundedRectangle(u.x, u.y, footprint, getTerrainClearanceRadius(u));
         if (inside) {
             let edge = getDropOffPointOutside(u, footprint, (typeof EDGE_CLEARANCE !== 'undefined' ? EDGE_CLEARANCE : 20) + 5);
@@ -533,7 +550,7 @@ function placeBuilding(type, x, y, options = {}) {
     if (typeof updatePathfindingGrid === 'function') updatePathfindingGrid();
     if (typeof nudgeUnitTowardOpenGround === 'function' && typeof isSpawnPathable === 'function') {
         for (const u of [...gameState.units, ...gameState.enemyUnits]) {
-            if (u.state === 'embarked') continue;
+            if (!isUnitOnBattlefield(u)) continue;
             let guard = 0;
             while (!isSpawnPathable(u.x, u.y, u.type) && nudgeUnitTowardOpenGround(u) && guard++ < 40) { /* walk out */ }
             if (!isSpawnPathable(u.x, u.y, u.type) && typeof relocateUnitToPathableGround === 'function') {
@@ -730,17 +747,22 @@ function showBuildingActions(building) {
         return;
     }
 
-    const buildingUnits = {
-        'town-center': ['villager'],
-        'barracks': ['militia', 'warrior', 'axeman'],
-        'archeryRange': ['archer', 'crossbowman'],
-        'craftery': ['ballista', 'catapult'],
-        'navy': ['fishingBoat', 'transportLarge', 'warship'],
-        'blacksmith': [],
-        'university': []
-    };
+    if (building.type === 'defenseTower') {
+        unitList.innerHTML = `<div class="empty-command-state">
+            <div>Garrison <strong id="tower-crew-count"></strong></div>
+            <div>Select archers and right-click the tower to garrison them.</div>
+            <button type="button" id="btn-unload-tower">Unload crew</button>
+        </div>`;
+        document.getElementById('btn-unload-tower').onclick = () => {
+            if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'UNGARRISON', buildingId: building.id });
+            else releaseDefenseTowerCrew(building);
+            updateTrainingQueueUI(true);
+        };
+        updateTrainingQueueUI(true);
+        return;
+    }
 
-    let availableUnits = buildingUnits[building.type] || [];
+    let availableUnits = GAME_CONFIG.production[building.type] || [];
     const hasWater = typeof hasWaterTerrain === 'function' ? hasWaterTerrain() :
         gameState.worldObjects.some(o => o.type === 'water' || o.type === 'lake');
     if (building.type === 'craftery' && hasWater) {
@@ -884,5 +906,6 @@ function handleBuildingDestruction(building) {
         updateSelectionInfo();
     }
     if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    if (building.type === 'defenseTower' && typeof releaseDefenseTowerCrew === 'function') releaseDefenseTowerCrew(building, true);
     checkWinConditions();
 }

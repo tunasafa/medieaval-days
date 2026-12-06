@@ -15,7 +15,7 @@ function buildUnitSpatialIndex() {
         ? getAllUnits()
         : [...gameState.units, ...gameState.enemyUnits];
     for (const unit of units) {
-        if (!unit || unit.health <= 0 || unit.state === 'embarked' ||
+        if (!isUnitOnBattlefield(unit) ||
             !Number.isFinite(unit.x) || !Number.isFinite(unit.y)) continue;
         const cx = Math.floor(unit.x / UNIT_SPATIAL_CELL_SIZE);
         const cy = Math.floor(unit.y / UNIT_SPATIAL_CELL_SIZE);
@@ -94,8 +94,7 @@ function hasUnitNearTarget(unit, targetX, targetY) {
     if (!Number.isFinite(targetX) || !Number.isFinite(targetY)) return false;
     const desired = getUnitSeparationDistance(unit);
     const units = getNearbyUnits({ x: targetX, y: targetY }, desired);
-    return units.some(other => other && other !== unit && other.health > 0 &&
-        other.state !== 'embarked' &&
+    return units.some(other => isUnitOnBattlefield(other) && other !== unit &&
         Math.hypot(other.x - targetX, other.y - targetY) < desired);
 }
 
@@ -308,7 +307,7 @@ function resolveUnitCrowding() {
         : [...gameState.units, ...gameState.enemyUnits]);
     allUnits.forEach(unit => { if (unit) unit.__crowdOrder = -1; });
     const units = allUnits
-        .filter(unit => unit && unit.health > 0 && unit.state !== 'embarked' &&
+        .filter(unit => isUnitOnBattlefield(unit) &&
             unit.state !== 'building' && Number.isFinite(unit.x) && Number.isFinite(unit.y) &&
             (unit.state !== 'moving' || !unit.path || unit.path.length <= 1));
     if (units.length < 2) return;
@@ -608,17 +607,19 @@ function updateUnits(deltaTime) {
     updateResourceRates();
     buildUnitSpatialIndex();
     gameState.units.forEach(unit => {
-        if (unit.health <= 0) return;
+        if (unit.health <= 0 || unit.state === 'garrisoned') return;
         updateUnit(unit, deltaTime);
+        if (unit.state === 'garrisoned') return;
         updateUnitAnimation(unit, deltaTime);
         // Keep spacing even when idle or moving
         applyUnitSeparation(unit);
         updateUnitSpatialIndexEntry(unit);
     });
     gameState.enemyUnits.forEach(unit => {
-        if (unit.health <= 0) return;
+        if (unit.health <= 0 || unit.state === 'garrisoned') return;
         updateUnit(unit, deltaTime);
-        updateEnemyAI(unit, deltaTime);
+        if (unit.state === 'garrisoned') return;
+        if (!gameState.civilizations || isComputerFaction(unit)) updateEnemyAI(unit, deltaTime);
         updateUnitAnimation(unit, deltaTime);
         applyUnitSeparation(unit);
         updateUnitSpatialIndexEntry(unit);
@@ -631,12 +632,15 @@ function updateUnits(deltaTime) {
 }
 
 function updateUnit(unit, deltaTime) {
+    if (unit.garrisonTargetId != null && typeof boardDefenseTower === 'function' && boardDefenseTower(unit)) return;
     const config = typeof getEffectiveUnitConfig === 'function'
         ? getEffectiveUnitConfig(unit)
         : GAME_CONFIG.units[unit.type];
     const carryCapacity = typeof getUnitCarryCapacity === 'function'
         ? getUnitCarryCapacity(unit)
         : 25;
+    if (unit.state !== 'attacking') unit.autoDefensePost = null;
+    if (gameState.civilizations && typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
 
     // Handle pending disembark for transports that have arrived near shore
     if (unit._pendingDisembark && isTransport(unit) && unit.cargo && unit.cargo.length > 0) {
@@ -1017,10 +1021,16 @@ function updateUnit(unit, deltaTime) {
             }
         }
     } else if (unit.state === 'attacking' && unit.target) {
-        if ((typeof isLocalPlayerEntity !== 'function' || isLocalPlayerEntity(unit)) &&
-            typeof canPlayerSeeEntity === 'function' &&
-            !canPlayerSeeEntity(unit.target, true)) {
+        const post = unit.autoDefensePost;
+        const losesTarget = gameState.civilizations ? !canFactionSeeEntity(unit.player, unit.target)
+            : (typeof isLocalPlayerEntity !== 'function' || isLocalPlayerEntity(unit)) &&
+                typeof canPlayerSeeEntity === 'function' && !canPlayerSeeEntity(unit.target, true);
+        const outsideGuard = post && (post.ranged ? getCombatDistance(unit, unit.target) > config.attackRange
+            : Math.max(getCombatDistance(post, unit), getCombatDistance(post, unit.target)) > 180);
+        if (losesTarget || outsideGuard || unit.target.state === 'embarked' || unit.target.state === 'garrisoned' ||
+            (post && !hasGroundLineOfFire(unit, unit.target))) {
             unit.state = 'idle';
+            unit.autoDefensePost = null;
             unit.target = null;
             unit.targetPoint = undefined;
             unit.attackPath = null;
@@ -1028,7 +1038,8 @@ function updateUnit(unit, deltaTime) {
             unit.attackPathFailed = false;
             unit.attackPathFailCount = 0;
             unit.attackPathRetryDelay = 0;
-            spreadIdleUnits(unit);
+            if (post && getCombatDistance(post, unit) > 24) setUnitDestination(unit, post.x, post.y);
+            else spreadIdleUnits(unit);
             return;
         }
         const buildingTarget = !!(unit.target.width && unit.target.height);
@@ -1159,6 +1170,8 @@ function updateUnit(unit, deltaTime) {
                 }
             }
         } else {
+            if (gameState.civilizations && config.attackRange > 64 &&
+                !hasGroundLineOfFire(unit, { x: tx, y: ty })) return;
             const combatTime = gameState.gameTime ?? Date.now();
             if (unit.lastAttack == null || combatTime - unit.lastAttack >= 1000) {
                 unit.lastAttack = combatTime;
@@ -1938,6 +1951,7 @@ function trainUnit(type, producingBuilding = null) {
     };
 
     const b = producingBuilding || gameState.selectedBuilding;
+    if (!b || b.health <= 0 || !GAME_CONFIG.production[b.type]?.includes(type)) return false;
     const owner = b?.player || getLocalPlayerId();
     const currentAge = getAgeForPlayer(owner);
 
@@ -1954,10 +1968,6 @@ function trainUnit(type, producingBuilding = null) {
     const population = getPopulationForPlayer(owner);
     if (population.current >= population.max) {
         showNotification('Population limit reached. Build more houses.');
-        return;
-    }
-    if (!b) {
-        showNotification('Select a building to train from.');
         return;
     }
     if (b.underConstruction) {
@@ -2225,7 +2235,7 @@ function isPositionOccupied(x, y, excludeUnit = null, radius = 15, ignoreUnits =
 
         if (excludeUnit && excludeUnit.type === 'villager') {
             for (const unit of gameState.units) {
-                if (unit === excludeUnit) continue;
+                if (unit === excludeUnit || !isUnitOnBattlefield(unit)) continue;
 
                 if (unit.type === 'villager' && excludeUnit.state === 'moving') {
                     continue;
@@ -2238,7 +2248,7 @@ function isPositionOccupied(x, y, excludeUnit = null, radius = 15, ignoreUnits =
                 }
             }
             for (const unit of gameState.enemyUnits) {
-                if (unit === excludeUnit) continue;
+                if (unit === excludeUnit || !isUnitOnBattlefield(unit)) continue;
 
                 if (unit.type === 'villager' && excludeUnit.state === 'moving') {
                     continue;
@@ -2252,7 +2262,7 @@ function isPositionOccupied(x, y, excludeUnit = null, radius = 15, ignoreUnits =
             }
         } else {
             for (const unit of gameState.units) {
-                if (unit === excludeUnit) continue;
+                if (unit === excludeUnit || !isUnitOnBattlefield(unit)) continue;
                 const dx = x - unit.x;
                 const dy = y - unit.y;
                 if (dx * dx + dy * dy < radiusSq) {
@@ -2260,7 +2270,7 @@ function isPositionOccupied(x, y, excludeUnit = null, radius = 15, ignoreUnits =
                 }
             }
             for (const unit of gameState.enemyUnits) {
-                if (unit === excludeUnit) continue;
+                if (unit === excludeUnit || !isUnitOnBattlefield(unit)) continue;
                 const dx = x - unit.x;
                 const dy = y - unit.y;
                 if (dx * dx + dy * dy < radiusSq) {

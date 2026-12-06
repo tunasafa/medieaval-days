@@ -83,6 +83,43 @@ test('battlefield resizing preserves the camera focus and zoom relative to the o
     assert.ok(Math.abs(result.relative - 1.2) < 0.001);
 });
 
+test('LAN vision belongs to the unit owner and loses current contact when scouting moves away', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/fog-of-war.js'], {
+        document: { createElement: () => ({ getContext: () => ({}) }) }
+    });
+    assert.equal(vm.runInContext(`(() => {
+        FogOfWar.init(4000, 4000);
+        FogOfWar.setEnabled(false);
+        const host = { id: 1, type: 'villager', player: 'player', x: 900, y: 900, health: 25 };
+        const guest = { id: 2, type: 'villager', player: 'player2', x: 2200, y: 900, health: 25 };
+        gameState.units.push(host);
+        gameState.enemyUnits.push(guest);
+        if (canFactionSeeEntity('player', guest) || canFactionSeeEntity('player2', host)) return false;
+        guest.x = 1100;
+        gameState.gameTime = 200;
+        if (!canFactionSeeEntity('player', guest) || !canFactionSeeEntity('player2', host)) return false;
+        guest.x = 2200;
+        gameState.gameTime = 400;
+        return !canFactionSeeEntity('player2', host) && canFactionSeeEntity('player2', host, false);
+    })()`, context), true);
+});
+
+test('a garrison adds projectiles to the tower volley and the ammunition bonus is applied once', () => {
+    const shots = [];
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/ai.js', 'js/defense-towers.js'], {
+        canFactionSeeEntity: () => true,
+        getModifiersForPlayer: () => ({ towerDamage: 2 }),
+        ProjectileSystem: { spawn: (...args) => shots.push(args[3]), getProjectileType: () => 'arrow' }
+    });
+    vm.runInContext(`canFactionSeeEntity = () => true;
+        gameState.civilizations = { player: 'kingdom', player2: 'emirate' };
+        gameState.buildings.push({ type:'defenseTower', player:'player', health:500, x:800, y:800, width:110, height:110,
+            crew:[{type:'archer'}, {type:'archer'}, {type:'archer'}, {type:'archer'}] });
+        gameState.enemyUnits.push({ type:'militia', player:'player2', health:40, x:1200, y:800 });
+        updateDefenseTowers(); updateDefenseTowers();`, context);
+    assert.deepEqual(shots.map(shot => shot.damage), [8, 5, 5, 5, 5]);
+});
+
 test('edge scrolling follows the inset battlefield and stays off outside its playable area', () => {
     const canvas = { getBoundingClientRect: () => ({ left: 80, top: 150, width: 900, height: 500 }) };
     const context = load(['js/config.js', 'js/game-state.js', 'js/game-loop.js'], {

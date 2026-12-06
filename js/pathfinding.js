@@ -1113,6 +1113,8 @@ function getNextWaypoint(unit) {
 
 // Function to set unit destination with pathfinding
 function setUnitDestination(unit, targetX, targetY) {
+    if (unit.state === 'garrisoned' || unit.state === 'embarked') return false;
+    unit.garrisonTargetId = null;
     const unitConfig = GAME_CONFIG.units[unit.type];
     const isVessel = !!unitConfig?.vessel;
     const targetInWater = isPointInWater(targetX, targetY);

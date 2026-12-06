@@ -22,6 +22,7 @@ const BUILDING_GROUND_PLANS = {
     craftery: [['hall', 0.14, 0.14, 0.72, 0.48], ['porch', 0.22, 0.62, 0.57, 0.20]],
     blacksmith: [['hall', 0.14, 0.13, 0.71, 0.53], ['forge', 0.24, 0.66, 0.30, 0.17]],
     university: [['hall', 0.12, 0.15, 0.76, 0.48], ['dome', 0.35, 0.45, 0.30, 0.27]],
+    defenseTower: [['tower', 0.12, 0.12, 0.76, 0.76]],
     navy: [['hall', 0.13, 0.17, 0.44, 0.45], ['dock', 0.52, 0.47, 0.35, 0.39]]
 };
 
@@ -100,6 +101,8 @@ function getFactionId(entityOrFaction) {
 
 function getFactionConfig(entityOrFaction) {
     const factionId = getFactionId(entityOrFaction);
+    const civilization = typeof LAN_RULES !== 'undefined' && LAN_RULES.civilizations[gameState.civilizations?.[factionId]];
+    if (civilization) return { ...civilization, id: factionId, color: factionId === 'player' ? '#4f8cff' : '#f2b84b' };
     if (factionId === 'player') {
         return { id: 'player', name: 'Kingdom', color: '#4f8cff', assetFolder: '' };
     }
@@ -157,6 +160,10 @@ function isPlayerVisionOpponent(entityOrFaction) {
 
 function getAllUnits() {
     return [...(gameState.units || []), ...(gameState.enemyUnits || [])];
+}
+
+function isUnitOnBattlefield(unit) {
+    return !!unit && unit.health > 0 && unit.state !== 'embarked' && unit.state !== 'garrisoned';
 }
 
 function getAllBuildings() {
@@ -225,7 +232,15 @@ function isVisibleThroughPlayerFog(entity, requireCurrentVisibility = true) {
 }
 
 function canPlayerSeeEntity(entity, requireCurrentVisibility = true) {
+    if (gameState.civilizations) return canFactionSeeEntity(getLocalPlayerId(), entity);
     return !isPlayerVisionOpponent(entity) || isVisibleThroughPlayerFog(entity, requireCurrentVisibility);
+}
+
+function canFactionSeeEntity(owner, entity, requireCurrentVisibility = true) {
+    if (!entity) return false;
+    if (getFactionId(entity) === owner) return true;
+    const threshold = requireCurrentVisibility ? 2 : 1;
+    return getEntityVisionPoints(entity).some(point => FogOfWar.getOwnerState(owner, point.x, point.y) >= threshold);
 }
 
 function canPlayerSeeEnemyUnit(unit) {
@@ -251,7 +266,7 @@ function areHostile(a, b) {
 function getHostileUnits(entity) {
     return getAllUnits().filter(unit =>
         unit !== entity &&
-        unit.state !== 'embarked' &&
+        isUnitOnBattlefield(unit) &&
         areHostile(entity, unit)
     );
 }

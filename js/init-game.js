@@ -138,6 +138,7 @@ function createWorldObjects() {
         return;
     }
 
+    if (gameState.civilizations && valley?.active()) addLanStartingResources();
     // Scatter resources globally across valid land (avoids water/buildings/units)
     scatterResourcesAcrossWorld();
     // Scatter environmental decorations (bushes/trees) with similar rules

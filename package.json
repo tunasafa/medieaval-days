@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "server": "node server.js",
+    "lan": "node server.js --lan",
     "test": "node --test scripts/runtime.test.js && node scripts/verify-spawn-fix.js && node scripts/verify-resource-delivery.js",
     "test:multiplayer": "node scripts/multiplayer-soak.js",
     "test:performance": "node scripts/perf-smoke.js"

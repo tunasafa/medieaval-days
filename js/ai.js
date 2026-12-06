@@ -12,16 +12,17 @@ function getCombatDistance(a, b) {
     return Math.hypot(ac.x - bc.x, ac.y - bc.y);
 }
 
-function findNearestHostileUnit(source, maxDistance = Infinity) {
+function findNearestHostileUnit(source, maxDistance = Infinity, canTarget = () => true) {
     let nearest = null;
     let bestDistance = maxDistance;
     const units = Number.isFinite(maxDistance) && typeof getNearbyUnits === 'function'
         ? getNearbyUnits(source, maxDistance)
         : getAllUnits();
     for (const unit of units) {
-        if (unit === source || unit.health <= 0 || unit.state === 'embarked' || !areHostile(source, unit)) continue;
+        if (unit === source || unit.health <= 0 || unit.state === 'embarked' ||
+            unit.state === 'garrisoned' || !areHostile(source, unit)) continue;
         const distance = getCombatDistance(source, unit);
-        if (distance < bestDistance) {
+        if (distance < bestDistance && canTarget(unit)) {
             bestDistance = distance;
             nearest = unit;
         }
@@ -45,6 +46,8 @@ function findNearestHostileBuilding(source, maxDistance = Infinity, type = null)
 }
 
 function assignAttackTarget(unit, target) {
+    unit.garrisonTargetId = null;
+    unit.autoDefensePost = null;
     unit.state = 'attacking';
     unit.target = target;
     unit.targetPoint = target && target.width && target.height
@@ -55,6 +58,33 @@ function assignAttackTarget(unit, target) {
     unit.attackPathFailed = false;
     unit.attackPathFailCount = 0;
     unit.attackPathRetryDelay = 0;
+}
+
+function hasGroundLineOfFire(from, to, startHeight = 24) {
+    if (typeof RiverValley === 'undefined' || !RiverValley.active()) return true;
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const steps = Math.ceil(Math.hypot(dx, dy) / 24);
+    const origin = RiverValley.elevation(from.x, from.y) + startHeight;
+    const destination = RiverValley.elevation(to.x, to.y) + 22;
+    for (let step = 1; step < steps; step++) {
+        const t = step / steps;
+        if (RiverValley.elevation(from.x + dx * t, from.y + dy * t) >= origin + (destination - origin) * t) return false;
+    }
+    return true;
+}
+
+function updateIdleDefense(unit, config) {
+    if (unit.state !== 'idle' || !config.attackRange || unit.type === 'villager') return;
+    const now = gameState.gameTime;
+    if (now < (unit.nextDefenseAt || 0)) return;
+    unit.nextDefenseAt = now + 240 + unit.id % 80;
+    const ranged = config.attackRange > 64;
+    const target = findNearestHostileUnit(unit, ranged ? config.attackRange : 112, enemy =>
+        (ranged || !!config.vessel === !!GAME_CONFIG.units[enemy.type]?.vessel) &&
+        canFactionSeeEntity(unit.player, enemy) && hasGroundLineOfFire(unit, enemy));
+    if (!target) return;
+    assignAttackTarget(unit, target);
+    unit.autoDefensePost = { x: unit.x, y: unit.y, ranged };
 }
 
 function selectWaveTarget(enemyTC) {

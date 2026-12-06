@@ -228,8 +228,8 @@ export function factionStyle(folder) {
     return 'kingdom';
 }
 
-export function buildingModel(building, parts, styleName) {
-    const style = themes[styleName];
+export function buildingModel(building, parts, styleName, teamColor) {
+    const style = teamColor ? { ...themes[styleName], cloth: teamColor } : themes[styleName];
     const model = new Model();
     for (const part of parts) {
         const w = part.width;
@@ -307,9 +307,8 @@ export function buildingModel(building, parts, styleName) {
     return model.geometry();
 }
 
-function personModel(type, styleName, pose) {
+function personModel(type, styleName, pose, style) {
     const model = new Model();
-    const style = themes[styleName];
     const worker = type === 'villager';
     const bow = type === 'archer';
     const crossbow = type === 'crossbowman';
@@ -391,8 +390,7 @@ function personModel(type, styleName, pose) {
     return model.geometry();
 }
 
-function vehicleModel(type, styleName, pose) {
-    const style = themes[styleName];
+function vehicleModel(type, pose, style) {
     const model = new Model();
     if (type === 'catapult' || type === 'ballista') {
         model.box(0, 17, 0, 53, 10, 72, wood);
@@ -438,9 +436,13 @@ function vehicleModel(type, styleName, pose) {
     return model.geometry();
 }
 
-export function unitModel(type, style, pose) {
+export function unitModel(type, styleName, pose, teamColor) {
+    const style = teamColor ? {
+        ...themes[styleName], cloth: teamColor,
+        light: new THREE.Color(teamColor).lerp(new THREE.Color(0xffffff), 0.22).getHex()
+    } : themes[styleName];
     const vehicle = ['catapult', 'ballista', 'warship', 'fishingBoat', 'transportSmall', 'transportLarge'].includes(type);
-    return vehicle ? vehicleModel(type, style, pose) : personModel(type, style, pose);
+    return vehicle ? vehicleModel(type, pose, style) : personModel(type, styleName, pose, style);
 }
 
 export function bridgeModel(length, width) {

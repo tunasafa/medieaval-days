@@ -520,7 +520,7 @@ function drawUnits(ctx) {
     const allUnits = getAllUnits();
     const now = performance.now();
     for (const unit of allUnits) {
-        if (unit.health > 0 && unit.state !== 'embarked' && (isLocalPlayerEntity(unit) ||
+        if (isUnitOnBattlefield(unit) && (isLocalPlayerEntity(unit) ||
             typeof canPlayerSeeEnemyUnit !== 'function' || canPlayerSeeEnemyUnit(unit))) {
             drawUnit(ctx, unit, now);
         } else if (unit._domGif) {
@@ -1192,6 +1192,13 @@ function drawUnit(ctx, unit, now = performance.now()) {
 }
 
 function drawUnitIndicators(ctx, unit) {
+    if (gameState.civilizations && !unit.isSelected) {
+        ctx.strokeStyle = getFactionColor(unit);
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 16, 8, 0, 0, Math.PI * 2);
+        ctx.stroke();
+    }
     if (unit.isSelected) {
         ctx.strokeStyle = '#00ff00';
         ctx.lineWidth = 2;
@@ -1424,9 +1431,9 @@ function drawMinimap() {
 
     ctx.drawImage(getMinimapBaseLayer(minimapCanvas, scaleX, scaleY), 0, 0);
     getAllUnits()
-        .filter(unit => isLocalPlayerEntity(unit) ||
+        .filter(unit => isUnitOnBattlefield(unit) && (isLocalPlayerEntity(unit) ||
             typeof canPlayerSeeEnemyUnit !== 'function' ||
-            canPlayerSeeEnemyUnit(unit))
+            canPlayerSeeEnemyUnit(unit)))
         .forEach(unit => {
             ctx.fillStyle = getFactionColor(unit);
             ctx.fillRect(unit.x * scaleX - 1, unit.y * scaleY - 1, 2, 2);

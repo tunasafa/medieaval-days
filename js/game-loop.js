@@ -56,6 +56,7 @@ function gameLoop(timestamp) {
         gameState.gameTime = (gameState.gameTime || 0) + SIMULATION_STEP_MS;
         if (typeof updateResearchQueues === 'function') updateResearchQueues(SIMULATION_STEP_MS);
         updateUnits(SIMULATION_STEP_MS);
+        if (typeof updateDefenseTowers === 'function') updateDefenseTowers();
         if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.update(SIMULATION_STEP_MS);
         if (typeof AIManager !== 'undefined') AIManager.tick(SIMULATION_STEP_MS);
         checkWinConditions();

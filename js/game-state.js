@@ -8,6 +8,7 @@ const gameState = {
     p2CurrentAge: 'Dark Age',
     p2Upgrades: null,
     p2Modifiers: null,
+    civilizations: null,
     selectedUnits: [],
     selectedBuilding: null,
     units: [],

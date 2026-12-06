@@ -82,8 +82,10 @@ function updateUI(force = false) {
     setResourceCounter('stone', resources.stone);
     setResourceCounter('gold', resources.gold);
     setTextIfChanged('population', `${population.current}/${population.max}`);
-    setTextIfChanged('enemy-units', getAllUnits().filter(unit => areHostile(owner, unit)).length);
-    setTextIfChanged('enemy-buildings', getAllBuildings().filter(building => areHostile(owner, building)).length);
+    setTextIfChanged('enemy-units', getAllUnits().filter(unit => isUnitOnBattlefield(unit) && areHostile(owner, unit) &&
+        (!gameState.civilizations || canFactionSeeEntity(owner, unit))).length);
+    setTextIfChanged('enemy-buildings', getAllBuildings().filter(building => areHostile(owner, building) &&
+        (!gameState.civilizations || canFactionSeeEntity(owner, building))).length);
 }
 
 function updateTrainingQueueUI(force = false) {
@@ -94,6 +96,12 @@ function updateTrainingQueueUI(force = false) {
     if (!b) return;
     const list = document.querySelector('#building-unit-list');
     if (!list) return;
+    if (b.type === 'defenseTower' && !b.underConstruction) {
+        const crew = b.crew?.length ?? b.garrisonCount ?? 0;
+        setTextIfChanged('tower-crew-count', `${crew}/${GAME_CONFIG.buildings.defenseTower.capacity}`);
+        const unload = document.getElementById('btn-unload-tower');
+        if (unload) unload.disabled = crew === 0;
+    }
     if (b.underConstruction) {
         const pct = typeof getConstructionProgressPct === 'function' ? getConstructionProgressPct(b) : 0;
         const workers = typeof getConstructionWorkers === 'function' ? getConstructionWorkers(b).length : 0;
@@ -471,7 +479,7 @@ function createMultiplayerRoomCode() {
 }
 
 function normalizeMultiplayerRoomCode(value) {
-    return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 24);
 }
 
 function getMultiplayerRoomCode(createIfMissing = false) {
@@ -490,6 +498,75 @@ function getMultiplayerSignalUrl() {
     const value = input.value.trim() || getDefaultMultiplayerSignalUrl();
     input.value = value;
     return value;
+}
+
+function isLanPage() {
+    return !!document.querySelector('meta[name="medieval-days-mode"][content="lan"]');
+}
+
+function multiplayerOptions(roomId, mode) {
+    if (!isLanPage()) return { signalUrl: getMultiplayerSignalUrl(), roomId, mode };
+    return {
+        lan: true, roomId, mode,
+        civilization: document.getElementById('lan-civilization').value,
+        preset: document.getElementById('lan-preset').value
+    };
+}
+
+function syncLanLobby() {
+    if (!isLanPage()) return;
+    const lobby = Multiplayer.lanLobby;
+    const locked = !!lobby || gameState.ui.gameLoading || gameState.ui.hasStarted;
+    document.getElementById('lan-setup').hidden = locked;
+    document.getElementById('lan-lobby').hidden = !lobby;
+    document.getElementById('mp-room-input').readOnly = locked;
+    document.getElementById('btn-mp-host').disabled = locked;
+    document.getElementById('btn-mp-join').disabled = locked;
+    document.getElementById('btn-lan-leave').hidden = !!lobby?.started || gameState.ui.gameLoading;
+    const share = document.getElementById('lan-share');
+    share.hidden = !lobby || !Multiplayer.isHost || lobby.started;
+    if (!lobby) return;
+
+    const { player, player2 } = lobby.civilizations;
+    const host = LAN_RULES.civilizations[player].name;
+    const guest = LAN_RULES.civilizations[player2]?.name || 'Waiting for guest';
+    const rules = lobby.preset === 'sandbox' ? 'Sandbox' : 'Standard';
+    document.getElementById('lan-lineup').textContent = `${host} vs. ${guest} · ${rules}`;
+    if (!share.hidden) {
+        const invite = new URL('/', location.origin);
+        if (['localhost', '127.0.0.1'].includes(invite.hostname) && lobby.addresses?.length) {
+            invite.hostname = lobby.addresses[0];
+        }
+        invite.searchParams.set('room', Multiplayer.roomId);
+        document.getElementById('lan-invite').value = invite.href;
+    }
+}
+
+function setupLanMenu() {
+    if (!isLanPage()) return;
+    document.getElementById('mp-title').textContent = 'LAN Multiplayer';
+    document.getElementById('btn-menu-mp').textContent = 'LAN Multiplayer';
+    document.getElementById('btn-mp-host').textContent = 'Host LAN';
+    document.getElementById('btn-mp-join').textContent = 'Join LAN';
+    document.getElementById('mp-advanced').hidden = true;
+    const selection = document.getElementById('lan-civilization');
+    for (const [id, civilization] of Object.entries(LAN_RULES.civilizations)) {
+        selection.add(new Option(civilization.name, id));
+    }
+    const invite = document.getElementById('lan-invite');
+    invite.addEventListener('focus', () => invite.select());
+    document.getElementById('btn-lan-leave').addEventListener('click', () => {
+        Multiplayer.disconnect();
+        syncLanLobby();
+    });
+    const roomCode = normalizeMultiplayerRoomCode(new URLSearchParams(location.search).get('room'));
+    if (roomCode) {
+        document.getElementById('mp-room-input').value = roomCode;
+        syncMultiplayerRoomCode(roomCode);
+        toggleMultiplayerModal(true);
+    } else {
+        syncLanLobby();
+    }
 }
 
 function syncMultiplayerRoomCode(roomCode = null) {
@@ -543,7 +620,8 @@ function syncMultiplayerStartButton() {
     const startBtn = document.getElementById('btn-mp-start-game');
     if (!startBtn) return;
 
-    const multiplayerReady = typeof Multiplayer !== 'undefined' && Multiplayer.isHost && Multiplayer.connected;
+    const multiplayerReady = typeof Multiplayer !== 'undefined' && (isLanPage()
+        ? Multiplayer.canStartLanMatch() : Multiplayer.isHost && Multiplayer.connected);
     const locked = !multiplayerReady || !!gameState.ui.gameLoading || !!gameState.ui.hasStarted;
     startBtn.disabled = locked;
 
@@ -611,6 +689,8 @@ async function beginGameFromMenu() {
         return true;
     }
     if (gameState.ui.gameLoading) return false;
+    const lanMatch = typeof Multiplayer !== 'undefined' && Multiplayer.isLan;
+    if (lanMatch && !Multiplayer.isHost) return false;
 
     gameState.ui.gameLoading = true;
     const enemyCount = getSelectedEnemyCount();
@@ -621,6 +701,13 @@ async function beginGameFromMenu() {
     syncMainMenuButtons();
 
     try {
+        if (lanMatch) {
+            const lobby = await Multiplayer.lockLanMatch();
+            Multiplayer.applyLanLineup(lobby);
+            const resources = lobby.preset === 'standard' ? LAN_RULES.startingResources : DEFAULT_RESOURCE_POOL;
+            gameState.resources = cloneResourcePool(resources);
+            gameState.p2Resources = cloneResourcePool(resources);
+        }
         const initResult = initGame();
         if (initResult && typeof initResult.then === 'function') {
             await initResult;
@@ -636,6 +723,7 @@ async function beginGameFromMenu() {
         return true;
     } catch (error) {
         console.error(error);
+        if (lanMatch) setMultiplayerStatus(error.message, 'error');
         showNotification('World generation failed. Check the console for details.');
         return false;
     } finally {
@@ -848,22 +936,24 @@ function setupUiControls() {
     if (mpHostBtn) {
         mpHostBtn.addEventListener('click', async () => {
             const roomCode = getMultiplayerRoomCode(true);
-            const signalUrl = getMultiplayerSignalUrl();
             const hostInfo = document.getElementById('mp-host-info');
             const roomCodeEl = document.getElementById('mp-room-code');
             if (roomCodeEl) roomCodeEl.textContent = roomCode;
             if (hostInfo) hostInfo.style.display = 'none';
             setMultiplayerStatus('Opening room...');
             mpHostBtn.disabled = true;
+            document.getElementById('btn-mp-join').disabled = true;
             try {
-                await Multiplayer.connect({ signalUrl, roomId: roomCode, mode: 'host' });
-                if (hostInfo) hostInfo.style.display = 'block';
+                await Multiplayer.connect(multiplayerOptions(roomCode, 'host'));
+                if (hostInfo && !isLanPage()) hostInfo.style.display = 'block';
                 setMultiplayerStatus('Room ready. Waiting for friend...', 'success');
             } catch (e) {
                 setMultiplayerStatus(e?.message || 'Could not open the room.', 'error');
             } finally {
                 mpHostBtn.disabled = false;
+                document.getElementById('btn-mp-join').disabled = false;
                 syncMultiplayerStartButton();
+                syncLanLobby();
             }
         });
     }
@@ -872,21 +962,23 @@ function setupUiControls() {
     if (mpJoinBtn) {
         mpJoinBtn.addEventListener('click', async () => {
             const roomCode = getMultiplayerRoomCode(false);
-            const signalUrl = getMultiplayerSignalUrl();
             if (!roomCode) {
                 setMultiplayerStatus('Enter a room code.', 'error');
                 return;
             }
             setMultiplayerStatus('Joining room...');
             mpJoinBtn.disabled = true;
+            document.getElementById('btn-mp-host').disabled = true;
             try {
-                await Multiplayer.connect({ signalUrl, roomId: roomCode, mode: 'client' });
+                await Multiplayer.connect(multiplayerOptions(roomCode, 'client'));
                 setMultiplayerStatus('Connected. Waiting for host to start the game...', 'success');
             } catch (e) {
                 setMultiplayerStatus(e?.message || 'Connection failed.', 'error');
             } finally {
                 mpJoinBtn.disabled = false;
+                document.getElementById('btn-mp-host').disabled = false;
                 syncMultiplayerStartButton();
+                syncLanLobby();
             }
         });
     }
@@ -898,7 +990,7 @@ function setupUiControls() {
             if (mpStartBtn.disabled) return;
             setMultiplayerStatus('Starting multiplayer match...');
             const started = await beginGameFromMenu();
-            if (!started) setMultiplayerStatus('Could not start the match.', 'error');
+            if (!started && !isLanPage()) setMultiplayerStatus('Could not start the match.', 'error');
         });
     }
 
@@ -906,7 +998,9 @@ function setupUiControls() {
         const { message, tone } = event.detail || {};
         if (message) setMultiplayerStatus(message, tone);
         syncMultiplayerStartButton();
+        syncLanLobby();
     });
+    setupLanMenu();
 }
 
 function advanceAge() {

@@ -50,11 +50,14 @@ const ParticleSystem = (function () {
         }
     }
 
-    function draw(ctx, camera) {
+    function draw(ctx, camera, projectPoint = null) {
         if (active.length === 0) return;
         ctx.save();
         for (const p of active) {
-            const sx = p.x - camera.x; const sy = p.y - camera.y;
+            const point = projectPoint?.(p.x, p.y);
+            if (projectPoint && !point) continue;
+            const sx = point?.x ?? p.x - camera.x;
+            const sy = point?.y ?? p.y - camera.y;
             if (sx < -20 || sx > GAME_CONFIG.canvas.width + 20 || sy < -20 || sy > GAME_CONFIG.canvas.height + 20) continue;
             ctx.globalAlpha = p.alpha; const s = Math.max(0.5, p.size);
             switch (p.type) {

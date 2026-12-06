@@ -102,6 +102,7 @@ function getConstructionWorkers(building) {
 }
 
 function getConstructionWorkCandidates(building, slotIndex = 0) {
+    building = buildingInteractionBounds(building);
     const margin = (typeof EDGE_CLEARANCE !== 'undefined' ? EDGE_CLEARANCE : 20) + 16;
     const insetX = Math.min(28, Math.max(8, building.width * 0.18));
     const insetY = Math.min(28, Math.max(8, building.height * 0.18));
@@ -464,14 +465,11 @@ function placeBuilding(type, x, y, options = {}) {
         showNotification(`Bridge built (${formatCost(bridgeCost)}).`);
         return;
     }
-    const footprint = { x: buildingX, y: buildingY, width: buildingConfig.width, height: buildingConfig.height };
+    const footprint = { type, x: buildingX, y: buildingY, width: buildingConfig.width, height: buildingConfig.height };
     const allUnits = [...gameState.units, ...gameState.enemyUnits];
     for (const u of allUnits) {
         if (u.state === 'embarked') continue;
-        const inside = (
-            u.x >= footprint.x && u.x <= footprint.x + footprint.width &&
-            u.y >= footprint.y && u.y <= footprint.y + footprint.height
-        );
+        const inside = isPointInRoundedRectangle(u.x, u.y, footprint, getTerrainClearanceRadius(u));
         if (inside) {
             let edge = getDropOffPointOutside(u, footprint, (typeof EDGE_CLEARANCE !== 'undefined' ? EDGE_CLEARANCE : 20) + 5);
             let px = edge.x, py = edge.y;
@@ -495,7 +493,7 @@ function placeBuilding(type, x, y, options = {}) {
             }
             const free = getAvailablePosition(px, py, 16);
             px = free.x; py = free.y;
-            if (validateTerrainMovement(u, px, py)) {
+            if (!collidesWithAny() && validateTerrainMovement(u, px, py)) {
                 u.x = px; u.y = py; u.state = 'idle';
             }
         }
@@ -552,6 +550,11 @@ function canPlaceBuilding(type, x, y) {
     const config = getBuildingConfig(type);
     const proposedX = x - config.width / 2;
     const proposedY = y - config.height / 2;
+    const footprint = { type, x: proposedX, y: proposedY, width: config.width, height: config.height };
+    const parts = getBuildingGroundParts(footprint);
+    if (parts) {
+        return canPlaceGroundPlan(parts, type);
+    }
 
     const cx = GAME_CONFIG.world.width / 2;
     const cy = GAME_CONFIG.world.height / 2;
@@ -655,6 +658,34 @@ function canPlaceBuilding(type, x, y) {
     }
 
     return true;
+}
+
+function canPlaceGroundPlan(parts, type) {
+    const world = GAME_CONFIG.world;
+    const buildings = getAllBuildings();
+    let shore = false;
+    for (const part of parts) {
+        const right = part.x + part.width;
+        const bottom = part.y + part.height;
+        const corners = [[part.x, part.y], [right, part.y], [part.x, bottom], [right, bottom]];
+        if (corners.some(([x, y]) => Math.hypot(x - world.width / 2, y - world.height / 2) > world.radius)) return false;
+        if (typeof RiverValley !== 'undefined' && !RiverValley.flatGround(part)) return false;
+        for (const building of buildings) {
+            if ((getBuildingGroundParts(building) || [building]).some(other => placementRectsOverlap(part, other))) return false;
+        }
+        if (gameState.worldObjects.some(object => (object.type === 'resource' || object.type === 'obstacle') &&
+            placementRectsOverlap(part, object))) return false;
+        const tileSize = tilemap?.tileSize || GAME_CONFIG.terrain.tileSize;
+        const margin = type === 'navy' ? 50 : 0;
+        for (let y = Math.floor((part.y - margin) / tileSize); y <= Math.floor((bottom + margin) / tileSize); y++) {
+            for (let x = Math.floor((part.x - margin) / tileSize); x <= Math.floor((right + margin) / tileSize); x++) {
+                if (!isPointInWater((x + 0.5) * tileSize, (y + 0.5) * tileSize)) continue;
+                if (type !== 'navy') return false;
+                shore = true;
+            }
+        }
+    }
+    return type !== 'navy' || shore;
 }
 
 function selectBuilding(building) {

@@ -26,6 +26,7 @@ class PathfindingGrid {
                     isWater: false,
                     isBridge: false,
                     blocksUnits: false,
+                    solidDistanceSq: Infinity,
                     clearance: Infinity,
                     shoreClearance: Infinity,
                     waterClearance: Infinity
@@ -90,12 +91,13 @@ class PathfindingGrid {
             for (let x = startX; x <= endX; x++) {
                 const pos = this.gridToWorld(x, y);
                 if (!predicate(pos.x, pos.y)) continue;
-                apply(this.grid[y][x]);
+                apply(this.grid[y][x], pos.x, pos.y);
             }
         }
     }
 
     updateObstacles() {
+        this.useGroundPlans = gameState.waterLayout === 'river-valley' && typeof getBuildingGroundParts === 'function';
         // Reset grid
         for (let y = 0; y < this.height; y++) {
             for (let x = 0; x < this.width; x++) {
@@ -104,6 +106,7 @@ class PathfindingGrid {
                 this.grid[y][x].isWater = false; // Reset water flag
                 this.grid[y][x].isBridge = false;
                 this.grid[y][x].blocksUnits = false;
+                this.grid[y][x].solidDistanceSq = Infinity;
                 this.grid[y][x].clearance = Infinity; // distance in cells to nearest obstacle
                 this.grid[y][x].shoreClearance = Infinity; // distance in cells to nearest water
                 this.grid[y][x].waterClearance = Infinity; // distance in cells to nearest land/blocked cell
@@ -192,6 +195,11 @@ class PathfindingGrid {
         // Mark large buildings as obstacle seeds. Clearance expands these seeds
         // by unit radius, which keeps corridors usable when units actually fit.
         [...(gameState.buildings || []), ...(gameState.enemyBuildings || [])].forEach(building => {
+            const parts = this.useGroundPlans && getBuildingGroundParts(building);
+            if (parts) {
+                for (const part of parts) this._stampSolidPart(part);
+                return;
+            }
             this._markCellsInBounds(
                 building,
                 (x, y) => this._pointInRoundedRect(x, y, building, 0),
@@ -207,6 +215,10 @@ class PathfindingGrid {
         // This must match validateTerrainMovement() which blocks these same types
         gameState.worldObjects.forEach(obj => {
             if (obj.type === 'obstacle' || obj.type === 'no-go' || obj.type === 'noZone') {
+                if (this.useGroundPlans) {
+                    this._stampSolidPart(obj);
+                    return;
+                }
                 this._markCellsInBounds(
                     obj,
                     (x, y) => this._pointInRect(x, y, obj, 0),
@@ -240,36 +252,47 @@ class PathfindingGrid {
         this.version++;
     }
 
+    _stampSolidPart(part) {
+        const margin = this.cellSize * 2;
+        const range = { x: part.x - margin, y: part.y - margin,
+            width: part.width + margin * 2, height: part.height + margin * 2 };
+        this._markCellsInBounds(range, (x, y) => this._pointInRect(x, y, range), (cell, x, y) => {
+            const distanceSq = distanceSquaredToGroundPart(x, y, part);
+            cell.solidDistanceSq = Math.min(cell.solidDistanceSq, distanceSq);
+            if (distanceSq === 0) {
+                cell.walkable = false;
+                cell.blocksUnits = true;
+            }
+        });
+    }
+
     _computeClearance(propertyName, isBlocked) {
-        const q = [];
-        let head = 0;
+        // All eight neighbor steps have the same clearance cost. Two sweeps
+        // produce the distance to the nearest blocked cell without a grid-sized queue.
         for (let y = 0; y < this.height; y++) {
+            const row = this.grid[y];
+            const above = this.grid[y - 1];
             for (let x = 0; x < this.width; x++) {
-                const cell = this.grid[y][x];
-                if (isBlocked(cell)) {
-                    cell[propertyName] = 0;
-                    q.push({ x, y });
-                } else {
-                    cell[propertyName] = Infinity;
-                }
+                const cell = row[x];
+                cell[propertyName] = isBlocked(cell) ? 0 : 1 + Math.min(
+                    row[x - 1]?.[propertyName] ?? Infinity,
+                    above?.[x - 1]?.[propertyName] ?? Infinity,
+                    above?.[x]?.[propertyName] ?? Infinity,
+                    above?.[x + 1]?.[propertyName] ?? Infinity
+                );
             }
         }
-        const dirs = [
-            [1, 0], [-1, 0], [0, 1], [0, -1],
-            [1, 1], [-1, 1], [1, -1], [-1, -1]
-        ];
-        while (head < q.length) {
-            const { x, y } = q[head++];
-            const base = this.grid[y][x];
-            for (const [dx, dy] of dirs) {
-                const nx = x + dx, ny = y + dy;
-                if (!this.isValidCell(nx, ny)) continue;
-                const ncell = this.grid[ny][nx];
-                const cand = base[propertyName] + 1;
-                if (cand < ncell[propertyName]) {
-                    ncell[propertyName] = cand;
-                    q.push({ x: nx, y: ny });
-                }
+        for (let y = this.height - 1; y >= 0; y--) {
+            const row = this.grid[y];
+            const below = this.grid[y + 1];
+            for (let x = this.width - 1; x >= 0; x--) {
+                const cell = row[x];
+                cell[propertyName] = Math.min(cell[propertyName], 1 + Math.min(
+                    row[x + 1]?.[propertyName] ?? Infinity,
+                    below?.[x - 1]?.[propertyName] ?? Infinity,
+                    below?.[x]?.[propertyName] ?? Infinity,
+                    below?.[x + 1]?.[propertyName] ?? Infinity
+                ));
             }
         }
     }
@@ -451,6 +474,11 @@ class AStarPathfinder {
                 // Step only through cells the unit could legally stand on, or the
                 // properly-clear cell we are trying to reach.
                 if (!canOccupy(nx, ny) && !this.isWalkable(nx, ny, isShip, clearanceCells)) continue;
+                if (this.grid.useGroundPlans) {
+                    const here = isStart ? { x: startX, y: startY } : this.grid.gridToWorld(cur.x, cur.y);
+                    const there = this.grid.gridToWorld(nx, ny);
+                    if (!this.hasTerrainFootprintLineOfSight(here.x, here.y, there.x, there.y, unitType)) continue;
+                }
                 visited.add(nk);
                 cameFrom.set(nk, cur);
                 queue.push({ x: nx, y: ny });
@@ -523,6 +551,11 @@ class AStarPathfinder {
 
         const isShip = GAME_CONFIG.units[unitType]?.vessel;
         const clearanceCells = this.getClearanceCellsForUnit(unitType);
+        const exact = this.grid.useGroundPlans;
+        if (exact && this.hasLineOfSight(startX, startY, endX, endY, isShip, clearanceCells) &&
+            this.hasTerrainFootprintLineOfSight(startX, startY, endX, endY, unitType)) {
+            return [{ x: startX, y: startY }, { x: endX, y: endY }];
+        }
 
         // If end position is not walkable, find nearest walkable position
         if (!this.isWalkable(end.x, end.y, isShip, clearanceCells)) {
@@ -584,6 +617,19 @@ class AStarPathfinder {
                     temp = cameFrom.get(temp.y * stride + temp.x);
                 }
                 path.reverse();
+                if (exact) {
+                    if (!escapePoints) path.unshift({ x: startX, y: startY });
+                    const targetCell = this.grid.worldToGrid(endX, endY);
+                    const tip = path[path.length - 1];
+                    if (targetCell.x === end.x && targetCell.y === end.y &&
+                        this.hasTerrainFootprintLineOfSight(tip.x, tip.y, endX, endY, unitType)) {
+                        path.push({ x: endX, y: endY });
+                    }
+                    const straight = this.simplifyPathLOS(path, isShip, clearanceCells, unitType);
+                    const safe = this.validatePath(straight, isShip, clearanceCells, unitType) ||
+                        this.validatePath(path, isShip, clearanceCells, unitType);
+                    return safe && escapePoints ? escapePoints.concat(safe.slice(1)) : (safe || escapePoints);
+                }
                 // Post-process for smoother paths
                 const simplified = this.simplifyPathLOS(path, isShip, clearanceCells);
                 const rounded = this.roundCorners(simplified, isShip, clearanceCells);
@@ -620,10 +666,16 @@ class AStarPathfinder {
                 if (closedList.has(neighborKey) || !this.isWalkable(neighbor.x, neighbor.y, isShip, clearanceCells)) {
                     continue;
                 }
+                if (exact && (Number.isFinite(this.grid.grid[current.y][current.x].solidDistanceSq) ||
+                    Number.isFinite(this.grid.grid[neighbor.y][neighbor.x].solidDistanceSq))) {
+                    const a = this.grid.gridToWorld(current.x, current.y);
+                    const b = this.grid.gridToWorld(neighbor.x, neighbor.y);
+                    if (!this.hasTerrainFootprintLineOfSight(a.x, a.y, b.x, b.y, unitType)) continue;
+                }
 
                 const moveCost = this.getMoveCost(current, neighbor, isShip);
                 const parent = cameFrom.get(currentKey) || null;
-                const turnCost = this.getTurnPenalty(parent, current, neighbor, isShip);
+                const turnCost = exact ? 0 : this.getTurnPenalty(parent, current, neighbor, isShip);
                 const tentativeGScore = gScore.get(currentKey) + moveCost + turnCost;
 
                 if (!gScore.has(neighborKey) || tentativeGScore < gScore.get(neighborKey)) {
@@ -665,7 +717,7 @@ class AStarPathfinder {
     }
 
     // Simplify path by removing unnecessary waypoints using LOS
-    simplifyPathLOS(path, isShip = false, clearanceCells = 0) {
+    simplifyPathLOS(path, isShip = false, clearanceCells = 0, unitType) {
         if (!path || path.length <= 2) return path || [];
         const result = [];
         let i = 0;
@@ -674,7 +726,8 @@ class AStarPathfinder {
             let j = path.length - 1;
             // Find farthest j visible from i
             for (; j > i + 1; j--) {
-                if (this.hasLineOfSight(path[i].x, path[i].y, path[j].x, path[j].y, isShip, clearanceCells)) {
+                if (this.hasLineOfSight(path[i].x, path[i].y, path[j].x, path[j].y, isShip, clearanceCells) &&
+                    (!unitType || this.hasTerrainFootprintLineOfSight(path[i].x, path[i].y, path[j].x, path[j].y, unitType))) {
                     break;
                 }
             }
@@ -780,7 +833,7 @@ class AStarPathfinder {
         const dx = x1 - x0;
         const dy = y1 - y0;
         const dist = Math.hypot(dx, dy);
-        if (dist === 0) return true;
+        if (dist === 0) return validateTerrainMovement({ type: unitType }, x0, y0);
         const steps = Math.max(2, Math.ceil(dist / Math.max(4, this.grid.cellSize * 0.25)));
         const unit = { type: unitType };
         for (let i = skipStart ? 1 : 0; i <= steps; i++) {
@@ -829,6 +882,14 @@ class AStarPathfinder {
 
         const cell = this.grid.grid[y][x];
         const requiredClearance = Math.max(0, clearanceCells || 0);
+        if (this.grid.useGroundPlans) {
+            const p = this.grid.gridToWorld(x, y);
+            const radius = requiredClearance ? getTerrainClearanceRadius(isShip ? 'warship' : 'villager') : 0;
+            if (cell.solidDistanceSq <= radius * radius ||
+                Math.hypot(p.x - GAME_CONFIG.world.width / 2, p.y - GAME_CONFIG.world.height / 2) + radius > GAME_CONFIG.world.radius) {
+                return false;
+            }
+        }
 
         if (isShip) {
             // Ships can only move in water and need clearance from shore/bridges.
@@ -837,7 +898,7 @@ class AStarPathfinder {
         } else {
             // Land units can only use cells with enough clearance from water/no-go/buildings.
             if (cell.isWater || !cell.walkable) return false;
-            if ((cell.clearance || 0) < requiredClearance) return false;
+            if (!this.grid.useGroundPlans && (cell.clearance || 0) < requiredClearance) return false;
             if (!cell.isBridge && !this._allowUnsafeShoreline) {
                 const shoreClearance = cell.shoreClearance ?? cell.clearance;
                 if ((shoreClearance || 0) < this.getHardShoreClearanceCells(isShip, requiredClearance)) {
@@ -888,7 +949,7 @@ class AStarPathfinder {
         // Manhattan distance with diagonal movement
         const dx = Math.abs(a.x - b.x);
         const dy = Math.abs(a.y - b.y);
-        return Math.sqrt(dx * dx + dy * dy);
+        return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
     }
 
     getNeighbors(x, y) {
@@ -964,7 +1025,8 @@ function getPathCacheKey(startX, startY, endX, endY, unitType) {
         start.x,
         start.y,
         end.x,
-        end.y
+        end.y,
+        ...(pathfindingGrid?.useGroundPlans ? [startX, startY, endX, endY] : [])
     ].join('|');
 }
 
@@ -1027,6 +1089,12 @@ function findPath(startX, startY, endX, endY, unitType = 'villager') {
 }
 
 // Helper function to get the next waypoint for a unit
+function canAdvanceWaypoint(unit, path) {
+    const next = path[1];
+    return !next || !pathfindingGrid?.useGroundPlans ||
+        pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, next.x, next.y, unit.type);
+}
+
 function getNextWaypoint(unit) {
     if (!unit.path || unit.path.length === 0) return null;
 
@@ -1034,7 +1102,7 @@ function getNextWaypoint(unit) {
     const currentWaypoint = unit.path[0];
     const distance = Math.hypot(unit.x - currentWaypoint.x, unit.y - currentWaypoint.y);
 
-    if (distance < 14) {
+    if (distance < 14 && canAdvanceWaypoint(unit, unit.path)) {
         // Remove reached waypoint and get next one
         unit.path.shift();
         return unit.path.length > 0 ? unit.path[0] : null;
@@ -1072,7 +1140,8 @@ function setUnitDestination(unit, targetX, targetY) {
     const startCell = pathfindingGrid.worldToGrid(unit.x, unit.y);
     const targetCell = pathfindingGrid.worldToGrid(targetX, targetY);
     if (startCell.x === targetCell.x && startCell.y === targetCell.y &&
-        validateTerrainMovement(unit, targetX, targetY)) {
+        validateTerrainMovement(unit, targetX, targetY) &&
+        (!pathfindingGrid.useGroundPlans || pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, targetX, targetY, unit.type))) {
         unit.path = null;
         unit.state = 'moving';
         unit.requestedTargetX = targetX;

@@ -201,6 +201,7 @@ function getNavigationSafetyScore(unit, x, y) {
 
 function canTakeNavigationStep(unit, x, y) {
     if (!validateTerrainMovement(unit, x, y)) return false;
+    if (pathfindingGrid?.useGroundPlans) return true;
     if (typeof isSpawnPathable !== 'function') return true;
     const nextPathable = isSpawnPathable(x, y, unit.type);
     if (nextPathable) return true;
@@ -459,9 +460,8 @@ function relocateUnitToPathableGround(unit) {
 
 function getBuildingBoundaryDistance(x, y, building) {
     if (!building) return Infinity;
-    const nearestX = clamp(x, building.x, building.x + building.width);
-    const nearestY = clamp(y, building.y, building.y + building.height);
-    return Math.hypot(x - nearestX, y - nearestY);
+    const nearest = closestBuildingGroundPoint(x, y, building);
+    return Math.hypot(x - nearest.x, y - nearest.y);
 }
 
 function getResourceDeliveryAcceptanceDistance() {
@@ -487,6 +487,15 @@ function getResourceDeliveryCandidates(unit, building) {
         cellSize * 2
     );
     const margins = [baseMargin, baseMargin + cellSize, baseMargin + cellSize * 2, baseMargin + cellSize * 3];
+    const parts = getBuildingGroundParts(building);
+    if (parts) {
+        return parts.flatMap(part => margins.slice(0, 2).flatMap(margin => {
+            const x = clamp(unit.x, part.x + part.width * 0.1, part.x + part.width * 0.9);
+            const y = clamp(unit.y, part.y + part.height * 0.1, part.y + part.height * 0.9);
+            return [{ x: part.x - margin, y }, { x: part.x + part.width + margin, y },
+                { x, y: part.y - margin }, { x, y: part.y + part.height + margin }];
+        }));
+    }
     const xSamples = [
         clamp(unit.x, building.x, building.x + building.width),
         building.x + building.width * 0.25,
@@ -713,14 +722,16 @@ function updateUnit(unit, deltaTime) {
                 if (waypoint) {
                     let dx = waypoint.x - unit.x;
                     let dy = waypoint.y - unit.y;
-                    const distance = Math.sqrt(dx * dx + dy * dy);
+                    let distance = Math.hypot(dx, dy);
                     // LOS-skip: if we can see farther ahead, pop current waypoint(s)
-                    if (unit.path.length > 1) {
-                        const far = unit.path[Math.min(2, unit.path.length - 1)];
+                    if (!pathfindingGrid?.useGroundPlans && unit.path.length > 1) {
+                        const index = Math.min(2, unit.path.length - 1);
+                        const far = unit.path[index];
                         if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
-                            unit.path.shift();
+                            unit.path.splice(0, index);
                             dx = far.x - unit.x;
                             dy = far.y - unit.y;
+                            distance = Math.hypot(dx, dy);
                         }
                     }
 
@@ -1020,21 +1031,16 @@ function updateUnit(unit, deltaTime) {
             spreadIdleUnits(unit);
             return;
         }
-        const tx = unit.targetPoint ? unit.targetPoint.x : unit.target.x;
-        const ty = unit.targetPoint ? unit.targetPoint.y : unit.target.y;
+        const buildingTarget = !!(unit.target.width && unit.target.height);
+        const groundPlan = buildingTarget && getBuildingGroundParts(unit.target);
+        const attackPoint = groundPlan ? closestBuildingGroundPoint(unit.x, unit.y, unit.target) : unit.targetPoint || unit.target;
+        const tx = attackPoint.x;
+        const ty = attackPoint.y;
         const dx = tx - unit.x;
         const dy = ty - unit.y;
         let distance = Math.sqrt(dx * dx + dy * dy);
-        if (unit.target.width && unit.target.height) {
-            const bx1 = unit.target.x;
-            const by1 = unit.target.y;
-            const bx2 = unit.target.x + unit.target.width;
-            const by2 = unit.target.y + unit.target.height;
-            const clampedX = Math.max(bx1, Math.min(unit.x, bx2));
-            const clampedY = Math.max(by1, Math.min(unit.y, by2));
-            const ex = clampedX - unit.x;
-            const ey = clampedY - unit.y;
-            distance = Math.sqrt(ex * ex + ey * ey);
+        if (buildingTarget && !groundPlan) {
+            distance = getBuildingBoundaryDistance(unit.x, unit.y, unit.target);
         }
         if (unit.target.health <= 0) {
             unit.state = 'idle';
@@ -1054,7 +1060,9 @@ function updateUnit(unit, deltaTime) {
             if ((needsAttackPath && unit.attackPathTimer >= attackRetryDelay) ||
                 (!needsAttackPath && unit.attackPathTimer > 3000)) {
                 // Generate path to target every 3 seconds or if no path exists
-                const nextPath = findPath(unit.x, unit.y, tx, ty, unit.type);
+                const approach = groundPlan ? getDropOffPointOutside(unit, unit.target,
+                    Math.max(getTerrainClearanceRadius(unit) + 3, Math.min(64, config.attackRange * 0.65))) : attackPoint;
+                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit.type);
                 unit.attackPath = nextPath;
                 unit.attackPathTimer = 0;
                 unit.attackPathFailed = !(nextPath && nextPath.length > 0);
@@ -1074,13 +1082,13 @@ function updateUnit(unit, deltaTime) {
                 const waypointDy = waypoint.y - unit.y;
                 const waypointDistance = Math.hypot(waypointDx, waypointDy);
 
-                if (waypointDistance < 18) {
+                if (waypointDistance < 18 && canAdvanceWaypoint(unit, unit.attackPath)) {
                     unit.attackPath.shift(); // Remove reached waypoint
                 }
 
                 if (waypointDistance > 2) {
                     // LOS skip for attack path
-                    if (unit.attackPath.length > 1) {
+                    if (!pathfindingGrid?.useGroundPlans && unit.attackPath.length > 1) {
                         const far = unit.attackPath[Math.min(2, unit.attackPath.length - 1)];
                         if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
                             unit.attackPath.shift();
@@ -1227,13 +1235,13 @@ function updateUnit(unit, deltaTime) {
                 const waypointDy = waypoint.y - unit.y;
                 const waypointDistance = Math.hypot(waypointDx, waypointDy);
 
-                if (waypointDistance < 16) {
+                if (waypointDistance < 16 && canAdvanceWaypoint(unit, unit.gatherPath)) {
                     unit.gatherPath.shift();
                 }
 
                 if (waypointDistance > 2) {
                     // LOS skip for gather path
-                    if (unit.gatherPath.length > 1) {
+                    if (!pathfindingGrid?.useGroundPlans && unit.gatherPath.length > 1) {
                         const far = unit.gatherPath[Math.min(2, unit.gatherPath.length - 1)];
                         if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
                             unit.gatherPath.shift();
@@ -1462,12 +1470,12 @@ function updateUnit(unit, deltaTime) {
                 const wx = waypoint.x - unit.x;
                 const wy = waypoint.y - unit.y;
                 const wd = Math.hypot(wx, wy);
-                if (wd < 16) {
+                if (wd < 16 && canAdvanceWaypoint(unit, unit.returnPath)) {
                     unit.returnPath.shift();
                 }
                 if (wd > 2) {
                     // LOS skip for return path
-                    if (unit.returnPath.length > 1) {
+                    if (!pathfindingGrid?.useGroundPlans && unit.returnPath.length > 1) {
                         const far = unit.returnPath[Math.min(2, unit.returnPath.length - 1)];
                         if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
                             unit.returnPath.shift();
@@ -1771,6 +1779,7 @@ function getSpawnClearance(unitType) {
 // True when the position sits on a grid cell A* can route through for this unit.
 function isSpawnPathable(x, y, unitType) {
     if (typeof pathfindingGrid === 'undefined' || !pathfindingGrid || !pathfinder) return true;
+    if (pathfindingGrid._dirty && gameState.waterLayout === 'river-valley') updatePathfindingGrid();
     const cell = pathfindingGrid.worldToGrid(x, y);
     if (!pathfindingGrid.isValidCell(cell.x, cell.y)) return false;
     const isShip = !!GAME_CONFIG.units[unitType]?.vessel;
@@ -1840,6 +1849,7 @@ function isValidSpawnPosition(x, y, unitType, buildingCenter) {
 
 // Search along building borders with outward offsets to find a safe spawn location
 function findSpawnPointNearBuilding(building, unitType) {
+    building = buildingInteractionBounds(building);
     const center = { x: building.x + building.width / 2, y: building.y + building.height / 2 };
     const sides = ['top', 'right', 'bottom', 'left'];
     // Prefer sides with larger clearance
@@ -2265,6 +2275,13 @@ function handleUnitDeath(unit) {
 
 // Rounded rectangle collision detection for buildings
 function isPointInRoundedRectangle(x, y, building, buffer) {
+    const parts = getBuildingGroundParts(building);
+    if (parts) {
+        if (x < building.x - buffer || y < building.y - buffer ||
+            x > building.x + building.width + buffer || y > building.y + building.height + buffer) return false;
+        const distance = buffer * buffer;
+        return parts.some(part => distanceSquaredToGroundPart(x, y, part) <= distance);
+    }
     const cornerRadius = Math.min(32, Math.min(building.width, building.height) * 0.4); // Much more rounded corners
 
     // Expand the building bounds by the buffer
@@ -2511,6 +2528,10 @@ function validateTerrainMovement(unit, newX, newY) {
 
     // Block generic no-go zones using an inflated rectangle so corners cannot clip.
     for (const obj of getBlockingWorldObjects()) {
+        if (gameState.waterLayout === 'river-valley') {
+            if (distanceSquaredToGroundPart(newX, newY, obj) <= clearanceRadius * clearanceRadius) return false;
+            continue;
+        }
         const left = obj.x - clearanceRadius;
         const right = obj.x + obj.width + clearanceRadius;
         const top = obj.y - clearanceRadius;

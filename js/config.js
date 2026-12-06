@@ -250,15 +250,15 @@ const GAME_CONFIG = {
 // Natural water palette. Index 0 is shallow shore water through 3 deep water.
 // The renderer uses broad animated bands, not high-frequency dither.
 const WATER_PALETTE = [
-    { primary: [82, 163, 156], secondary: [92, 177, 168], specular: [164, 218, 211] },
-    { primary: [54, 135, 145], secondary: [62, 150, 156], specular: [137, 195, 199] },
-    { primary: [38, 108, 126], secondary: [33, 121, 137], specular: [104, 166, 180] },
-    { primary: [26, 82, 105],  secondary: [23, 94, 116],  specular: [78, 135, 156] }
+    { primary: [99, 151, 134], secondary: [109, 159, 144], specular: [164, 207, 183] },
+    { primary: [67, 130, 127], secondary: [75, 141, 135], specular: [137, 190, 172] },
+    { primary: [53, 109, 119], secondary: [55, 121, 129], specular: [115, 170, 172] },
+    { primary: [44, 91, 107],  secondary: [45, 98, 116],  specular: [96, 142, 147] }
 ];
 
 // Shore band colours: foam and sand tones used along the smoothed coastline.
 const SHORE_PALETTE = {
     foam: [210, 234, 228],
-    wetSand: [133, 139, 102],
-    drySand: [163, 160, 109]
+    wetSand: [143, 133, 95],
+    drySand: [182, 170, 121]
 };

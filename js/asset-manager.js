@@ -101,6 +101,8 @@ class AssetManager {
 
     async preloadGameAssets() {
         const assetList = [
+            { category: 'art', name: 'valley-objects' },
+            { category: 'art', name: 'valley-ground' },
             { category: 'units', name: 'villager/walk/villager_walk_east' },
             { category: 'units', name: 'villager/walk/villager_walk_southeast' },
             { category: 'units', name: 'villager/walk/villager_walk_south' },
@@ -386,7 +388,11 @@ class AssetManager {
         assetList.push(...themedUnitAssets);
 
         console.log('Loading game assets...');
-        await this.loadAssets(assetList);
+        const kingdomAtlas = await this.loadAsset('art', 'kingdom-units');
+        const openingAssets = kingdomAtlas.naturalWidth > 0
+            ? assetList.filter(asset => asset.category !== 'units')
+            : assetList;
+        await this.loadAssets(openingAssets);
         console.log('All game assets loaded!');
     }
 

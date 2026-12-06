@@ -535,6 +535,7 @@ class Tilemap {
     _buildWaterPatterns() {
         const SIZE = this.waterPatternSize;
         const probe = document.createElement('canvas').getContext('2d');
+        const valley = typeof RiverValley !== 'undefined' && RiverValley.active();
         this._waterPatterns = [];
 
         for (let depth = 0; depth < WATER_PALETTE.length; depth++) {
@@ -567,6 +568,15 @@ class Tilemap {
                 }
             }
             cx.putImageData(img, 0, 0);
+            if (valley) {
+                cx.fillStyle = `rgba(${pal.specular.join(',')},0.21)`;
+                for (let ripple = 0; ripple < 11; ripple++) {
+                    const x = (19 + ripple * 53) % (SIZE - 29);
+                    const y = (17 + ripple * 37) % (SIZE - 9);
+                    cx.fillRect(x, y, 10 + ripple % 5 * 4, 3);
+                    if (ripple % 3 === 0) cx.fillRect(x + 5, y + 6, 9, 2);
+                }
+            }
             frames.push(probe.createPattern(cv, 'repeat'));
             this._waterPatterns.push(frames);
         }
@@ -600,48 +610,71 @@ class Tilemap {
             return;
         }
         const view = this._visibleWorldSize();
+        if (typeof RiverValley !== 'undefined' && RiverValley.active() && typeof KingdomArt !== 'undefined') {
+            const image = KingdomArt.image('valley-ground');
+            if (image) {
+                RiverValley.drawTerrain(ctx, camera, view, this, image, (layer, origin, area, scale) => {
+                    if (this._hasWaterNear(origin, area)) this._drawWater(layer, origin, scale, area);
+                });
+                this._drawVoid(ctx, camera, view);
+                return;
+            }
+        }
+
         const viewW = Math.ceil(view.width);
         const viewH = Math.ceil(view.height);
         const cacheKey = `${camera.x}|${camera.y}|${viewW}|${viewH}|${this.version}|${this.waterFrame}`;
         this._terrainCache = this._terrainCache || { key: null, canvas: null };
-        if (this._terrainCache.key === cacheKey && this._terrainCache.canvas) {
-            ctx.drawImage(this._terrainCache.canvas, 0, 0);
-            return;
+        if (this._terrainCache.key !== cacheKey) {
+            if (!this._terrainCache.canvas) this._terrainCache.canvas = document.createElement('canvas');
+            const canvas = this._terrainCache.canvas;
+            if (canvas.width !== viewW) canvas.width = viewW;
+            if (canvas.height !== viewH) canvas.height = viewH;
+            const terrainCtx = canvas.getContext('2d');
+            terrainCtx.clearRect(0, 0, viewW, viewH);
+            this._drawLand(terrainCtx, camera);
+            this._drawWater(terrainCtx, camera, 1, view);
+            this._drawVoid(terrainCtx, camera, view);
+            this._terrainCache.key = cacheKey;
         }
-
-        if (!this._terrainCache.canvas || this._terrainCache.canvas.width !== viewW || this._terrainCache.canvas.height !== viewH) {
-            this._terrainCache.canvas = document.createElement('canvas');
-            this._terrainCache.canvas.width = viewW;
-            this._terrainCache.canvas.height = viewH;
-        }
-        const terrainCtx = this._terrainCache.canvas.getContext('2d');
-        terrainCtx.setTransform(1, 0, 0, 1, 0, 0);
-        terrainCtx.clearRect(0, 0, viewW, viewH);
-        this._drawLand(terrainCtx, camera);
-        this._drawWater(terrainCtx, camera);
-
-        // Draw the out-of-bounds void mask
-        const cx = (GAME_CONFIG.world.width / 2) - camera.x;
-        const cy = (GAME_CONFIG.world.height / 2) - camera.y;
-        const r = GAME_CONFIG.world.radius;
-
-        terrainCtx.save();
-        terrainCtx.beginPath();
-        // Outer rect covering the screen
-        terrainCtx.rect(0, 0, view.width, view.height);
-        // Inner circle (drawn counter-clockwise to create a hole)
-        terrainCtx.arc(cx, cy, r, 0, Math.PI * 2, true);
-        terrainCtx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-        terrainCtx.fill();
-        terrainCtx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
-        terrainCtx.lineWidth = 4;
-        terrainCtx.beginPath();
-        terrainCtx.arc(cx, cy, r, 0, Math.PI * 2);
-        terrainCtx.stroke();
-        terrainCtx.restore();
-
-        this._terrainCache.key = cacheKey;
         ctx.drawImage(this._terrainCache.canvas, 0, 0);
+    }
+
+    _hasWaterNear(camera, view) {
+        if (!this.hasWater) return false;
+        const ts = this.tileSize;
+        const left = Math.max(0, Math.floor(camera.x / ts) - 1);
+        const top = Math.max(0, Math.floor(camera.y / ts) - 1);
+        const right = Math.min(this.width - 1, Math.ceil((camera.x + view.width) / ts) + 1);
+        const bottom = Math.min(this.height - 1, Math.ceil((camera.y + view.height) / ts) + 1);
+        for (let y = top; y <= bottom; y++) {
+            for (let x = left; x <= right; x++) {
+                if (this.tiles[y][x] === TILE_TYPES.WATER) return true;
+            }
+        }
+        return false;
+    }
+
+    _drawVoid(ctx, camera, view) {
+        const cx = GAME_CONFIG.world.width / 2 - camera.x;
+        const cy = GAME_CONFIG.world.height / 2 - camera.y;
+        const r = GAME_CONFIG.world.radius;
+        const farX = Math.max(Math.abs(cx), Math.abs(view.width - cx));
+        const farY = Math.max(Math.abs(cy), Math.abs(view.height - cy));
+        if (farX * farX + farY * farY < (r - 3) ** 2) return;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, view.width, view.height);
+        ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
     }
 
     /** Tile the land texture across the viewport. */
@@ -669,13 +702,13 @@ class Tilemap {
      * gameplay mask, so what the player sees as water is exactly what units treat
      * as water.
      */
-    _drawWater(ctx, camera) {
+    _drawWater(ctx, camera, scale, view) {
         if (!this.hasWater) return;
 
         // No contour available (extraction failed): fall back to cell fill so
         // water is still visible and still matches the mask.
         if (!this.waterPath) {
-            this._drawWaterCellsFallback(ctx, camera);
+            this._drawWaterCellsFallback(ctx, camera, view);
             return;
         }
 
@@ -692,11 +725,10 @@ class Tilemap {
         ctx.clip(this.waterPath);
 
         const viewX = camera.x, viewY = camera.y;
-        const view = this._visibleWorldSize();
         const viewW = view.width, viewH = view.height;
 
         for (let d = 0; d <= maxD; d++) {
-            const layer = this._getDepthLayerCanvas(d, camera);
+            const layer = this._getDepthLayerCanvas(d, camera, scale, view);
             if (layer) ctx.drawImage(layer, viewX, viewY, viewW, viewH);
         }
 
@@ -711,22 +743,21 @@ class Tilemap {
      * prebaked stencil. This keeps compositing isolated from the main canvas and
      * prevents depth bands from bleeding into unrelated water.
      */
-    _getDepthLayerCanvas(d, camera) {
+    _getDepthLayerCanvas(d, camera, scale, view) {
         const pat = this._waterPatterns[d] && this._waterPatterns[d][this.waterFrame];
         const stencil = this._depthStencils && this._depthStencils[d];
         if (!pat || !stencil) return null;
 
-        const view = this._visibleWorldSize();
         const viewW = Math.ceil(view.width);
         const viewH = Math.ceil(view.height);
         const cacheKey = `${d}`;
         this._layerCache = this._layerCache || {};
         let entry = this._layerCache[cacheKey];
-        if (!entry || entry.w !== viewW || entry.h !== viewH) {
+        if (!entry || entry.w !== viewW || entry.h !== viewH || entry.scale !== scale) {
             const cv = document.createElement('canvas');
-            cv.width = viewW;
-            cv.height = viewH;
-            entry = { cv, w: viewW, h: viewH, key: null };
+            cv.width = Math.ceil(viewW * scale);
+            cv.height = Math.ceil(viewH * scale);
+            entry = { cv, w: viewW, h: viewH, scale, key: null };
             this._layerCache[cacheKey] = entry;
         }
 
@@ -735,7 +766,7 @@ class Tilemap {
         entry.key = key;
 
         const cx = entry.cv.getContext('2d');
-        cx.setTransform(1, 0, 0, 1, 0, 0);
+        cx.setTransform(entry.cv.width / viewW, 0, 0, entry.cv.height / viewH, 0, 0);
         cx.clearRect(0, 0, viewW, viewH);
 
         const patternSize = this.waterPatternSize || 96;
@@ -774,12 +805,12 @@ class Tilemap {
         ctx.lineCap = 'round';
 
         // Widest, faintest band first, then tighter and stronger toward the water.
-        ctx.strokeStyle = rgba(S.drySand, 0.24);
-        ctx.lineWidth = 38;
+        ctx.strokeStyle = rgba(S.drySand, 0.58);
+        ctx.lineWidth = 46;
         ctx.stroke(this.waterPath);
 
-        ctx.strokeStyle = rgba(S.wetSand, 0.34);
-        ctx.lineWidth = 18;
+        ctx.strokeStyle = rgba(S.wetSand, 0.70);
+        ctx.lineWidth = 20;
         ctx.stroke(this.waterPath);
 
         ctx.restore();
@@ -814,11 +845,10 @@ class Tilemap {
      * Cell-based water fill used only if contour extraction fails. Blocky, but
      * guarantees water is drawn where the mask says it is.
      */
-    _drawWaterCellsFallback(ctx, camera) {
+    _drawWaterCellsFallback(ctx, camera, view) {
         const ts = this.tileSize;
         const stx = Math.max(0, Math.floor(camera.x / ts));
         const sty = Math.max(0, Math.floor(camera.y / ts));
-        const view = this._visibleWorldSize();
         const etx = Math.min(this.width, Math.ceil((camera.x + view.width) / ts));
         const ety = Math.min(this.height, Math.ceil((camera.y + view.height) / ts));
         const pal = WATER_PALETTE[1];

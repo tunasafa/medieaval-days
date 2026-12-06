@@ -145,7 +145,7 @@ def make_atlas(voxels):
     return atlas, metadata
 
 
-def render_sprite(voxels, elevation, yaw, width):
+def render_sprite(voxels, elevation, yaw, width, frame=None):
     pitch, yaw = math.radians(elevation), math.radians(yaw)
     cos_p, sin_p = math.cos(pitch), math.sin(pitch)
     cos_y, sin_y = math.cos(yaw), math.sin(yaw)
@@ -157,11 +157,13 @@ def render_sprite(voxels, elevation, yaw, width):
         x, y, z = cell
         return cos_p * (sin_y * x + cos_y * z) + sin_p * y
 
-    faces = (
-        ((1, 0, 0), ((1, 0, 0), (1, 0, 1), (1, 1, 1), (1, 1, 0)), 0.76),
-        ((0, 0, 1), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)), 0.92),
-        ((0, 1, 0), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)), 1.18),
-    )
+    faces = [((0, 1, 0), ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)), 1.18)]
+    if abs(sin_y) > 1e-8:
+        edge = int(sin_y > 0)
+        faces.insert(0, ((2 * edge - 1, 0, 0), ((edge, 0, 0), (edge, 0, 1), (edge, 1, 1), (edge, 1, 0)), 0.76))
+    if abs(cos_y) > 1e-8:
+        edge = int(cos_y > 0)
+        faces.insert(-1, ((0, 0, 2 * edge - 1), ((0, 0, edge), (1, 0, edge), (1, 1, edge), (0, 1, edge)), 0.92))
     visible_faces = []
     for x, y, z in sorted(voxels, key=distance):
         color = voxels[x, y, z]
@@ -171,16 +173,23 @@ def render_sprite(voxels, elevation, yaw, width):
                 shaded = tuple(min(255, round(channel * shade)) for channel in color)
                 visible_faces.append((points, shaded))
 
-    points = [point for face, _ in visible_faces for point in face]
-    min_x, min_y = (min(axis) for axis in zip(*points))
-    max_x, max_y = (max(axis) for axis in zip(*points))
-    scale = (width - 3) / (max_x - min_x)
-    image = Image.new('RGBA', (width, math.ceil((max_y - min_y) * scale) + 3))
+    if frame is None:
+        points = [point for face, _ in visible_faces for point in face]
+        min_x, min_y = (min(axis) for axis in zip(*points))
+        max_x, max_y = (max(axis) for axis in zip(*points))
+        scale = (width - 3) / (max_x - min_x)
+        height = math.ceil((max_y - min_y) * scale) + 3
+        origin_x, origin_y = 1 - min_x * scale, 1 - min_y * scale
+        pivot = [round(-min_x * scale) + 1, round(-min_y * scale) + 1]
+    else:
+        height, scale, origin_x, origin_y = frame
+        pivot = [round(origin_x), round(origin_y)]
+
+    image = Image.new('RGBA', (width, height))
     draw = ImageDraw.Draw(image)
     for face, color in visible_faces:
-        pixels = [(round((x - min_x) * scale) + 1, round((y - min_y) * scale) + 1) for x, y in face]
+        pixels = [(round(x * scale + origin_x), round(y * scale + origin_y)) for x, y in face]
         draw.polygon(pixels, fill=(*color, 255))
-    pivot = [round(-min_x * scale) + 1, round(-min_y * scale) + 1]
     return image, pivot
 
 

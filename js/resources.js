@@ -216,8 +216,9 @@ function scatterDecorationsAcrossWorld(options = {}) {
             attempts++;
             const sprite = spriteNames[Math.floor(Math.random() * spriteNames.length)];
         const { w, h, scale } = sizeFor(sprite);
-        const x = Math.floor(Math.random() * Math.max(1, (GAME_CONFIG.world.width - w)));
-        const y = Math.floor(Math.random() * Math.max(1, (GAME_CONFIG.world.height - h)));
+        const candidate = options.positionFor?.(w, h);
+        const x = Math.floor(candidate?.x ?? Math.random() * Math.max(1, GAME_CONFIG.world.width - w));
+        const y = Math.floor(candidate?.y ?? Math.random() * Math.max(1, GAME_CONFIG.world.height - h));
 
         // Reject if outside circular map radius
         const cx = GAME_CONFIG.world.width / 2;

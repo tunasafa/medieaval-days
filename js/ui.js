@@ -27,6 +27,8 @@ function displayName(type) {
 }
 
 function getUnitPortraitSrc(unitType) {
+    const kingdom = typeof KingdomArt !== 'undefined' && KingdomArt.portrait(unitType, getLocalPlayerId());
+    if (kingdom) return kingdom;
     return UNIT_PORTRAITS[unitType] || '';
 }
 

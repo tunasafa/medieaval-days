@@ -758,6 +758,7 @@ const Multiplayer = (() => {
         if (message.worldObjects) gameState.worldObjects = message.worldObjects;
         deserializeState(message.state);
         hydrateWaterState(message.state);
+        if (typeof RiverValley !== 'undefined' && RiverValley.active()) gameState.zoomLevel = RiverValley.openingZoom;
 
         document.body.classList.remove('menu-open');
         const mainMenu = document.getElementById('main-menu');

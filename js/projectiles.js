@@ -25,7 +25,10 @@ const ProjectileSystem = (function () {
         const config = PROJECTILE_TYPES[projType];
 
         let tx, ty;
-        if (target && target.width) { tx = target.x + target.width/2; ty = target.y + target.height/2; }
+        if (target && target.width && getBuildingGroundParts(target)) {
+            ({ x: tx, y: ty } = closestBuildingGroundPoint(fromUnit.x, fromUnit.y, target));
+        }
+        else if (target && target.width) { tx = target.x + target.width/2; ty = target.y + target.height/2; }
         else if (targetPoint) { tx = targetPoint.x; ty = targetPoint.y; }
         else if (target) { tx = target.x; ty = target.y; }
         else return null;
@@ -146,5 +149,6 @@ const ProjectileSystem = (function () {
         ctx.restore();
     }
 
-    return { spawn, update, draw, getProjectileType, getCount: () => projectiles.length };
+    return { spawn, update, draw, getProjectileType, getCount: () => projectiles.length,
+        forEachActive: visit => projectiles.forEach(p => { if (p.alive) visit(p); }) };
 })();

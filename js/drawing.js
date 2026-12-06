@@ -47,7 +47,7 @@ function getMinimapBaseLayer(minimapCanvas, scaleX, scaleY) {
     base.height = minimapCanvas.height;
     const baseCtx = base.getContext('2d');
 
-    baseCtx.fillStyle = '#2a8f52';
+    baseCtx.fillStyle = typeof RiverValley !== 'undefined' && RiverValley.active() ? '#697c49' : '#2a8f52';
     baseCtx.fillRect(0, 0, base.width, base.height);
 
     if (tilemap && tilemap.hasWater) {
@@ -113,13 +113,8 @@ function computeAttackAim(unit, target, targetPoint) {
     if (target && typeof target.x === 'number' && typeof target.y === 'number') {
         const hasBox = target.width != null && target.height != null;
         if (hasBox) {
-            const left = target.x;
-            const top = target.y;
-            const right = target.x + target.width;
-            const bottom = target.y + target.height;
-            const tx = Math.max(left, Math.min(unit.x, right));
-            const ty = Math.max(top, Math.min(unit.y, bottom));
-            return { tx, ty };
+            const point = closestBuildingGroundPoint(unit.x, unit.y, target);
+            return { tx: point.x, ty: point.y };
         }
     }
     // For point/unit targets without a bounding box, prefer explicit targetPoint
@@ -360,10 +355,11 @@ function drawBridgeDeck(ctx, x, y, width, height, orientation = 'horizontal', op
     const alpha = options.alpha ?? 1;
     const valid = options.valid !== false;
     const geom = getBridgeIsoGeometry(x, y, width, height, orientation);
-    const deck = valid ? (options.color || '#A66C3C') : '#A64A45';
+    const valley = typeof RiverValley !== 'undefined' && RiverValley.active();
+    const deck = valid ? (valley ? '#a98156' : options.color || '#A66C3C') : '#A64A45';
     const deckDark = valid ? '#58351E' : '#672828';
     const rail = valid ? '#5C3720' : '#713333';
-    const railLight = valid ? '#B98249' : '#B96D68';
+    const railLight = valid ? (valley ? '#c29c61' : '#B98249') : '#B96D68';
     const stone = valid ? '#9E9883' : '#8A6660';
     const stoneDark = valid ? '#625F54' : '#614443';
     const plankDark = valid ? 'rgba(54, 30, 17, 0.62)' : 'rgba(70, 20, 20, 0.45)';
@@ -452,7 +448,10 @@ function drawWorldObjects(ctx) {
     const viewW = GAME_CONFIG.canvas.width / zoom;
     const viewH = GAME_CONFIG.canvas.height / zoom;
 
+    const valleyArt = typeof RiverValley !== 'undefined' && RiverValley.active() && typeof KingdomArt !== 'undefined';
+    const terrainDrawsCliffs = valleyArt && KingdomArt.image('valley-ground');
     gameState.worldObjects.forEach(obj => {
+        if (obj.variant === 'valley-cliff' && terrainDrawsCliffs) return;
         if (obj.type === 'resource' && (obj.amount === 0 || obj.amount <= 0)) {
             return;
         }
@@ -460,6 +459,8 @@ function drawWorldObjects(ctx) {
         const drawY = obj.y - gameState.camera.y;
         if (drawX + obj.width < 0 || drawX > viewW ||
             drawY + obj.height < 0 || drawY > viewH) return;
+
+        if (valleyArt && obj.spriteName && KingdomArt.drawObject(ctx, obj.spriteName, drawX, drawY, obj.width, obj.height)) return;
 
     if (obj.type === 'resource') {
             ctx.save();
@@ -517,17 +518,17 @@ function drawUnits(ctx) {
 
     syncOverlayToCanvas();
     const allUnits = getAllUnits();
+    const now = performance.now();
     for (const unit of allUnits) {
-        if (unit.health > 0 && (isLocalPlayerEntity(unit) ||
+        if (unit.health > 0 && unit.state !== 'embarked' && (isLocalPlayerEntity(unit) ||
             typeof canPlayerSeeEnemyUnit !== 'function' || canPlayerSeeEnemyUnit(unit))) {
-            drawUnit(ctx, unit);
+            drawUnit(ctx, unit, now);
         } else if (unit._domGif) {
             unit._domGif.remove();
             unit._domGif = null;
         }
     }
 
-    const now = performance.now();
     if (now - __unitOverlayCleanupAt < 500) return;
     __unitOverlayCleanupAt = now;
     const overlay = getUnitOverlay();
@@ -539,7 +540,7 @@ function drawUnits(ctx) {
     });
 }
 
-function drawUnit(ctx, unit) {
+function drawUnit(ctx, unit, now = performance.now()) {
     const drawX = (unit.__renderX ?? unit.x) - gameState.camera.x;
     const drawY = (unit.__renderY ?? unit.y) - gameState.camera.y;
     const zoom = gameState.zoomLevel || 1.0;
@@ -558,11 +559,19 @@ function drawUnit(ctx, unit) {
     }
 
     ctx.save();
+    ctx.translate(drawX, drawY);
+    if (typeof KingdomArt !== 'undefined' && KingdomArt.drawUnit(ctx, unit, now)) {
+        if (unit._domGif) {
+            unit._domGif.remove();
+            unit._domGif = null;
+        }
+        drawUnitIndicators(ctx, unit);
+        ctx.restore();
+        return;
+    }
     ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';
     ctx.shadowBlur = 3;
     ctx.shadowOffsetY = 2;
-
-    ctx.translate(drawX, drawY);
     const unitSize = 24;
 
     let hasGif = false;
@@ -1178,6 +1187,11 @@ function drawUnit(ctx, unit) {
         }
     }
 
+    drawUnitIndicators(ctx, unit);
+    ctx.restore();
+}
+
+function drawUnitIndicators(ctx, unit) {
     if (unit.isSelected) {
         ctx.strokeStyle = '#00ff00';
         ctx.lineWidth = 2;
@@ -1198,7 +1212,6 @@ function drawUnit(ctx, unit) {
         ctx.fillRect(bar.x, bar.y, bar.width * healthPercent, bar.height);
     }
 
-    ctx.restore();
 }
 
 function drawBuildings(ctx) {
@@ -1217,13 +1230,14 @@ function drawBuildings(ctx) {
             drawY + building.height < 0 || drawY > viewH) return;
 
         ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
-        ctx.shadowBlur = 6;
-        ctx.shadowOffsetY = 3;
-
         ctx.translate(drawX, drawY);
-        const renderAssetName = getBuildingRenderAssetName(building.type);
+        const drawn = typeof KingdomArt !== 'undefined' && KingdomArt.drawBuilding(ctx, building.type, building.player,
+            building.width, building.height, building.underConstruction ? 0.55 : 1);
+        const renderAssetName = drawn ? null : getBuildingRenderAssetName(building.type);
         if (renderAssetName) {
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+            ctx.shadowBlur = 6;
+            ctx.shadowOffsetY = 3;
             const assetName = getBuildingAssetName(building, renderAssetName);
             if (building.underConstruction) {
                 drawAssetTinted(ctx, 'buildings', assetName, 0, 0, building.width, building.height, 0.48, 'rgba(210, 218, 220, 0.22)');
@@ -1320,7 +1334,7 @@ function drawBuildings(ctx) {
                 ? getEffectiveBuildingMaxHealth(building)
                 : bcfg?.maxHealth
         );
-        if (bcfg && maxHealth) {
+        if (bcfg && maxHealth && (!drawn || building.isSelected || building.underConstruction || building.health < maxHealth)) {
             const healthPercent = Math.max(0, building.health / maxHealth);
             const barWidth = building.width * 0.5; // Half the building width
             const barHeight = 3; // Half the original height (was 6)
@@ -1371,7 +1385,9 @@ function drawPlacingBuilding(ctx) {
                 valid: isValidPlacement
             });
         } else {
-            drawSpriteGhost(ctx, 'buildings', getBuildingRenderAssetName(type), config.width, config.height, isValidPlacement);
+            const drawn = typeof KingdomArt !== 'undefined' && KingdomArt.drawBuilding(ctx, type, getLocalPlayerId(),
+                config.width, config.height, isValidPlacement ? 0.76 : 0.45);
+            if (!drawn) drawSpriteGhost(ctx, 'buildings', getBuildingRenderAssetName(type), config.width, config.height, isValidPlacement);
         }
 
         // Draw placement validity outline

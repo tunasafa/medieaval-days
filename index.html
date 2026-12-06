@@ -107,9 +107,13 @@
                     <span>World Ring</span>
                     <strong>Perimeter Hold</strong>
                 </div>
+                <div class="camera-controls" id="camera-controls" aria-label="Battlefield camera" title="Middle-drag to rotate and tilt the battlefield">
+                    <button id="camera-turn-left" type="button" aria-label="Rotate left" title="Rotate left ([)">↶</button>
+                    <button id="camera-turn-right" type="button" aria-label="Rotate right" title="Rotate right (])">↷</button>
+                </div>
                 <div class="minimap">
                     <div class="minimap-header">
-                        <span>Radial Map</span>
+                        <span>River Valley</span>
                         <strong>360</strong>
                     </div>
                     <canvas id="minimapCanvas" width="200" height="200"></canvas>
@@ -293,9 +297,11 @@
     <script src="js/game-state.js"></script>
     <script src="js/upgrades.js"></script>
     <script src="js/hotkeys.js"></script>
+    <script src="js/river-valley.js"></script>
     <script src="js/water-shape.js"></script>
     <script src="js/tilemap.js"></script>
     <script src="js/asset-manager.js"></script>
+    <script src="js/kingdom-art.js"></script>
     <script src="js/pixel-art.js"></script>
     <script src="js/utilities.js"></script>
     <script src="js/audio.js"></script>
@@ -314,6 +320,7 @@
     <script src="js/init-game.js"></script>
     <script src="js/game-loop.js"></script>
     <script src="js/ui.js"></script>
+    <script type="module" src="js/battlefield-3d.mjs"></script>
 </body>
 
 </html>

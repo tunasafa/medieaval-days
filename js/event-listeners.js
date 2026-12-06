@@ -2,18 +2,21 @@
 function setupEventListeners() {
     const canvas = document.getElementById('gameCanvas');
     let mouseDown = false;
+    let orbitStart = null;
     let dragStart = { x: 0, y: 0 };
+    const view3D = () => typeof Battlefield3D !== 'undefined' && Battlefield3D.active() ? Battlefield3D : null;
 
     const getCanvasPoint = (e) => {
         const rect = canvas.getBoundingClientRect();
         const screenX = e.clientX - rect.left;
         const screenY = e.clientY - rect.top;
         const zoom = gameState.zoomLevel || 1;
+        const ground = view3D()?.screenToWorld(screenX, screenY);
         return {
             screenX,
             screenY,
-            worldX: screenX / zoom + gameState.camera.x,
-            worldY: screenY / zoom + gameState.camera.y
+            worldX: ground?.x ?? screenX / zoom + gameState.camera.x,
+            worldY: ground?.y ?? screenY / zoom + gameState.camera.y
         };
     };
 
@@ -27,7 +30,11 @@ function setupEventListeners() {
     });
     window.addEventListener('blur', () => {
         gameState.input.mouseInsideWindow = false;
+        orbitStart = null;
     });
+    document.getElementById('camera-turn-left')?.addEventListener('click', () => view3D()?.rotate(-Math.PI / 6));
+    document.getElementById('camera-turn-right')?.addEventListener('click', () => view3D()?.rotate(Math.PI / 6));
+    window.addEventListener('mouseup', (e) => { if (e.button === 1) orbitStart = null; });
 
     // Minimap click-to-navigate support
     const minimap = document.getElementById('minimapCanvas');
@@ -65,6 +72,11 @@ function setupEventListeners() {
         minimap.addEventListener('click', (e) => moveCameraToMinimap(e));
     }
     canvas.addEventListener('mousedown', (e) => {
+        if (e.button === 1 && view3D()) {
+            e.preventDefault();
+            orbitStart = { x: e.clientX, y: e.clientY };
+            return;
+        }
         if (e.button === 0) {
             if (gameState.placingBuilding) {
                 const { worldX, worldY } = getCanvasPoint(e);
@@ -94,12 +106,12 @@ function setupEventListeners() {
             }
 
             const { screenX, screenY, worldX, worldY } = getCanvasPoint(e);
+            const picked = view3D()?.entityAt(screenX, screenY);
 
             // Check for building clicks first
-            const clickedBuilding = getAllBuildings().find(building =>
+            const clickedBuilding = picked ? (picked.player && picked.width && isLocalPlayerEntity(picked) ? picked : null) : getAllBuildings().find(building =>
                 isLocalPlayerEntity(building) &&
-                worldX >= building.x && worldX <= building.x + building.width &&
-                worldY >= building.y && worldY <= building.y + building.height
+                pointOnBuildingGround(worldX, worldY, building)
             );
 
             if (clickedBuilding) {
@@ -108,7 +120,7 @@ function setupEventListeners() {
             }
 
             // Check for unit clicks with a small tolerance area (20 pixels radius)
-            const clickedUnit = getAllUnits().find(unit => {
+            const clickedUnit = picked ? (picked.player && !picked.width && isLocalPlayerEntity(picked) ? picked : null) : getAllUnits().find(unit => {
                 if (!isLocalPlayerEntity(unit)) return false;
                 const distance = Math.hypot(unit.x - worldX, unit.y - worldY);
                 return distance <= 20; // 20 pixel radius for easier clicking
@@ -155,6 +167,16 @@ function setupEventListeners() {
         }
     });
     canvas.addEventListener('mousemove', (e) => {
+        if (orbitStart && view3D()) {
+            view3D().rotate((orbitStart.x - e.clientX) * 0.008, (e.clientY - orbitStart.y) * 0.005);
+            orbitStart = { x: e.clientX, y: e.clientY };
+            return;
+        }
+        const view = view3D();
+        if (view) {
+            const rect = canvas.getBoundingClientRect();
+            view.setHoverPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+        }
         if (gameState.placingBuilding) {
             const { worldX, worldY } = getCanvasPoint(e);
             gameState.placingBuildingPosition.x = worldX;
@@ -197,6 +219,7 @@ function setupEventListeners() {
         const canvasEl = document.getElementById('game-canvas');
         if (canvasEl) canvasEl.style.cursor = cursor;
     });
+    canvas.addEventListener('mouseleave', () => view3D()?.setHoverPoint(null));
     canvas.addEventListener('mouseup', (e) => {
         if (gameState.placingBuilding) return;
         if (e.button === 0 && mouseDown) {
@@ -231,7 +254,7 @@ function setupEventListeners() {
     canvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         if (gameState.placingBuilding) return;
-        const { worldX: x, worldY: y } = getCanvasPoint(e);
+        const { worldX: x, worldY: y, screenX, screenY } = getCanvasPoint(e);
         const transports = gameState.selectedUnits.filter(u => isTransport(u));
         if (transports.length === 1) {
             const t = transports[0];
@@ -245,15 +268,23 @@ function setupEventListeners() {
         // Initialize SFX on first user interaction
         if (typeof SFX !== 'undefined') SFX.ensureContext();
         if (gameState.selectedUnits.length > 0 && typeof SFX !== 'undefined') SFX.unitCommanded();
-        handleRightClick(x, y);
+        handleRightClick(x, y, view3D()?.entityAt(screenX, screenY));
     });
 
     canvas.addEventListener('wheel', (e) => {
         e.preventDefault();
         const zoomSensitivity = 0.001;
         const previousZoom = gameState.zoomLevel;
+        const before = view3D() && getCanvasPoint(e);
         gameState.zoomLevel -= e.deltaY * zoomSensitivity;
         gameState.zoomLevel = Math.max(0.5, Math.min(2.0, gameState.zoomLevel)); // Clamp between 0.5x and 2.0x
+        if (before) {
+            const after = getCanvasPoint(e);
+            gameState.camera.x += before.worldX - after.worldX;
+            gameState.camera.y += before.worldY - after.worldY;
+            clampCameraToBounds();
+            return;
+        }
 
         // Adjust camera to zoom into mouse cursor
         const rect = canvas.getBoundingClientRect();
@@ -399,6 +430,7 @@ function finishSelection(start, end, isMultiSelect = false) {
     const top = Math.min(start.y, end.y) / zoom + gameState.camera.y;
     const right = Math.max(start.x, end.x) / zoom + gameState.camera.x;
     const bottom = Math.max(start.y, end.y) / zoom + gameState.camera.y;
+    const view3D = typeof Battlefield3D !== 'undefined' && Battlefield3D.active() ? Battlefield3D : null;
 
     if (!isMultiSelect) {
         // Clear previous selection only if not multi-selecting
@@ -420,7 +452,11 @@ function finishSelection(start, end, isMultiSelect = false) {
             const unitTop = unit.y - 8;
             const unitBottom = unit.y + 8;
 
-            const isInSelectionBox = (
+            const screen = view3D?.project(unit.__renderX ?? unit.x, unit.__renderY ?? unit.y);
+            const isInSelectionBox = screen ? (
+                screen.x >= Math.min(start.x, end.x) - 7 && screen.x <= Math.max(start.x, end.x) + 7 &&
+                screen.y >= Math.min(start.y, end.y) - 7 && screen.y <= Math.max(start.y, end.y) + 7
+            ) : (
                 // Unit center is in selection
                 (unit.x >= left && unit.x <= right && unit.y >= top && unit.y <= bottom) ||
                 // Or selection box overlaps with unit area
@@ -451,7 +487,7 @@ function hideSelectionBox() {
     document.getElementById('selectionBox').style.display = 'none';
 }
 
-function handleRightClick(x, y) {
+function handleRightClick(x, y, picked = null) {
     if (gameState.selectedBuilding && isLocalPlayerEntity(gameState.selectedBuilding)) {
         if (gameState.selectedBuilding.underConstruction) {
             showNotification(`${displayName(gameState.selectedBuilding.type)} is still under construction.`);
@@ -477,8 +513,7 @@ function handleRightClick(x, y) {
     if (gameState.selectedUnits.length === 0) return;
     const constructionTarget = getBuildingsForPlayer(getLocalPlayerId()).find(building =>
         building.underConstruction &&
-        x >= building.x && x <= building.x + building.width &&
-        y >= building.y && y <= building.y + building.height
+        (picked === building || pointOnBuildingGround(x, y, building))
     );
     if (constructionTarget && typeof assignWorkersToConstruction === 'function') {
         const settings = typeof getConstructionSettings === 'function'
@@ -521,7 +556,7 @@ function handleRightClick(x, y) {
     const clickedTransport = getAllUnits().find(u =>
         isLocalPlayerEntity(u) &&
         isTransport(u) &&
-        Math.hypot(u.x - x, u.y - y) < 40
+        (picked === u || Math.hypot(u.x - x, u.y - y) < 40)
     );
     if (clickedTransport) {
         const landUnits = gameState.selectedUnits.filter(u => canEmbark(u));
@@ -566,14 +601,13 @@ function handleRightClick(x, y) {
         !isLocalPlayerEntity(unit) &&
         areHostile(commandSource, unit) &&
         (typeof canPlayerSeeEnemyUnit !== 'function' || canPlayerSeeEnemyUnit(unit)) &&
-        getDistance(unit, { x, y }) < 20
+        (picked === unit || getDistance(unit, { x, y }) < 20)
     );
     const enemyBuilding = getAllBuildings().find(building =>
         !isLocalPlayerEntity(building) &&
         areHostile(commandSource, building) &&
         (typeof canPlayerSeeEnemyBuilding !== 'function' || canPlayerSeeEnemyBuilding(building)) &&
-        x >= building.x && x <= building.x + building.width &&
-        y >= building.y && y <= building.y + building.height
+        (picked === building || pointOnBuildingGround(x, y, building))
     );
     const enemyTarget = enemyUnit || enemyBuilding;
     if (enemyTarget) {
@@ -607,7 +641,7 @@ function handleRightClick(x, y) {
         showNotification('Attack command issued!');
         return;
     }
-    const resource = gameState.worldObjects.find(obj =>
+    const resource = picked?.type === 'resource' ? picked : gameState.worldObjects.find(obj =>
         obj.type === 'resource' && obj.amount > 0 &&
         x >= obj.x && x <= obj.x + obj.width &&
         y >= obj.y && y <= obj.y + obj.height

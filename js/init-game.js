@@ -15,6 +15,7 @@ async function initGame() {
 
     // Now create world objects (water/resources) with knowledge of existing buildings
     createWorldObjects();
+    if (typeof RiverValley !== 'undefined' && RiverValley.active()) gameState.zoomLevel = RiverValley.openingZoom;
 
     // Initialize tilemap system after world objects are created
     console.log('Initializing tilemap system...');
@@ -84,32 +85,29 @@ async function drawUIIcons() {
         cv.height = Math.max(1, Math.floor(cssH * dpr));
         const ctx = cv.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawAssetFitted(ctx, 'resources', name, 0, 0, cssW, cssH);
+        if (typeof KingdomArt === 'undefined' || !KingdomArt.drawObject(ctx, name, 0, 0, cssW, cssH)) {
+            drawAssetFitted(ctx, 'resources', name, 0, 0, cssW, cssH);
+        }
     };
     fit(foodCv, 'food1');
     fit(woodCv, 'wood1');
     fit(stoneCv, 'stone1');
     fit(goldCv, 'gold1');
 
-    // Building icons - use fitted dimensions for UI (48x48 pixels)
+    // Building cards use the same faction art as the placed structures.
     const iconSize = 48;
-    drawHouseIcon(document.querySelector('.building-icon.house').getContext('2d'), iconSize, iconSize);
-    drawBarracksIcon(document.querySelector('.building-icon.barracks').getContext('2d'), iconSize, iconSize);
-    drawArcheryRangeIcon(document.querySelector('.building-icon.archeryRange').getContext('2d'), iconSize, iconSize);
-    drawCrafteryIcon(document.querySelector('.building-icon.craftery').getContext('2d'), iconSize, iconSize);
-    const blacksmithIcon = document.querySelector('.building-icon.blacksmith');
-    if (blacksmithIcon) drawCrafteryIcon(blacksmithIcon.getContext('2d'), iconSize, iconSize);
-    const universityIcon = document.querySelector('.building-icon.university');
-    if (universityIcon) {
-        const ctx = universityIcon.getContext('2d');
-        const dpr = window.devicePixelRatio || 1;
-        universityIcon.width = iconSize * dpr;
-        universityIcon.height = iconSize * dpr;
+    for (const type of ['house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy']) {
+        const icon = document.querySelector(`.building-icon.${type}`);
+        if (!icon) continue;
+        icon.width = icon.height = Math.round(iconSize * dpr);
+        const ctx = icon.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        drawAssetFitted(ctx, 'buildings', 'university', 0, 0, iconSize, iconSize);
+        const player = getLocalPlayerId();
+        if (typeof KingdomArt === 'undefined' || !KingdomArt.drawBuilding(ctx, type, player, iconSize, iconSize)) {
+            const name = getBuildingAssetName({ player }, getBuildingRenderAssetName(type));
+            drawAssetFitted(ctx, 'buildings', name, 0, 0, iconSize, iconSize);
+        }
     }
-    const navyIcon = document.querySelector('.building-icon.navy');
-    if (navyIcon) drawNavyIcon(navyIcon.getContext('2d'), iconSize, iconSize);
 }
 
 /**
@@ -122,9 +120,9 @@ async function drawUIIcons() {
  * movement border identical.
  */
 function createWorldObjects() {
-    const waterLayouts = ['highland-river', 'highland-river', 'lake-chain', 'lake-chain', 'coastal-bay'];
-    const waterRoll = waterLayouts[Math.floor(Math.random() * waterLayouts.length)];
-    const seed = (Math.random() * 0x7FFFFFFF) | 0;
+    const valley = typeof RiverValley !== 'undefined' ? RiverValley : null;
+    const waterRoll = valley?.layout || 'highland-river';
+    const seed = valley?.seed ?? ((Math.random() * 0x7FFFFFFF) | 0);
 
     if (typeof buildWorldWaterField === 'function') {
         gameState.waterField = buildWorldWaterField({
@@ -135,6 +133,7 @@ function createWorldObjects() {
         });
         gameState.waterLayout = waterRoll;
         gameState.waterSeed = seed;
+        if (valley) valley.addCliffs();
     } else {
         createWorldObjectsLegacyRects();
         return;
@@ -144,7 +143,7 @@ function createWorldObjects() {
     scatterResourcesAcrossWorld();
     // Scatter environmental decorations (bushes/trees) with similar rules
     if (typeof scatterDecorationsAcrossWorld === 'function') {
-        scatterDecorationsAcrossWorld({ count: 360 });
+        scatterDecorationsAcrossWorld({ count: 360, positionFor: valley?.decorationPosition });
     }
 }
 

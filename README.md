@@ -80,6 +80,14 @@ possible future updates:
 - zoom in and out from the map
 - 2 and more player real time playable option
 
+## River Valley art
+
+River Valley launches in a 3D orthographic view on browsers with WebGL 2. Use the rotation buttons or `[` and `]` to turn the camera. Middle-drag turns and tilts it. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. The castle gate and courtyard are open to units.
+
+The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. The 2D view uses cached terrain chunks and the baked Kingdom sprites.
+
+Regenerate the atlases and portraits with `python3 scripts/bake-kingdom-art.py` using Python 3 and Pillow. The town center entrance uses the existing Forma gatehouse in `assets/models`.
+
 ## Performance and multiplayer validation
 
 Run `npm install`, then `npm test` for runtime, population, relay-buffer, movement,

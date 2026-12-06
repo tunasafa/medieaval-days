@@ -8,10 +8,12 @@ const FogOfWar = (function () {
     let worldWidth = 0, worldHeight = 0;
     let visibleCells = [];
     let fogCanvas = null, fogCtx = null;
+    let fogArea = null;
     let visibleMaskCanvas = null, visibleMaskCtx = null;
     let exploredWorldCanvas = null, exploredWorldCtx = null;
     let visibleStampCache = new Map();
     let lastVisionSignature = '';
+    let revision = 0;
     let lastGridUpdateAt = 0;
     let visionSources = [];
 
@@ -23,6 +25,7 @@ const FogOfWar = (function () {
     const EXPLORED_FOG_ALPHA = 0.5;
     const EXPLORED_CLEAR_ALPHA = 1 - EXPLORED_FOG_ALPHA;
     const EXPLORED_MASK_SCALE = 1 / 16;
+    const FOG_PADDING = 256;
     const GRID_UPDATE_MIN_MS = 110;
     const STAMP_VARIANTS = 8;
 
@@ -33,10 +36,12 @@ const FogOfWar = (function () {
         grid = Array(rows).fill().map(() => new Uint8Array(cols));
         visibleCells = [];
         fogCanvas = null; fogCtx = null;
+        fogArea = null;
         visibleMaskCanvas = null; visibleMaskCtx = null;
         exploredWorldCanvas = null; exploredWorldCtx = null;
         visibleStampCache = new Map();
         lastVisionSignature = '';
+        revision++;
         lastGridUpdateAt = 0;
         visionSources = [];
         ensureExploredWorldCanvas();
@@ -45,11 +50,9 @@ const FogOfWar = (function () {
     function ensureFogCanvas(viewWidth, viewHeight) {
         const maskWidth = Math.max(1, Math.ceil(viewWidth * VISIBLE_MASK_SCALE));
         const maskHeight = Math.max(1, Math.ceil(viewHeight * VISIBLE_MASK_SCALE));
-        if (!fogCanvas || fogCanvas.width !== viewWidth || fogCanvas.height !== viewHeight) {
-            fogCanvas = document.createElement('canvas'); fogCanvas.width = viewWidth; fogCanvas.height = viewHeight;
-            fogCtx = fogCanvas.getContext('2d');
-        }
         if (!visibleMaskCanvas || visibleMaskCanvas.width !== maskWidth || visibleMaskCanvas.height !== maskHeight) {
+            fogCanvas = document.createElement('canvas'); fogCanvas.width = maskWidth; fogCanvas.height = maskHeight;
+            fogCtx = fogCanvas.getContext('2d');
             visibleMaskCanvas = document.createElement('canvas'); visibleMaskCanvas.width = maskWidth; visibleMaskCanvas.height = maskHeight;
             visibleMaskCtx = visibleMaskCanvas.getContext('2d');
         }
@@ -145,6 +148,7 @@ const FogOfWar = (function () {
         const signature = visionSignature(sources);
         if (signature === lastVisionSignature) return;
         lastVisionSignature = signature;
+        revision++;
 
         for (const index of visibleCells) {
             const r = (index / cols) | 0;
@@ -201,18 +205,32 @@ const FogOfWar = (function () {
         const zoom = gameState.zoomLevel || 1;
         const viewW = Math.ceil(GAME_CONFIG.canvas.width / zoom);
         const viewH = Math.ceil(GAME_CONFIG.canvas.height / zoom);
-        ensureFogCanvas(viewW, viewH);
-        fogCtx.clearRect(0, 0, viewW, viewH);
-        fogCtx.fillStyle = 'rgba(0, 0, 0, 1)';
-        fogCtx.fillRect(0, 0, viewW, viewH);
-        drawExploredShadow(camera, viewW, viewH);
-        drawVisibleCutouts(camera, viewW, viewH);
+        const scale = VISIBLE_MASK_SCALE;
+        if (!fogArea || fogArea.signature !== lastVisionSignature ||
+            camera.x < fogArea.x || camera.y < fogArea.y ||
+            camera.x + viewW > fogArea.x + fogArea.width || camera.y + viewH > fogArea.y + fogArea.height) {
+            fogArea = {
+                x: Math.floor((camera.x - FOG_PADDING) / FOG_PADDING) * FOG_PADDING,
+                y: Math.floor((camera.y - FOG_PADDING) / FOG_PADDING) * FOG_PADDING,
+                width: Math.ceil(viewW / FOG_PADDING) * FOG_PADDING + FOG_PADDING * 3,
+                height: Math.ceil(viewH / FOG_PADDING) * FOG_PADDING + FOG_PADDING * 3,
+                signature: lastVisionSignature
+            };
+            ensureFogCanvas(fogArea.width, fogArea.height);
+            fogCtx.setTransform(scale, 0, 0, scale, 0, 0);
+            fogCtx.clearRect(0, 0, fogArea.width, fogArea.height);
+            fogCtx.fillStyle = '#000';
+            fogCtx.fillRect(0, 0, fogArea.width, fogArea.height);
+            drawExploredShadow(fogArea, fogArea.width, fogArea.height);
+            drawVisibleCutouts(fogArea);
+        }
 
         ctx.save();
         const previousSmoothing = ctx.imageSmoothingEnabled;
         ctx.globalAlpha = 1;
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(fogCanvas, 0, 0);
+        ctx.drawImage(fogCanvas, fogArea.x - camera.x, fogArea.y - camera.y,
+            fogCanvas.width / scale, fogCanvas.height / scale);
         ctx.imageSmoothingEnabled = previousSmoothing;
         ctx.restore();
     }
@@ -288,7 +306,7 @@ const FogOfWar = (function () {
         return canvas;
     }
 
-    function drawVisibleCutouts(camera, viewW, viewH) {
+    function drawVisibleCutouts(camera) {
         const sources = visionSources;
         const scale = VISIBLE_MASK_SCALE;
 
@@ -306,11 +324,19 @@ const FogOfWar = (function () {
         visibleMaskCtx.globalCompositeOperation = 'source-over';
 
         fogCtx.save();
+        fogCtx.setTransform(1, 0, 0, 1, 0, 0);
         fogCtx.globalCompositeOperation = 'destination-out';
         fogCtx.imageSmoothingEnabled = true;
-        fogCtx.drawImage(visibleMaskCanvas, 0, 0, viewW, viewH);
+        fogCtx.drawImage(visibleMaskCanvas, 0, 0);
         fogCtx.restore();
     }
 
-    return { init, update, draw, getState, isVisible: (x, y) => getState(x, y) === STATE_VISIBLE, isExplored: (x, y) => getState(x, y) >= STATE_EXPLORED, setEnabled: (v) => enabled = !!v, isEnabled: () => enabled };
+    function setEnabled(value) {
+        if (enabled === !!value) return;
+        enabled = !!value;
+        revision++;
+    }
+
+    return { init, update, draw, getState, getRevision: () => revision, setEnabled, isEnabled: () => enabled,
+        isVisible: (x, y) => getState(x, y) === STATE_VISIBLE, isExplored: (x, y) => getState(x, y) >= STATE_EXPLORED };
 })();

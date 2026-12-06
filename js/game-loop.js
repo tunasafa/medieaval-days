@@ -82,39 +82,42 @@ function gameLoop(timestamp) {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
 
-    // Apply camera zoom
-    const zoom = gameState.zoomLevel || 1.0;
-    ctx.scale(zoom, zoom);
+    const rendered3D = typeof Battlefield3D !== 'undefined' && Battlefield3D.render(canvas, ctx, now);
+    if (!rendered3D) {
+        // Apply camera zoom
+        const zoom = gameState.zoomLevel || 1.0;
+        ctx.scale(zoom, zoom);
 
-    // Apply screen shake
-    if (gameState.camera.shakeTime > 0) {
-        const shake = gameState.camera.shakeIntensity || 5;
-        ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-        gameState.camera.shakeTime -= deltaTime;
-    }
+        // Apply screen shake
+        if (gameState.camera.shakeTime > 0) {
+            const shake = gameState.camera.shakeIntensity || 5;
+            ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+            gameState.camera.shakeTime -= deltaTime;
+        }
 
-    if (tilemap) {
-        tilemap.draw(ctx, gameState.camera);
-    } else {
-        const gradient = ctx.createLinearGradient(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
-        gradient.addColorStop(0, '#2a8f52');
-        gradient.addColorStop(1, '#1e6b3d');
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
+        if (tilemap) {
+            tilemap.draw(ctx, gameState.camera);
+        } else {
+            const gradient = ctx.createLinearGradient(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
+            gradient.addColorStop(0, '#2a8f52');
+            gradient.addColorStop(1, '#1e6b3d');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
+        }
+        drawWorldObjects(ctx);
+        drawBuildings(ctx);
+        drawUnits(ctx);
+        if (typeof ProjectileSystem !== 'undefined') {
+            ProjectileSystem.draw(ctx, gameState.camera);
+        }
+        if (typeof ParticleSystem !== 'undefined') {
+            ParticleSystem.draw(ctx, gameState.camera);
+        }
+        if (typeof FogOfWar !== 'undefined') {
+            FogOfWar.draw(ctx, gameState.camera);
+        }
+        drawPlacingBuilding(ctx);
     }
-    drawWorldObjects(ctx);
-    drawBuildings(ctx);
-    drawUnits(ctx);
-    if (typeof ProjectileSystem !== 'undefined') {
-        ProjectileSystem.draw(ctx, gameState.camera);
-    }
-    if (typeof ParticleSystem !== 'undefined') {
-        ParticleSystem.draw(ctx, gameState.camera);
-    }
-    if (typeof FogOfWar !== 'undefined') {
-        FogOfWar.draw(ctx, gameState.camera);
-    }
-    drawPlacingBuilding(ctx);
     drawMinimap();
     updateUI();
     updateTrainingQueueUI();
@@ -162,6 +165,16 @@ function handleInput(deltaTime = SIMULATION_STEP_MS) {
         else if (gameState.input.mouseX > window.innerWidth - edgeSize) moveX += edgeSpeed;
         if (gameState.input.mouseY < edgeSize) moveY -= edgeSpeed;
         else if (gameState.input.mouseY > window.innerHeight - edgeSize) moveY += edgeSpeed;
+    }
+
+    if (typeof Battlefield3D !== 'undefined' && Battlefield3D.active()) {
+        const rotation = Number(!!gameState.keys[']']) - Number(!!gameState.keys['[']);
+        if (rotation) Battlefield3D.rotate(rotation * deltaTime * 0.0016);
+        if (moveX || moveY) {
+            const direction = Battlefield3D.panVector(moveX, moveY);
+            moveX = direction.x;
+            moveY = direction.y;
+        }
     }
 
     if (moveX || moveY) {

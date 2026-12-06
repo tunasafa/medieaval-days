@@ -5,6 +5,80 @@
  */
 
 const EDGE_CLEARANCE = 20;
+
+// Normalized ground plans shared by the 3D models and the simulation.
+// Each part contains its type, left, top, width and depth within the building plot.
+const BUILDING_GROUND_PLANS = {
+    'town-center': [
+        ['keep', 0.21, 0.13, 0.58, 0.32], ['tower', 0.12, 0.11, 0.15, 0.17],
+        ['tower', 0.73, 0.11, 0.15, 0.17], ['wall', 0.15, 0.27, 0.055, 0.44],
+        ['wall', 0.795, 0.27, 0.055, 0.44], ['tower', 0.13, 0.64, 0.16, 0.19],
+        ['tower', 0.71, 0.64, 0.16, 0.19], ['wall', 0.27, 0.70, 0.10, 0.055],
+        ['wall', 0.63, 0.70, 0.10, 0.055]
+    ],
+    house: [['hall', 0.17, 0.18, 0.67, 0.61]],
+    barracks: [['keep', 0.13, 0.17, 0.74, 0.53], ['tower', 0.71, 0.11, 0.17, 0.24]],
+    archeryRange: [['hall', 0.11, 0.14, 0.71, 0.38], ['targets', 0.18, 0.72, 0.64, 0.055]],
+    craftery: [['hall', 0.14, 0.14, 0.72, 0.48], ['porch', 0.22, 0.62, 0.57, 0.20]],
+    blacksmith: [['hall', 0.14, 0.13, 0.71, 0.53], ['forge', 0.24, 0.66, 0.30, 0.17]],
+    university: [['hall', 0.12, 0.15, 0.76, 0.48], ['dome', 0.35, 0.45, 0.30, 0.27]],
+    navy: [['hall', 0.13, 0.17, 0.44, 0.45], ['dock', 0.52, 0.47, 0.35, 0.39]]
+};
+
+const buildingPlanCache = new WeakMap();
+
+function getBuildingGroundParts(building) {
+    const type = building.type === 'townCenter' ? 'town-center' : building.type;
+    const plan = BUILDING_GROUND_PLANS[type];
+    if (!plan || gameState.waterLayout !== 'river-valley') return null;
+    const { x, y, width, height } = building;
+    const cached = buildingPlanCache.get(building);
+    if (cached && x === cached.x && y === cached.y && width === cached.width && height === cached.height && type === cached.type) {
+        return cached.parts;
+    }
+    const parts = plan.map(([name, left, top, across, deep]) => ({
+        name, x: x + left * width, y: y + top * height, width: across * width, height: deep * height
+    }));
+    buildingPlanCache.set(building, { x, y, width, height, type, parts });
+    return parts;
+}
+
+function distanceSquaredToGroundPart(x, y, part) {
+    const dx = Math.max(part.x - x, 0, x - part.x - part.width);
+    const dy = Math.max(part.y - y, 0, y - part.y - part.height);
+    return dx * dx + dy * dy;
+}
+
+function pointOnBuildingGround(x, y, building) {
+    const parts = getBuildingGroundParts(building);
+    return parts ? parts.some(part => distanceSquaredToGroundPart(x, y, part) === 0)
+        : distanceSquaredToGroundPart(x, y, building) === 0;
+}
+
+function closestBuildingGroundPoint(x, y, building) {
+    let best = null;
+    let distance = Infinity;
+    for (const part of getBuildingGroundParts(building) || [building]) {
+        const px = clamp(x, part.x, part.x + part.width);
+        const py = clamp(y, part.y, part.y + part.height);
+        const squared = (px - x) ** 2 + (py - y) ** 2;
+        if (squared < distance) {
+            best = { x: px, y: py };
+            distance = squared;
+        }
+    }
+    return best;
+}
+
+function buildingInteractionBounds(building) {
+    const parts = getBuildingGroundParts(building);
+    if (!parts) return building;
+    const x = Math.min(...parts.map(part => part.x));
+    const y = Math.min(...parts.map(part => part.y));
+    return { x, y,
+        width: Math.max(...parts.map(part => part.x + part.width)) - x,
+        height: Math.max(...parts.map(part => part.y + part.height)) - y };
+}
 const HUMAN_FACTIONS = ['player', 'player2'];
 const DEFAULT_RESOURCE_POOL = { food: 999999, wood: 999999, stone: 999999, gold: 999999 };
 const DEFAULT_POPULATION_POOL = { current: 0, max: 5 };
@@ -27,10 +101,10 @@ function getFactionId(entityOrFaction) {
 function getFactionConfig(entityOrFaction) {
     const factionId = getFactionId(entityOrFaction);
     if (factionId === 'player') {
-        return { id: 'player', name: 'Player One', color: '#4f8cff', assetFolder: '' };
+        return { id: 'player', name: 'Kingdom', color: '#4f8cff', assetFolder: '' };
     }
     if (factionId === 'player2') {
-        return { id: 'player2', name: 'Player Two', color: '#f2b84b', assetFolder: 'desert' };
+        return { id: 'player2', name: 'Sun Emirate', color: '#f2b84b', assetFolder: 'desert' };
     }
     const factions = GAME_CONFIG.enemyFactions || [];
     return factions.find(faction => faction.id === factionId) ||
@@ -365,6 +439,7 @@ function getBridgeWorldObjects() {
  * @returns {boolean} True if entire rectangle is on land, false if any part touches water
  */
 function isRectOnLand(x, y, w, h) {
+    if (typeof RiverValley !== 'undefined' && RiverValley.active() && RiverValley.intersectsCliff(x, y, w, h)) return false;
     // Sample corners
     const pts = [
         [x, y], [x + w, y], [x, y + h], [x + w, y + h],
@@ -467,7 +542,7 @@ function clampTargetToAllowed(unit, tx, ty) {
     const isVessel = !!GAME_CONFIG.units[unit.type]?.vessel;
     // If target is inside any building footprint, clamp to a safe point outside
     if (!isVessel) {
-        const bld = [...gameState.buildings, ...gameState.enemyBuildings].find(b => tx >= b.x && tx <= b.x + b.width && ty >= b.y && ty <= b.y + b.height);
+        const bld = [...gameState.buildings, ...gameState.enemyBuildings].find(b => pointOnBuildingGround(tx, ty, b));
         if (bld) {
             return getDropOffPointOutside(unit, bld, EDGE_CLEARANCE);
         }
@@ -560,6 +635,18 @@ function findNearestLandPoint(unit, x, y, maxRadius = 640, step = 24) {
 }
 
 function getDropOffPointOutside(unit, building, margin = EDGE_CLEARANCE) {
+    const parts = getBuildingGroundParts(building);
+    if (parts) {
+        const candidates = parts.flatMap(part => {
+            const x = clamp(unit.x, part.x, part.x + part.width);
+            const y = clamp(unit.y, part.y, part.y + part.height);
+            return [{ x: part.x - margin, y }, { x: part.x + part.width + margin, y },
+                { x, y: part.y - margin }, { x, y: part.y + part.height + margin }];
+        });
+        candidates.sort((a, b) => (a.x - unit.x) ** 2 + (a.y - unit.y) ** 2 - (b.x - unit.x) ** 2 - (b.y - unit.y) ** 2);
+        const open = candidates.find(point => !parts.some(part => distanceSquaredToGroundPart(point.x, point.y, part) < margin ** 2));
+        if (open) return open;
+    }
     const leftDist = Math.abs(unit.x - building.x);
     const rightDist = Math.abs((building.x + building.width) - unit.x);
     const topDist = Math.abs(unit.y - building.y);

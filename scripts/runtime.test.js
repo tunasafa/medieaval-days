@@ -62,6 +62,57 @@ test('canvas resizing uses the content box and bounds high-DPI work', () => {
     assert.equal(canvas.style.width,'350px');
 });
 
+test('River Valley cliff footprints block movement and placement while the ramp stays open', () => {
+    const context = load([
+        'js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/water-shape.js',
+        'js/tilemap.js', 'js/utilities.js', 'js/units.js'
+    ]);
+    assert.equal(vm.runInContext(`
+        gameState.waterLayout = RiverValley.layout;
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000,
+            layout: RiverValley.layout, seed: RiverValley.seed });
+        RiverValley.addCliffs();
+        const probe = { type: 'villager' };
+        gameState.worldObjects.some(object => object.variant === 'valley-cliff') &&
+            !validateTerrainMovement(probe, 13200, 8712) &&
+            validateTerrainMovement(probe, 13700, 8712) &&
+            !isRectOnLand(13180, 8690, 40, 40) &&
+            isRectOnLand(13680, 8690, 40, 40) &&
+            isPointInWater(12800, 6900);
+    `, context), true);
+});
+
+test('River Valley routes through the castle gate and uses exact points around its walls', () => {
+    const context = load([
+        'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js'
+    ]);
+    const result = vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        gameState.waterLayout = 'river-valley';
+        gameState.buildings.push({ type:'town-center', x:1000, y:980, width:1200, height:1200, player:'player' });
+        initializePathfinding();
+        const probe = { type:'villager' };
+        const open = validateTerrainMovement(probe, 1600, 1700);
+        const wall = validateTerrainMovement(probe, 1212, 1700);
+        const start = { x:1603, y:2122 };
+        const goal = { x:1590, y:1691 };
+        const gate = findPath(start.x, start.y, goal.x, goal.y, probe.type);
+        const nextGoal = { x:1595, y:1698 };
+        const repeatedCell = findPath(start.x + 1, start.y, nextGoal.x, nextGoal.y, probe.type);
+        const around = findPath(1600, 1700, 1030, 1680, probe.type);
+        return { open, wall, gate, repeatedCell, around: around?.length,
+            safe: around?.slice(1).every((point,i) => pathfinder.hasTerrainFootprintLineOfSight(
+              around[i].x, around[i].y, point.x, point.y, probe.type)) };
+    })())`, context);
+    const actual = JSON.parse(result);
+    assert.equal(actual.open, true);
+    assert.equal(actual.wall, false);
+    assert.deepEqual(actual.gate, [{ x: 1603, y: 2122 }, { x: 1590, y: 1691 }]);
+    assert.deepEqual(actual.repeatedCell, [{ x: 1604, y: 2122 }, { x: 1595, y: 1698 }]);
+    assert.ok(actual.around > 2);
+    assert.equal(actual.safe, true);
+});
+
 test('suspended audio does not accumulate scheduled sound nodes', () => {
     let nodes=0;
     class AudioContext {

@@ -577,7 +577,7 @@ function ringsToPath(rings) {
  * @param {Object} o
  * @param {number} o.worldWidth - World width
  * @param {number} o.worldHeight - World height
- * @param {'highland-river'|'coastal-bay'|'lake-chain'} o.layout - Which layout to build
+ * @param {string} o.layout - Which layout to build
  * @param {number} o.seed - Seed for reproducibility
  * @returns {WaterField} The constructed field
  */
@@ -588,7 +588,9 @@ function buildWorldWaterField({ worldWidth, worldHeight, layout, seed }) {
 
     field.layoutName = layout || 'highland-river';
 
-    if (field.layoutName === 'coastal-bay') {
+    if (typeof RiverValley !== 'undefined' && field.layoutName === RiverValley.layout) {
+        RiverValley.addWater(field, W, H);
+    } else if (field.layoutName === 'coastal-bay') {
         // Broken southern inlets: useful for fishing and naval pressure, but
         // split by wide dry lanes so the lower map never becomes one hard wall.
         const leftInlet = {

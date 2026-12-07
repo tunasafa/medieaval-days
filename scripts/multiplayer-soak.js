@@ -133,6 +133,12 @@ async function main() {
             assert.equal(new Set(startingSites.map(site => site[0])).size, 4);
             assert(startingSites.every(site => site[2]), 'starting resources are on flat land');
             await verifyDefenseTowers(host, guest);
+            await verifyWalls(host, guest);
+        } else {
+            for (const client of clients) {
+                assert.equal(await evaluate(client,
+                    `document.getElementById('city-wall-tile').hidden && document.getElementById('defense-tower-tile').hidden`), true);
+            }
         }
 
         const setup = await evaluate(host, `(() => {
@@ -294,12 +300,105 @@ async function verifyDefenseTowers(host, guest) {
         updatePathfindingGrid()`);
 }
 
-async function waitFor(client, expression) {
-    for (let attempt = 0; attempt < 120; attempt++) {
+async function waitFor(client, expression, attempts = 120) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
         if (await evaluate(client, expression)) return;
         await delay(100);
     }
     assert.fail(`Timed out waiting for ${expression}`);
+}
+
+async function verifyWalls(host, guest) {
+    const site = await evaluate(host, `(() => {
+        const workers = getUnitsForPlayer('player2').filter(unit => unit.type === 'villager');
+        const worker = workers[0];
+        const anchor = snapWallPoint(worker.x, worker.y);
+        for (const [dx,dy] of [[1,0],[0,1],[1,1],[0,-1],[-1,0],[-1,-1]]) {
+            for (const offset of [1,-1,2,-2]) {
+                const start = { x: anchor.x - dy * offset * WALL_SPACING, y: anchor.y + dx * offset * WALL_SPACING };
+                const end = { x: start.x + dx * WALL_SPACING * 2, y: start.y + dy * WALL_SPACING * 2 };
+                const plan = wallPlacementPlan(start, end, 'player2');
+                if (!plan.reason) return { start, end, ids: workers.map(unit => unit.id), cost: plan.cost,
+                    stock: { ...getResourcesForPlayer('player2') } };
+            }
+        }
+        return null;
+    })()`);
+    assert(site, 'a visible wall site is available to guest builders');
+    const placement = await evaluate(guest, `(() => {
+        gameState.selectedUnits = ${JSON.stringify(site.ids)}.map(findUnitById);
+        const start = ${JSON.stringify(site.start)}, end = ${JSON.stringify(site.end)};
+        const canvas = document.getElementById('gameCanvas');
+        centerCameraOn((start.x + end.x) / 2, (start.y + end.y) / 2);
+        const rect = canvas.getBoundingClientRect();
+        const point = ground => Battlefield3D.active() ? Battlefield3D.project(ground.x, ground.y)
+            : { x: (ground.x - gameState.camera.x) * gameState.zoomLevel, y: (ground.y - gameState.camera.y) * gameState.zoomLevel };
+        const eventAt = (event, ground) => {
+            const p = point(ground);
+            canvas.dispatchEvent(new MouseEvent(event, { button: 0, clientX: rect.left + p.x, clientY: rect.top + p.y }));
+        };
+        document.getElementById('city-wall-tile').click();
+        eventAt('mousedown', start);
+        eventAt('mousemove', end);
+        const preview = gameState.wallPreview;
+        eventAt('mousedown', end);
+        return { preview, placing: gameState.placingBuilding, start: gameState.wallStart,
+            notice: document.getElementById('notification').textContent, projected: [point(start), point(end)] };
+    })()`);
+    assert(placement?.preview?.sections.length === 2 && !placement.preview.reason && !placement.placing,
+        JSON.stringify({ site, placement }));
+    try {
+        await waitFor(guest, `getBuildingsForPlayer('player2').filter(b => b.type === 'cityWall').length === 2`);
+    } catch (error) {
+        const [authority, replica] = await Promise.all([
+            evaluate(host, `({ walls: getBuildingsForPlayer('player2').filter(b => b.wallFootprint),
+                workers: ${JSON.stringify(site.ids)}.map(id => { const unit = findUnitById(id); return [unit?.x, unit?.y, unit?.state]; }),
+                plan: wallPlacementPlan(${JSON.stringify(site.start)}, ${JSON.stringify(site.end)}, 'player2'),
+                time: gameState.gameTime })`),
+            evaluate(guest, `({ walls: getBuildingsForPlayer('player2').filter(b => b.wallFootprint),
+                notice: document.getElementById('notification').textContent, time: gameState.gameTime })`)
+        ]);
+        throw new Error(JSON.stringify({ error: error.message, site, placement, authority, replica }));
+    }
+    const sections = await evaluate(guest, `getBuildingsForPlayer('player2').filter(b => b.type === 'cityWall').map(b => b.id)`);
+    await waitForWallConstruction(host, guest, sections[0], site.ids);
+    const stock = await evaluate(host, `getResourcesForPlayer('player2')`);
+    assert.equal(stock.wood, site.stock.wood - site.cost.wood);
+    assert.equal(stock.stone, site.stock.stone - site.cost.stone);
+    await evaluate(guest, `selectBuilding(findBuildingById(${sections[0]}));
+        document.querySelector('.wall-actions button').click()`);
+    assert.equal(await evaluate(guest, `isWallRunSelected(findBuildingById(${sections[1]}))`), true);
+    await waitFor(guest, `findBuildingById(${sections[0]})?.type === 'smallGate' &&
+        [...document.querySelectorAll('.wall-actions button')].some(button => button.textContent === 'Lock gate')`);
+    await evaluate(guest, `[...document.querySelectorAll('.wall-actions button')].find(button => button.textContent === 'Lock gate').click()`);
+    await waitFor(guest, `findBuildingById(${sections[0]})?.gateLocked === true`);
+    await evaluate(guest, `[...document.querySelectorAll('.wall-actions button')].find(button => button.textContent === 'Unlock gate').click()`);
+    await waitFor(guest, `findBuildingById(${sections[0]})?.gateLocked === false`);
+    await waitForWallConstruction(host, guest, sections[1], site.ids);
+    assert.equal(await evaluate(host, `(() => {
+        const gate = findBuildingById(${sections[0]});
+        const { cx, cy } = gate.wallFootprint;
+        const guest = { type: 'villager', player: 'player2' };
+        const host = { type: 'villager', player: 'player' };
+        return validateTerrainMovement(guest, cx, cy) && !validateTerrainMovement(host, cx, cy);
+    })()`), true, 'the authoritative simulation applies guest gate permissions');
+    const screenshot = await guest.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync('/tmp/medieval-lan-walls.png', Buffer.from(screenshot.data, 'base64'));
+    await evaluate(host, `handleBuildingDestruction(findBuildingById(${sections[0]}))`);
+    await waitFor(guest, `!findBuildingById(${sections[0]}) && !!findBuildingById(${sections[1]})`);
+}
+
+async function waitForWallConstruction(host, guest, sectionId, workerIds) {
+    try {
+        await waitFor(guest, `findBuildingById(${sectionId})?.underConstruction === false`, 300);
+    } catch (error) {
+        const progress = await evaluate(host, `({ section: findBuildingById(${sectionId}), time: gameState.gameTime,
+            workers: ${JSON.stringify(workerIds)}.map(id => {
+                const u = findUnitById(id);
+                return u && { x: u.x, y: u.y, state: u.state, spot: u.buildSpot, target: u.buildTargetId };
+            }) })`);
+        throw new Error(JSON.stringify({ error: error.message, progress }));
+    }
 }
 
 main().catch(error => { console.error(error); process.exitCode=1; });

@@ -228,6 +228,52 @@ export function factionStyle(folder) {
     return 'kingdom';
 }
 
+export function wallModel(length, depth, opening, doorDown, styleName, teamColor) {
+    const style = themes[styleName];
+    const model = new Model();
+    const desert = styleName === 'desert';
+    const masonry = (x, width, height) => {
+        model.box(x, height / 2, 0, width, height, depth, style.stone);
+        model.box(x, 6, 0, width, 12, depth, style.shade);
+        model.box(x, height - 4, 0, width, 8, depth, style.pale);
+        const count = Math.max(1, Math.round(width / 24));
+        const spacing = width / count;
+        for (let i = 0; i < count; i++) {
+            const center = x - width / 2 + (i + 0.5) * spacing;
+            const across = spacing * (desert ? 0.48 : 0.67);
+            for (const side of [-1, 1]) {
+                model.box(center, height + 5, side * depth * 0.3, across, 10, depth * 0.27, style.stone);
+                model.box(center, height + 11, side * depth * 0.3, across * (desert ? 0.6 : 1), 3, depth * 0.28, style.pale);
+                model.box(center, height * (i % 2 ? 0.4 : 0.58), side * depth / 2, across, 3, 1, style.shade);
+            }
+        }
+    };
+    if (opening) {
+        const width = (length - opening) / 2;
+        const tower = (length + opening) / 4;
+        for (const side of [-1, 1]) {
+            masonry(side * tower, width, 65);
+            model.box(side * tower, 44, -depth / 2 - 0.7, width * 0.52, 23, 1.4, teamColor || style.cloth);
+        }
+        model.box(0, 61, 0, opening, 10, depth * 0.95, style.stone);
+        model.box(0, 67, 0, opening, 4, depth, style.pale);
+        model.box(0, 54, 0, opening, 4, depth * 0.73, style.shade);
+        if (doorDown) {
+            const boards = Math.ceil(opening / 10);
+            for (let i = 0; i < boards; i++) {
+                model.box(opening * ((i + 0.5) / boards - 0.5), 27, 0,
+                    opening / boards - 0.6, 54, 7, i % 2 ? timber : wood);
+            }
+            model.box(0, 21, 0, opening, 5, 8, iron);
+            model.box(0, 40, 0, opening, 5, 8, iron);
+        }
+    } else {
+        masonry(0, length, 45);
+        for (const side of [-1, 1]) model.box(0, 30, side * depth / 2, 13, 17, 1.5, teamColor || style.cloth);
+    }
+    return model.geometry();
+}
+
 export function buildingModel(building, parts, styleName, teamColor) {
     const style = teamColor ? { ...themes[styleName], cloth: teamColor } : themes[styleName];
     const model = new Model();

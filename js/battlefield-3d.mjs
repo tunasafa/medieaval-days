@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { bridgeModel, buildingModel, factionStyle, propModel, unitModel } from './battlefield-models.mjs';
+import { bridgeModel, buildingModel, factionStyle, propModel, unitModel, wallModel } from './battlefield-models.mjs';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 32000);
 const scene = new THREE.Scene();
@@ -29,6 +29,7 @@ let tiles = null;
 let groundPlane;
 let unitShadows;
 let ghost;
+let wallGhost;
 let overlaySize = '';
 let lastCamera = [];
 let terrainVersion = -1;
@@ -377,11 +378,22 @@ function drawEntities(now) {
         const style = styleFor(building);
         const teamColor = gameState.civilizations?.[building.player] && getFactionColor(building);
         const progress = building.underConstruction ? 0.19 + getConstructionProgressPct(building) / 125 : 1;
-        const key = `building:${style}:${teamColor || ''}:${building.type}:${building.width}:${building.height}`;
+        const wall = building.wallFootprint;
+        const opening = wall ? getWallOpening(building) : 0;
+        const open = opening && !building.gateLocked && getNearbyUnits({ x, y: z }, 80).some(unit =>
+            isUnitOnBattlefield(unit) && unitMayUseGate(unit, building) && (unit.x - x) ** 2 + (unit.y - z) ** 2 <= 80 ** 2);
+        const key = wall
+            ? `wall:${style}:${teamColor || ''}:${building.type}:${wall.length}:${!!open}`
+            : `building:${style}:${teamColor || ''}:${building.type}:${building.width}:${building.height}`;
         const height = RiverValley.elevation(x, z);
-        const modelHeight = submit(key, () => getBuildingMesh(building, style, teamColor), building, x, height, z, 0, [1, progress, 1]);
+        const geometry = () => wall
+            ? wallModel(wall.length, wall.depth, opening, !open, style, teamColor)
+            : getBuildingMesh(building, style, teamColor);
+        const direction = wall ? -Math.atan2(wall.uy, wall.ux) : 0;
+        const modelHeight = submit(key, geometry, building, x, height, z, direction, [1, progress, 1]);
         const research = getActiveResearchForBuilding(building);
-        if (building.isSelected || building.underConstruction || building.health < building.maxHealth || research) {
+        if (building.isSelected || (wall && isWallRunSelected(building)) ||
+            building.underConstruction || building.health < building.maxHealth || research) {
             surfaces.push({ entity: building, x, z, height, modelHeight, building: true, research });
         }
     }
@@ -427,7 +439,12 @@ function drawEntities(now) {
 function drawGhost() {
     const type = gameState.placingBuilding;
     if (ghost) ghost.visible = false;
+    if (wallGhost) wallGhost.visible = false;
     if (!type) return;
+    if (type === 'cityWall') {
+        drawWallGhost();
+        return;
+    }
     const { x, y } = gameState.placingBuildingPosition;
     const config = getBuildingConfig(type);
     if (!config) return;
@@ -456,6 +473,31 @@ function drawGhost() {
         ghost.scale.set(bridge.width || 32, 13, bridge.height || 32);
         ghost.position.set(bridge.x + bridge.width / 2, 8, bridge.y + bridge.height / 2);
     }
+}
+
+function drawWallGhost() {
+    const preview = gameState.wallPreview;
+    if (!preview) return;
+    if (!wallGhost) {
+        const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false });
+        wallGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, WALL_LIMIT);
+        wallGhost.frustumCulled = false;
+        wallGhost.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        scene.add(wallGhost);
+    }
+    const sections = preview.sections.length ? preview.sections :
+        [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
+    sections.forEach(({ footprint: part }, index) => {
+        transform.position.set(part.cx, RiverValley.elevation(part.cx, part.cy) + 10, part.cy);
+        transform.rotation.set(0, -Math.atan2(part.uy, part.ux), 0);
+        transform.scale.set(part.length, 20, part.depth);
+        transform.updateMatrix();
+        wallGhost.setMatrixAt(index, transform.matrix);
+    });
+    wallGhost.count = sections.length;
+    wallGhost.instanceMatrix.needsUpdate = true;
+    wallGhost.material.color.setHex(preview.reason ? 0xf27666 : 0xade396);
+    wallGhost.visible = true;
 }
 
 function project(x, y, height = RiverValley.elevation(x, y)) {
@@ -488,13 +530,20 @@ function drawOverlay(ctx) {
         }
         const h = (modelHeight || 60) + 10;
         const marker = project(x, z, height + h);
-        const width = building ? 52 : 30;
+        const width = entity.wallFootprint ? THREE.MathUtils.clamp(WALL_SPACING * zoom * Math.sin(pitch) - 6, 14, 50)
+            : building ? 52 : 30;
         const max = entity.maxHealth || (building ? getBuildingConfig(entity.type).maxHealth : getEffectiveUnitConfig(entity).maxHealth);
-        const value = entity.underConstruction ? getConstructionProgressPct(entity) / 100 : Math.max(0, Math.min(1, entity.health / max));
+        const value = entity.underConstruction && !entity.wallFootprint
+            ? getConstructionProgressPct(entity) / 100 : Math.max(0, Math.min(1, entity.health / max));
         ctx.fillStyle = '#242822';
         ctx.fillRect(marker.x - width / 2, marker.y, width, 5);
         ctx.fillStyle = value > 0.58 ? '#a9cf7a' : value > 0.28 ? '#dcb26e' : '#dc7058';
         ctx.fillRect(marker.x - width / 2 + 1, marker.y + 1, (width - 2) * value, 3);
+        if (entity.wallFootprint && entity.isSelected) {
+            ctx.strokeStyle = '#f2e6ae';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(marker.x - width / 2, marker.y, width, 5);
+        }
         if (research) {
             ctx.fillStyle = '#242822';
             ctx.fillRect(marker.x - width / 2, marker.y - 7, width, 5);

@@ -901,8 +901,10 @@ class AStarPathfinder {
         if (!this.grid.isValidCell(x, y)) return false;
 
         const cell = this.grid.grid[y][x];
-        const gates = this.grid.gateCells?.get(y * this.grid.width + x);
-        if (gates?.some(gate => !unitMayUseGate(unit, gate))) return false;
+        if (this.grid.gateCells?.size) {
+            const gates = this.grid.gateCells.get(y * this.grid.width + x);
+            if (gates?.some(gate => !unitMayUseGate(unit, gate))) return false;
+        }
         const requiredClearance = Math.max(0, clearanceCells || 0);
         if (this.grid.useGroundPlans) {
             const p = this.grid.gridToWorld(x, y);

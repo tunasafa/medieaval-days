@@ -71,7 +71,7 @@ const GAME_UPGRADES = {
         time: 40,
         researchedAt: 'blacksmith',
         requiredAge: 'feudal',
-        lanOnly: true,
+        requiresFortifications: true,
         effect: state => { state.modifiers.towerDamage += 2; }
     },
     ballistics: {
@@ -178,7 +178,7 @@ function formatUpgradeCost(cost) {
 }
 
 function getUpgradeEntries() {
-    return Object.entries(GAME_UPGRADES).filter(([, upgrade]) => !upgrade.lanOnly || gameState.civilizations);
+    return Object.entries(GAME_UPGRADES).filter(([, upgrade]) => !upgrade.requiresFortifications || hasFortifications());
 }
 
 function getUpgradesForBuilding(buildingType) {
@@ -207,7 +207,7 @@ function getActiveResearchForBuilding(building) {
 function getUpgradeStatus(upgradeId, building = null) {
     const owner = building?.player || getLocalPlayerId();
     const upgrade = GAME_UPGRADES[upgradeId];
-    if (!upgrade || (upgrade.lanOnly && !gameState.civilizations)) return { state: 'missing', label: 'Missing' };
+    if (!upgrade || (upgrade.requiresFortifications && !hasFortifications())) return { state: 'missing', label: 'Missing' };
     if (isUpgradeResearched(upgradeId, owner)) return { state: 'researched', label: 'Researched' };
     const active = getActiveResearchForUpgrade(upgradeId, owner);
     if (active) return { state: 'researching', label: 'Researching', active };

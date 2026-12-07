@@ -99,6 +99,11 @@ const DEFAULT_RESOURCE_POOL = { food: 999999, wood: 999999, stone: 999999, gold:
 const DEFAULT_POPULATION_POOL = { current: 0, max: 5 };
 let nextEntityId = Date.now() * 1024;
 
+function hasFortifications() {
+    return !!gameState.civilizations ||
+        (gameState.matchMode === 'singleplayer' && gameState.waterLayout === 'river-valley');
+}
+
 /**
  * Host-owned monotonic IDs avoid collisions during large same-frame spawns.
  * @returns {number} Unique identifier within this page's lifetime

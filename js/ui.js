@@ -94,6 +94,7 @@ function updateTrainingQueueUI(force = false) {
     __lastQueueUiUpdateAt = now;
     const b = gameState.selectedBuilding;
     if (!b) return;
+    setTextIfChanged('selected-building-health', getBuildingHealthText(b));
     const list = document.querySelector('#building-unit-list');
     if (!list) return;
     if (b.type === 'defenseTower' && !b.underConstruction) {
@@ -172,16 +173,20 @@ function getBuildingTooltipHTML(buildingType) {
     ].filter(Boolean).join('<br>');
 }
 
+function getBuildingHealthText(building) {
+    const maxHealth = building.maxHealth || (
+        typeof getEffectiveBuildingMaxHealth === 'function'
+            ? getEffectiveBuildingMaxHealth(building)
+            : getBuildingConfig(building.type).maxHealth
+    );
+    return `${Math.ceil(building.health)}/${maxHealth}`;
+}
+
 function updateSelectionInfo() {
     const info = document.getElementById('selection-info');
 
     if (gameState.selectedBuilding) {
         const building = gameState.selectedBuilding;
-        const maxHealth = building.maxHealth || (
-            typeof getEffectiveBuildingMaxHealth === 'function'
-                ? getEffectiveBuildingMaxHealth(building)
-                : getBuildingConfig(building.type).maxHealth
-        );
         const activeResearch = typeof getActiveResearchForBuilding === 'function'
             ? getActiveResearchForBuilding(building)
             : null;
@@ -209,7 +214,7 @@ function updateSelectionInfo() {
             <div class="selection-stat-grid">
                 <div class="selection-stat">
                     <span>Health</span>
-                    <strong>${Math.ceil(building.health)}/${maxHealth}</strong>
+                    <strong id="selected-building-health">${getBuildingHealthText(building)}</strong>
                 </div>
                 <div class="selection-stat">
                     <span>Radial Position</span>
@@ -691,6 +696,8 @@ async function beginGameFromMenu() {
     if (gameState.ui.gameLoading) return false;
     const lanMatch = typeof Multiplayer !== 'undefined' && Multiplayer.isLan;
     if (lanMatch && !Multiplayer.isHost) return false;
+    gameState.matchMode = lanMatch ? 'lan' :
+        (typeof Multiplayer !== 'undefined' && Multiplayer.isMultiplayer ? 'online' : 'singleplayer');
 
     gameState.ui.gameLoading = true;
     const enemyCount = getSelectedEnemyCount();

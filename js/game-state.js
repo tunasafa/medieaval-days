@@ -9,6 +9,7 @@ const gameState = {
     p2Upgrades: null,
     p2Modifiers: null,
     civilizations: null,
+    matchMode: 'singleplayer',
     selectedUnits: [],
     selectedBuilding: null,
     units: [],
@@ -64,5 +65,7 @@ const gameState = {
     currentAge: 'Dark Age',
     placingBuilding: null,
     placingWorkerIds: [],
+    wallStart: null,
+    wallPreview: null,
     placingBuildingPosition: { x: 0, y: 0 }
 };

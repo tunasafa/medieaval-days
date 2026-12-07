@@ -1238,7 +1238,16 @@ function drawBuildings(ctx) {
 
         ctx.save();
         ctx.translate(drawX, drawY);
-        const drawn = typeof KingdomArt !== 'undefined' && KingdomArt.drawBuilding(ctx, building.type, building.player,
+        if (building.wallFootprint) {
+            ctx.globalAlpha = building.underConstruction ? 0.55 : 1;
+            const desert = getFactionConfig(building)?.assetFolder === 'desert';
+            const stone = desert ? '#c29d6c' : '#969585';
+            for (const part of getWallGroundParts(building)) {
+                paintWallFootprint(ctx, part, building.x, building.y, stone, '#484239');
+            }
+            ctx.globalAlpha = 1;
+        }
+        const drawn = building.wallFootprint || typeof KingdomArt !== 'undefined' && KingdomArt.drawBuilding(ctx, building.type, building.player,
             building.width, building.height, building.underConstruction ? 0.55 : 1);
         const renderAssetName = drawn ? null : getBuildingRenderAssetName(building.type);
         if (renderAssetName) {
@@ -1341,7 +1350,8 @@ function drawBuildings(ctx) {
                 ? getEffectiveBuildingMaxHealth(building)
                 : bcfg?.maxHealth
         );
-        if (bcfg && maxHealth && (!drawn || building.isSelected || building.underConstruction || building.health < maxHealth)) {
+        if (bcfg && maxHealth && (!drawn || building.isSelected || building.underConstruction ||
+            building.health < maxHealth || (building.wallFootprint && isWallRunSelected(building)))) {
             const healthPercent = Math.max(0, building.health / maxHealth);
             const barWidth = building.width * 0.5; // Half the building width
             const barHeight = 3; // Half the original height (was 6)
@@ -1360,9 +1370,32 @@ function drawBuildings(ctx) {
     });
 }
 
+function paintWallFootprint(ctx, part, originX, originY, fill, border) {
+    ctx.save();
+    ctx.translate(part.cx - originX, part.cy - originY);
+    ctx.rotate(Math.atan2(part.uy, part.ux));
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = border;
+    ctx.lineWidth = 3;
+    ctx.fillRect(-part.length / 2, -part.depth / 2, part.length, part.depth);
+    ctx.strokeRect(-part.length / 2, -part.depth / 2, part.length, part.depth);
+    ctx.restore();
+}
+
 function drawPlacingBuilding(ctx) {
     if (gameState.placingBuilding) {
         const type = gameState.placingBuilding;
+        if (type === 'cityWall') {
+            const preview = gameState.wallPreview;
+            if (!preview) return;
+            const sections = preview.sections.length ? preview.sections :
+                [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
+            for (const { footprint } of sections) {
+                paintWallFootprint(ctx, footprint, gameState.camera.x, gameState.camera.y,
+                    preview.reason ? '#d9766588' : '#9fe49588', preview.reason ? '#f27666' : '#ade396');
+            }
+            return;
+        }
         const config = getBuildingConfig(type);
         let ghostX = gameState.placingBuildingPosition.x;
         let ghostY = gameState.placingBuildingPosition.y;

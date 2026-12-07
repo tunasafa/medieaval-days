@@ -1,8 +1,10 @@
 // Event Listeners
 function setupEventListeners() {
     const canvas = document.getElementById('gameCanvas');
-    const towerTile = document.getElementById('lan-tower-tile');
-    if (towerTile) towerTile.hidden = !gameState.civilizations;
+    const towerTile = document.getElementById('defense-tower-tile');
+    if (towerTile) towerTile.hidden = !hasFortifications();
+    const wallTile = document.getElementById('city-wall-tile');
+    if (wallTile) wallTile.hidden = !hasFortifications();
     let mouseDown = false;
     let orbitStart = null;
     let dragStart = { x: 0, y: 0 };
@@ -84,6 +86,10 @@ function setupEventListeners() {
         if (e.button === 0) {
             if (gameState.placingBuilding) {
                 const { worldX, worldY } = getCanvasPoint(e);
+                if (gameState.placingBuilding === 'cityWall') {
+                    handleWallPlacementClick(worldX, worldY, canvas);
+                    return;
+                }
                 // Multiplayer client: send BUILD command to host
                 if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
                     Multiplayer.sendCommand({
@@ -183,6 +189,10 @@ function setupEventListeners() {
         }
         if (gameState.placingBuilding) {
             const { worldX, worldY } = getCanvasPoint(e);
+            if (gameState.placingBuilding === 'cityWall') {
+                canvas.classList.toggle('invalid-placement', !!updateWallPreview(worldX, worldY).reason);
+                return;
+            }
             gameState.placingBuildingPosition.x = worldX;
             gameState.placingBuildingPosition.y = worldY;
             if (canPlaceBuilding(gameState.placingBuilding, worldX, worldY)) {
@@ -256,7 +266,10 @@ function setupEventListeners() {
     });
     canvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        if (gameState.placingBuilding) return;
+        if (gameState.placingBuilding) {
+            if (gameState.placingBuilding === 'cityWall') clearWallPlacement(canvas);
+            return;
+        }
         const { worldX: x, worldY: y, screenX, screenY } = getCanvasPoint(e);
         const transports = gameState.selectedUnits.filter(u => isTransport(u));
         if (transports.length === 1) {
@@ -319,6 +332,10 @@ function setupEventListeners() {
             return;
         }
         if (gameState.placingBuilding && e.key === 'Escape') {
+            if (gameState.placingBuilding === 'cityWall') {
+                clearWallPlacement(canvas);
+                return;
+            }
             gameState.placingBuilding = null;
             gameState.placingWorkerIds = [];
             canvas.classList.remove('placing-building', 'invalid-placement');
@@ -505,6 +522,7 @@ function hideSelectionBox() {
 
 function handleRightClick(x, y, picked = null) {
     if (gameState.selectedBuilding && isLocalPlayerEntity(gameState.selectedBuilding)) {
+        if (gameState.selectedBuilding.wallFootprint) return;
         if (gameState.selectedBuilding.underConstruction) {
             showNotification(`${displayName(gameState.selectedBuilding.type)} is still under construction.`);
             return;
@@ -527,7 +545,7 @@ function handleRightClick(x, y, picked = null) {
     }
 
     if (gameState.selectedUnits.length === 0) return;
-    const tower = gameState.civilizations && getBuildingsForPlayer(getLocalPlayerId()).find(building =>
+    const tower = hasFortifications() && getBuildingsForPlayer(getLocalPlayerId()).find(building =>
         building.type === 'defenseTower' && !building.underConstruction &&
         (picked === building || pointOnBuildingGround(x, y, building)));
     if (tower) {

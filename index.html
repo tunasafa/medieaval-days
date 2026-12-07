@@ -128,6 +128,7 @@
                 </button>
                 <div class="selection-box" id="selectionBox"></div>
                 <div class="notification" id="notification"></div>
+                <div id="wall-placement-hint" class="wall-placement-hint" role="status" hidden></div>
                 <div class="game-over" id="gameOver">
                     <h2 id="gameOverText">Victory!</h2>
                     <p id="gameOverSubtext">Every rival command has fallen.</p>
@@ -201,10 +202,15 @@
                             <div class="command-name">Navy</div>
                             <div class="command-cost">200W, 50S</div>
                         </div>
-                        <button class="building command-tile" id="lan-tower-tile" data-type="defenseTower" type="button" hidden>
+                        <button class="building command-tile" id="defense-tower-tile" data-type="defenseTower" type="button" hidden>
                             <span class="building-icon tower-icon" aria-hidden="true">♜</span>
                             <span class="command-name">Defense Tower</span>
                             <span class="command-cost">70W, 80S</span>
+                        </button>
+                        <button class="building command-tile" id="city-wall-tile" data-type="cityWall" type="button" hidden>
+                            <span class="building-icon tower-icon" aria-hidden="true">▥</span>
+                            <span class="command-name">City Wall</span>
+                            <span class="command-cost">5W, 12S / section</span>
                         </button>
                     </div>
                 </div>
@@ -340,6 +346,7 @@
     <script src="js/fog-of-war.js"></script>
     <script src="js/units.js"></script>
     <script src="js/buildings.js"></script>
+    <script src="js/walls.js"></script>
     <script src="js/resources.js"></script>
     <script src="js/ai.js"></script>
     <script src="js/drawing.js"></script>

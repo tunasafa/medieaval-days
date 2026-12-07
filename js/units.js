@@ -2166,10 +2166,10 @@ function handleUnitDeath(unit) {
 
 // Rounded rectangle collision detection for buildings
 function isPointInRoundedRectangle(x, y, building, buffer) {
+    if (x < building.x - buffer || y < building.y - buffer ||
+        x > building.x + building.width + buffer || y > building.y + building.height + buffer) return false;
     const parts = getBuildingGroundParts(building);
     if (parts) {
-        if (x < building.x - buffer || y < building.y - buffer ||
-            x > building.x + building.width + buffer || y > building.y + building.height + buffer) return false;
         const distance = buffer * buffer;
         return parts.some(part => distanceSquaredToGroundPart(x, y, part) <= distance);
     }

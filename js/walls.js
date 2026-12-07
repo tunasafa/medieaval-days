@@ -5,6 +5,12 @@ const WALL_DIRECTIONS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0,
 const WALL_GATE_COSTS = { smallGate: { wood: 30, stone: 8 }, largeGate: { wood: 45, stone: 18 } };
 const wallPartsCache = new WeakMap();
 
+function isWallRunSelected(building) {
+    const selected = gameState.selectedBuilding;
+    return building.wallRunId != null && building.wallRunId === selected?.wallRunId &&
+        building.player === selected.player;
+}
+
 function wallBox(cx, cy, length, depth, ux, uy) {
     const width = Math.abs(ux) * length + Math.abs(uy) * depth;
     const height = Math.abs(uy) * length + Math.abs(ux) * depth;
@@ -72,8 +78,7 @@ function wallPlacementPlan(start, end, owner) {
     const sections = Array.from({ length: Math.min(count, WALL_LIMIT) }, (_, index) => {
         const x = a.x + sx * WALL_SPACING * index;
         const y = a.y + sy * WALL_SPACING * index;
-        return { footprint: wallBox(x + sx * WALL_SPACING / 2, y + sy * WALL_SPACING / 2, length, WALL_DEPTH, ux, uy),
-            startX: x, startY: y, heading };
+        return { footprint: wallBox(x + sx * WALL_SPACING / 2, y + sy * WALL_SPACING / 2, length, WALL_DEPTH, ux, uy) };
     });
     if (count > WALL_LIMIT) return invalid(`Build up to ${WALL_LIMIT} sections per run.`, sections);
 
@@ -104,6 +109,7 @@ function wallPlacementPlan(start, end, owner) {
                 if (Math.abs(elevation(x, y) - level) > 4) return fail('Wall sections must stay on the same elevation.');
             }
         }
+        if (wallTouchesWaterTile(part)) return fail('Walls require dry ground.');
         if (obstacles.some(object => wallFootprintsOverlap(part, object))) return fail('An obstacle is in the way.');
         for (const building of buildings) {
             if (building.wallFootprint && mayJoinWall(section, building, owner)) continue;
@@ -120,6 +126,20 @@ function wallPlacementPlan(start, end, owner) {
     return { sections, cost };
 }
 
+function wallTouchesWaterTile(part) {
+    if (!tilemap?.isLoaded) return false;
+    const size = tilemap.tileSize;
+    const right = Math.ceil((part.x + part.width) / size);
+    const bottom = Math.ceil((part.y + part.height) / size);
+    for (let row = Math.floor(part.y / size); row < bottom; row++) {
+        for (let col = Math.floor(part.x / size); col < right; col++) {
+            if (tilemap.getTile(col, row) === TILE_TYPES.WATER &&
+                wallFootprintsOverlap(part, { x: col * size, y: row * size, width: size, height: size })) return true;
+        }
+    }
+    return false;
+}
+
 function mayJoinWall(section, building, owner) {
     if (building.player !== owner) return false;
     const { footprint: a } = section;
@@ -134,7 +154,7 @@ function mayJoinWall(section, building, owner) {
 }
 
 function placeWallRun(start, end, workerIds, owner = getLocalPlayerId()) {
-    if (!gameState.civilizations?.[owner] || gameState.gameOver) return false;
+    if (!hasFortifications() || gameState.gameOver) return false;
     const workers = getBuilderUnitsFromIds([...new Set(workerIds)].slice(0, getConstructionSettings().maxWorkers), owner)
         .filter(isUnitOnBattlefield);
     if (workers.length < getConstructionSettings().minWorkers) return false;
@@ -152,7 +172,8 @@ function placeWallRun(start, end, workerIds, owner = getLocalPlayerId()) {
         id: generateId(), type, player: owner, faction: owner, factionName: getFactionName(owner),
         factionColor: getFactionColor(owner), x: footprint.x, y: footprint.y, width: footprint.width, height: footprint.height,
         wallFootprint: footprint, wallRunId: runId, wallRunIndex, health: Math.ceil(maxHealth * 0.08),
-        maxHealth, underConstruction: true, construction: { totalTime: buildTime, timeRemaining: buildTime, workerIds: [] }
+        maxHealth, gateLocked: false, underConstruction: true,
+        construction: { totalTime: buildTime, timeRemaining: buildTime, workerIds: [] }
     }));
     deductResources(plan.cost, owner);
     getBuildingContainerForPlayer(owner).push(...sections);
@@ -170,8 +191,25 @@ function continueWallRun(building, workers) {
     if (next) assignWorkersToConstruction(next, workers);
 }
 
+function findWallWorkSpot(building, unit, reservedSpots) {
+    const { cx, cy, ux, uy, length, depth } = building.wallFootprint;
+    const distance = depth / 2 + getTerrainClearanceRadius(unit) + 12;
+    const candidates = [-1, 1].flatMap(side => [-0.32, -0.16, 0, 0.16, 0.32].map(fraction => ({
+        x: cx + ux * length * fraction - uy * distance * side,
+        y: cy + uy * length * fraction + ux * distance * side
+    })));
+    candidates.sort((a, b) => (a.x - unit.x) ** 2 + (a.y - unit.y) ** 2 - (b.x - unit.x) ** 2 - (b.y - unit.y) ** 2);
+    return candidates.find(spot => {
+        if (!isConstructionWorkSpotOpen(spot.x, spot.y, unit, reservedSpots) ||
+            !isConstructionWorkSpotPathable(spot.x, spot.y, unit)) return false;
+        const path = findPath(unit.x, unit.y, spot.x, spot.y, unit);
+        const end = path?.at(-1);
+        return end && Math.hypot(end.x - spot.x, end.y - spot.y) <= getConstructionSettings().workRange;
+    });
+}
+
 function configureWallGate(building, owner, { upgrade, locked } = {}) {
-    if (!gameState.civilizations?.[owner] || gameState.gameOver || !building?.wallFootprint ||
+    if (!hasFortifications() || gameState.gameOver || !building?.wallFootprint ||
         building.player !== owner || building.underConstruction || building.health <= 0 ||
         findBuildingById(building.id) !== building) return false;
     if (upgrade !== undefined) {
@@ -216,14 +254,72 @@ function showWallActions(building, container) {
         });
         controls.append(button);
     };
-    if (building.type === 'cityWall') addButton('Small Gate · 30W, 8S', { upgrade: 'smallGate' });
-    if (building.type !== 'largeGate') addButton('Large Gate · 45W, 18S', { upgrade: 'largeGate' });
+    const addGateButton = (label, upgrade) => {
+        const { wood, stone } = WALL_GATE_COSTS[upgrade];
+        addButton(`${label} · ${wood}W, ${stone}S`, { upgrade });
+    };
+    if (building.type === 'cityWall') {
+        addGateButton('Install Small Gate', 'smallGate');
+        addGateButton('Install Large Gate', 'largeGate');
+    } else if (building.type === 'smallGate') {
+        addGateButton('Upgrade to Large Gate', 'largeGate');
+    }
     if (getWallOpening(building)) {
         const status = document.createElement('div');
         status.textContent = building.gateLocked ? 'Locked to all units' :
-            building.type === 'smallGate' ? 'Open to friendly infantry and workers' : 'Open to all friendly land units';
+            building.type === 'smallGate' ? 'Admits friendly infantry and workers' : 'Admits all friendly land units';
         controls.prepend(status);
         addButton(building.gateLocked ? 'Unlock gate' : 'Lock gate', { locked: !building.gateLocked });
     }
     container.append(controls);
+}
+
+function updateWallPreviewHint(message) {
+    const hint = document.getElementById('wall-placement-hint');
+    if (!hint) return;
+    hint.hidden = !message;
+    hint.textContent = message || '';
+}
+
+function updateWallPreview(x, y, force = false) {
+    const end = snapWallPoint(x, y);
+    const previous = gameState.wallPreview;
+    if (!force && previous?.end.x === end.x && previous.end.y === end.y) return previous;
+    const start = gameState.wallStart;
+    const plan = start ? wallPlacementPlan(start, end, getLocalPlayerId()) : { sections: [] };
+    gameState.wallPreview = { ...plan, end };
+    if (start) {
+        updateWallPreviewHint(plan.reason ||
+            `${plan.sections.length} section(s) · ${plan.cost.wood} wood · ${plan.cost.stone} stone. Click to build.`);
+    }
+    return gameState.wallPreview;
+}
+
+function clearWallPlacement(canvas) {
+    gameState.wallStart = null;
+    gameState.wallPreview = null;
+    gameState.placingBuilding = null;
+    gameState.placingWorkerIds = [];
+    canvas.classList.remove('placing-building', 'invalid-placement');
+    updateWallPreviewHint('');
+}
+
+function handleWallPlacementClick(x, y, canvas) {
+    if (!gameState.wallStart) {
+        gameState.wallStart = snapWallPoint(x, y);
+        gameState.wallPreview = { sections: [], end: gameState.wallStart };
+        updateWallPreviewHint('Click the end of the wall. Esc cancels.');
+        return;
+    }
+    const plan = updateWallPreview(x, y, true);
+    if (plan.reason) return;
+    const start = gameState.wallStart;
+    const workers = gameState.placingWorkerIds;
+    if (Multiplayer.isClient) {
+        Multiplayer.sendCommand({ action: 'BUILD_WALL', startX: start.x, startY: start.y,
+            x: plan.end.x, y: plan.end.y, workerIds: workers });
+    } else if (!placeWallRun(start, plan.end, workers)) {
+        showNotification('Select an available villager and try again.');
+    }
+    clearWallPlacement(canvas);
 }

@@ -1,9 +1,9 @@
 function canCrewDefenseTower(unit) {
-    return unit.health > 0 && (unit.type === 'archer' || unit.type === 'crossbowman');
+    return isUnitOnBattlefield(unit) && (unit.type === 'archer' || unit.type === 'crossbowman');
 }
 
 function assignTowerCrew(tower, units) {
-    if (!gameState.civilizations || tower.type !== 'defenseTower' || tower.underConstruction || tower.health <= 0) return 0;
+    if (!hasFortifications() || tower.type !== 'defenseTower' || tower.underConstruction || tower.health <= 0) return 0;
     let remaining = GAME_CONFIG.buildings.defenseTower.capacity - (tower.crew?.length || 0) -
         getAllUnits().filter(unit => unit.garrisonTargetId === tower.id).length;
     let assigned = 0;
@@ -70,7 +70,7 @@ function releaseDefenseTowerCrew(tower, destroyed = false) {
 }
 
 function updateDefenseTowers() {
-    if (!gameState.civilizations) return;
+    if (!hasFortifications()) return;
     const config = GAME_CONFIG.buildings.defenseTower;
     for (const tower of getAllBuildings()) {
         if (tower.type !== 'defenseTower' || tower.underConstruction || tower.health <= 0 ||
@@ -83,7 +83,7 @@ function updateDefenseTowers() {
             continue;
         }
         tower.nextVolleyAt = gameState.gameTime + config.reloadMs;
-        const type = gameState.civilizations[tower.player] === 'emirate' ? 'arrow' : 'bolt';
+        const type = getFactionConfig(tower).assetFolder === 'desert' ? 'arrow' : 'bolt';
         const bonus = getModifiersForPlayer(tower.player).towerDamage;
         ProjectileSystem.spawn(center, target, null, { type, damage: config.projectileDamage + bonus, firingHeight: config.firingHeight });
         (tower.crew || []).forEach((unit, index) => {

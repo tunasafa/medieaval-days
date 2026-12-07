@@ -58,7 +58,7 @@ const MAX_BUFFERED_BYTES = 256 * 1024;
 const MAX_RELIABLE_BUFFERED_BYTES = 2 * 1024 * 1024;
 const LAN_GUEST_MESSAGE_LIMIT = 16384;
 const LAN_GUEST_RATE = 40;
-const lanHostMessages = new Set(['state-snapshot', 'game-start', 'room-full']);
+const lanHostMessages = new Set(['state-snapshot', 'game-start', 'room-full', 'wall-order-rejected']);
 const lanGuestMessages = new Set(['command', 'snapshot-ack', 'start-ack']);
 const wss = new WebSocketServer({
     server, maxPayload: 2 * 1024 * 1024, perMessageDeflate: false,

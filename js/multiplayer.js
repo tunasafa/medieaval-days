@@ -157,6 +157,7 @@ const Multiplayer = (() => {
     }
 
     function applyLanLineup(lobby) {
+        gameState.matchMode = 'lan';
         gameState.civilizations = { ...lobby.civilizations };
         GAME_CONFIG.world.enemyCount = 1;
         GAME_CONFIG.world.numPlayers = 2;
@@ -737,6 +738,10 @@ const Multiplayer = (() => {
                 if (_role === 'host') executeRemoteCommand(message, remoteId);
                 break;
 
+            case 'wall-order-rejected':
+                if (lan && _role === 'client') showNotification('Wall order declined. Check the site, builders and resources.');
+                break;
+
             case 'start-ack':
                 if (_role === 'host') handleStartAck(remoteId);
                 break;
@@ -832,6 +837,8 @@ const Multiplayer = (() => {
         if (lan) {
             if (!lanLobby?.started || !lanLobby.civilizations.player2) throw new Error('LAN lineup is not ready.');
             applyLanLineup(lanLobby);
+        } else {
+            gameState.matchMode = 'online';
         }
         if (typeof assetManager !== 'undefined' && typeof assetManager.preloadGameAssets === 'function') {
             await assetManager.preloadGameAssets();
@@ -988,6 +995,9 @@ const Multiplayer = (() => {
             height: building.height,
             health: Math.round(building.health),
             maxHealth: building.maxHealth,
+            wallFootprint: building.wallFootprint,
+            wallRunId: ownBuilding ? building.wallRunId : undefined,
+            gateLocked: building.wallFootprint ? !!building.gateLocked : undefined,
             underConstruction: building.underConstruction || false,
             rallyPoint: ownBuilding ? building.rallyPoint || null : null,
             activeResearchId: ownBuilding ? building.activeResearchId || null : null,
@@ -1007,6 +1017,8 @@ const Multiplayer = (() => {
         const wasGameOver = gameState.gameOver;
         const selected = gameState.selectedBuilding;
         const wasUnderConstruction = selected?.underConstruction;
+        const selectedType = selected?.type;
+        const wasLocked = selected?.gateLocked;
 
         if (state.resources) gameState.resources = state.resources;
         if (state.resourceRates) gameState.resourceRates = state.resourceRates;
@@ -1043,9 +1055,13 @@ const Multiplayer = (() => {
         for (const unit of gameState.selectedUnits) unit.isSelected = true;
         if (gameState.selectedBuilding) {
             gameState.selectedBuilding = findBuildingById(gameState.selectedBuilding.id);
-            if (gameState.selectedBuilding && wasUnderConstruction && !gameState.selectedBuilding.underConstruction) {
-                showBuildingActions(gameState.selectedBuilding);
+            const current = gameState.selectedBuilding;
+            if (current && ((wasUnderConstruction && !current.underConstruction) ||
+                selectedType !== current.type || wasLocked !== current.gateLocked)) {
+                showBuildingActions(current);
                 updateSelectionInfo();
+            } else if (!current && selected?.wallFootprint) {
+                clearBuildingSelection();
             }
         }
         relinkSnapshotReferences();
@@ -1276,6 +1292,21 @@ const Multiplayer = (() => {
                 break;
             }
 
+            case 'BUILD_WALL': {
+                if (!lan || !validPoint(command.x, command.y) || !validPoint(command.startX, command.startY)) break;
+                const workers = getOwnedCommandUnits(command.workerIds, owner, unit => unit.type === 'villager');
+                if (!placeWallRun({ x: command.startX, y: command.startY }, { x: command.x, y: command.y },
+                    workers.map(worker => worker.id), owner)) sendRelayMessage({ type: 'wall-order-rejected' }, remoteId);
+                break;
+            }
+
+            case 'WALL_GATE': {
+                if (!lan || (command.upgrade !== undefined && typeof command.upgrade !== 'string')) break;
+                const building = getOwnedCommandBuilding(command.buildingId, owner);
+                if (!configureWallGate(building, owner, command)) sendRelayMessage({ type: 'wall-order-rejected' }, remoteId);
+                break;
+            }
+
             case 'ASSIGN_BUILDERS': {
                 const building = getOwnedCommandBuilding(command.buildingId, owner);
                 const workers = getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'villager');
@@ -1287,7 +1318,7 @@ const Multiplayer = (() => {
 
             case 'RALLY': {
                 const building = getOwnedCommandBuilding(command.buildingId, owner);
-                if (building && validPoint(command.targetX, command.targetY)) {
+                if (building && !building.wallFootprint && validPoint(command.targetX, command.targetY)) {
                     building.rallyPoint = { x: command.targetX, y: command.targetY };
                 }
                 break;

@@ -685,8 +685,29 @@ body.menu-open .game-container {
     transform: translateY(-1px);
 }
 
-#lan-tower-tile[hidden] { display: none; }
+#defense-tower-tile[hidden], #city-wall-tile[hidden] { display: none; }
 .tower-icon { font: 40px/46px Georgia, serif; }
+
+.wall-placement-hint {
+    position: absolute;
+    z-index: 4;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 70%;
+    width: max-content;
+    padding: 6px 12px;
+    border: 1px solid var(--bronze);
+    background: #261b14;
+    color: #f5e5bb;
+    font-size: 13px;
+    text-align: center;
+    pointer-events: none;
+}
+
+.wall-actions button {
+    margin: 4px 4px 0 0;
+}
 
 .unit.disabled,
 .building.disabled,

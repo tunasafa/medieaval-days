@@ -104,20 +104,30 @@ test('LAN vision belongs to the unit owner and loses current contact when scouti
     })()`, context), true);
 });
 
-test('a garrison adds projectiles to the tower volley and the ammunition bonus is applied once', () => {
+test('LAN and single-player tower crews add projectiles and each shot receives one ammunition bonus', () => {
     const shots = [];
-    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/ai.js', 'js/defense-towers.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/lan-rules.js', 'js/utilities.js', 'js/ai.js', 'js/defense-towers.js'], {
         canFactionSeeEntity: () => true,
         getModifiersForPlayer: () => ({ towerDamage: 2 }),
         ProjectileSystem: { spawn: (...args) => shots.push(args[3]), getProjectileType: () => 'arrow' }
     });
     vm.runInContext(`canFactionSeeEntity = () => true;
-        gameState.civilizations = { player: 'kingdom', player2: 'emirate' };
         gameState.buildings.push({ type:'defenseTower', player:'player', health:500, x:800, y:800, width:110, height:110,
             crew:[{type:'archer'}, {type:'archer'}, {type:'archer'}, {type:'archer'}] });
-        gameState.enemyUnits.push({ type:'militia', player:'player2', health:40, x:1200, y:800 });
+        gameState.enemyUnits.push({ type:'militia', player:'enemy', health:40, x:1200, y:800 });
+        gameState.waterLayout = 'river-valley';
+        gameState.matchMode = 'online';
+        updateDefenseTowers();
+        gameState.matchMode = 'singleplayer';
+        updateDefenseTowers(); updateDefenseTowers();
+        gameState.matchMode = 'lan';
+        gameState.civilizations = { player: 'emirate', player2: 'kingdom' };
+        gameState.enemyUnits[0].player = 'player2';
+        gameState.gameTime += GAME_CONFIG.buildings.defenseTower.reloadMs;
         updateDefenseTowers(); updateDefenseTowers();`, context);
-    assert.deepEqual(shots.map(shot => shot.damage), [8, 5, 5, 5, 5]);
+    assert.deepEqual(shots.map(shot => shot.damage), [8, 5, 5, 5, 5, 8, 5, 5, 5, 5]);
+    assert.equal(shots[0].type, 'bolt');
+    assert.equal(shots[5].type, 'arrow');
 });
 
 test('edge scrolling follows the inset battlefield and stays off outside its playable area', () => {
@@ -199,6 +209,117 @@ test('River Valley routes through the castle gate and uses exact points around i
     assert.ok(actual.around > 2);
     assert.equal(actual.safe, true);
     assert.equal(actual.smallerGate, 2);
+});
+
+test('single-player wall runs validate all sections and preserve independent health when gates are installed', () => {
+    const context = load([
+        'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js',
+        'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js'
+    ], { showNotification: () => {}, checkWinConditions: () => {} });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        let plateau = false;
+        const testHeight = x => plateau && x >= 1600 ? 44 : 0;
+        globalThis.RiverValley = { active: () => true, elevation: testHeight };
+        gameState.waterLayout = 'river-valley';
+        gameState.resources = { wood: 100, stone: 100 };
+        const worker = { id: 1, type: 'villager', player: 'player', x: 1340, y: 1460, health: 25, state: 'idle' };
+        gameState.units.push(worker);
+        const start = { x: 1280, y: 1600 }, end = { x: 1760, y: 1600 };
+        const water = { type: 'water', x: 1600, y: 1590, width: 32, height: 20 };
+        gameState.worldObjects.push(water);
+        const wet = wallPlacementPlan(start, end, 'player').reason;
+        gameState.worldObjects[0] = { type: 'obstacle', x: 1600, y: 1587, width: 24, height: 24 };
+        const obstructed = placeWallRun(start, end, [worker.id], 'player');
+        const untouched = gameState.resources.stone === 100 && gameState.buildings.length === 0;
+        gameState.worldObjects = [];
+        plateau = true;
+        const uneven = wallPlacementPlan(start, end, 'player').reason;
+        plateau = false;
+        worker.y = 1600;
+        const occupied = wallPlacementPlan(start, end, 'player').reason;
+        worker.y = 1460;
+        const placed = placeWallRun(start, end, [worker.id, worker.id], 'player');
+        const [first, second, third] = gameState.buildings;
+        const assigned = first.construction.workerIds.length;
+        first.health -= 4;
+        Object.assign(worker, worker.buildSpot);
+        updateConstructionSites(9000);
+        const firstHealth = first.health;
+        const buildingSecond = worker.buildTargetId === second.id;
+        handleBuildingDestruction(second);
+        const buildingThird = worker.buildTargetId === third.id;
+        Object.assign(worker, worker.buildSpot);
+        updateConstructionSites(9000);
+        const corner = wallPlacementPlan({ x: 1760, y: 1600 }, { x: 1920, y: 1760 }, 'player');
+        const wallCost = [gameState.resources.wood, gameState.resources.stone];
+        const small = configureWallGate(first, 'player', { upgrade: 'smallGate' });
+        const duplicate = configureWallGate(first, 'player', { upgrade: 'smallGate' });
+        const large = configureWallGate(third, 'player', { upgrade: 'largeGate' });
+        gameState.selectedBuilding = first;
+        const sameRun = isWallRunSelected(first) && isWallRunSelected(third) && !isWallRunSelected({ player: 'player' });
+        return { wet, obstructed, untouched, uneven, occupied, placed, assigned, firstHealth, buildingSecond, buildingThird,
+            thirdFinished: !third.underConstruction, count: gameState.buildings.length, corner: !corner.reason,
+            wallCost, small, duplicate, large, sameRun,
+            sections: gameState.buildings.map(section => [section.type, section.health]) };
+    })())`, context));
+    assert.deepEqual(result, { wet: 'Walls require dry ground.', obstructed: false, untouched: true,
+        uneven: 'Wall sections must stay on the same elevation.', occupied: 'Move units clear of the wall first.',
+        placed: true, assigned: 1, firstHealth: 456, buildingSecond: true, buildingThird: true,
+        thirdFinished: true, count: 2, corner: true, wallCost: [85, 64], small: true, duplicate: false,
+        large: true, sameRun: true, sections: [['smallGate', 456], ['largeGate', 460]] });
+});
+
+test('gate routes respect allegiance and vehicle size, and destroying one diagonal wall section opens a breach', () => {
+    const context = load([
+        'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js',
+        'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js'
+    ], { showNotification: () => {}, checkWinConditions: () => {} });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        gameState.waterLayout = 'river-valley';
+        gameState.civilizations = { player: 'kingdom', player2: 'emirate' };
+        const section = (x, y) => {
+            const axis = Math.SQRT1_2;
+            const wallFootprint = wallBox(x, y, WALL_SPACING * Math.SQRT2, WALL_DEPTH, axis, axis);
+            const building = { ...wallFootprint, wallFootprint, id: generateId(), type: 'cityWall',
+                player: 'player', health: 180, maxHealth: 460, gateLocked: false };
+            gameState.buildings.push(building);
+            return building;
+        };
+        const left = section(1360, 1360);
+        const gate = section(1520, 1520);
+        const right = section(1680, 1680);
+        const villager = { id: 12, type: 'villager', player: 'player', x: 1420, y: 1620, health: 25, state: 'idle' };
+        const enemy = { type: 'villager', player: 'player2' };
+        const siege = { type: 'catapult', player: 'player' };
+        const route = unit => findPath(1420, 1620, 1620, 1420, unit);
+        const open = unit => validateTerrainMovement(unit, 1520, 1520);
+        const upgraded = configureWallGate(gate, 'player', { upgrade: 'smallGate' });
+        const small = [open(villager), open(enemy), open(siege), route(villager)?.length, route(enemy)?.length, route(siege)?.length];
+        configureWallGate(gate, 'player', { upgrade: 'largeGate' });
+        const large = [open(siege), route(siege)?.length];
+        gameState.units.push(villager);
+        Object.assign(villager, { x: 1520, y: 1520 });
+        const occupied = configureWallGate(gate, 'player', { locked: true });
+        Object.assign(villager, { x: 1420, y: 1620 });
+        const locked = configureWallGate(gate, 'player', { locked: true }) && !open(villager) && route(villager)?.length > 2;
+        const foreign = configureWallGate(gate, 'player2', { locked: false });
+        const damage = gate.health;
+        const diagonalCornerClear = validateTerrainMovement(villager, left.x + 8, left.y + left.height - 8);
+        handleBuildingDestruction(gate);
+        const breach = open(enemy) && route(enemy)?.length === 2;
+        const neighbors = [left, right].every(b => b.health === 180 && !validateTerrainMovement(enemy, b.cx, b.cy));
+        return { upgraded, small, large, locked, foreign, occupied, damage, diagonalCornerClear, breach, neighbors };
+    })())`, context));
+    assert.equal(result.upgraded, true);
+    assert.deepEqual(result.small.slice(0, 4), [true, false, false, 2]);
+    assert.ok(result.small[4] > 2 && result.small[5] > 2);
+    assert.deepEqual(result.large, [true, 2]);
+    assert.deepEqual({ ...result, small: undefined, large: undefined }, {
+        upgraded: true, small: undefined, large: undefined, locked: true, foreign: false, occupied: false,
+        damage: 180, diagonalCornerClear: true, breach: true, neighbors: true
+    });
 });
 
 test('suspended audio does not accumulate scheduled sound nodes', () => {

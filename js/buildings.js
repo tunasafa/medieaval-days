@@ -150,11 +150,15 @@ function isConstructionWorkSpotOpen(x, y, unit, reservedSpots = []) {
 }
 
 function isConstructionWorkSpotPathable(x, y, unit) {
-    return typeof isSpawnPathable !== 'function' || isSpawnPathable(x, y, unit?.type || 'villager');
+    return typeof isSpawnPathable !== 'function' || isSpawnPathable(x, y, unit || 'villager');
 }
 
 function findConstructionWorkSpot(building, unit, slotIndex = 0, reservedSpots = []) {
     const dummy = unit || { type: 'villager', player: 'player' };
+    if (building.wallFootprint) {
+        const spot = findWallWorkSpot(building, dummy, reservedSpots);
+        if (spot) return spot;
+    }
     const candidates = getConstructionWorkCandidates(building, slotIndex);
     const nudges = [0, 16, 32, 48, 64, 88, 112];
     const lateralOffsets = [0, -28, 28, -56, 56, -84, 84];
@@ -329,8 +333,9 @@ function updateConstructionWorker(building, worker, index) {
 function completeConstruction(building) {
     const cfg = getBuildingConfig(building.type);
     const owner = building.player || 'player';
+    const wallWorkers = building.wallFootprint ? getConstructionWorkers(building) : [];
     building.underConstruction = false;
-    building.health = building.maxHealth || cfg.maxHealth;
+    if (!building.wallFootprint) building.health = building.maxHealth || cfg.maxHealth;
     building.construction = null;
 
     if (building.type === 'house' && cfg.population) {
@@ -346,9 +351,10 @@ function completeConstruction(building) {
         unit.state = 'idle';
     });
 
-    if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty();
     if (typeof SFX !== 'undefined') SFX.buildingPlace();
-    showNotification(`${displayName(building.type)} constructed!`);
+    if (building.wallFootprint) continueWallRun(building, wallWorkers);
+    else showNotification(`${displayName(building.type)} constructed!`);
     if (gameState.selectedBuilding === building) {
         showBuildingActions(building);
         updateSelectionInfo();
@@ -370,9 +376,12 @@ function updateConstructionSites(deltaTime) {
         });
 
         if (activeWorkers > 0) {
+            const previousProgress = getConstructionProgressPct(building) / 100;
             building.construction.timeRemaining -= deltaTime * activeWorkers;
             const progress = getConstructionProgressPct(building) / 100;
-            building.health = Math.max(1, Math.ceil((building.maxHealth || 1) * Math.max(0.08, progress)));
+            const progressHealth = fraction => Math.ceil((building.maxHealth || 1) * Math.max(0.08, fraction));
+            if (building.wallFootprint) building.health += progressHealth(progress) - progressHealth(previousProgress);
+            else building.health = progressHealth(progress);
         }
 
         if (building.construction.timeRemaining <= 0) {
@@ -388,6 +397,7 @@ function startPlacingBuilding(type) {
     }
     const buildingConfig = getBuildingConfig(type);
     const owner = getLocalPlayerId();
+    if ((type === 'cityWall' || type === 'defenseTower') && !hasFortifications()) return;
     if (!canAfford(buildingConfig.cost, owner)) {
         showNotification(`Not enough resources to build ${type}!`);
         return;
@@ -407,6 +417,10 @@ function startPlacingBuilding(type) {
     const canvas = document.getElementById('gameCanvas');
     canvas.classList.add('placing-building');
     const workerCount = (gameState.placingWorkerIds || []).length;
+    if (type === 'cityWall') {
+        updateWallPreviewHint('Click the start of the wall. Esc cancels.');
+        return;
+    }
     showNotification(type === 'bridge'
         ? `Placing ${displayName(type)}. Click to place. Press ESC to cancel.`
         : `Placing ${displayName(type)} with ${workerCount} villager(s). Click to place. Press ESC to cancel.`
@@ -414,7 +428,8 @@ function startPlacingBuilding(type) {
 }
 
 function placeBuilding(type, x, y, options = {}) {
-    if (type === 'defenseTower' && !gameState.civilizations) return;
+    if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return;
+    if (type === 'defenseTower' && !hasFortifications()) return;
     const buildingConfig = getBuildingConfig(type);
     const owner = options.owner || getLocalPlayerId();
     const workerIds = options.workerIds || gameState.placingWorkerIds || [];
@@ -552,8 +567,8 @@ function placeBuilding(type, x, y, options = {}) {
         for (const u of [...gameState.units, ...gameState.enemyUnits]) {
             if (!isUnitOnBattlefield(u)) continue;
             let guard = 0;
-            while (!isSpawnPathable(u.x, u.y, u.type) && nudgeUnitTowardOpenGround(u) && guard++ < 40) { /* walk out */ }
-            if (!isSpawnPathable(u.x, u.y, u.type) && typeof relocateUnitToPathableGround === 'function') {
+            while (!isSpawnPathable(u.x, u.y, u) && nudgeUnitTowardOpenGround(u) && guard++ < 40) { /* walk out */ }
+            if (!isSpawnPathable(u.x, u.y, u) && typeof relocateUnitToPathableGround === 'function') {
                 relocateUnitToPathableGround(u);
             }
         }
@@ -564,6 +579,7 @@ function placeBuilding(type, x, y, options = {}) {
 }
 
 function canPlaceBuilding(type, x, y) {
+    if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return false;
     const config = getBuildingConfig(type);
     const proposedX = x - config.width / 2;
     const proposedY = y - config.height / 2;
@@ -688,6 +704,10 @@ function canPlaceGroundPlan(parts, type) {
         if (corners.some(([x, y]) => Math.hypot(x - world.width / 2, y - world.height / 2) > world.radius)) return false;
         if (typeof RiverValley !== 'undefined' && !RiverValley.flatGround(part)) return false;
         for (const building of buildings) {
+            if (building.wallFootprint) {
+                if (wallFootprintsOverlap(part, building.wallFootprint)) return false;
+                continue;
+            }
             if ((getBuildingGroundParts(building) || [building]).some(other => placementRectsOverlap(part, other))) return false;
         }
         if (gameState.worldObjects.some(object => (object.type === 'resource' || object.type === 'obstacle') &&
@@ -714,6 +734,13 @@ function selectBuilding(building) {
     gameState.selectedBuilding = building;
 
     showBuildingActions(building);
+    updateSelectionInfo();
+}
+
+function clearBuildingSelection() {
+    gameState.selectedBuilding = null;
+    document.getElementById('building-actions').style.display = 'none';
+    document.getElementById('general-units').style.display = 'block';
     updateSelectionInfo();
 }
 
@@ -744,6 +771,11 @@ function showBuildingActions(building) {
                 <div class="progress-bar construction-progress"><div class="progress-fill" style="width: ${pct}%;"></div></div>
             </div>
         `;
+        return;
+    }
+
+    if (building.wallFootprint) {
+        showWallActions(building, unitList);
         return;
     }
 
@@ -880,6 +912,7 @@ function showBuildingActions(building) {
 }
 
 function handleBuildingDestruction(building) {
+    const wallWorkers = building.wallFootprint ? getConstructionWorkers(building) : [];
     if (typeof ParticleSystem !== 'undefined') {
         ParticleSystem.emitBuildingRubble(building.x, building.y, building.width, building.height);
     }
@@ -902,10 +935,10 @@ function handleBuildingDestruction(building) {
     const idx = container.indexOf(building);
     if (idx > -1) container.splice(idx, 1);
     if (gameState.selectedBuilding === building) {
-        gameState.selectedBuilding = null;
-        updateSelectionInfo();
+        clearBuildingSelection();
     }
     if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    if (building.wallFootprint) continueWallRun(building, wallWorkers);
     if (building.type === 'defenseTower' && typeof releaseDefenseTowerCrew === 'function') releaseDefenseTowerCrew(building, true);
     checkWinConditions();
 }

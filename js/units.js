@@ -142,7 +142,7 @@ function spreadIdleUnits(unit) {
 
 function canTakeSeparationStep(unit, x, y) {
     if (!canTakeNavigationStep(unit, x, y)) return false;
-    if (typeof isSpawnPathable !== 'function' || !isSpawnPathable(unit.x, unit.y, unit.type)) return true;
+    if (typeof isSpawnPathable !== 'function' || !isSpawnPathable(unit.x, unit.y, unit)) return true;
     const comfort = getNavigationComfortClearance(unit);
     const currentLane = getNavigationLaneClearance(unit, unit.x, unit.y);
     const nextLane = getNavigationLaneClearance(unit, x, y);
@@ -202,9 +202,9 @@ function canTakeNavigationStep(unit, x, y) {
     if (!validateTerrainMovement(unit, x, y)) return false;
     if (pathfindingGrid?.useGroundPlans) return true;
     if (typeof isSpawnPathable !== 'function') return true;
-    const nextPathable = isSpawnPathable(x, y, unit.type);
+    const nextPathable = isSpawnPathable(x, y, unit);
     if (nextPathable) return true;
-    const currentPathable = isSpawnPathable(unit.x, unit.y, unit.type);
+    const currentPathable = isSpawnPathable(unit.x, unit.y, unit);
     if (currentPathable) return false;
 
     const currentScore = getNavigationSafetyScore(unit, unit.x, unit.y);
@@ -421,7 +421,7 @@ function nudgeUnitTowardOpenGround(unit) {
 function findNearestPathableUnitPosition(unit, originX = unit.x, originY = unit.y, maxRadius = 768, step = 24) {
     const currentClear = validateTerrainMovement(unit, originX, originY) &&
         !isPositionOccupied(originX, originY, unit, 15) &&
-        isSpawnPathable(originX, originY, unit.type);
+        isSpawnPathable(originX, originY, unit);
     if (currentClear) return { x: originX, y: originY };
 
     for (let radius = step; radius <= maxRadius; radius += step) {
@@ -432,7 +432,7 @@ function findNearestPathableUnitPosition(unit, originX = unit.x, originY = unit.
             const y = clamp(originY + Math.sin(angle) * radius, 8, GAME_CONFIG.world.height - 8);
             if (!validateTerrainMovement(unit, x, y)) continue;
             if (isPositionOccupied(x, y, unit, 15)) continue;
-            if (!isSpawnPathable(x, y, unit.type)) continue;
+            if (!isSpawnPathable(x, y, unit)) continue;
             return { x, y };
         }
     }
@@ -538,12 +538,12 @@ function planResourceDelivery(unit, building) {
         const candidate = candidates[index];
         if (!validateTerrainMovement(unit, candidate.x, candidate.y)) continue;
         if (typeof isSpawnPathable === 'function' &&
-            !isSpawnPathable(candidate.x, candidate.y, unit.type)) continue;
+            !isSpawnPathable(candidate.x, candidate.y, unit)) continue;
         if (searches++ >= 4) {
             unit.__deliveryCandidateOffset = index;
             break;
         }
-        const path = findPath(unit.x, unit.y, candidate.x, candidate.y, unit.type);
+        const path = findPath(unit.x, unit.y, candidate.x, candidate.y, unit);
         if (!(path && path.length > 1)) continue;
         const finalPoint = path[path.length - 1];
         best = { path, point: finalPoint };
@@ -1073,7 +1073,7 @@ function updateUnit(unit, deltaTime) {
                 // Generate path to target every 3 seconds or if no path exists
                 const approach = groundPlan ? getDropOffPointOutside(unit, unit.target,
                     Math.max(getTerrainClearanceRadius(unit) + 3, Math.min(64, config.attackRange * 0.65))) : attackPoint;
-                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit.type);
+                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit);
                 unit.attackPath = nextPath;
                 unit.attackPathTimer = 0;
                 unit.attackPathFailed = !(nextPath && nextPath.length > 0);
@@ -1229,7 +1229,7 @@ function updateUnit(unit, deltaTime) {
             const gatherRetryDelay = unit.gatherPathFailed ? (unit.gatherPathRetryDelay || 1800) : 0;
             if ((needsGatherPath && unit.gatherPathTimer >= gatherRetryDelay) ||
                 (!needsGatherPath && unit.gatherPathTimer > 2000)) {
-                const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit.type);
+                const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit);
                 unit.gatherPath = nextPath;
                 unit.gatherPathTimer = 0;
                 unit.gatherPathFailed = !(nextPath && nextPath.length > 0);
@@ -1465,7 +1465,7 @@ function updateUnit(unit, deltaTime) {
             const returnRetryDelay = unit.returnPathFailed ? (unit.returnPathRetryDelay || 1800) : 0;
             if ((needsReturnPath && unit.returnPathTimer >= returnRetryDelay) ||
                 (!needsReturnPath && unit.returnPathTimer > 2000)) {
-                const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit.type);
+                const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit);
                 unit.returnPath = nextPath;
                 unit.returnPathTimer = 0;
                 unit.returnPathFailed = !(nextPath && nextPath.length > 0);
@@ -1710,7 +1710,7 @@ function hasLOSForUnit(x0, y0, x1, y1, unit) {
         const sx = x0 + dx * t;
         const sy = y0 + dy * t;
         if (!validateTerrainMovement(unit, sx, sy)) return false;
-        if (typeof isSpawnPathable === 'function' && !isSpawnPathable(sx, sy, unit.type)) return false;
+        if (typeof isSpawnPathable === 'function' && !isSpawnPathable(sx, sy, unit)) return false;
     }
     return true;
 }
@@ -1732,14 +1732,16 @@ function getSpawnClearance(unitType) {
 }
 
 // True when the position sits on a grid cell A* can route through for this unit.
-function isSpawnPathable(x, y, unitType) {
+function isSpawnPathable(x, y, unitOrType) {
+    const unit = typeof unitOrType === 'string' ? undefined : unitOrType;
+    const unitType = unit?.type || unitOrType;
     if (typeof pathfindingGrid === 'undefined' || !pathfindingGrid || !pathfinder) return true;
     if (pathfindingGrid._dirty && gameState.waterLayout === 'river-valley') updatePathfindingGrid();
     const cell = pathfindingGrid.worldToGrid(x, y);
     if (!pathfindingGrid.isValidCell(cell.x, cell.y)) return false;
     const isShip = !!GAME_CONFIG.units[unitType]?.vessel;
     const clearanceCells = pathfinder.getClearanceCellsForUnit(unitType);
-    return pathfinder.isWalkable(cell.x, cell.y, isShip, clearanceCells);
+    return pathfinder.isWalkable(cell.x, cell.y, isShip, clearanceCells, unit);
 }
 
 // Validate that a unit of unitType can safely exist and move from a position
@@ -2088,7 +2090,7 @@ function disembarkCargoNearShore(transport) {
                     validateTerrainMovement(probe, testX, testY) &&
                     !isPositionOccupied(testX, testY, probe, 15) &&
                     // Do not unload troops onto a spot they cannot walk away from.
-                    isSpawnPathable(testX, testY, unit.type) &&
+                    isSpawnPathable(testX, testY, unit) &&
                     testX >= 0 && testY >= 0 &&
                     testX < GAME_CONFIG.world.width && testY < GAME_CONFIG.world.height) {
 
@@ -2404,14 +2406,14 @@ function validateTerrainMovement(unit, newX, newY) {
     }
 
     // Building collision checks use the full unit footprint, not only the center.
-    for (const building of gameState.buildings) {
-        if (isPointInRoundedRectangle(newX, newY, building, clearanceRadius)) {
-            return false; // Prevent movement into building zones
-        }
-    }
-    for (const building of gameState.enemyBuildings) {
-        if (isPointInRoundedRectangle(newX, newY, building, clearanceRadius)) {
-            return false; // Prevent movement into building zones
+    for (const buildings of [gameState.buildings, gameState.enemyBuildings]) {
+        for (const building of buildings) {
+            const wall = building.wallFootprint;
+            if (wall && getWallOpening(building) && !unitMayUseGate(unit, building)) {
+                if (distanceSquaredToGroundPart(newX, newY, wall) <= clearanceRadius * clearanceRadius) return false;
+            } else if (isPointInRoundedRectangle(newX, newY, building, clearanceRadius)) {
+                return false;
+            }
         }
     }
 

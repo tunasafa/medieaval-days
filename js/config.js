@@ -118,6 +118,7 @@ const GAME_CONFIG = {
         },
     catapult: {
             cost: { wood: 200, gold: 200 },
+            requiresLargeGate: true,
             health: 150,
             maxHealth: 150,
             attack: 40,
@@ -127,6 +128,7 @@ const GAME_CONFIG = {
         },
         ballista: {
             cost: { wood: 120, gold: 150 },
+            requiresLargeGate: true,
             health: 80,
             maxHealth: 80,
             attack: 25,
@@ -250,6 +252,9 @@ const GAME_CONFIG = {
             width: 110, height: 110, capacity: 4,
             attackRange: 540, reloadMs: 1800, projectileDamage: 6, crewDamage: 3, firingHeight: 74
         },
+        cityWall: { cost: { wood: 5, stone: 12 }, health: 460, maxHealth: 460, buildTime: 9, width: 160, height: 40 },
+        smallGate: { health: 460, maxHealth: 460 },
+        largeGate: { health: 460, maxHealth: 460 },
         bridge: {
             cost: { wood: 15, stone: 5 },
             health: 200,

@@ -29,6 +29,7 @@ const BUILDING_GROUND_PLANS = {
 const buildingPlanCache = new WeakMap();
 
 function getBuildingGroundParts(building) {
+    if (building.wallFootprint) return getWallGroundParts(building);
     const type = building.type === 'townCenter' ? 'town-center' : building.type;
     const plan = BUILDING_GROUND_PLANS[type];
     if (!plan || gameState.waterLayout !== 'river-valley') return null;
@@ -45,6 +46,12 @@ function getBuildingGroundParts(building) {
 }
 
 function distanceSquaredToGroundPart(x, y, part) {
+    if (part.ux !== undefined) {
+        const dx = x - part.cx, dy = y - part.cy;
+        const along = Math.max(0, Math.abs(dx * part.ux + dy * part.uy) - part.length / 2);
+        const across = Math.max(0, Math.abs(dy * part.ux - dx * part.uy) - part.depth / 2);
+        return along * along + across * across;
+    }
     const dx = Math.max(part.x - x, 0, x - part.x - part.width);
     const dy = Math.max(part.y - y, 0, y - part.y - part.height);
     return dx * dx + dy * dy;
@@ -60,8 +67,15 @@ function closestBuildingGroundPoint(x, y, building) {
     let best = null;
     let distance = Infinity;
     for (const part of getBuildingGroundParts(building) || [building]) {
-        const px = clamp(x, part.x, part.x + part.width);
-        const py = clamp(y, part.y, part.y + part.height);
+        let px = clamp(x, part.x, part.x + part.width);
+        let py = clamp(y, part.y, part.y + part.height);
+        if (part.ux !== undefined) {
+            const dx = x - part.cx, dy = y - part.cy;
+            const along = clamp(dx * part.ux + dy * part.uy, -part.length / 2, part.length / 2);
+            const across = clamp(dy * part.ux - dx * part.uy, -part.depth / 2, part.depth / 2);
+            px = part.cx + part.ux * along - part.uy * across;
+            py = part.cy + part.uy * along + part.ux * across;
+        }
         const squared = (px - x) ** 2 + (py - y) ** 2;
         if (squared < distance) {
             best = { x: px, y: py };

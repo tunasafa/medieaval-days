@@ -98,6 +98,7 @@ class PathfindingGrid {
 
     updateObstacles() {
         this.useGroundPlans = gameState.waterLayout === 'river-valley' && typeof getBuildingGroundParts === 'function';
+        this.gateCells = new Map();
         // Reset grid
         for (let y = 0; y < this.height; y++) {
             for (let x = 0; x < this.width; x++) {
@@ -198,6 +199,9 @@ class PathfindingGrid {
             const parts = this.useGroundPlans && getBuildingGroundParts(building);
             if (parts) {
                 for (const part of parts) this._stampSolidPart(part);
+                if (building.wallFootprint && !building.gateLocked && getWallOpening(building)) {
+                    this._stampGatePassage(building);
+                }
                 return;
             }
             this._markCellsInBounds(
@@ -263,6 +267,19 @@ class PathfindingGrid {
                 cell.walkable = false;
                 cell.blocksUnits = true;
             }
+        });
+    }
+
+    _stampGatePassage(gate) {
+        const part = gate.wallFootprint;
+        const margin = getTerrainClearanceRadius('warship');
+        const bounds = { x: part.x - margin, y: part.y - margin,
+            width: part.width + margin * 2, height: part.height + margin * 2 };
+        this._markCellsInBounds(bounds, (x, y) => distanceSquaredToGroundPart(x, y, part) <= margin ** 2, cell => {
+            const index = cell.y * this.width + cell.x;
+            const gates = this.gateCells.get(index) || [];
+            gates.push(gate);
+            this.gateCells.set(index, gates);
         });
     }
 
@@ -440,7 +457,7 @@ class AStarPathfinder {
         const startCell = this.grid.worldToGrid(startX, startY);
         if (!this.grid.isValidCell(startCell.x, startCell.y)) return null;
 
-        const probe = { type: unitType };
+        const probe = this.pathUnit || { type: unitType };
         const canOccupy = (cx, cy) => {
             if (!this.grid.isValidCell(cx, cy)) return false;
             if (typeof validateTerrainMovement !== 'function') return true;
@@ -532,12 +549,15 @@ class AStarPathfinder {
 
     findPath(startX, startY, endX, endY, unitType = 'villager', options = {}) {
         const previousShorelineMode = this._allowUnsafeShoreline;
+        const previousUnit = this.pathUnit;
         this.lastPathUsedEscape = false;
         this._allowUnsafeShoreline = !!options.allowUnsafeShoreline;
+        this.pathUnit = options.unit;
         try {
             return this._findPathInternal(startX, startY, endX, endY, unitType);
         } finally {
             this._allowUnsafeShoreline = previousShorelineMode;
+            this.pathUnit = previousUnit;
         }
     }
 
@@ -828,14 +848,14 @@ class AStarPathfinder {
         return result;
     }
 
-    hasTerrainFootprintLineOfSight(x0, y0, x1, y1, unitType, skipStart = false) {
+    hasTerrainFootprintLineOfSight(x0, y0, x1, y1, unitOrType, skipStart = false) {
         if (typeof validateTerrainMovement !== 'function') return true;
         const dx = x1 - x0;
         const dy = y1 - y0;
         const dist = Math.hypot(dx, dy);
-        if (dist === 0) return validateTerrainMovement({ type: unitType }, x0, y0);
+        const unit = typeof unitOrType === 'string' ? this.pathUnit || { type: unitOrType } : unitOrType;
+        if (dist === 0) return validateTerrainMovement(unit, x0, y0);
         const steps = Math.max(2, Math.ceil(dist / Math.max(4, this.grid.cellSize * 0.25)));
-        const unit = { type: unitType };
         for (let i = skipStart ? 1 : 0; i <= steps; i++) {
             const t = i / steps;
             const sx = x0 + dx * t;
@@ -861,7 +881,7 @@ class AStarPathfinder {
                 return null;
             }
             if (typeof validateTerrainMovement === 'function' &&
-                !validateTerrainMovement({ type: unitType }, point.x, point.y)) {
+                !validateTerrainMovement(this.pathUnit || { type: unitType }, point.x, point.y)) {
                 return null;
             }
 
@@ -877,10 +897,12 @@ class AStarPathfinder {
         return result.length > 1 ? result : null;
     }
 
-    isWalkable(x, y, isShip = false, clearanceCells = 0) {
+    isWalkable(x, y, isShip = false, clearanceCells = 0, unit = this.pathUnit) {
         if (!this.grid.isValidCell(x, y)) return false;
 
         const cell = this.grid.grid[y][x];
+        const gates = this.grid.gateCells?.get(y * this.grid.width + x);
+        if (gates?.some(gate => !unitMayUseGate(unit, gate))) return false;
         const requiredClearance = Math.max(0, clearanceCells || 0);
         if (this.grid.useGroundPlans) {
             const p = this.grid.gridToWorld(x, y);
@@ -1012,7 +1034,7 @@ function clonePath(path) {
     return path ? path.map(point => ({ x: point.x, y: point.y })) : null;
 }
 
-function getPathCacheKey(startX, startY, endX, endY, unitType) {
+function getPathCacheKey(startX, startY, endX, endY, unitType, owner) {
     const cellSize = pathfindingGrid?.cellSize || 32;
     const toCell = (x, y) => pathfindingGrid
         ? pathfindingGrid.worldToGrid(x, y)
@@ -1022,6 +1044,7 @@ function getPathCacheKey(startX, startY, endX, endY, unitType) {
     return [
         pathfindingGrid?.version || 0,
         unitType,
+        owner,
         start.x,
         start.y,
         end.x,
@@ -1061,7 +1084,9 @@ function markPathfindingDirty() {
     }
 }
 
-function findPath(startX, startY, endX, endY, unitType = 'villager') {
+function findPath(startX, startY, endX, endY, unitOrType = 'villager') {
+    const unit = typeof unitOrType === 'string' ? undefined : unitOrType;
+    const unitType = unit?.type || unitOrType;
     if (!pathfinder) {
         initializePathfinding();
     }
@@ -1070,15 +1095,15 @@ function findPath(startX, startY, endX, endY, unitType = 'villager') {
     if (pathfindingGrid._dirty) {
         updatePathfindingGrid();
     }
-    const cacheKey = getPathCacheKey(startX, startY, endX, endY, unitType);
+    const cacheKey = getPathCacheKey(startX, startY, endX, endY, unitType, unit && getFactionId(unit));
     if (__pathCache.has(cacheKey)) {
         return clonePath(__pathCache.get(cacheKey));
     }
 
-    let path = pathfinder.findPath(startX, startY, endX, endY, unitType, { allowUnsafeShoreline: false });
+    let path = pathfinder.findPath(startX, startY, endX, endY, unitType, { unit, allowUnsafeShoreline: false });
     if (!path && !GAME_CONFIG.units[unitType]?.vessel &&
         GAME_CONFIG.pathfinding?.allowShorelineFallback !== false) {
-        path = pathfinder.findPath(startX, startY, endX, endY, unitType, { allowUnsafeShoreline: true });
+        path = pathfinder.findPath(startX, startY, endX, endY, unitType, { unit, allowUnsafeShoreline: true });
     }
     // Never cache a failure or an escape route. Scope the cache to exact grid
     // cells so a nearby order cannot inherit another unit's endpoint.
@@ -1092,7 +1117,7 @@ function findPath(startX, startY, endX, endY, unitType = 'villager') {
 function canAdvanceWaypoint(unit, path) {
     const next = path[1];
     return !next || !pathfindingGrid?.useGroundPlans ||
-        pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, next.x, next.y, unit.type);
+        pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, next.x, next.y, unit);
 }
 
 function getNextWaypoint(unit) {
@@ -1143,7 +1168,7 @@ function setUnitDestination(unit, targetX, targetY) {
     const targetCell = pathfindingGrid.worldToGrid(targetX, targetY);
     if (startCell.x === targetCell.x && startCell.y === targetCell.y &&
         validateTerrainMovement(unit, targetX, targetY) &&
-        (!pathfindingGrid.useGroundPlans || pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, targetX, targetY, unit.type))) {
+        (!pathfindingGrid.useGroundPlans || pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, targetX, targetY, unit))) {
         unit.path = null;
         unit.state = 'moving';
         unit.requestedTargetX = targetX;
@@ -1156,7 +1181,7 @@ function setUnitDestination(unit, targetX, targetY) {
         return true;
     }
 
-    const path = findPath(unit.x, unit.y, targetX, targetY, unit.type);
+    const path = findPath(unit.x, unit.y, targetX, targetY, unit);
 
     if (path && path.length > 1) {
         const safeEnd = path[path.length - 1];
@@ -1180,7 +1205,7 @@ function setUnitDestination(unit, targetX, targetY) {
     // gather/attack orders (those states carry their own retry loops).
     const reachable = findNearestReachablePoint(unit, targetX, targetY);
     if (reachable) {
-        const retryPath = findPath(unit.x, unit.y, reachable.x, reachable.y, unit.type);
+        const retryPath = findPath(unit.x, unit.y, reachable.x, reachable.y, unit);
         if (retryPath && retryPath.length > 1) {
             const safeEnd = retryPath[retryPath.length - 1];
             unit.path = retryPath.slice(1);

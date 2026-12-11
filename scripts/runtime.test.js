@@ -100,6 +100,29 @@ test('circular minimap captures a drag, clamps it to the rim and works at mobile
     assert.deepEqual(captures, [1, 3]);
 });
 
+test('the minimap draws the 3D camera view as a circle centered on the battlefield focus', () => {
+    const arcs = [];
+    const noop = () => {};
+    const ctx = {
+        clearRect: noop, save: noop, restore: noop, beginPath: noop, clip: noop, drawImage: noop, stroke: noop,
+        arc: (...args) => arcs.push(args)
+    };
+    const context = load(['js/config.js', 'js/game-state.js', 'js/drawing.js'], {
+        Battlefield3D: { active: () => true, groundViewRadius: () => 960 },
+        performance: { now: () => 0 },
+        document: { getElementById: () => ({ width: 200, height: 200, getContext: () => ctx }) },
+        getAllUnits: () => [], getAllBuildings: () => []
+    });
+    vm.runInContext(`
+        Object.assign(GAME_CONFIG.canvas, { width: 800, height: 600 });
+        gameState.zoomLevel = 0.5;
+        gameState.camera = { x: 3200, y: 7400 };
+        getMinimapBaseLayer = () => ({});
+        drawMinimap();
+    `, context);
+    assert.deepEqual(arcs, [[100, 100, 100, 0, Math.PI * 2], [50, 100, 12, 0, Math.PI * 2]]);
+});
+
 test('battlefield resizing preserves the camera focus and zoom relative to the overview', () => {
     const canvas = { parentElement: { clientWidth: 380, clientHeight: 535 }, style: {} };
     const context = load(['js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/event-listeners.js'], {

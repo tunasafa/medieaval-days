@@ -1484,29 +1484,18 @@ function drawMinimap() {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1;
     const zoom = gameState.zoomLevel || 1;
-    const corners = typeof Battlefield3D !== 'undefined' && Battlefield3D.active() && Battlefield3D.groundViewCorners();
-    if (corners) {
-        ctx.beginPath();
-        corners.forEach((point, index) => {
-            if (index === 0) ctx.moveTo(point.x * scaleX, point.y * scaleY);
-            else ctx.lineTo(point.x * scaleX, point.y * scaleY);
-        });
-        ctx.closePath();
-        ctx.stroke();
-        ctx.restore();
-        return;
-    }
-    const camW = (GAME_CONFIG.canvas.width / zoom) * scaleX;
-    const camH = (GAME_CONFIG.canvas.height / zoom) * scaleY;
-    const camCX = (gameState.camera.x * scaleX) + (camW / 2);
-    const camCY = (gameState.camera.y * scaleY) + (camH / 2);
+    const halfWidth = GAME_CONFIG.canvas.width / (2 * zoom);
+    const halfHeight = GAME_CONFIG.canvas.height / (2 * zoom);
+    const camCX = (gameState.camera.x + halfWidth) * scaleX;
+    const camCY = (gameState.camera.y + halfHeight) * scaleY;
+    const radius = typeof Battlefield3D !== 'undefined' && Battlefield3D.active()
+        ? Battlefield3D.groundViewRadius() * Math.min(scaleX, scaleY)
+        : Math.max(halfWidth * scaleX, halfHeight * scaleY);
 
     ctx.beginPath();
-    ctx.arc(camCX, camCY, Math.max(3, Math.max(camW, camH) / 2), 0, Math.PI * 2);
+    ctx.arc(camCX, camCY, Math.max(3, radius), 0, Math.PI * 2);
     ctx.stroke();
-
-    ctx.restore(); // restore from minimap circle clip
-
+    ctx.restore();
 }
 
 function drawUnitIcon(ctx, unitType, scale) {

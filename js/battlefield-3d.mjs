@@ -669,15 +669,11 @@ function screenPanVector(x, y) {
     return panVector(x / zoom, y / (zoom * Math.sin(pitch)));
 }
 
-function groundViewCorners() {
+function groundViewRadius() {
     updateCamera();
-    return [[camera.left, -groundHalfDepth], [camera.right, -groundHalfDepth],
-        [camera.right, groundHalfDepth], [camera.left, groundHalfDepth]].map(([x, y]) => {
-        const offset = panVector(x, y);
-        return { x: focusX + offset.x, y: focusY + offset.y };
-    });
+    return Math.max(camera.right, groundHalfDepth);
 }
 
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
-    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewCorners,
+    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius,
     active: () => !!renderer, setHoverPoint: point => { hoverPoint = point; } };

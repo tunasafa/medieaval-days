@@ -42,7 +42,8 @@ const gameState = {
     input: {
         mouseX: 0,
         mouseY: 0,
-        mouseOverBattlefield: false
+        mouseOverBattlefield: false,
+        minimapPointerId: null
     },
     ui: {
         idleVillagers: [],

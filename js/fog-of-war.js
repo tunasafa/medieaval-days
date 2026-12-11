@@ -18,7 +18,7 @@ const FogOfWar = (function () {
     let visionSources = [];
     const simulationVision = new Map();
 
-    const SIGHT_RANGES = { villager: 7, militia: 6, warrior: 6, axeman: 6, archer: 9, crossbowman: 9, catapult: 7, ballista: 8, fishingBoat: 6, transportLarge: 6, warship: 8 };
+    const SIGHT_RANGES = { villager: 7, militia: 6, warrior: 6, axeman: 6, archer: 9, crossbowman: 9, catapult: 7, ballista: 8, fishingBoat: 6, transportLarge: 6, warship: 11 };
     const BUILDING_SIGHT = { 'town-center': 12, 'house': 4, 'barracks': 6, 'archeryRange': 6, 'craftery': 6, 'navy': 6, defenseTower: 10 };
     const VISIBLE_EDGE_FEATHER = 210;
     const VISIBLE_EDGE_NOISE = 190;

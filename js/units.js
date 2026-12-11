@@ -639,8 +639,11 @@ function updateUnit(unit, deltaTime) {
     const carryCapacity = typeof getUnitCarryCapacity === 'function'
         ? getUnitCarryCapacity(unit)
         : 25;
-    if (unit.state !== 'attacking') unit.autoDefensePost = null;
-    if (gameState.civilizations && typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
+    if (unit.state !== 'attacking') {
+        unit.autoDefensePost = null;
+        unit.bombardPoint = null;
+    }
+    if (typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
 
     // Handle pending disembark for transports that have arrived near shore
     if (unit._pendingDisembark && isTransport(unit) && unit.cargo && unit.cargo.length > 0) {
@@ -1020,63 +1023,51 @@ function updateUnit(unit, deltaTime) {
                 }
             }
         }
-    } else if (unit.state === 'attacking' && unit.target) {
+    } else if (unit.state === 'attacking') {
+        const target = unit.target;
+        const bombardPoint = unit.bombardPoint;
         const post = unit.autoDefensePost;
-        const losesTarget = gameState.civilizations ? !canFactionSeeEntity(unit.player, unit.target)
-            : (typeof isLocalPlayerEntity !== 'function' || isLocalPlayerEntity(unit)) &&
-                typeof canPlayerSeeEntity === 'function' && !canPlayerSeeEntity(unit.target, true);
-        const outsideGuard = post && (post.ranged ? getCombatDistance(unit, unit.target) > config.attackRange
-            : Math.max(getCombatDistance(post, unit), getCombatDistance(post, unit.target)) > 180);
-        if (losesTarget || outsideGuard || unit.target.state === 'embarked' || unit.target.state === 'garrisoned' ||
-            (post && !hasGroundLineOfFire(unit, unit.target))) {
-            unit.state = 'idle';
-            unit.autoDefensePost = null;
-            unit.target = null;
-            unit.targetPoint = undefined;
-            unit.attackPath = null;
-            unit.attackPathTimer = 0;
-            unit.attackPathFailed = false;
-            unit.attackPathFailCount = 0;
-            unit.attackPathRetryDelay = 0;
-            if (post && getCombatDistance(post, unit) > 24) setUnitDestination(unit, post.x, post.y);
-            else spreadIdleUnits(unit);
+        const outsideGuard = post && target &&
+            Math.max(getCombatDistance(post, unit), getCombatDistance(post, target)) > getDefenseRadius(config) + 160;
+        const losesTarget = target && ((post || gameState.civilizations) ? !canFactionSeeEntity(unit.player, target)
+            : isLocalPlayerEntity(unit) && !canPlayerSeeEntity(target, true));
+        if (!bombardPoint && (!isUnitOnBattlefield(target) || losesTarget || outsideGuard)) {
+            finishUnitAttack(unit, config, outsideGuard);
             return;
         }
-        const buildingTarget = !!(unit.target.width && unit.target.height);
-        const groundPlan = buildingTarget && getBuildingGroundParts(unit.target);
-        const attackPoint = groundPlan ? closestBuildingGroundPoint(unit.x, unit.y, unit.target) : unit.targetPoint || unit.target;
+        const buildingTarget = !!(target?.width && target?.height);
+        const groundPlan = buildingTarget && getBuildingGroundParts(target);
+        const attackPoint = buildingTarget ? closestBuildingGroundPoint(unit.x, unit.y, target) : bombardPoint || target;
         const tx = attackPoint.x;
         const ty = attackPoint.y;
         const dx = tx - unit.x;
         const dy = ty - unit.y;
-        let distance = Math.sqrt(dx * dx + dy * dy);
-        if (buildingTarget && !groundPlan) {
-            distance = getBuildingBoundaryDistance(unit.x, unit.y, unit.target);
-        }
-        if (unit.target.health <= 0) {
-            unit.state = 'idle';
-            unit.target = null;
-            unit.targetPoint = undefined;
-            unit.attackPath = null;
-            unit.attackPathTimer = 0;
-            unit.attackPathFailed = false;
-            unit.attackPathFailCount = 0;
-            unit.attackPathRetryDelay = 0;
-            spreadIdleUnits(unit);
-        } else if (distance > config.attackRange) {
+        const distance = Math.hypot(dx, dy);
+        const blockedShot = (post || gameState.civilizations) && config.attackRange > 64 &&
+            unit.type !== 'warship' && distance <= config.attackRange && !hasGroundLineOfFire(unit, attackPoint);
+        if (distance > config.attackRange || blockedShot) {
+            const startX = unit.x;
+            const startY = unit.y;
             // Use pathfinding for approaching targets when attacking
             unit.attackPathTimer = (unit.attackPathTimer || 0) + deltaTime;
             const needsAttackPath = !unit.attackPath || unit.attackPath.length === 0;
             const attackRetryDelay = unit.attackPathFailed ? (unit.attackPathRetryDelay || 4500) : 0;
+            const targetMoved = unit.attackPathGoal && getCombatDistance(unit.attackPathGoal, attackPoint) > 48;
             if ((needsAttackPath && unit.attackPathTimer >= attackRetryDelay) ||
-                (!needsAttackPath && unit.attackPathTimer > 3000)) {
-                // Generate path to target every 3 seconds or if no path exists
-                const approach = groundPlan ? getDropOffPointOutside(unit, unit.target,
+                (!needsAttackPath && unit.attackPathTimer > (targetMoved ? 800 : 3000))) {
+                let approach = groundPlan && !config.vessel ? getDropOffPointOutside(unit, target,
                     Math.max(getTerrainClearanceRadius(unit) + 3, Math.min(64, config.attackRange * 0.65))) : attackPoint;
+                if (config.vessel) {
+                    // Aim for a firing position on this side of the target first.
+                    const approachFraction = 1 - config.attackRange * 0.8 / distance;
+                    const firingPosition = { x: unit.x + dx * approachFraction, y: unit.y + dy * approachFraction };
+                    if (validateTerrainMovement(unit, firingPosition.x, firingPosition.y)) approach = firingPosition;
+                }
                 const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit);
-                unit.attackPath = nextPath;
+                unit.attackPath = nextPath?.slice(1);
+                unit.attackPathGoal = { x: tx, y: ty };
                 unit.attackPathTimer = 0;
-                unit.attackPathFailed = !(nextPath && nextPath.length > 0);
+                unit.attackPathFailed = !unit.attackPath?.length;
                 if (unit.attackPathFailed) {
                     unit.attackPathFailCount = (unit.attackPathFailCount || 0) + 1;
                     unit.attackPathRetryDelay = Math.min(15000, 3500 + unit.attackPathFailCount * 2200) + Math.random() * 1200;
@@ -1086,25 +1077,22 @@ function updateUnit(unit, deltaTime) {
                 }
             }
 
-            if (unit.attackPath && unit.attackPath.length > 0) {
-                // Follow attack path
+            while (unit.attackPath?.length > 1 &&
+                getCombatDistance(unit, unit.attackPath[0]) < 18 && canAdvanceWaypoint(unit, unit.attackPath)) {
+                unit.attackPath.shift();
+            }
+            if (unit.attackPath?.length > 1 && !pathfindingGrid?.useGroundPlans) {
+                const index = Math.min(2, unit.attackPath.length - 1);
+                const far = unit.attackPath[index];
+                if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) unit.attackPath.splice(0, index);
+            }
+            if (unit.attackPath?.length) {
                 const waypoint = unit.attackPath[0];
                 const waypointDx = waypoint.x - unit.x;
                 const waypointDy = waypoint.y - unit.y;
                 const waypointDistance = Math.hypot(waypointDx, waypointDy);
 
-                if (waypointDistance < 18 && canAdvanceWaypoint(unit, unit.attackPath)) {
-                    unit.attackPath.shift(); // Remove reached waypoint
-                }
-
                 if (waypointDistance > 2) {
-                    // LOS skip for attack path
-                    if (!pathfindingGrid?.useGroundPlans && unit.attackPath.length > 1) {
-                        const far = unit.attackPath[Math.min(2, unit.attackPath.length - 1)];
-                        if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
-                            unit.attackPath.shift();
-                        }
-                    }
                     const dirX = waypointDx / waypointDistance;
                     const dirY = waypointDy / waypointDistance;
                     const tentativeX = unit.x + dirX * config.speed;
@@ -1156,6 +1144,8 @@ function updateUnit(unit, deltaTime) {
                             unit.attackPathRetryDelay = 750 + Math.random() * 750;
                         }
                     }
+                } else {
+                    unit.attackPath.shift();
                 }
             } else {
                 // Fallback to direct movement if pathfinding fails
@@ -1169,49 +1159,45 @@ function updateUnit(unit, deltaTime) {
                     unit.y = tentativeY;
                 }
             }
+            if (post || bombardPoint) {
+                const moved = Math.hypot(unit.x - startX, unit.y - startY) > 0.2;
+                unit.attackStallMs = moved ? 0 : (unit.attackStallMs || 0) + deltaTime;
+                if (unit.attackStallMs >= 2400) finishUnitAttack(unit, config, true);
+            }
         } else {
-            if (gameState.civilizations && config.attackRange > 64 &&
-                !hasGroundLineOfFire(unit, { x: tx, y: ty })) return;
+            if (unit.attackPathGoal || unit.attackStallMs) resetAttackPath(unit);
             const combatTime = gameState.gameTime ?? Date.now();
-            if (unit.lastAttack == null || combatTime - unit.lastAttack >= 1000) {
+            if (unit.lastAttack == null || combatTime - unit.lastAttack >= (config.reloadMs || 1000)) {
                 unit.lastAttack = combatTime;
                 const hasProjectile = typeof ProjectileSystem !== 'undefined' &&
                     ProjectileSystem.getProjectileType(unit.type);
 
                 if (hasProjectile) {
-                    ProjectileSystem.spawn(unit, unit.target, unit.targetPoint);
+                    ProjectileSystem.spawn(unit, target, attackPoint);
                     if (typeof SFX !== 'undefined') {
-                        if (unit.type === 'catapult' || unit.type === 'ballista') {
+                        if (unit.type === 'catapult' || unit.type === 'ballista' || unit.type === 'warship') {
                             SFX.siegeFire();
                         } else {
                             SFX.arrowFire();
                         }
                     }
-                } else {
-                    unit.target.health -= config.attack;
+                    if (bombardPoint) finishUnitAttack(unit, config);
+                } else if (target) {
+                    target.health -= config.attack;
                     if (typeof ParticleSystem !== 'undefined') {
-                        ParticleSystem.emitDamageText(unit.target.x + (unit.target.width||0)/2, unit.target.y, config.attack);
+                        ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, config.attack);
                     }
                     if (typeof SFX !== 'undefined') SFX.swordHit();
-                    if (typeof ParticleSystem !== 'undefined' && !(unit.target.width && unit.target.height)) {
-                        ParticleSystem.emitBlood(unit.target.x, unit.target.y);
+                    if (typeof ParticleSystem !== 'undefined' && !buildingTarget) {
+                        ParticleSystem.emitBlood(target.x, target.y);
                     }
-                    if (unit.target.health <= 0) {
-                        if (unit.target.width && unit.target.height) {
-                            handleBuildingDestruction(unit.target);
+                    if (target.health <= 0) {
+                        if (buildingTarget) {
+                            handleBuildingDestruction(target);
                         } else {
-                            handleUnitDeath(unit.target);
+                            handleUnitDeath(target);
                         }
-                        unit.state = 'idle';
-                        unit._dirX = 0; unit._dirY = 0;
-                        unit.target = null;
-                        unit.targetPoint = undefined;
-                        unit.attackPath = null;
-                        unit.attackPathTimer = 0;
-                        unit.attackPathFailed = false;
-                        unit.attackPathFailCount = 0;
-                        unit.attackPathRetryDelay = 0;
-                        spreadIdleUnits(unit);
+                        finishUnitAttack(unit, config);
                     }
                 }
             }

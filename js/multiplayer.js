@@ -253,6 +253,7 @@ const Multiplayer = (() => {
         lastSnapshotWasFinal = false;
         lastWorldSentAt = -Infinity;
         lastWorldObjectCount = -1;
+        if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.resetRemoteShots();
         for (const remoteId of [...peers.keys()]) closePeer(remoteId);
         for (const remoteId of [...dataChannels.keys()]) closePeer(remoteId);
         pendingCandidates.clear();
@@ -940,7 +941,8 @@ const Multiplayer = (() => {
             p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
             p2Upgrades: gameState.p2Upgrades || null,
             p2Modifiers: gameState.p2Modifiers || null,
-            towerShots: lan ? ProjectileSystem.serializeTowerShots(visible) : undefined
+            projectileShots: ProjectileSystem.serializeShots(visible, lan),
+            navalImpacts: ProjectileSystem.serializeNavalImpacts(visible)
         };
     }
 
@@ -1037,7 +1039,7 @@ const Multiplayer = (() => {
         if (state.p2CurrentAge) gameState.p2CurrentAge = state.p2CurrentAge;
         if (state.p2Upgrades) gameState.p2Upgrades = state.p2Upgrades;
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
-        if (state.towerShots) ProjectileSystem.showRemoteTowerShots(state.towerShots);
+        ProjectileSystem.showRemoteShots(state.projectileShots || [], state.navalImpacts || []);
         if (state.worldObjects) mergeWorldObjects(state.worldObjects);
         if (state.resourceAmounts) {
             const amounts = new Map(state.resourceAmounts);
@@ -1271,6 +1273,13 @@ const Multiplayer = (() => {
                         .filter(unit => typeof areHostile !== 'function' || areHostile(unit, target))
                         .forEach(unit => assignAttackTarget(unit, target));
                 }
+                break;
+            }
+
+            case 'BOMBARD': {
+                if (!validPoint(command.targetX, command.targetY)) break;
+                const ships = getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'warship');
+                ships.forEach(unit => assignBombardment(unit, command.targetX, command.targetY));
                 break;
             }
 

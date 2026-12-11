@@ -101,8 +101,7 @@ body.menu-open .game-container {
 }
 
 .header > *,
-.sidebar > *,
-.minimap > * {
+.sidebar > * {
     position: relative;
     z-index: 3;
 }
@@ -361,8 +360,7 @@ body.menu-open .game-container {
     pointer-events: none;
 }
 
-.battlefield-plate span,
-.minimap-header span {
+.battlefield-plate span {
     display: block;
     color: var(--muted);
     font-size: 10px;
@@ -370,62 +368,50 @@ body.menu-open .game-container {
     letter-spacing: 0;
 }
 
-.battlefield-plate strong,
-.minimap-header strong {
+.battlefield-plate strong {
     color: var(--ink);
     font-size: 15px;
 }
 
-.minimap {
+.minimap-controls {
     position: absolute;
     right: 16px;
     bottom: 16px;
     z-index: 6;
-    width: 226px;
-    padding: 10px;
-    border: 6px double var(--bronze);
-    border-radius: 2px;
-    background:
-        var(--paper-tex),
-        var(--paper);
-    background-position: 0 0, 5px 5px, 0 0;
-    background-size: 10px 10px, 10px 10px, auto;
-    box-shadow:
-        inset 0 0 18px rgba(110, 70, 37, 0.25),
-        0 14px 32px rgba(0, 0, 0, 0.46);
+    display: grid;
+    justify-items: end;
+    gap: 8px;
+    pointer-events: none;
 }
 
-.minimap-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 6px;
-    padding-bottom: 5px;
-    border-bottom: 1px solid rgba(110, 70, 37, 0.5);
+.minimap {
+    width: clamp(150px, 24vh, 214px);
+    aspect-ratio: 1;
+    padding: 3px;
+    border: 6px double var(--bronze);
+    border-radius: 50%;
+    background: var(--iron);
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.44);
 }
 
 .minimap canvas {
     display: block;
     width: 100%;
     height: auto;
-    aspect-ratio: 1;
-    border: 4px solid var(--ink);
     border-radius: 50%;
-    background:
-        radial-gradient(circle at center, rgba(55, 92, 50, 0.9) 0 58%, rgba(8, 10, 7, 0.86) 59% 100%),
-        #0b120b;
+    background: #0b120b;
     image-rendering: pixelated;
-    box-shadow:
-        inset 0 0 0 1px rgba(0, 0, 0, 0.72),
-        inset 0 0 26px rgba(0, 0, 0, 0.7);
+    pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
+}
+
+.minimap canvas:active {
+    cursor: grabbing;
 }
 
 .idle-villager-button {
-    position: absolute;
-    right: 16px;
-    bottom: 280px;
-    z-index: 7;
+    pointer-events: auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1855,15 +1841,13 @@ button:active {
         grid-template-columns: 1fr 1fr;
     }
 
-    .minimap {
-        width: 160px;
+    .minimap-controls {
         right: 10px;
         bottom: 10px;
     }
 
-    .idle-villager-button {
-        right: 10px;
-        bottom: 222px;
+    .minimap {
+        width: clamp(124px, 30vw, 156px);
     }
 
     .unit-list,

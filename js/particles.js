@@ -87,6 +87,14 @@ const ParticleSystem = (function () {
         emitGatherSparkle: (x, y, type) => { spawn({x, y, vx:(Math.random()-0.5)*30, vy:-30-Math.random()*30, life:400, size:2, r:(type==='gold'?255:type==='wood'?140:100), g:(type==='food'?160:type==='gold'?215:100), b:(type==='stone'?170:50), type:'gather'}); },
         emitArrowImpact: (x, y) => { for(let i=0;i<3;i++) spawn({x, y, vx:(Math.random()-0.5)*100, vy:(Math.random()-0.5)*100, life:200, size:2, r:200, g:180, b:100, type:'spark'}) },
         emitSiegeImpact: (x, y) => { for(let i=0;i<12;i++) spawn({x, y, vx:(Math.random()-0.5)*200, vy:Math.random()*150-200, life:600, size:4, r:140, g:120, b:80, gravity:300, type:'rubble'}); },
+        emitNavalImpact: (x, y) => {
+            for (let i = 0; i < 16; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 70 + Math.random() * 165;
+                spawn({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 95,
+                    life: 360 + Math.random() * 260, size: 5, endSize: 1, r: 255, g: 145, b: 55, gravity: 260, type: 'spark' });
+            }
+        },
         emitUnitTrainEffect: (x, y) => { for(let i=0;i<8;i++) spawn({x, y, vx:(Math.random()-0.5)*80, vy:-40-Math.random()*40, life:500, size:2, r:100, g:200, b:255, type:'spark'}) },
         emitDamageText: (x, y, amount) => { spawn({x: x + (Math.random()-0.5)*10, y: y - 10, vx: (Math.random()-0.5)*20, vy: -30, life: 800, size: 14, endSize: 14, r: 255, g: 50, b: 50, gravity: -10, friction: 0.95, type: 'text', text: '-' + Math.round(amount)}); },
         getActiveCount: () => active.length

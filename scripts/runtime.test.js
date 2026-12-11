@@ -62,6 +62,44 @@ test('canvas resizing uses the content box and bounds high-DPI work', () => {
     assert.equal(canvas.style.width,'350px');
 });
 
+test('circular minimap captures a drag, clamps it to the rim and works at mobile size', () => {
+    const listeners = new Map();
+    const captures = [];
+    const rect = { left: 100, top: 200, width: 180, height: 180 };
+    const minimap = {
+        addEventListener: (name, handler) => listeners.set(name, handler),
+        getBoundingClientRect: () => rect,
+        setPointerCapture: id => captures.push(id)
+    };
+    const context = load(['js/config.js', 'js/game-state.js', 'js/event-listeners.js', 'js/init-game.js', 'js/ui.js'], {
+        document: { addEventListener: () => {} }
+    });
+    vm.runInContext('Object.assign(GAME_CONFIG.canvas, { width: 800, height: 600 }); gameState.zoomLevel = 2;', context);
+    context.setupMinimapNavigation(minimap);
+    const send = (name, clientX, clientY, pointerId = 1) =>
+        listeners.get(name)({ clientX, clientY, pointerId, button: 0 });
+    const camera = () => Array.from(vm.runInContext('[gameState.camera.x, gameState.camera.y]', context));
+
+    send('pointerdown', 108, 208);
+    assert.deepEqual(camera(), [0, 0]);
+    assert.deepEqual(captures, []);
+    send('pointerdown', 190, 290);
+    assert.deepEqual(camera(), [7800, 7850]);
+    assert.deepEqual(captures, [1]);
+    send('pointermove', 360, 290, 2);
+    assert.deepEqual(camera(), [7800, 7850]);
+    send('pointermove', 360, 290);
+    assert.deepEqual(camera(), [15600, 7850]);
+    send('lostpointercapture', 360, 290);
+    send('pointermove', 190, 290);
+    assert.deepEqual(camera(), [15600, 7850]);
+
+    rect.width = rect.height = 120;
+    send('pointerdown', 130, 260, 3);
+    assert.deepEqual(camera(), [3800, 7850]);
+    assert.deepEqual(captures, [1, 3]);
+});
+
 test('battlefield resizing preserves the camera focus and zoom relative to the overview', () => {
     const canvas = { parentElement: { clientWidth: 380, clientHeight: 535 }, style: {} };
     const context = load(['js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/event-listeners.js'], {
@@ -102,6 +140,113 @@ test('LAN vision belongs to the unit owner and loses current contact when scouti
         gameState.gameTime = 400;
         return !canFactionSeeEntity('player2', host) && canFactionSeeEntity('player2', host, false);
     })()`, context), true);
+});
+
+function loadCombatSimulation() {
+    const context = load([
+        'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js',
+        'js/units.js', 'js/ai.js', 'js/projectiles.js', 'js/fog-of-war.js', 'js/event-listeners.js'
+    ], { document: { createElement: () => ({ getContext: () => ({}) }) } });
+    vm.runInContext(`
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        gameState.waterLayout = 'river-valley';
+        FogOfWar.init(3200, 3200);
+        function combatUnit(id, type, player, x, y, health) {
+            const unit = { id, type, player, x, y, health, state: 'idle' };
+            getUnitContainerForPlayer(player).push(unit);
+            return unit;
+        }
+        function combatTick(unit) {
+            const dt = 1000 / 60;
+            gameState.gameTime += dt;
+            buildUnitSpatialIndex();
+            updateUnit(unit, dt);
+            updateUnitSpatialIndexEntry(unit);
+            ProjectileSystem.update(dt);
+        }
+    `, context);
+    return context;
+}
+
+test('idle troops prioritize a city attacker, pursue, switch targets and walk back to their post', () => {
+    const context = loadCombatSimulation();
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        const guard = combatUnit(1, 'militia', 'player', 1500, 1600, 40);
+        const passer = combatUnit(2, 'militia', 'enemy-1', 1590, 1700, 6);
+        const raider = combatUnit(3, 'axeman', 'enemy-1', 1745, 1600, 6);
+        const house = { type: 'house', player: 'player', x: 1220, y: 1540, width: 120, height: 120, health: 100 };
+        gameState.buildings.push(house);
+        assignAttackTarget(raider, house);
+        combatTick(guard);
+        const first = guard.target?.id;
+        while (raider.health > 0 && gameState.gameTime < 5000) combatTick(guard);
+        const pursued = guard.x > 1650;
+        const second = guard.target?.id;
+        while (guard.state !== 'idle' && gameState.gameTime < 14000) combatTick(guard);
+        return { first, pursued, second, passerHealth: passer.health, state: guard.state,
+            distanceHome: Math.hypot(guard.x - 1500, guard.y - 1600) };
+    })())`, context));
+    assert.deepEqual(result, { first: 3, pursued: true, second: 2, passerHealth: 0, state: 'idle', distanceHome: 0 });
+});
+
+test('a guest archer continues after a manual kill, closes to range and returns after the enemy flees', () => {
+    const context = loadCombatSimulation();
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        gameState.civilizations = { player: 'kingdom', player2: 'emirate' };
+        const archer = combatUnit(1, 'archer', 'player2', 1400, 1600, 30);
+        const first = combatUnit(2, 'militia', 'player', 1500, 1600, 4);
+        const second = combatUnit(3, 'militia', 'player', 1930, 1600, 20);
+        assignAttackTarget(archer, first);
+        while (first.health > 0 && gameState.gameTime < 2000) combatTick(archer);
+        combatTick(archer);
+        const retargeted = archer.target === second;
+        while (ProjectileSystem.getCount() === 0 && gameState.gameTime < 5500) combatTick(archer);
+        const firingDistance = second.x - archer.x;
+        second.x = 2800;
+        for (let i = 0; i < 180; i++) combatTick(archer);
+        return { retargeted, firingDistance, position: archer.x, state: archer.state };
+    })())`, context));
+    assert.equal(result.retargeted, true);
+    assert.ok(result.firingDistance <= 480 && result.firingDistance > 400);
+    assert.equal(result.position, 1400);
+    assert.equal(result.state, 'idle');
+});
+
+test('a warship moves into range on water and its shore bombardment damages only enemies near impact', () => {
+    const context = loadCombatSimulation();
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        gameState.worldObjects.push({ type: 'water', x: 1050, y: 600, width: 510, height: 1900 });
+        const ship = combatUnit(1, 'warship', 'player', 1290, 1050, 220);
+        const victim = combatUnit(2, 'militia', 'enemy-1', 1720, 1680, 40);
+        const dodger = combatUnit(3, 'militia', 'enemy-1', 1740, 1720, 40);
+        const friendly = combatUnit(4, 'militia', 'player', 1700, 1700, 40);
+        const house = { type: 'house', player: 'enemy-1', x: 1740, y: 1670, width: 100, height: 100, health: 100 };
+        gameState.enemyBuildings.push(house);
+        gameState.selectedUnits = [ship];
+        handleRightClick(1720, 1700, null, true);
+        let stayedInWater = true;
+        while (ProjectileSystem.getCount() === 0 && gameState.gameTime < 10000) {
+            combatTick(ship);
+            stayedInWater &&= validateTerrainMovement(ship, ship.x, ship.y);
+        }
+        const shot = ProjectileSystem.serializeShots(() => true, false)[0];
+        const distance = Math.hypot(ship.x - 1720, ship.y - 1700);
+        dodger.x += 150;
+        while (ProjectileSystem.getCount() > 0 && gameState.gameTime < 12000) {
+            gameState.gameTime += 16;
+            buildUnitSpatialIndex();
+            ProjectileSystem.update(16);
+        }
+        const [impact] = ProjectileSystem.serializeNavalImpacts(() => true);
+        return { stayedInWater, distance, shot: shot?.type, impact: [impact?.x, impact?.y],
+            health: [victim.health, dodger.health, friendly.health, house.health], orderComplete: !ship.bombardPoint };
+    })())`, context));
+    assert.equal(result.stayedInWater, true);
+    assert.ok(result.distance <= 640 && result.distance > 600);
+    assert.deepEqual(result.impact, [1720, 1700]);
+    assert.deepEqual(result.health, [22, 40, 40, 82]);
+    assert.equal(result.shot, 'naval_bomb');
+    assert.equal(result.orderComplete, true);
 });
 
 test('LAN and single-player tower crews add projectiles and each shot receives one ammunition bonus', () => {

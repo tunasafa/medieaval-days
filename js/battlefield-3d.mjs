@@ -553,15 +553,16 @@ function drawOverlay(ctx) {
     }
     if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.forEachActive(p => {
         if (!onScreen(p.x, p.y) || !FogOfWar.isVisible(p.x, p.y)) return;
-        const t = p.totalDist ? Math.min(1, p.traveled / p.totalDist) : 0;
-        const groundY = p.config.arc ? p.startY + (p.targetY - p.startY) * t : p.y;
-        const height = RiverValley.elevation(p.x, groundY) + (p.height ?? (22 + ((p.firingHeight || 22) - 22) * (1 - t))) +
-            (p.config.arc ? 180 * t * (1 - t) : 0);
-        const head = project(p.x, groundY, height);
-        const tail = project(p.x - p.vx * 0.022, groundY - p.vy * 0.022, height);
+        const height = RiverValley.elevation(p.x, p.y) + p.height;
+        const head = project(p.x, p.y, height);
+        const tail = project(p.x - p.vx * 0.022, p.y - p.vy * 0.022, height);
         ctx.strokeStyle = p.config.tipColor;
-        ctx.lineWidth = p.config.arc ? 3 : 1.6;
+        ctx.lineWidth = p.config.arcHeight ? 3 : 1.6;
         ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(head.x, head.y); ctx.stroke();
+        if (p.type === 'naval_bomb') {
+            ctx.fillStyle = p.config.color;
+            ctx.beginPath(); ctx.arc(head.x, head.y, 3, 0, Math.PI * 2); ctx.fill();
+        }
     });
     if (typeof ParticleSystem !== 'undefined') ParticleSystem.draw(ctx, null, (x, y) =>
         onScreen(x, y) && FogOfWar.isVisible(x, y) ? project(x, y, RiverValley.elevation(x, y) + 22) : null);

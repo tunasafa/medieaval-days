@@ -42,41 +42,8 @@ function setupEventListeners() {
     document.getElementById('camera-reset-view')?.addEventListener('click', () => view3D()?.resetView());
     window.addEventListener('mouseup', (e) => { if (e.button === 1) orbitStart = null; });
 
-    // Minimap click-to-navigate support
     const minimap = document.getElementById('minimapCanvas');
-    if (minimap) {
-        let mmDown = false;
-        const moveCameraToMinimap = (e) => {
-            const rect = minimap.getBoundingClientRect();
-            const mx = e.clientX - rect.left;
-            const my = e.clientY - rect.top;
-            const nx = mx / Math.max(1, rect.width);
-            const ny = my / Math.max(1, rect.height);
-            const dx = nx - 0.5;
-            const dy = ny - 0.5;
-            if (Math.hypot(dx, dy) > 0.5) {
-                return false;
-            }
-            const worldX = nx * GAME_CONFIG.world.width;
-            const worldY = ny * GAME_CONFIG.world.height;
-            // Center camera on clicked world position
-            const zoom = gameState.zoomLevel || 1;
-            gameState.camera.x = worldX - (GAME_CONFIG.canvas.width / zoom) / 2;
-            gameState.camera.y = worldY - (GAME_CONFIG.canvas.height / zoom) / 2;
-            if (typeof clampCameraToBounds === 'function') clampCameraToBounds();
-            return true;
-        };
-        minimap.addEventListener('mousedown', (e) => {
-            if (e.button !== 0) return;
-            mmDown = moveCameraToMinimap(e);
-        });
-        window.addEventListener('mouseup', () => { mmDown = false; });
-        minimap.addEventListener('mousemove', (e) => {
-            if (!mmDown) return;
-            moveCameraToMinimap(e);
-        });
-        minimap.addEventListener('click', (e) => moveCameraToMinimap(e));
-    }
+    if (minimap) setupMinimapNavigation(minimap);
     canvas.addEventListener('mousedown', (e) => {
         if (e.button === 1 && view3D()) {
             e.preventDefault();
@@ -284,7 +251,7 @@ function setupEventListeners() {
         // Initialize SFX on first user interaction
         if (typeof SFX !== 'undefined') SFX.ensureContext();
         if (gameState.selectedUnits.length > 0 && typeof SFX !== 'undefined') SFX.unitCommanded();
-        handleRightClick(x, y, view3D()?.entityAt(screenX, screenY));
+        handleRightClick(x, y, view3D()?.entityAt(screenX, screenY), e.shiftKey);
     });
 
     canvas.addEventListener('wheel', (e) => {
@@ -393,6 +360,37 @@ function setupEventListeners() {
         ro.observe(areaEl);
         window.addEventListener('beforeunload', () => ro.disconnect(), { once: true });
     }
+}
+
+function setupMinimapNavigation(minimap) {
+    const input = gameState.input;
+
+    function moveCamera(event, dragging) {
+        const rect = minimap.getBoundingClientRect();
+        if (!rect.width || !rect.height) return false;
+
+        const x = (event.clientX - rect.left) / rect.width - 0.5;
+        const y = (event.clientY - rect.top) / rect.height - 0.5;
+        const distance = Math.hypot(x, y);
+        if (!dragging && distance > 0.5) return false;
+
+        const scale = distance > 0.5 ? 0.5 / distance : 1;
+        centerCameraOn((0.5 + x * scale) * GAME_CONFIG.world.width,
+            (0.5 + y * scale) * GAME_CONFIG.world.height);
+        return true;
+    }
+
+    minimap.addEventListener('pointerdown', event => {
+        if (event.button !== 0 || input.minimapPointerId != null || !moveCamera(event, false)) return;
+        minimap.setPointerCapture(event.pointerId);
+        input.minimapPointerId = event.pointerId;
+    });
+    minimap.addEventListener('pointermove', event => {
+        if (event.pointerId === input.minimapPointerId) moveCamera(event, true);
+    });
+    minimap.addEventListener('lostpointercapture', event => {
+        if (event.pointerId === input.minimapPointerId) input.minimapPointerId = null;
+    });
 }
 
 function resizeCanvas() {
@@ -520,7 +518,7 @@ function hideSelectionBox() {
     document.getElementById('selectionBox').style.display = 'none';
 }
 
-function handleRightClick(x, y, picked = null) {
+function handleRightClick(x, y, picked = null, bombard = false) {
     if (gameState.selectedBuilding && isLocalPlayerEntity(gameState.selectedBuilding)) {
         if (gameState.selectedBuilding.wallFootprint) return;
         if (gameState.selectedBuilding.underConstruction) {
@@ -545,6 +543,17 @@ function handleRightClick(x, y, picked = null) {
     }
 
     if (gameState.selectedUnits.length === 0) return;
+    if (bombard) {
+        const ships = gameState.selectedUnits.filter(unit => unit.type === 'warship' && isLocalPlayerEntity(unit));
+        if (ships.length) {
+            if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
+                Multiplayer.sendCommand({ action: 'BOMBARD', unitIds: ships.map(unit => unit.id), targetX: x, targetY: y });
+            } else {
+                ships.forEach(unit => assignBombardment(unit, x, y));
+            }
+            return;
+        }
+    }
     const tower = hasFortifications() && getBuildingsForPlayer(getLocalPlayerId()).find(building =>
         building.type === 'defenseTower' && !building.underConstruction &&
         (picked === building || pointOnBuildingGround(x, y, building)));
@@ -665,23 +674,7 @@ function handleRightClick(x, y, picked = null) {
             showNotification('Attack command issued!');
             return;
         }
-        gameState.selectedUnits.forEach(unit => {
-            unit.state = 'attacking';
-            unit.target = enemyTarget;
-            unit.attackPath = null;
-            unit.attackPathTimer = -Math.random() * 450;
-            unit.attackPathFailed = false;
-            unit.attackPathFailCount = 0;
-            unit.attackPathRetryDelay = 0;
-            if (enemyTarget.width && enemyTarget.height) {
-                unit.targetPoint = {
-                    x: enemyTarget.x + enemyTarget.width / 2,
-                    y: enemyTarget.y + enemyTarget.height / 2
-                };
-            } else {
-                unit.targetPoint = undefined;
-            }
-        });
+        gameState.selectedUnits.forEach(unit => assignAttackTarget(unit, enemyTarget));
         showNotification('Attack command issued!');
         return;
     }

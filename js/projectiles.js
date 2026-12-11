@@ -4,19 +4,23 @@
 
 const ProjectileSystem = (function () {
     const projectiles = [];
-    let remoteTowerShots = [];
+    let remoteShots = [];
+    const navalImpacts = [];
+    let nextImpactId = 0;
+    let lastRemoteImpactId = 0;
     const PROJECTILE_TYPES = {
         arrow: { speed: 600, size: 8, width: 1.5, color: '#8B5A2B', tipColor: '#CFD8DC', trailLength: 3, arc: false, impactFn: 'emitArrowImpact' },
         bolt: { speed: 550, size: 10, width: 2, color: '#5D4037', tipColor: '#B0BEC5', trailLength: 4, arc: false, impactFn: 'emitArrowImpact' },
-        catapult_stone: { speed: 300, size: 6, width: 6, color: '#8C8C84', tipColor: '#A0A0A0', trailLength: 5, arc: true, arcHeight: 200, impactFn: 'emitSiegeImpact' },
-        ballista_bolt: { speed: 500, size: 14, width: 2.5, color: '#6D4C41', tipColor: '#CFD8DC', trailLength: 5, arc: false, impactFn: 'emitSiegeImpact' }
+        catapult_stone: { speed: 300, size: 6, width: 6, color: '#8C8C84', tipColor: '#A0A0A0', trailLength: 5, arcHeight: 200, worldArcHeight: 45, impactFn: 'emitSiegeImpact' },
+        ballista_bolt: { speed: 500, size: 14, width: 2.5, color: '#6D4C41', tipColor: '#CFD8DC', trailLength: 5, arc: false, impactFn: 'emitSiegeImpact' },
+        naval_bomb: { speed: 460, size: 8, width: 8, color: '#37302B', tipColor: '#F6AE55', trailLength: 7, arcHeight: 104, worldArcHeight: 104, impactFn: 'emitNavalImpact' }
     };
 
     function getProjectileType(unitType) {
         switch (unitType) {
             case 'archer': return 'arrow'; case 'crossbowman': return 'bolt';
             case 'catapult': return 'catapult_stone'; case 'ballista': return 'ballista_bolt';
-            case 'warship': return 'bolt'; default: return null;
+            case 'warship': return 'naval_bomb'; default: return null;
         }
     }
 
@@ -26,7 +30,10 @@ const ProjectileSystem = (function () {
         const config = PROJECTILE_TYPES[projType];
 
         let tx, ty;
-        if (target && target.width && getBuildingGroundParts(target)) {
+        if (projType === 'naval_bomb' && targetPoint) {
+            ({ x: tx, y: ty } = targetPoint);
+        }
+        else if (target && target.width && getBuildingGroundParts(target)) {
             ({ x: tx, y: ty } = closestBuildingGroundPoint(fromUnit.x, fromUnit.y, target));
         }
         else if (target && target.width) { tx = target.x + target.width/2; ty = target.y + target.height/2; }
@@ -36,7 +43,7 @@ const ProjectileSystem = (function () {
 
         const dx = tx - fromUnit.x, dy = ty - fromUnit.y;
         const dist = Math.hypot(dx, dy);
-        if (dist < 1) return null;
+        if (dist < 1 && projType !== 'naval_bomb') return null;
 
         const damage = options.damage ?? (typeof getUnitAttack === 'function'
             ? getUnitAttack(fromUnit)
@@ -49,77 +56,90 @@ const ProjectileSystem = (function () {
         const speedMult = 1 + (modifiers?.projectileSpeedMult || 0);
         const finalSpeed = config.speed * speedMult;
 
-        const proj = { x: fromUnit.x, y: fromUnit.y, startX: fromUnit.x, startY: fromUnit.y, targetX: tx, targetY: ty, totalDist: dist, traveled: 0, vx: (dx/dist)*finalSpeed, vy: (dy/dist)*finalSpeed, type: projType, config, target, damage, fromPlayer: fromUnit.player, angle: Math.atan2(dy, dx), trail: [], alive: true };
+        const totalDist = Math.max(1, dist);
+        const proj = {
+            x: fromUnit.x, y: fromUnit.y, startX: fromUnit.x, startY: fromUnit.y, targetX: tx, targetY: ty,
+            totalDist, traveled: 0, speed: finalSpeed, vx: dx / totalDist * finalSpeed, vy: dy / totalDist * finalSpeed,
+            type: projType, config, target, damage, fromPlayer: fromUnit.player, angle: Math.atan2(dy, dx),
+            trail: [], arcOffset: 0, height: options.firingHeight || 22, alive: true
+        };
         if (options.firingHeight) proj.firingHeight = options.firingHeight;
         projectiles.push(proj);
         return proj;
     }
 
+    function damageTarget(target, damage) {
+        if (!isUnitOnBattlefield(target)) return;
+        target.health -= damage;
+        if (typeof ParticleSystem !== 'undefined') {
+            ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, damage);
+        }
+        if (target.health <= 0) {
+            if (target.width && target.height) handleBuildingDestruction(target);
+            else handleUnitDeath(target);
+        }
+    }
+
+    function blastNavalBomb(bomb) {
+        const radius = GAME_CONFIG.units.warship.blastRadius;
+        const impact = { x: bomb.targetX, y: bomb.targetY, id: ++nextImpactId, time: gameState.gameTime || 0 };
+        navalImpacts.push(impact);
+        for (const unit of getNearbyUnits(impact, radius)) {
+            if (areHostile(bomb.fromPlayer, unit) && getCombatDistance(impact, unit) <= radius) damageTarget(unit, bomb.damage);
+        }
+        for (const building of getAllBuildings()) {
+            if (building.health > 0 && areHostile(bomb.fromPlayer, building) &&
+                getBuildingBoundaryDistance(impact.x, impact.y, building) <= radius) damageTarget(building, bomb.damage);
+        }
+    }
+
+    function playImpact(type, x, y) {
+        const impactFn = PROJECTILE_TYPES[type].impactFn;
+        if (typeof ParticleSystem !== 'undefined') ParticleSystem[impactFn](x, y);
+        if (typeof SFX === 'undefined') return;
+        if (type === 'arrow' || type === 'bolt') {
+            SFX.play('arrow');
+        } else {
+            SFX.play('impact');
+            if (gameState.camera) {
+                gameState.camera.shakeTime = 300;
+                gameState.camera.shakeIntensity = 6;
+            }
+        }
+    }
+
     function update(dt) {
+        while (navalImpacts.length && (gameState.gameTime || 0) - navalImpacts[0].time > 500) navalImpacts.shift();
         const dtSec = dt / 1000;
         for (let i = projectiles.length - 1; i >= 0; i--) {
             const p = projectiles[i];
             if (!p.alive) { projectiles.splice(i, 1); continue; }
 
-            p.trail.push({ x: p.x, y: p.y });
+            p.trail.push({ x: p.x, y: p.y - p.arcOffset });
             if (p.trail.length > p.config.trailLength) p.trail.shift();
 
-            const moveX = p.vx * dtSec, moveY = p.vy * dtSec;
-            p.x += moveX; p.y += moveY; p.traveled += Math.hypot(moveX, moveY);
+            p.traveled += p.speed * dtSec;
+            const t = Math.min(1, p.traveled / p.totalDist);
+            const arc = 4 * t * (1 - t);
+            p.x = p.startX + (p.targetX - p.startX) * t;
+            p.y = p.startY + (p.targetY - p.startY) * t;
+            p.arcOffset = (p.config.arcHeight || 0) * arc;
+            p.height = 22 + ((p.firingHeight || 22) - 22) * (1 - t) + (p.config.worldArcHeight || 0) * arc;
 
-            if (p.config.arc) {
-                const t = Math.min(1, p.traveled / p.totalDist);
-                p.x = p.startX + (p.targetX - p.startX) * t;
-                p.y = p.startY + (p.targetY - p.startY) * t - (-4 * p.config.arcHeight * t * (t - 1));
-            }
-
-            if (p.traveled >= p.totalDist - 5 || Math.hypot(p.targetX - p.x, p.targetY - p.y) < 12) {
-                p.alive = false;
-                if (p.target && p.target.health > 0 && p.target.state !== 'embarked' && p.target.state !== 'garrisoned') {
-                    p.target.health -= p.damage;
-                    if (typeof ParticleSystem !== 'undefined') ParticleSystem.emitDamageText(p.target.x + (p.target.width||0)/2, p.target.y, p.damage);
-                    if (p.target.health <= 0) {
-                        if (p.target.width) handleBuildingDestruction(p.target);
-                        else handleUnitDeath(p.target);
-                        const clearDeadTarget = (u) => {
-                            if (u.target !== p.target) return;
-                            u.state = 'idle';
-                            u.target = null;
-                            u.targetPoint = undefined;
-                            u.attackPath = null;
-                            u.attackPathTimer = 0;
-                            u.attackPathFailed = false;
-                            u.attackPathFailCount = 0;
-                            u.attackPathRetryDelay = 0;
-                        };
-                        gameState.units.forEach(clearDeadTarget);
-                        gameState.enemyUnits.forEach(clearDeadTarget);
-                    }
-                }
-                if (typeof ParticleSystem !== 'undefined' && p.config.impactFn) ParticleSystem[p.config.impactFn](p.x, p.y);
-                if (typeof SFX !== 'undefined') {
-                    if (p.type === 'arrow' || p.type === 'bolt') {
-                        SFX.play('arrow');
-                    } else {
-                        SFX.play('impact');
-                        if (typeof gameState !== 'undefined' && gameState.camera) {
-                            gameState.camera.shakeTime = 300;
-                            gameState.camera.shakeIntensity = 6;
-                        }
-                    }
-                }
-                projectiles.splice(i, 1);
-            } else if (p.traveled > p.totalDist * 2) {
+            if (t >= 1) {
+                if (p.type === 'naval_bomb') blastNavalBomb(p);
+                else damageTarget(p.target, p.damage);
+                playImpact(p.type, p.x, p.y);
                 projectiles.splice(i, 1);
             }
         }
     }
 
     function draw(ctx, camera) {
-        if (!projectiles.length && !remoteTowerShots.length) return;
+        if (!projectiles.length && !remoteShots.length) return;
         ctx.save();
-        for (const p of [...projectiles, ...remoteTowerShots]) {
-            const sx = p.x - camera.x, sy = p.y - camera.y;
+        for (const p of [...projectiles, ...remoteShots]) {
+            const sx = p.x - camera.x, sy = p.y - camera.y - p.arcOffset;
             if (sx < -30 || sx > GAME_CONFIG.canvas.width + 30 || sy < -30 || sy > GAME_CONFIG.canvas.height + 30) continue;
 
             const cfg = p.config;
@@ -138,8 +158,12 @@ const ProjectileSystem = (function () {
             }
 
             ctx.save(); ctx.translate(sx, sy);
-            if (p.type === 'catapult_stone') {
+            if (cfg.arcHeight) {
                 ctx.fillStyle = cfg.color; ctx.beginPath(); ctx.arc(0, 0, cfg.width/2, 0, Math.PI*2); ctx.fill();
+                if (p.type === 'naval_bomb') {
+                    ctx.fillStyle = cfg.tipColor;
+                    ctx.beginPath(); ctx.arc(-2, -3, 2, 0, Math.PI * 2); ctx.fill();
+                }
             } else {
                 ctx.rotate(p.angle);
                 ctx.strokeStyle = cfg.color; ctx.lineWidth = cfg.width;
@@ -151,23 +175,31 @@ const ProjectileSystem = (function () {
         ctx.restore();
     }
 
-    function serializeTowerShots(canSee) {
-        return projectiles.filter(p => p.alive && p.firingHeight && canSee(p)).slice(0, 256).map(p => ({
-            x: Math.round(p.x), y: Math.round(p.y), vx: p.vx, vy: p.vy, type: p.type,
-            angle: p.angle, height: 22 + (p.firingHeight - 22) * (1 - Math.min(1, p.traveled / p.totalDist))
-        }));
+    function serializeShots(canSee, includeTowerShots) {
+        return projectiles.filter(p => (p.type === 'naval_bomb' || (includeTowerShots && p.firingHeight)) && canSee(p))
+            .slice(0, 256).map(p => ({
+                x: Math.round(p.x), y: Math.round(p.y), vx: p.vx, vy: p.vy, type: p.type,
+                angle: p.angle, height: p.height, arcOffset: p.arcOffset
+            }));
     }
 
-    function showRemoteTowerShots(shots) {
-        remoteTowerShots = shots.filter(shot => PROJECTILE_TYPES[shot.type]).map(shot => ({
-            ...shot, config: PROJECTILE_TYPES[shot.type], trail: [], alive: true
+    function showRemoteShots(shots, impacts) {
+        remoteShots = shots.filter(shot => PROJECTILE_TYPES[shot.type]).map(shot => ({
+            ...shot, arcOffset: shot.arcOffset || 0, config: PROJECTILE_TYPES[shot.type], trail: []
         }));
+        for (const impact of impacts) {
+            if (impact.id <= lastRemoteImpactId) continue;
+            lastRemoteImpactId = impact.id;
+            playImpact('naval_bomb', impact.x, impact.y);
+        }
     }
 
-    return { spawn, update, draw, getProjectileType, serializeTowerShots, showRemoteTowerShots,
+    return { spawn, update, draw, getProjectileType, serializeShots, showRemoteShots,
+        resetRemoteShots: () => { remoteShots = []; lastRemoteImpactId = 0; },
+        serializeNavalImpacts: canSee => navalImpacts.filter(canSee),
         getCount: () => projectiles.length,
         forEachActive: visit => {
             projectiles.forEach(p => { if (p.alive) visit(p); });
-            remoteTowerShots.forEach(visit);
+            remoteShots.forEach(visit);
         } };
 })();

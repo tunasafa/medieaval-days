@@ -47,17 +47,38 @@ function findNearestHostileBuilding(source, maxDistance = Infinity, type = null)
 
 function assignAttackTarget(unit, target) {
     unit.garrisonTargetId = null;
+    unit.embarkTargetId = null;
     unit.autoDefensePost = null;
+    unit.bombardPoint = null;
     unit.state = 'attacking';
     unit.target = target;
     unit.targetPoint = target && target.width && target.height
         ? getCombatCenter(target)
         : undefined;
+    unit.path = null;
+    unit.targetX = unit.targetY = undefined;
+    unit.requestedTargetX = unit.requestedTargetY = undefined;
+    resetAttackPath(unit);
+    unit.attackPathTimer = -Math.random() * 350;
+}
+
+function resetAttackPath(unit) {
     unit.attackPath = null;
-    unit.attackPathTimer = -Math.random() * 700;
+    unit.attackPathGoal = null;
+    unit.attackPathTimer = 0;
     unit.attackPathFailed = false;
     unit.attackPathFailCount = 0;
     unit.attackPathRetryDelay = 0;
+    unit.attackStallMs = 0;
+}
+
+function assignBombardment(unit, x, y) {
+    const { width, height, radius } = GAME_CONFIG.world;
+    if (unit.type !== 'warship' || !isUnitOnBattlefield(unit) || !Number.isFinite(x) || !Number.isFinite(y) ||
+        Math.hypot(x - width / 2, y - height / 2) > radius) return false;
+    assignAttackTarget(unit, null);
+    unit.bombardPoint = { x, y };
+    return true;
 }
 
 function hasGroundLineOfFire(from, to, startHeight = 24) {
@@ -73,18 +94,83 @@ function hasGroundLineOfFire(from, to, startHeight = 24) {
     return true;
 }
 
+function getDefenseRadius(config) {
+    return Math.max(320, config.attackRange + 160);
+}
+
+function canAutoDefend(unit, config) {
+    return config.attackRange > 0 && config.attack > 0 && unit.garrisonTargetId == null && unit.embarkTargetId == null;
+}
+
+function findDefenseTarget(unit, config, post) {
+    const radius = getDefenseRadius(config);
+    const now = gameState.gameTime || 0;
+    const skipped = unit.defenseTargetRetry;
+    if (skipped) {
+        for (const [target, retryAt] of skipped) {
+            if (retryAt <= now || !isUnitOnBattlefield(target)) skipped.delete(target);
+        }
+    }
+
+    let target = null;
+    let bestDistance = radius;
+    let bestIsAttacker = false;
+    for (const enemy of getNearbyUnits(post, radius)) {
+        if (!isUnitOnBattlefield(enemy) || !areHostile(unit, enemy) || skipped?.has(enemy)) continue;
+        if (config.attackRange <= 64 && GAME_CONFIG.units[enemy.type]?.vessel) continue;
+        const distance = getCombatDistance(post, enemy);
+        if (distance > radius || getCombatDistance(unit, enemy) > radius) continue;
+        const isAttacker = enemy.state === 'attacking' && enemy.target?.health > 0 &&
+            getFactionId(unit) === getFactionId(enemy.target);
+        if (target && (isAttacker === bestIsAttacker ? distance >= bestDistance : !isAttacker)) continue;
+        if (!canFactionSeeEntity(unit.player, enemy)) continue;
+        target = enemy;
+        bestDistance = distance;
+        bestIsAttacker = isAttacker;
+    }
+    return target;
+}
+
+function startAutoDefense(unit, config, post) {
+    const target = findDefenseTarget(unit, config, post);
+    if (!target) return false;
+    assignAttackTarget(unit, target);
+    unit.autoDefensePost = post;
+    return true;
+}
+
 function updateIdleDefense(unit, config) {
-    if (unit.state !== 'idle' || !config.attackRange || unit.type === 'villager') return;
-    const now = gameState.gameTime;
+    if (unit.state !== 'idle' || !canAutoDefend(unit, config)) return;
+    const now = gameState.gameTime || 0;
     if (now < (unit.nextDefenseAt || 0)) return;
     unit.nextDefenseAt = now + 240 + unit.id % 80;
-    const ranged = config.attackRange > 64;
-    const target = findNearestHostileUnit(unit, ranged ? config.attackRange : 112, enemy =>
-        (ranged || !!config.vessel === !!GAME_CONFIG.units[enemy.type]?.vessel) &&
-        canFactionSeeEntity(unit.player, enemy) && hasGroundLineOfFire(unit, enemy));
-    if (!target) return;
-    assignAttackTarget(unit, target);
-    unit.autoDefensePost = { x: unit.x, y: unit.y, ranged };
+    startAutoDefense(unit, config, { x: unit.x, y: unit.y });
+}
+
+function finishUnitAttack(unit, config, failed = false) {
+    const post = unit.autoDefensePost;
+    const now = gameState.gameTime || 0;
+    if (failed && unit.target?.health > 0) {
+        unit.defenseTargetRetry ??= new Map();
+        unit.defenseTargetRetry.set(unit.target, now + 4000);
+    }
+    unit.state = 'idle';
+    unit.target = null;
+    unit.targetPoint = undefined;
+    unit.bombardPoint = null;
+    unit.autoDefensePost = null;
+    unit._dirX = unit._dirY = 0;
+    resetAttackPath(unit);
+
+    const origin = post || { x: unit.x, y: unit.y };
+    if (canAutoDefend(unit, config) && startAutoDefense(unit, config, origin)) return;
+    unit.nextDefenseAt = now + 240 + unit.id % 80;
+    if (post && getCombatDistance(post, unit) > 4) {
+        const destination = validateTerrainMovement(unit, post.x, post.y)
+            ? post
+            : findNearestPathableUnitPosition(unit, post.x, post.y, 96);
+        if (destination) setUnitDestination(unit, destination.x, destination.y);
+    }
 }
 
 function selectWaveTarget(enemyTC) {
@@ -139,7 +225,7 @@ function updateEnemyAI(unit, deltaTime = 16) {
     unit.aiThinkElapsed = 0;
     unit.aiThinkInterval = thinkInterval;
 
-    if (unit.state === 'idle' || unit.state === 'patrol') {
+    if ((unit.state === 'idle' || unit.state === 'patrol') && GAME_CONFIG.units[unit.type]?.attackRange > 0) {
         let nearbyTarget = findNearestHostileUnit(unit, 240);
         if (!nearbyTarget) {
             nearbyTarget = findNearestHostileBuilding(unit, 440);

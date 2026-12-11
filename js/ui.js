@@ -155,6 +155,7 @@ function getUnitTooltipHTML(unitType) {
     ];
     if (unitType === 'villager') parts.splice(5, 0, `Carry: ${getUnitCarryCapacity({ type: unitType, player: getLocalPlayerId() })}`);
     if (base.capacity) parts.splice(5, 0, `Capacity: ${base.capacity}`);
+    if (unitType === 'warship') parts.push('Shift + right-click to bombard a point.');
     return parts.join('<br>');
 }
 

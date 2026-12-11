@@ -164,7 +164,9 @@ const GAME_CONFIG = {
             maxHealth: 220,
             attack: 18,
             speed: 1.4,
-            attackRange: 180,
+            attackRange: 640,
+            reloadMs: 2400,
+            blastRadius: 64,
             buildTime: 55,
             vessel: true
         },

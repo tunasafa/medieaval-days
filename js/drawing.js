@@ -1446,7 +1446,8 @@ function drawPlacingBuilding(ctx) {
 
 function drawMinimap() {
     const now = performance.now();
-    if (now - __lastMinimapDrawAt < 120) return;
+    const drawInterval = gameState.input.minimapPointerId == null ? 120 : 32;
+    if (now - __lastMinimapDrawAt < drawInterval) return;
     __lastMinimapDrawAt = now;
     const minimapCanvas = document.getElementById('minimapCanvas');
     const ctx = minimapCanvas.getContext('2d');

@@ -115,17 +115,16 @@
                     <button id="camera-reset-view" type="button" aria-label="Reset camera angle and zoom" title="Reset camera angle and zoom">⊙</button>
                     <button id="camera-turn-right" type="button" aria-label="Rotate right" title="Rotate right (])">↷</button>
                 </div>
-                <div class="minimap">
-                    <div class="minimap-header">
-                        <span>River Valley</span>
-                        <strong>360</strong>
+                <div class="minimap-controls">
+                    <button id="btn-idle-villager" class="idle-villager-button">
+                        <span>Idle</span>
+                        <strong id="idle-villager-count">0</strong>
+                    </button>
+                    <div class="minimap">
+                        <canvas id="minimapCanvas" width="200" height="200" aria-label="Battlefield minimap"
+                            title="Click or drag to move the camera"></canvas>
                     </div>
-                    <canvas id="minimapCanvas" width="200" height="200"></canvas>
                 </div>
-                <button id="btn-idle-villager" class="idle-villager-button">
-                    <span>Idle</span>
-                    <strong id="idle-villager-count">0</strong>
-                </button>
                 <div class="selection-box" id="selectionBox"></div>
                 <div class="notification" id="notification"></div>
                 <div id="wall-placement-hint" class="wall-placement-hint" role="status" hidden></div>

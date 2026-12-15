@@ -273,8 +273,9 @@
             </div>
             <div class="mp-options">
                 <div id="lan-setup" hidden>
-                    <label class="mp-label" for="lan-civilization">Civilization</label>
-                    <select class="mp-input" id="lan-civilization"></select>
+                    <label class="mp-label" for="lan-civilization">Your civilization</label>
+                    <select class="mp-input" id="lan-civilization" aria-describedby="lan-choice-help"></select>
+                    <small id="lan-choice-help">Each player gets a different civilization. Random picks are drawn when the guest joins.</small>
                     <label class="mp-label" for="lan-preset">Rules when hosting</label>
                     <select class="mp-input" id="lan-preset">
                         <option value="standard">Standard · finite resources</option>

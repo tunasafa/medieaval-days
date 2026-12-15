@@ -132,7 +132,10 @@ function leaveCurrentRoom(ws) {
     } else {
         room.clients.delete(info.id);
         if (room.host) send(room.host, { type: 'player-left', playerId: info.id, roomId: info.roomId });
-        if (lanMode) sendLanLobby(room);
+        if (lanMode) {
+            if (!room.started) room.lineup = null;
+            sendLanLobby(room);
+        }
     }
 
     removeEmptyRoom(info.roomId);
@@ -140,12 +143,24 @@ function leaveCurrentRoom(ws) {
     info.role = null;
 }
 
+// Wait for both preferences so a random host never takes the guest's explicit pick.
+function chooseLanLineup(host, guest) {
+    const draw = excluded => {
+        const available = Object.keys(lanRules.civilizations).filter(id => id !== excluded);
+        return available[Math.floor(Math.random() * available.length)];
+    };
+    const player = host === lanRules.randomChoice ? draw(guest) : host;
+    const player2 = guest === lanRules.randomChoice ? draw(player) : guest;
+    return { player, player2 };
+}
+
 function joinRoom(ws, message) {
     const info = clients.get(ws);
     const roomId = sanitizeRoomId(message.roomId);
     const requestedMode = message.mode || 'auto';
     if (lanMode && (message.protocolVersion !== lanRules.protocolVersion ||
-        !Object.hasOwn(lanRules.civilizations, message.civilization) || !['host', 'client'].includes(requestedMode))) {
+        (message.civilization !== lanRules.randomChoice && !lanRules.isCivilization(message.civilization)) ||
+        !['host', 'client'].includes(requestedMode))) {
         send(ws, { type: 'error', message: 'LAN setup mismatch. Reload the game from the host address and choose a civilization.' });
         return;
     }
@@ -162,7 +177,8 @@ function joinRoom(ws, message) {
         info.roomId = roomId;
         info.role = 'host';
         if (lanMode) {
-            info.civilization = message.civilization;
+            room.hostChoice = message.civilization;
+            room.lineup = null;
             room.preset = message.preset === 'sandbox' ? 'sandbox' : 'standard';
             room.started = false;
         }
@@ -186,10 +202,18 @@ function joinRoom(ws, message) {
         send(ws, { type: 'error', message: 'This LAN match has started. Ask the host to open a new room.' });
         return;
     }
+    if (lanMode) {
+        const lineup = chooseLanLineup(room.hostChoice, message.civilization);
+        if (!lanRules.isValidLineup(lineup)) {
+            const name = lanRules.civilizations[room.hostChoice].name;
+            send(ws, { type: 'error', message: `${name} is already taken. Choose another civilization or Random.` });
+            return;
+        }
+        room.lineup = lineup;
+    }
     room.clients.set(info.id, ws);
     info.roomId = roomId;
     info.role = 'client';
-    if (lanMode) info.civilization = message.civilization;
     send(ws, {
         type: 'role-assigned',
         role: 'client',
@@ -207,7 +231,7 @@ function sendLanLobby(room) {
     const guest = room.clients.values().next().value;
     const message = {
         type: 'lan-lobby', preset: room.preset, started: room.started,
-        civilizations: { player: clients.get(room.host)?.civilization, player2: clients.get(guest)?.civilization || null }
+        civilizations: guest ? room.lineup : { player: room.lineup?.player ?? room.hostChoice, player2: null }
     };
     send(room.host, { ...message, addresses: lanAddresses });
     if (guest) send(guest, message);
@@ -216,7 +240,8 @@ function sendLanLobby(room) {
 function startLanMatch(ws) {
     const room = rooms.get(clients.get(ws)?.roomId);
     const guest = room?.clients.values().next().value;
-    if (room?.host !== ws || room.started || guest?.readyState !== WebSocket.OPEN) {
+    if (room?.host !== ws || room.started || guest?.readyState !== WebSocket.OPEN ||
+        !lanRules.isValidLineup(room.lineup)) {
         send(ws, { type: 'error', message: 'Both players must be ready to start the LAN match.' });
         return;
     }

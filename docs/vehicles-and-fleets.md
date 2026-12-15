@@ -246,7 +246,7 @@ Each decoy ties up one reserve for up to 12 s. Copy a real friendly land vehicle
 | Crown vs Night, a crowded lake | Spend a surveyor checking a decoy or keep the Longwatch guided? | A false contact must never reveal fog, occupy a real berth or divert automatic attacks. |
 | Iron vs Sun, a food route under pressure | Protect a transport or race the Coach before the next age? | Compare deliveries and age times against a land-only game. |
 
-**Prototype order.** First test carts, engines and ferries with no optional tools. Next add observers, escorts, paid cargo, recovery, reserves and packing. Add the tool choices and flagships last. Use both banks for all ten pairs and the five mirrors in the [balance plan](civilizations.md#how-to-test-balance). Include a map with no useful water and one where a bridge cuts a route. Give each side an equal resource budget and record orders queued as well as units that actually deploy.
+**Prototype order.** First test carts, engines and ferries with no optional tools. Next add observers, escorts, paid cargo, recovery, reserves and packing. Add the tool choices and flagships last. Use both banks for all ten distinct pairs in the [balance plan](civilizations.md#how-to-test-balance). Include a map with no useful water and one where a bridge cuts a route. Give each side an equal resource budget and record orders queued as well as units that actually deploy.
 
 ### Counting the cost
 

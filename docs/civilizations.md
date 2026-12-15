@@ -1,6 +1,6 @@
 # Five civilizations for Medieval Days
 
-**Design proposal · River Valley · Standard economy.** These rules are for the next gameplay prototype. The current LAN menu still offers Crown Kingdom and Sun Emirate. Iron Host, Night Court and Warlike Clan join them here on equal terms. Sun Emirate has one design whether a human or the computer controls it.
+**Design proposal · River Valley · Standard economy.** All five civilizations are selectable on LAN. The gameplay differences below are proposed for the next prototype. Each civilization has the same design whether a human or the computer controls it.
 
 | Civilization | Pick it if you enjoy… | The decision that defines it | What the opponent can exploit |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@
 | [Night Court](vehicles-and-fleets.md#night-court) | Midnight Bell | The Second Moon | Spend the same four reserves on decoys, stronger attacks or real landings. |
 | [Warlike Clan](vehicles-and-fleets.md#warlike-clan) | Hammerhead | The Foundry | Ship a packed hall or build vehicles on a new bank. |
 
-Everyone wins by destroying the last hostile Town Center while protecting their own. Keep the same starting units, resource nodes, population rules, age costs, common buildings and shared technologies for both seats. Standard starts with 300 food, 250 wood, 125 stone and 100 gold. A civilization belongs to its owner, independent of seat, color or art. Two players can still choose the same one.
+Everyone wins by destroying the last hostile Town Center while protecting their own. Keep the same starting units, resource nodes, population rules, age costs, common buildings and shared technologies for both seats. Standard starts with 300 food, 250 wood, 125 stone and 100 gold. A civilization belongs to its owner, independent of seat, color or art. LAN players can pick manually or choose Random. Each match has two different civilizations.
 
 ## What equal means
 
@@ -247,8 +247,8 @@ These are priorities for an economy-driven rival. Use the same costs, queues, vi
 
 **Today.** Run `node scripts/check-civilizations.js`. It reads both proposals and the game's current configuration. It checks points, the ten comparisons, exclusive costs, each recruit's specialty, the Feudal race and the vehicle and fleet trials. The field numbers assume clear ground, no upgrades and no travel time for projectiles.
 
-**When playable.** Start with Standard resources and equal human rules. Swap starting banks and host seats on the same map, then swap civilizations between players. Use all ten pairings and five mirrors. Repeat on an open route, a ridge crossing and a fortified crossing. Include a naval detour. Separately test scarce gold, no walls and Sandbox. The current computer receives scripted reinforcements and has a lower unit cap, so use it for behavior checks only.
+**When playable.** Start with Standard resources and equal human rules. Swap starting banks and host seats on the same map, then swap civilizations between players. Use all ten distinct pairings. Repeat on an open route, a ridge crossing and a fortified crossing. Include a naval detour. Separately test scarce gold, no walls and Sandbox. The current computer receives scripted reinforcements and has a lower unit cap, so use it for behavior checks only.
 
-Record age times, first exclusive recruit, resources actually delivered by minute ten, population sitting in reserves or beds, time to lose the first production building, and final Town Center loss. Split results by seat, map and Castle choice. Track whether a second hall, vehicle, loading, upgrade or cancelled order can bypass a cost or cap. Check repeated mirror games for a seat advantage first.
+Record age times, first exclusive recruit, resources actually delivered by minute ten, population sitting in reserves or beds, time to lose the first production building, and final Town Center loss. Split results by seat, map and Castle choice. Track whether a second hall, vehicle, loading, upgrade or cancelled order can bypass a cost or cap. Compare repeated games with swapped seats to check for a seat advantage.
 
 **Tuning targets.** Aim for 48–52% overall per civilization with equal weight per opponent and 45–55% per pairing. Treat small samples as leads. Show game counts and uncertainty alongside rates. If one strategy dominates, adjust its price, delay or capacity first. If the advantage appears before Feudal, change the relevant core tradeoff and rerun the table checks. Keep the defining strengths intact.

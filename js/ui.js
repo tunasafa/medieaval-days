@@ -534,10 +534,12 @@ function syncLanLobby() {
     if (!lobby) return;
 
     const { player, player2 } = lobby.civilizations;
-    const host = LAN_RULES.civilizations[player].name;
+    const host = player === LAN_RULES.randomChoice ? 'Random' : LAN_RULES.civilizations[player].name;
     const guest = LAN_RULES.civilizations[player2]?.name || 'Waiting for guest';
     const rules = lobby.preset === 'sandbox' ? 'Sandbox' : 'Standard';
-    document.getElementById('lan-lineup').textContent = `${host} vs. ${guest} · ${rules}`;
+    const hostLabel = Multiplayer.isHost ? `${host} (you)` : host;
+    const guestLabel = Multiplayer.isHost ? guest : `${guest} (you)`;
+    document.getElementById('lan-lineup').textContent = `${hostLabel} vs. ${guestLabel} · ${rules}`;
     if (!share.hidden) {
         const invite = new URL('/', location.origin);
         if (['localhost', '127.0.0.1'].includes(invite.hostname) && lobby.addresses?.length) {
@@ -556,6 +558,7 @@ function setupLanMenu() {
     document.getElementById('btn-mp-join').textContent = 'Join LAN';
     document.getElementById('mp-advanced').hidden = true;
     const selection = document.getElementById('lan-civilization');
+    selection.add(new Option('Random', LAN_RULES.randomChoice));
     for (const [id, civilization] of Object.entries(LAN_RULES.civilizations)) {
         selection.add(new Option(civilization.name, id));
     }

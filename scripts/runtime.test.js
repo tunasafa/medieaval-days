@@ -579,6 +579,96 @@ test('a full production queue never charges resources or grows', () => {
     assert.equal(charges,0);
 });
 
+test('LAN assigns distinct civilizations, preserves manual choices and locks the advertised lineup', () => {
+    const rules = require('../js/lan-rules');
+    const ids = Object.keys(rules.civilizations);
+    assert.deepEqual(Object.values(rules.civilizations).map(c => c.name).sort(),
+        ['Crown Kingdom', 'Iron Host', 'Night Court', 'Sun Emirate', 'Warlike Clan']);
+    const wss = new EventEmitter();
+    const server = Object.assign(new EventEmitter(), { listen() {} });
+    const modules = {
+        http: { createServer: () => server },
+        ws: { WebSocketServer: class { constructor() { return wss; } }, WebSocket: { OPEN: 1 } },
+        './lan-files': { addresses: () => ['127.0.0.1'] },
+        './js/lan-rules': rules
+    };
+    const math = Object.create(Math);
+    const context = load(['server.js'], {
+        require: name => modules[name], process: { argv: ['--lan'], env: {} }, URL, Math: math,
+        setInterval: () => ({ unref() {} }), console: { log() {} }
+    });
+    const socket = () => {
+        const peer = Object.assign(new EventEmitter(), {
+            readyState: 1, bufferedAmount: 0, send(raw) { this.last = JSON.parse(raw); },
+            request(message) { this.emit('message', JSON.stringify(message)); },
+            join(mode, civilization) {
+                this.request({ type: 'join-room', roomId: 'TEST', mode, civilization, protocolVersion: rules.protocolVersion });
+            }
+        });
+        wss.emit('connection', peer);
+        return peer;
+    };
+    const choices = [...ids, rules.randomChoice];
+    for (const hostPick of choices) {
+        for (const guestPick of choices) {
+            const host = socket();
+            const guest = socket();
+            host.join('host', hostPick);
+            assert.deepEqual(host.last.civilizations, { player: hostPick, player2: null });
+            guest.join('client', guestPick);
+            if (hostPick === guestPick && hostPick !== rules.randomChoice) {
+                assert.equal(guest.last.type, 'error');
+                assert.match(guest.last.message, /already taken/);
+                assert.equal(host.last.civilizations.player2, null);
+                host.request({ type: 'start-lan-match' });
+                assert.equal(host.last.type, 'error');
+                guest.join('client', rules.randomChoice);
+            }
+            const lineup = host.last.civilizations;
+            assert.ok(ids.includes(lineup.player) && ids.includes(lineup.player2));
+            assert.notEqual(lineup.player, lineup.player2);
+            if (hostPick !== rules.randomChoice) assert.equal(lineup.player, hostPick);
+            if (guestPick !== rules.randomChoice && guestPick !== hostPick) assert.equal(lineup.player2, guestPick);
+            assert.deepEqual(guest.last.civilizations, lineup);
+            host.request({ type: 'start-lan-match' });
+            for (const peer of [host, guest]) {
+                assert.equal(peer.last.started, true);
+                assert.deepEqual(peer.last.civilizations, lineup);
+            }
+            guest.emit('close');
+            host.emit('close');
+        }
+    }
+
+    // Enumerate all random draws without relying on a statistical sample.
+    const outcomes = new Set();
+    for (let i = 0; i < ids.length; i++) {
+        for (let j = 0; j < ids.length - 1; j++) {
+            const draws = [i / ids.length, j / (ids.length - 1)];
+            math.random = () => draws.shift();
+            const pair = context.chooseLanLineup('random', 'random');
+            assert.ok(rules.isValidLineup(pair));
+            outcomes.add(JSON.stringify(pair));
+        }
+    }
+    assert.equal(outcomes.size, 20);
+    math.random = () => 0;
+    const host = socket();
+    host.join('host', 'random');
+    const first = socket();
+    for (const invalid of ['unknown', ['kingdom'], '__proto__', null]) {
+        first.join('client', invalid);
+        assert.equal(first.last.type, 'error');
+    }
+    first.join('client', 'emirate');
+    assert.equal(host.last.civilizations.player, 'kingdom');
+    first.emit('close');
+    assert.deepEqual(host.last.civilizations, { player: 'random', player2: null });
+    const next = socket();
+    next.join('client', 'kingdom');
+    assert.deepEqual(host.last.civilizations, { player: 'emirate', player2: 'kingdom' });
+});
+
 test('relay drops stale snapshots under pressure, bounds reliable buffers and reclaims dead clients', () => {
     class FakeWSS extends EventEmitter { constructor() { super(); this.clients=new Set(); } }
     const server = new EventEmitter();

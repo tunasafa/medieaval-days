@@ -144,7 +144,7 @@ const Multiplayer = (() => {
     }
 
     function canStartLanMatch() {
-        return lan && _role === 'host' && _connected && !!lanLobby?.civilizations.player2 && !lanLobby.started;
+        return lan && _role === 'host' && _connected && LAN_RULES.isValidLineup(lanLobby?.civilizations) && !lanLobby.started;
     }
 
     function lockLanMatch() {
@@ -157,6 +157,9 @@ const Multiplayer = (() => {
     }
 
     function applyLanLineup(lobby) {
+        if (!lobby?.started || !LAN_RULES.isValidLineup(lobby.civilizations)) {
+            throw new Error('LAN requires two different civilizations.');
+        }
         gameState.matchMode = 'lan';
         gameState.civilizations = { ...lobby.civilizations };
         GAME_CONFIG.world.enemyCount = 1;
@@ -836,7 +839,6 @@ const Multiplayer = (() => {
 
     async function applyGameStart(message) {
         if (lan) {
-            if (!lanLobby?.started || !lanLobby.civilizations.player2) throw new Error('LAN lineup is not ready.');
             applyLanLineup(lanLobby);
         } else {
             gameState.matchMode = 'online';

@@ -9,7 +9,8 @@ const debugPort = Number(process.env.CDP_PORT || 9225);
 const signalPort = Number(process.env.SOAK_SIGNAL_PORT || 9105);
 const duration = Number(process.env.SOAK_SECONDS || 60);
 const lan = process.env.SOAK_LAN === '1';
-const lanGuest = process.env.SOAK_LAN_MIRROR === '1' ? 'emirate' : 'kingdom';
+const lanRules = require('../js/lan-rules');
+const lanHost = process.env.SOAK_LAN_RANDOM === '1' ? lanRules.randomChoice : 'night-court';
 const lanPreset = process.env.SOAK_LAN_SANDBOX === '1' ? 'sandbox' : 'standard';
 const relayOnly = lan || process.env.SOAK_DIRECT !== '1';
 const url = lan ? `http://127.0.0.1:${signalPort}/` : process.env.PERF_URL || 'http://127.0.0.1:8000/';
@@ -84,19 +85,42 @@ async function main() {
             await loaded;
         }
         const [host, guest] = clients;
+        let expectedLineup;
         if (lan) {
+            for (const client of clients) {
+                assert.deepEqual(await evaluate(client,
+                    "Array.from(document.getElementById('lan-civilization').options, option => option.value)"),
+                    [lanRules.randomChoice, ...Object.keys(lanRules.civilizations)]);
+            }
             await evaluate(host, `document.getElementById('btn-menu-mp').click();
                 document.getElementById('mp-room-input').value = 'SOAK';
-                document.getElementById('lan-civilization').value = 'emirate';
+                document.getElementById('lan-civilization').value = '${lanHost}';
                 document.getElementById('lan-preset').value = '${lanPreset}';
                 document.getElementById('btn-mp-host').click()`);
-            await waitFor(host, 'Multiplayer.lanLobby?.civilizations.player === "emirate"');
+            await waitFor(host, `Multiplayer.lanLobby?.civilizations.player === "${lanHost}"`);
             assert(await evaluate(host, 'document.getElementById("btn-mp-start-game").disabled'), 'host waits for the guest');
             assert(await evaluate(host, 'document.getElementById("lan-invite").value.endsWith("?room=SOAK")'), 'invite includes room code');
             assert(await evaluate(guest, 'document.getElementById("mp-modal").classList.contains("open")'), 'invite opens the LAN lobby');
-            await evaluate(guest, `document.getElementById('lan-civilization').value = '${lanGuest}';
+            if (lanHost !== lanRules.randomChoice) {
+                await evaluate(guest, `document.getElementById('lan-civilization').value = '${lanHost}';
+                    document.getElementById('btn-mp-join').click()`);
+                await waitFor(guest, `document.getElementById('mp-status').textContent.includes('already taken') &&
+                    !document.getElementById('btn-mp-join').disabled && !document.getElementById('lan-setup').hidden`);
+                assert.equal(await evaluate(host, 'Multiplayer.canStartLanMatch()'), false);
+            }
+            await evaluate(guest, `document.getElementById('lan-civilization').value = 'random';
                 document.getElementById('btn-mp-join').click()`);
             await waitFor(host, 'Multiplayer.canStartLanMatch()');
+            await waitFor(guest, '!!Multiplayer.lanLobby?.civilizations.player2');
+            expectedLineup = await evaluate(host, 'Multiplayer.lanLobby.civilizations');
+            assert(lanRules.isValidLineup(expectedLineup));
+            if (lanHost !== lanRules.randomChoice) assert.equal(expectedLineup.player, lanHost);
+            assert.deepEqual(await evaluate(guest, 'Multiplayer.lanLobby.civilizations'), expectedLineup);
+            for (const client of clients) {
+                const label = await evaluate(client, 'document.getElementById("lan-lineup").textContent');
+                const own = client === host ? expectedLineup.player : expectedLineup.player2;
+                assert(label.includes(lanRules.civilizations[own].name + ' (you)'), label);
+            }
             await evaluate(host, 'document.getElementById("btn-mp-start-game").click()');
         } else {
             await evaluate(host, `Multiplayer.connect({signalUrl:'ws://127.0.0.1:${signalPort}', roomId:'SOAK', mode:'host'})`);
@@ -112,14 +136,17 @@ async function main() {
         const hostState = await evaluate(host, '({time:gameState.gameTime,over:gameState.gameOver,connected:Multiplayer.connected,network:window.networkStats})');
         assert(joined.owner === 'player2' && joined.time > 0, JSON.stringify({ joined, hostState, errors }));
         if (lan) {
-            const expected = lanPreset === 'standard' ? require('../js/lan-rules').startingResources
+            const expected = lanPreset === 'standard' ? lanRules.startingResources
                 : { food: 999999, wood: 999999, stone: 999999, gold: 999999 };
             for (const client of clients) {
                 const lineup = await evaluate(client, `({ host: getFactionConfig('player'), guest: getFactionConfig('player2'),
                     resources: gameState.resources, guestResources: gameState.p2Resources, towns: getAllBuildings().length,
                     rtcAttempts: window.rtcAttempts })`);
-                assert.equal(lineup.host.assetFolder, 'desert');
-                assert.equal(lineup.guest.name, lanGuest === 'kingdom' ? 'Crown Kingdom' : 'Sun Emirate');
+                assert.deepEqual(await evaluate(client, 'gameState.civilizations'), expectedLineup);
+                for (const [seat, id] of [['host', expectedLineup.player], ['guest', expectedLineup.player2]]) {
+                    assert.equal(lineup[seat].assetFolder, lanRules.civilizations[id].assetFolder);
+                    assert.equal(lineup[seat].name, lanRules.civilizations[id].name);
+                }
                 assert.notEqual(lineup.host.color, lineup.guest.color);
                 if (client === host) assert.deepEqual(lineup.resources, expected);
                 assert.deepEqual(lineup.guestResources, expected);
@@ -294,10 +321,15 @@ async function verifyDefenseTowers(host, guest) {
     await waitFor(host, `findUnitById(${target})?.health <= 91`);
     await evaluate(guest, `selectBuilding(findBuildingById(${tower.id})); document.getElementById('btn-unload-tower').click()`);
     await waitFor(guest, `findBuildingById(${tower.id})?.garrisonCount === 0 && findUnitById(${tower.crewId})?.state !== 'garrisoned'`);
-    await evaluate(host, `gameState.units = gameState.units.filter(u => u.id !== ${target});
+    const clearedAt = await evaluate(host, `gameState.units = gameState.units.filter(u => u.id !== ${target});
         gameState.enemyUnits = gameState.enemyUnits.filter(u => u.id !== ${tower.crewId});
         gameState.enemyBuildings = gameState.enemyBuildings.filter(b => b.id !== ${tower.id});
-        updatePathfindingGrid()`);
+        updatePathfindingGrid();
+        gameState.gameTime`);
+    // Let both vision caches expire after the guest receives the tower removal.
+    // Otherwise the next test can choose a site visible only from the removed tower.
+    await waitFor(guest, `!findBuildingById(${tower.id}) && !findUnitById(${tower.crewId}) &&
+        gameState.gameTime >= ${clearedAt + 250}`);
 }
 
 async function waitFor(client, expression, attempts = 120) {

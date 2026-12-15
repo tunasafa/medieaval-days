@@ -86,9 +86,7 @@ possible future updates:
 
 River Valley launches fully zoomed out at 42° above the ground and 45° to building fronts in browsers with WebGL 2. Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom around the pointer, use the rotation buttons or `[` and `]` to turn, and middle-drag to turn and tilt. The center camera button restores the starting angle and zoom around the current location. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. Land units deploy in front of the building that produces them, with completed training held until a clear spot opens.
 
-The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. The 2D view uses cached terrain chunks and the baked Kingdom sprites.
-
-Regenerate the atlases and portraits with `python3 scripts/bake-kingdom-art.py` using Python 3 and Pillow. The town center entrance uses the existing Forma gatehouse in `assets/models`.
+The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. The five civilizations share the same directional animation system in WebGL and Canvas2D. See [River Valley field art](docs/field-art.md) for the army and fleet previews, measurements, rendering tradeoffs and rebuild steps.
 
 ## Combat
 

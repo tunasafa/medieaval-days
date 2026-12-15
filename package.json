@@ -5,9 +5,11 @@
   "scripts": {
     "server": "node server.js",
     "lan": "node server.js --lan",
-    "test": "node --test scripts/runtime.test.js && node scripts/verify-spawn-fix.js && node scripts/verify-resource-delivery.js",
+    "test": "node --test scripts/runtime.test.js scripts/field.test.js && node scripts/verify-spawn-fix.js && node scripts/verify-resource-delivery.js",
     "test:multiplayer": "node scripts/multiplayer-soak.js",
-    "test:performance": "node scripts/perf-smoke.js"
+    "test:performance": "node scripts/perf-smoke.js",
+    "test:field": "node scripts/check-field.js",
+    "bake:field": "node scripts/bake-field-units.js && node scripts/bake-field-buildings.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

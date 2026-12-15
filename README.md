@@ -38,6 +38,8 @@ there are now different player kinds / faction looks, not only one same kingdom 
 | Night Court | <img width="90" alt="night court town center" src="assets/buildings/gothic_vampiric/townCenter.png" /> | rival ai faction with gothic / vampiric style |
 | Warlike Clan | <img width="90" alt="warlike clan town center" src="assets/buildings/jagged_warlike/townCenter.png" /> | rival ai faction with jagged warlike style |
 
+The [five-civilization design](docs/civilizations.md) proposes distinct production trees, inventions, strengths and weaknesses for each faction. Run `node scripts/check-civilizations.js` to compare their budgets and field performance using the current game stats. These rules are still at the design stage.
+
 latest changes:
 
 - bounded long-match growth (200 units per human player, 120 per computer faction, 20 queued units per building), lighter path searches, and cleanup of dead/offscreen unit sprites

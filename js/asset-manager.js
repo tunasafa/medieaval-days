@@ -43,7 +43,7 @@ class AssetManager {
                 img.src = `${this.basePath}${category}/${name}.${ext}`;
             };
             const extsToTry = category === 'units' ? ['gif'] :
-                category === 'art' && name.startsWith('field/') && !['field/facades','field/grove'].includes(name)
+                category === 'art' && name.startsWith('field/') && name!=='field/grove'
                     ? ['webp'] : ['png'];
             tryLoad(extsToTry);
         });
@@ -108,7 +108,7 @@ class AssetManager {
             if (typeof Multiplayer !== 'undefined' && Multiplayer.isMultiplayer) owners.push('player2');
         }
         const styles = new Set(owners.map(KingdomArt.styleFor));
-        const names = ['valley-ground','field/facades','field/grove'];
+        const names = ['valley-ground','field/architecture','field/grove'];
         for (const style of styles) names.push('field/'+style,'field/'+style+'-buildings');
         await Promise.all(names.map(name=>this.loadAsset('art',name)));
     }

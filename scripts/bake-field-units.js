@@ -80,6 +80,7 @@ function illustrate(style,frameRect) {
     function crest(x,y,size) {
         g.font='bold '+size+'px serif';
         g.textAlign='center'; g.textBaseline='middle';
+        g.strokeStyle=shadow; g.lineWidth=1.1; g.strokeText(symbol,x,y);
         g.fillStyle=trim; g.fillText(symbol,x,y);
     }
     function face(worker,heavy,ranger) {
@@ -89,10 +90,16 @@ function illustrate(style,frameRect) {
         oval(0,0,5.15,5.95,skin);
         if (c>-.3) {
             const a=-s*4;
-            if (clan || iron || sun) path([[a-3,2],[a+3,2],[a+2,6],[a,clan?10:7],[a-2,6]],gradient(hair,a-3,0,6));
+            if (clan || iron || sun) {
+                path([[a-3.8,1],[a-1,3],[a+3.8,1],[a+3,6],[a,clan?10:7],[a-2.5,6]],gradient(hair,a-3,0,6));
+                if (clan) line([a-1,6],[a+1,6],1.2,trim,0);
+            } else line([a-1.6,3.8],[a+.9,3.8],.85,'#8a483b',0);
             for (const d of [-1,1]) {
                 const x = a+d*2.15*Math.max(.45,c);
-                if (Math.abs(x)<4.8) line([x-.8,.5],[x+.6,.75],1.2,ink,0);
+                if (Math.abs(x)<4.8) {
+                    line([x-d,.6],[x+d,0],1.2,ink,0);
+                    line([x-.8,1.65],[x+.75,1.65],.7,'#ffd3a0',0);
+                }
             }
             line([a,1],[a-s,2.4],1.2,helm?steel:skin,.35);
         }
@@ -107,7 +114,9 @@ function illustrate(style,frameRect) {
         if(sun) {
             oval(0,-4,7.2,4.9,worker?cloth:cream);
             for (let k=0;k<2;k++) oval(0,-3+k*1.8,7.7,2.2,k?bright:cream,oak,.5,(k?1:-1)*.19);
-            oval(-s*5,-1,1.65,2.1,trim);
+            oval(-s*5,-1,1.75,2.2,trim,shadow,.5);
+            oval(-s*5,-1,1,1.35,cloth,null);
+            if(heavy) path([[-s*5,-2],[-s*5-1,-9],[-s*5+4,-11],[-s*5+2,-5]],bright,trim,.7);
         } else if (clan) {
             if(heavy) for(const d of [-1,1]) {
                 path([[d*4,-4],[d*9,-6],[d*10,-10],[d*10,-4],[d*6,0]],cream);
@@ -117,11 +126,18 @@ function illustrate(style,frameRect) {
         } else if(hood) {
             path([[-6,4],[-6,-4],[s*4,-10],[6,-4],[6,4],[-s*3,-3]],base);
             path([[-5,3],[-s*3,-3],[5,3]],null,trim,.85);
-            if(night) oval(s*3,-7,1.5,1.6,trim);
+            if(night) {
+                path([[-2,-6],[s*4,-10],[2,-6],[0,-4]],trim,shadow,.65);
+                oval(.7*s,-6,1.1,1.35,bright,null);
+            } else {
+                path([[3,-4],[7,-10],[10,-10],[8,-6]],cream,shadow,.5);
+                line([3,-4],[9,-9],.85,trim,0);
+            }
         } else if (worker && crown) {
             oval(0,-1,8.8,3.5,'#e3ac51');
             oval(0,-4,5.5,3.1,'#e9b957');
             line([-5,-2],[5,-2],1.4,cloth);
+            for(let x=-3;x<=3;x+=2) line([x,-6],[x-1,-3.3],.65,'#a97136',0);
         } else {
             if(heavy || iron) {
                 oval(0,-5,2.4,3.1,trim);
@@ -131,6 +147,8 @@ function illustrate(style,frameRect) {
             if (helm && c>0) {
                 line([-s*4,-1],[-s*4,4],1.8,steel);
                 for(const d of [-1,1]) line([d*4,-.5],[d*4,3],1.4,steel);
+                path([[-4.8,-2],[-4,-4.6],[-1,-5.7]],null,white,.85);
+                line([-s*4,-5.5],[-s*4,-1],.9,trim,.25);
             }
         }
     }
@@ -153,7 +171,10 @@ function illustrate(style,frameRect) {
             const drift=s*(run?12:5);
             path([[-6,-10],[6,-10],[10+drift,13],[drift+3,10],[drift,night?21:15],[drift-8,14]],
                 gradient(cloth,-8,0,16),shadow);
-            line([-4,-7],[drift-5,10],.8,bright,0);
+            for(const fold of [-1,1]) {
+                path([[fold*4,-6],[fold*5+drift*.5,4],[drift+fold*7,12]],null,fold<0?bright:shadow,1.1);
+            }
+            path([[drift-7,11],[drift,night?18:13],[drift+3,8],[drift+9,11]],null,trim,1);
             crest(drift*.4,2,9);
         },-4);
         for(const d of [-1,1]) {
@@ -162,6 +183,12 @@ function illustrate(style,frameRect) {
             limb([d*3.3,hip,0],knee,3.4,2.6,shadow);
             limb(knee,foot,2.85,1.85,heavy?steel:'#784025');
             limb(foot,[foot[0],foot[1]-.55,foot[2]+3.6],2.2,1.9,'#533225',.6);
+            paintAt(knee,()=>{
+                if(heavy) {
+                    path([[-3,-1],[0,-3],[3,-1],[2,1],[0,2.7],[-2,1]],gradient(steel,-3,-1,6),ink,.65);
+                    line([-1,-1],[1,-1.5],.9,white,0);
+                } else line([-2.5,1],[2.5,.4],1.45,worker?oak:cloth,.4);
+            },1);
             const shoulder=[d*width,hip+13,lean];
             const pull=work && ranger, reach=carry || pull || build || pick;
             const extend=d===1 || reach;
@@ -171,10 +198,23 @@ function illustrate(style,frameRect) {
             const elbow=[d*(width+2.8),hip+6+(handY-hip-4)*.52,(handZ-7)*.55+lean];
             limb(shoulder,elbow,3.9,3.2,cloth,1);
             limb(elbow,hand,3.05,2.1,heavy?steel:oak,2);
+            const cuff=hand.map((v,i)=>v*.61+elbow[i]*.39);
+            paintAt(cuff,()=>{
+                const a=point(elbow), b=point(hand);
+                g.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));
+                line([0,-2.5],[0,2.5],1.3,heavy?trim:bright,.38);
+            },3);
             paintAt(hand,()=>oval(0,0,2.6,2.7,worker?skin:'#73462d'),4);
             if(heavy || clan) paintAt(shoulder,()=>{
-                oval(0,0,iron?5.7:4.7,4.55,clan?'#c29863':steel,ink);
-                path([[-4,1],[0,3],[4,1]],null,trim,1.2);
+                if(clan) {
+                    path([[-5,-2],[-2,-5],[4,-4],[6,0],[4,4],[2,2],[0,5],[-3,2],[-5,4]],gradient('#be9464',-4,-3,9),ink);
+                    path([[-4,0],[0,2],[3,0]],null,cream,1);
+                } else {
+                    oval(0,0,iron?5.7:4.7,4.55,steel,ink);
+                    path([[-4,1],[0,3],[4,1]],null,shadow,2.2);
+                    path([[-4,1],[0,3],[4,1]],null,trim,1.15);
+                    line([-3,-1.6],[-.3,-3],1,white,0);
+                }
             },1);
             if (d<0 && (role===1 || role===2)) paintAt(hand,()=>{
                 const r=heavy?9:7;
@@ -182,7 +222,10 @@ function illustrate(style,frameRect) {
                 if(clan || sun) oval(0,0,r,r,cloth,trim,1.6);
                 else path([[-r,-r*.95],[0,-r*1.15],[r,-r*.95],[r*.77,r*.4],[0,r*1.27],[-r*.77,r*.4]],
                     gradient(cloth,-r,0,r*2),trim,1.4);
-                crest(0,-1,12);
+                for(const sign of [-1,1]) for(const y of [-.6,.32]) {
+                    oval(sign*r*.67,y*r,.72,.72,cream,ink,.45);
+                }
+                crest(0,-1,heavy?13:10);
             },c*6);
             if(d<0 || carry || pick) continue;
             const [px,py]=point(hand);
@@ -219,16 +262,31 @@ function illustrate(style,frameRect) {
             path([[-w,-10],[0,-6],[w,-10],[3,-1],[4,drop],[0,drop+2],[-4,drop],[-3,-1]],
                 gradient(cloth,-5,-9,10,5),shadow,.6);
             line([-w,-10],[0,-6],1.5,trim);line([w,-10],[0,-6],1.5,trim);
+            path([[-w+1,drop-2],[0,drop],[w-1,drop-2]],null,trim,1);
+            if(worker || ranger) {
+                line([-w*.85,-9],[w*.67,1],2,'#733e28',.5);
+                oval(-w*.74,3,2.9,3.4,oak,ink,.7);
+                line([-w*.74-2,2],[-w*.74+2,2],.9,trim,0);
+            } else {
+                for (const y of [-4,-1.9]) path([[-w*.75,y-1.1],[0,y+1],[w*.75,y-1.1]],null,heavy?steel:bright,1);
+                oval(0,-5,1.7,1.7,trim,ink,.5);
+                path([[-2,3],[-1,drop-1],[0,drop],[1,drop-1],[2,3]],null,bright,.9);
+            }
             line([-w*.86,1],[w*.86,1],2.7,'#542d21');
             oval(-s*3,1,1.6,1.7,trim);
         });
         if(ranger || carry || worker) paintAt([0,hip+9,-6],()=>{
             if(ranger) {
                 g.rotate(.4); line([0,6],[0,-9],6,oak);
-                for(const x of [-2,1,3]) line([x,-8],[x,-15+x],1.1,trim);
+                for(const x of [-2,1,3]) {
+                    line([x,-8],[x,-15+x],1.1,trim);
+                    line([x,-13+x],[x-.4,-16+x],1.9,cream,.4);
+                }
             } else {
                 oval(0,0,carry?9:6,carry?11:7,carry?'#e1ac68':oak);
+                for(const x of [-3,3]) line([x,-6],[x,5],1.1,'#74462f',.25);
                 line([-5,-2],[5,-2],2,trim);
+                oval(0,-1,1.25,1.35,steel,shadow,.55);
             }
         },-c*5);
         paintAt([0,hip+20,lean+1],()=>face(worker,heavy,ranger),6);
@@ -251,7 +309,12 @@ function illustrate(style,frameRect) {
                     g.rotate(frame*pi/8);
                     for(let i=0;i<4;i++) { g.rotate(pi/4); line([-r+1,0],[r-1,0],1.2,iron?steel:oak,0); }
                     if(iron) oval(0,0,r*.68,r*.68,shadow,steel,1.3);
+                    for(let i=0;i<6;i++) {
+                        g.rotate(pi/3);
+                        oval(r-1,0,.73,.75,cream,ink,.35);
+                    }
                     oval(0,0,2.4,2.4,steel);
+                    oval(0,0,1.12,1.12,oak,shadow,.5);
                 },side*s*8);
             }
             paintAt([0,8,0],()=>{
@@ -259,6 +322,13 @@ function illustrate(style,frameRect) {
                 const w=iron?18:sun?11:13;
                 for(let z=-20;z<20;z+=5) poly([[-w,11,z],[w,11,z],[w,11,z+5],[-w,11,z+5]],
                     gradient(z%2?oak:'#c1843d',20,30,40));
+                for(const z of [-18,18]) {
+                    stroke([-w,12,z],[w,12,z],3,steel);
+                    for(const dx of [-.8,-.4,.4,.8]) {
+                        const [u,v]=point([w*dx,13,z]);
+                        oval(u,v,.85,.85,trim,ink,.45);
+                    }
+                }
                 for(const d of [-1,1]){
                     stroke([d*w,12,-21],[d*w,12,21],2.7,shadow);
                     stroke([d*w,13,-21],[d*w,13,21],1,trim);
@@ -318,6 +388,8 @@ function illustrate(style,frameRect) {
         for(let i=0;i<rail.length;i++){
             const j=(i+1)%rail.length;
             poly([bottom[i],bottom[j],rail[j],rail[i]],gradient(iron?shadow:oak,18,30,44));
+            const stripe=k=>rail[k].map((v,id)=>v*.56+bottom[k][id]*.44);
+            stroke(stripe(i),stripe(j),1.25,cloth);
         }
         poly(rail,gradient('#bb7844',18,30,44),trim,1.6);
         for(const z of [-16,-8,0,8,16]) stroke([-w*.83,8,z],[w*.83,8,z],2.2,oak);
@@ -325,6 +397,7 @@ function illustrate(style,frameRect) {
             if(u*s>0) for(const z of [-12,-4,4,12]){
                 const [x,y]=point([u*w,7,z]);
                 oval(x,y,3,3.8,z%3?bright:cloth,trim,.7);
+                oval(x,y,1.2,1.45,steel,ink,.55);
             }
             if (!big || war) for (const z of (boat?[0]:[-10,1,12])) {
                 const end=[u*(w+9),2+motion*2,z+Math.cos(frame*pi/2)*6];
@@ -370,6 +443,9 @@ function illustrate(style,frameRect) {
             for(const u of [-1,1])stroke([u*9,8,-17],[u*9,17,-17],3.4,steel);
         }
         const mast=(z,h,span)=>{
+            for(const sign of [-1,1]) {
+                stroke([0,h-2,z],[sign*w*.88,8,z+sign*d*.46],.72,'#e1c686');
+            }
             stroke([0,7,z],[0,h+4,z],2.1,oak);
             const [x,y]=point([0,h,z]);
             const a=span*(.52+.48*Math.abs(c));
@@ -397,6 +473,15 @@ function illustrate(style,frameRect) {
                 g.quadraticCurveTo(-a+4+billow,b*.6,-a,0);
             }
             fill(gradient(col,-a,0,a*2,4),ink,1.1);
+            g.save();
+            g.clip();
+            for(const t of [-.73,-.42,.42,.73]) {
+                g.beginPath();
+                g.moveTo(a*t,-6);
+                g.quadraticCurveTo(a*t+billow+2,b*.47,t*a*.84,b+7);
+                fill(null,t<0?'rgba(255,244,204,.42)':'rgba(46,27,42,.35)',1.15);
+            }
+            g.restore();
             if(clan) for(const i of [-.65,-.13,.37])line([i*a+1,1],[i*a+2,b],3.2,cream,0);
             if(iron) for (const i of [.16,.89]) line([-a*.8,i*b],[a*.89,i*b],1.4,shadow,0);
             if(!boat || sun) {

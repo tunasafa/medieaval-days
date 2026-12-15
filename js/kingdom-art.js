@@ -3,7 +3,9 @@ const KingdomArt = (() => {
     const styles = { desert: 'desert', enemy: 'host', gothic_vampiric: 'gothic', jagged_warlike: 'clan' };
     const types = ['villager','militia','warrior','axeman','archer','crossbowman',
         'catapult','ballista','fishingBoat','transportSmall','transportLarge','warship'];
-    const sizes = [75,76,81,81,76,76,123,118,97,119,150,178];
+    // Keep a little space between deployed formations. These are visual
+    // diameters only, independent of collision, weapon range and navigation.
+    const sizes = [87,88,94,94,88,88,134,129,105,129,162,192];
     const buildings = ['town-center','house','barracks','archeryRange','craftery','blacksmith','university','defenseTower','navy'];
     const scenery = {
         wood1:[1,1,351,323], wood2:[370,1,230,323], wood3:[607,1,331,323], wood4:[949,1,303,323],

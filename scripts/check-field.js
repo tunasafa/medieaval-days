@@ -53,7 +53,7 @@ function review(fleet) {
     const offset = .38;
     if (!fleet) Battlefield3D.rotate(offset-.58,-.42);
     GAME_CONFIG.canvas.width = 1780;
-    GAME_CONFIG.canvas.height = fleet?580:770;
+    GAME_CONFIG.canvas.height = fleet?620:966;
     gameState.zoomLevel = zoom;
     gameState.camera.x = x-890/zoom;
     gameState.camera.y = z-GAME_CONFIG.canvas.height/2/zoom;
@@ -74,17 +74,17 @@ function review(fleet) {
         gameState.worldObjects.push({id:id++,type:'decoration',spriteName,x:p.x-h/2,y:p.y-h/2,width:h,height:h});
     }
     if (!fleet) {
-        for(let i=0;i<24;i++) plant('tree'+(i%3+1),i*55-630,-307+Math.sin(i*3)*38,136+i%5*21);
+        for(let i=0;i<24;i++) plant('tree'+(i%3+1),i*55-630,-314+Math.sin(i*3)*38,136+i%5*21);
         for(let i=-2;i<=3;i++) {
             plant('bush'+(Math.abs(i)%4+1),i*233-116,-110,95);
             plant('tree'+(Math.abs(i)%3+1),i*233-116,-154,135);
         }
-        for(let i=0;i<6;i++) plant('bush'+(i%4+1),-586+i*234,373,117);
+        for(let i=0;i<6;i++) plant('bush'+(i%4+1),-586+i*234,453,117);
     }
     owners.forEach((owner,i)=>{
         const dx=(i-2)*233;
         if(!fleet) {
-            const b=entity('barracks',owner,dx,-111);
+            const b=entity('barracks',owner,dx,-81);
             Object.assign(b,{width:250,height:178,x:b.x-125,y:b.y-89});
             gameState.buildings.push(b);
         }
@@ -92,7 +92,7 @@ function review(fleet) {
             ['villager','archer','crossbowman','militia','warrior','axeman','catapult','ballista'];
         types.forEach((type,j)=>{
             const px=dx+(fleet || j>=6 ? j%2*112-56 : (j%3-1)*60);
-            const pz=fleet ? Math.floor(j/2)*211-110+j%2*89 : j<6 ? 62+Math.floor(j/3)*98 : 296;
+            const pz=fleet ? Math.floor(j/2)*211-110+j%2*89 : j<6 ? 108+Math.floor(j/3)*115 : 376;
             const unit=entity(type,owner,px,pz);
             const dir=(fleet ? 1 : j%2===0 ? -1 : 1)*Math.PI/4+offset;
             unit.x-=5*Math.sin(dir);
@@ -105,6 +105,69 @@ function review(fleet) {
     testDraw(600);
     testDraw(1200);
     return document.querySelector('.battlefield-3d').toDataURL('image/webp',.97).split(',')[1];
+}
+
+// Exercise the real grid lengths, gate lifts, overview meshes and the
+// relationship between a deployed figure and a finished wall.
+function district(proof) {
+    const x=12000, z=7950;
+    Battlefield3D.rotate(.26-.58,-.42);
+    gameState.buildings=[];
+    gameState.worldObjects=[];
+    gameState.units=[];
+    let id=1;
+    const entity=(type,dx,dz)=>({id:id++,type,player:'player',health:100,maxHealth:100,x:x+dx,y:z+dz});
+    for (const [type,a,b] of [['town-center',0,-126],['university',430,-268],['barracks',438,-4],
+        ['archeryRange',-460,-39],['house',-378,-247],['house',-556,-247],
+        ['craftery',250,197],['blacksmith',-222,186],['defenseTower',483,196],['defenseTower',-511,172]]) {
+        const {width,height}=getBuildingConfig(type);
+        gameState.buildings.push({...entity(type,a-width/2,b-height/2),width,height});
+    }
+    const wall=(dx,dz,ux,uy,type='cityWall')=>{
+        const n=Math.hypot(ux,uy);
+        const w=wallBox(x+dx,z+dz,WALL_SPACING*n,WALL_DEPTH,ux/n,uy/n);
+        gameState.buildings.push({...entity(type,dx,dz),...w,wallFootprint:w,gateLocked:false});
+    };
+    for (let i=-3;i<=3;i++) wall(i*160,375,1,0,i===0?'largeGate':i===-2?'smallGate':'cityWall');
+    for(const dir of [-1,1]) {
+        wall(dir*640,295,dir,-1);
+        for(let j=0;j<4;j++) wall(dir*720,135-160*j,0,1);
+    }
+    for(let i=0;i<70;i++){
+        const h=110+i%7*14;
+        gameState.worldObjects.push({...entity('decoration',i*24-860,-505+60*Math.sin(i*2.7)),
+            spriteName:'tree'+(i%3+1),width:h,height:h});
+    }
+    for(let i=0;i<19;i++) gameState.worldObjects.push({...entity('decoration',i*76-789,422+56*Math.sin(i)),
+        spriteName:'bush'+(i%4+1),width:89,height:89});
+    for(const dx of [-444,-226,188,406]) {
+        for(let i=-1;i<=1;i++) gameState.units.push(entity(i===0?'warrior':'archer',dx+49*i,486));
+    }
+    const view=zoom=>{
+        GAME_CONFIG.canvas.width=Math.round(1730*zoom);
+        GAME_CONFIG.canvas.height=Math.round(1100*zoom);
+        gameState.zoomLevel=zoom;
+        gameState.camera.x=x-865;
+        gameState.camera.y=z-610;
+    };
+    buildUnitSpatialIndex();
+    view(.5);
+    const far=testDraw(2200);
+    view(1.12);
+    const near=testDraw(2300);
+    const snapshot=()=>document.querySelector('.battlefield-3d').toDataURL('image/webp',.96).split(',')[1];
+    const closed=proof && snapshot();
+    const unit=entity('villager',0,410);
+    gameState.units.push(unit);
+    buildUnitSpatialIndex();
+    testDraw(2520);
+    const open=testDraw(2780);
+    const lifted=proof && snapshot();
+    unit.x-=320;
+    buildUnitSpatialIndex();
+    const other=testDraw(3250);
+    Battlefield3D.rotate(.58-.26,.42);
+    return {far,near,open:open.batches,other:other.batches,closed,lifted};
 }
 
 fieldBrowser(async (client,run)=>{
@@ -162,7 +225,19 @@ fieldBrowser(async (client,run)=>{
         assert.equal(crowd.calls,baseline.calls,'No additional batches for additional soldiers or poses');
         assert.equal(crowd.triangles-baseline.triangles,(600-60)*4,'Each additional sprite and shadow costs four triangles');
         await capture('crowd');
+        const town=await run('('+district.toString()+')('+!!process.env.FIELD_PROOF+')');
+        assert.ok(town.far.triangles<town.near.triangles,'Overview must use lower geometry budgets');
+        assert.equal(town.near.batches['door:kingdom:120'],1);
+        assert.equal(town.near.batches['door:kingdom:84'],1);
+        assert.equal(town.open['door:kingdom:120'],undefined);
+        assert.equal(town.open['door:kingdom:84'],1);
+        assert.equal(town.other['door:kingdom:120'],1);
+        assert.equal(town.other['door:kingdom:84'],undefined);
+        console.log('Fortified town triangles',town.far.triangles,'overview,',town.near.triangles,'close');
         if (process.env.FIELD_PROOF) {
+            for(const view of ['closed','lifted']) {
+                fs.writeFileSync(process.env.FIELD_PROOF+'-'+view+'.webp',Buffer.from(town[view],'base64'));
+            }
             for(const fleet of [false,true]) {
                 const data = await run('('+review.toString()+')('+fleet+')');
                 fs.writeFileSync(process.env.FIELD_PROOF+(fleet?'-fleet.webp':'-army.webp'),Buffer.from(data,'base64'));

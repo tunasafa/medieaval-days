@@ -1,5 +1,5 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { architectureMaterial, bridgeModel, buildingModel, gateModel, wallModel } from './battlefield-models.mjs';
+import { architectureMaterial, bridgeModel, buildingModel, gateModel, wallModel, WALL_HEIGHT, GATE_CLEARANCE } from './battlefield-models.mjs';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 32000);
 const scene = new THREE.Scene();
@@ -106,7 +106,7 @@ function activate(inputCanvas) {
     const sun = new THREE.DirectionalLight(0xffefd5, 1.9);
     sun.position.set(-600, 1250, 550);
     scene.add(sun);
-    modelMaterial = lighting(architectureMaterial(atlas('facades'),windTime));
+    modelMaterial = lighting(architectureMaterial(atlas('architecture'),windTime));
     tiles = RiverValley.patternSet(terrainImage);
     groundPlane = new THREE.PlaneGeometry(RiverValley.chunkSize, RiverValley.chunkSize).rotateX(-Math.PI / 2);
     worldSize.set(GAME_CONFIG.world.width, GAME_CONFIG.world.height);
@@ -405,9 +405,9 @@ function styleFor(entity) {
     return KingdomArt.styleFor(entity.player);
 }
 
-function getBuildingMesh(building, style, teamColor) {
+function getBuildingMesh(building, style, teamColor, distant=false) {
     const groundPlan = getBuildingGroundParts(building) || [{ ...building, name:'hall' }];
-    return buildingModel(building, groundPlan, style, teamColor);
+    return buildingModel(building, groundPlan, style, teamColor, distant);
 }
 
 function drawScenery(now) {
@@ -454,6 +454,9 @@ function drawEntities(now) {
         batch.userData.entities.length = 0;
     }
     drawScenery(now);
+    // Orthographic zoom applies to the whole battlefield. Switching all
+    // instances together keeps each building type in a single visible batch.
+    const distant = gameState.zoomLevel < .64;
     for (const building of getAllBuildings()) {
         if (building.health <= 0 || !canPlayerSeeEntity(building, false)) continue;
         const x = building.x+building.width/2;
@@ -465,11 +468,11 @@ function drawEntities(now) {
         const wall = building.wallFootprint;
         const opening = wall ? getWallOpening(building) : 0;
         const key = wall
-            ? `wall:${style}:${team||''}:${building.type}:${wall.length}:${wall.depth}:${opening}`
-            : `building:${style}:${team||''}:${building.type}:${building.width}:${building.height}`;
+            ? `wall:${style}:${team||''}:${building.type}:${wall.length}:${wall.depth}:${opening}:${distant}`
+            : `building:${style}:${team||''}:${building.type}:${building.width}:${building.height}:${distant}`;
         const height = RiverValley.elevation(x,z);
-        const geometry = () => wall ? wallModel(wall.length,wall.depth,opening,style,team)
-            : getBuildingMesh(building,style,team);
+        const geometry = () => wall ? wallModel(wall.length,wall.depth,opening,style,team,distant)
+            : getBuildingMesh(building,style,team,distant);
         const direction = wall ? -Math.atan2(wall.uy,wall.ux) : 0;
         const modelHeight = submit(key,geometry,building,x,height,z,direction,[1,progress,1]);
         if (opening) {
@@ -480,10 +483,10 @@ function drawEntities(now) {
             gate.lift = THREE.MathUtils.clamp(gate.lift+(open?delta:-delta),0,1);
             gate.now = now;
             gates.set(building,gate);
-            if (gate.lift<1) submit('door:'+style,()=>gateModel(style),building,x,height+gate.lift*54*progress,z,
-                direction,[opening,(1-gate.lift)*54*progress,7]);
+            if (gate.lift<1) submit('door:'+style+':'+opening,()=>gateModel(style,opening),building,
+                x,height+gate.lift*GATE_CLEARANCE*progress,z,direction,[1,(1-gate.lift)*progress,1]);
         }
-        if (wall) shadow(x+12,height,z-7,wall.length*1.29,wall.depth*1.7,direction,1);
+        if (wall) shadow(x+17*progress,height,z-12*progress,wall.length*1.29,wall.depth*2.15,direction,1);
         else for (const part of getBuildingGroundParts(building) || [building]) {
             const drift = Math.min(part.width,part.height)*.25*progress;
             shadow(part.x+part.width/2+drift,height,part.y+part.height/2-drift*.6,
@@ -600,9 +603,9 @@ function drawWallGhost() {
     const sections = preview.sections.length ? preview.sections :
         [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
     sections.forEach(({ footprint: part }, index) => {
-        transform.position.set(part.cx, RiverValley.elevation(part.cx, part.cy) + 10, part.cy);
+        transform.position.set(part.cx, RiverValley.elevation(part.cx, part.cy) + WALL_HEIGHT/2, part.cy);
         transform.rotation.set(0, -Math.atan2(part.uy, part.ux), 0);
-        transform.scale.set(part.length, 20, part.depth);
+        transform.scale.set(part.length, WALL_HEIGHT, part.depth);
         transform.updateMatrix();
         wallGhost.setMatrixAt(index, transform.matrix);
     });

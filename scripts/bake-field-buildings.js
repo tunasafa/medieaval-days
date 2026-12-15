@@ -5,12 +5,42 @@ const fieldBrowser = require('./field-browser');
 
 async function bake() {
     const THREE = await import('/vendor/three/three.module.min.js');
-    const { buildingModel, architectureMaterial } = await import('/js/battlefield-models.mjs');
+    const { buildingModel, architectureMaterial, atlasGrid } = await import('/js/battlefield-models.mjs');
     const scene = new THREE.Scene();
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(384,384);
     const camera = new THREE.OrthographicCamera(-1,1,1,-1,1,5000);
-    const texture = await new THREE.TextureLoader().loadAsync('assets/art/field/facades.png');
+    // Measure the painted seams once, away from the render loop. Extend each
+    // edge into its gutter so that the mip levels don't pick up a neighbour.
+    const {cols, rows, pitch, inset} = atlasGrid;
+    const packed = document.createElement('canvas');
+    packed.width = cols*pitch;
+    packed.height = rows*pitch;
+    const paint = packed.getContext('2d');
+    paint.imageSmoothingQuality = 'high';
+    const n = pitch-2*inset;
+    let panel = 0;
+    async function pack(file,xs,ys) {
+        const img = new Image();
+        img.src = 'assets/art/field/'+file;
+        await img.decode();
+        for (let j=1; j<ys.length; j++) for (let i=1; i<xs.length; i++,panel++) {
+            const x = panel%cols*pitch+inset, y = Math.floor(panel/cols)*pitch+inset;
+            const w = xs[i]-xs[i-1]-12, h = ys[j]-ys[j-1]-12;
+            paint.drawImage(img,xs[i-1]+6,ys[j-1]+6,w,h,x,y,n,n);
+            for (const before of [true,false]) {
+                paint.drawImage(packed,before?x:x+n-1,y,1,n,before?x-inset:x+n,y,inset,n);
+            }
+            for (const before of [true,false]) {
+                paint.drawImage(packed,x-inset,before?y:y+n-1,pitch,1,x-inset,before?y-inset:y+n,pitch,inset);
+            }
+        }
+    }
+    await pack('facades.png',[0,309,538,764,1010,1254],[0,259,503,750,990,1254]);
+    const seams = [0,313,627,941,1254];
+    await pack('details.png',seams,seams);
+    const architecture = packed.toDataURL('image/webp',.94);
+    const texture = await new THREE.TextureLoader().loadAsync(architecture);
     texture.colorSpace = THREE.SRGBColorSpace;
     const material = architectureMaterial(texture);
     const sun = new THREE.DirectionalLight(0xffefd5,1.9);
@@ -20,7 +50,7 @@ async function bake() {
     const atlas = document.createElement('canvas');
     atlas.width = atlas.height = 1152;
     const ctx = atlas.getContext('2d');
-    const sheets = {};
+    const sheets = { architecture:architecture.split(',')[1] };
     for (const style of ['kingdom','desert','host','gothic','clan']) {
         ctx.clearRect(0,0,1152,1152);
         Object.keys(BUILDING_GROUND_PLANS).forEach((type, i) => {
@@ -47,7 +77,7 @@ async function bake() {
             scene.remove(mesh);
             geometry.dispose();
         });
-        sheets[style] = atlas.toDataURL('image/webp',.94).split(',')[1];
+        sheets[style+'-buildings'] = atlas.toDataURL('image/webp',.94).split(',')[1];
     }
     renderer.dispose();
     return sheets;
@@ -65,7 +95,7 @@ fieldBrowser(async (client, run) => {
         const sheets = await run('('+bake.toString()+')()');
         for(const [style,sheet] of Object.entries(sheets)) {
             const data = Buffer.from(sheet,'base64');
-            fs.writeFileSync('assets/art/field/'+style+'-buildings.webp',data);
+            fs.writeFileSync('assets/art/field/'+style+'.webp',data);
             console.log(style,data.length);
         }
     } finally {server.kill();}

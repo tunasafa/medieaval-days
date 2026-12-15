@@ -71,6 +71,7 @@ const ProjectileSystem = (function () {
     function damageTarget(target, damage) {
         if (!isUnitOnBattlefield(target)) return;
         target.health -= damage;
+        if (damage > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);
         if (typeof ParticleSystem !== 'undefined') {
             ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, damage);
         }
@@ -96,7 +97,7 @@ const ProjectileSystem = (function () {
     function playImpact(type, x, y) {
         const impactFn = PROJECTILE_TYPES[type].impactFn;
         if (typeof ParticleSystem !== 'undefined') ParticleSystem[impactFn](x, y);
-        if (typeof SFX === 'undefined') return;
+        if (typeof SFX === 'undefined' || (typeof FogOfWar !== 'undefined' && !FogOfWar.isVisible(x,y))) return;
         if (type === 'arrow' || type === 'bolt') {
             SFX.play('arrow');
         } else {

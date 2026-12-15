@@ -1036,7 +1036,7 @@ function advanceAgeForPlayer(owner = getLocalPlayerId()) {
         }
         resources.food -= 500;
         setAgeForPlayer(owner, 'Feudal Age');
-        showNotification('Advanced to Feudal Age! Axemen, Crossbowmen and Feudal technologies unlocked.');
+        if (owner === getLocalPlayerId()) showNotification('Advanced to Feudal Age! Axemen, Crossbowmen and Feudal technologies unlocked.');
     } else if (currentAge === 'Feudal Age') {
         if (resources.food < 800 || resources.gold < 200) {
             showNotification('Not enough resources (need 800 Food, 200 Gold)!');
@@ -1045,7 +1045,7 @@ function advanceAgeForPlayer(owner = getLocalPlayerId()) {
         resources.food -= 800;
         resources.gold -= 200;
         setAgeForPlayer(owner, 'Castle Age');
-        showNotification('Advanced to Castle Age! Siege weapons and Castle technologies unlocked.');
+        if (owner === getLocalPlayerId()) showNotification('Advanced to Castle Age! Siege weapons and Castle technologies unlocked.');
     } else if (currentAge === 'Castle Age') {
         if (resources.food < 1000 || resources.gold < 800) {
             showNotification('Not enough resources (need 1000 Food, 800 Gold)!');
@@ -1054,11 +1054,12 @@ function advanceAgeForPlayer(owner = getLocalPlayerId()) {
         resources.food -= 1000;
         resources.gold -= 800;
         setAgeForPlayer(owner, 'Imperial Age');
-        showNotification('Advanced to Imperial Age!');
+        if (owner === getLocalPlayerId()) showNotification('Advanced to Imperial Age!');
     } else {
         return false;
     }
 
+    if (typeof SFX !== 'undefined') SFX.signal(owner,'age');
     syncAgeUiForLocalPlayer();
     if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding);
     renderTechTreeModal();
@@ -1109,6 +1110,7 @@ function checkWinConditions() {
 }
 
 function endGame(victory, message) {
+    if (typeof SFX !== 'undefined') SFX.signal(getLocalPlayerId(),victory ? 'victory' : 'defeat');
     gameState.gameOver = true;
     const gameOverDiv = document.getElementById('gameOver');
     const gameOverText = document.getElementById('gameOverText');
@@ -1119,11 +1121,17 @@ function endGame(victory, message) {
     gameOverDiv.style.display = 'flex';
 }
 
-function showNotification(message) {
+let notificationTimer;
+let warningUntil = 0;
+function showNotification(message, urgent = false) {
+    const now = performance.now();
+    if (!urgent && now < warningUntil) return;
+    if (urgent) warningUntil = now+2200;
+    clearTimeout(notificationTimer);
     const notification = document.getElementById('notification');
     notification.textContent = message;
     notification.style.display = 'block';
-    setTimeout(() => {
+    notificationTimer = setTimeout(() => {
         notification.style.display = 'none';
     }, 3000);
 }

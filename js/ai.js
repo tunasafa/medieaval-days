@@ -332,6 +332,9 @@ const AIManager = (function() {
                 }
             });
 
+            if (baseSpawnedCount > 0 && targetBuilding && typeof SFX !== 'undefined') {
+                SFX.signal(targetBuilding.player,'wave');
+            }
             if (baseSpawnedCount > 0 && typeof UI !== 'undefined' && UI.minimapPing) {
                 UI.minimapPing(enemyTC.x, enemyTC.y, getFactionColor(enemyTC));
             }

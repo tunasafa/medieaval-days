@@ -320,6 +320,9 @@ function handleWallPlacementClick(x, y, canvas) {
             x: plan.end.x, y: plan.end.y, workerIds: workers });
     } else if (!placeWallRun(start, plan.end, workers)) {
         showNotification('Select an available villager and try again.');
+        clearWallPlacement(canvas);
+        return;
     }
+    if (typeof SFX !== 'undefined') SFX.speak('build',getBuilderUnitsFromIds(workers,getLocalPlayerId()));
     clearWallPlacement(canvas);
 }

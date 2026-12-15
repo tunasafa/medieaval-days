@@ -22,7 +22,7 @@ async function main() {
         stdio: 'ignore'
     });
     const browser = spawn(browserPath, [
-        '--headless=new', `--remote-debugging-port=${debugPort}`,
+        '--headless=new', '--mute-audio', `--remote-debugging-port=${debugPort}`,
         '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
         '--disable-backgrounding-occluded-windows', '--no-first-run',
         `--user-data-dir=/tmp/medieval-soak-${process.pid}`, 'about:blank'
@@ -60,6 +60,11 @@ async function main() {
                     window.RTCPeerConnection = class { constructor() { window.rtcAttempts++; throw Error('LAN attempted WebRTC'); } };`
                     : relayOnly ? 'window.RTCPeerConnection = undefined;' : ''}
                 let seed = 12345;
+                const makeGain = AudioContext.prototype.createGain;
+                AudioContext.prototype.createGain = function() {
+                    window.gameAudio = this;
+                    return makeGain.call(this);
+                };
                 Math.random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
                 window.networkStats = { snapshots: 0, compact: 0, direct: 0, bytes: 0, largest: 0 };
                 if (window.RTCDataChannel) {
@@ -159,6 +164,7 @@ async function main() {
             assert.deepEqual(startingSites.slice(0, 4), startingSites.slice(4));
             assert.equal(new Set(startingSites.map(site => site[0])).size, 4);
             assert(startingSites.every(site => site[2]), 'starting resources are on flat land');
+            await verifyAudio(host,guest,expectedLineup);
             await verifyDefenseTowers(host, guest);
             await verifyWalls(host, guest);
         } else {
@@ -330,6 +336,42 @@ async function verifyDefenseTowers(host, guest) {
     // Otherwise the next test can choose a site visible only from the removed tower.
     await waitFor(guest, `!findBuildingById(${tower.id}) && !findUnitById(${tower.crewId}) &&
         gameState.gameTime >= ${clearedAt + 250}`);
+}
+
+async function verifyAudio(host,guest,lineup) {
+    for (const [client,army] of [[host,lineup.player],[guest,lineup.player2]]) {
+        // A synthetic DOM .click() doesn't grant Web Audio activation.
+        await client.send('Input.dispatchMouseEvent',{ type:'mousePressed',x:3,y:3,button:'left',clickCount:1 });
+        await client.send('Input.dispatchMouseEvent',{ type:'mouseReleased',x:3,y:3,button:'left',clickCount:1 });
+        await waitFor(client,"window.gameAudio?.state==='running'",35);
+        const initialized = await evaluate(client,`(async()=>{
+            const [sounds,voice] = await SFX.prepare();
+            if (!sounds || !voice) return false;
+            const proto = AudioBufferSourceNode.prototype;
+            window.originalStart = proto.start;
+            window.heard = [];
+            proto.start = function(time,offset,duration) {
+                const bank = this.buffer === voice.buffer ? voice : sounds;
+                const cue = Object.entries(bank.cues).find(([,range])=>range[0]===offset)?.[0];
+                heard.push(cue);
+                return originalStart.call(this,time,offset,duration);
+            };
+            const villager = getAllUnits().find(u=>u.type==='villager' && isLocalPlayerEntity(u));
+            SFX.speak('select',[villager]);
+            return performance.getEntriesByType('resource').some(r=>r.name.endsWith('/audio/${army}.mp3'));
+        })()`);
+        assert.ok(initialized,'Local voice and alert banks decoded for '+army);
+        assert.deepEqual(await evaluate(client,'heard'),['worker.select.0'],army+' villager answered');
+    }
+    await evaluate(host,`for(let i=0;i<50;i++) SFX.underAttack({player:'player2'});
+        SFX.unitTrained({player:'player2',type:'warship'});
+        SFX.unitTrained({player:'player',type:'catapult'});`);
+    await waitFor(guest,"heard.includes('warship')",50);
+    assert.deepEqual(await evaluate(guest,'heard'),['worker.select.0','attack','warship']);
+    assert.deepEqual(await evaluate(host,'heard'),['worker.select.0','catapult']);
+    for (const client of [host,guest]) {
+        await evaluate(client,'AudioBufferSourceNode.prototype.start=originalStart; true');
+    }
 }
 
 async function waitFor(client, expression, attempts = 120) {

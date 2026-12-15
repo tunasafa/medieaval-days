@@ -1432,6 +1432,46 @@ button:active {
     accent-color: var(--gold);
 }
 
+.sound-settings {
+    border-top: 3px double var(--bronze);
+    padding: 10px 18px 18px;
+    color: var(--ink);
+    font-size: 15px;
+}
+
+.sound-row {
+    display: grid;
+    grid-template-columns: 90px minmax(40px, 1fr) 64px;
+    gap: 12px;
+    align-items: center;
+    padding-block: 6px;
+}
+
+.sound-row input {
+    width: 100%;
+    accent-color: var(--bronze);
+}
+
+.sound-row button, .voice-preview select {
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--bronze);
+    padding: 6px;
+    font: inherit;
+    cursor: pointer;
+}
+
+.sound-row button:hover { background: var(--gold); }
+.sound-row button:disabled { opacity: .48; cursor: default; }
+.voice-preview {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
 .game-tooltip {
     position: fixed;
     z-index: 1400;

@@ -66,6 +66,9 @@ function setupEventListeners() {
                         x: worldX,
                         y: worldY
                     });
+                    if (gameState.placingWorkerIds?.length && typeof SFX !== 'undefined') {
+                        SFX.speak('build',getBuilderUnitsFromIds(gameState.placingWorkerIds,getLocalPlayerId()));
+                    }
                     gameState.placingBuilding = null;
                     gameState.placingWorkerIds = [];
                     canvas.classList.remove('placing-building', 'invalid-placement');
@@ -133,6 +136,7 @@ function setupEventListeners() {
                 document.getElementById('building-actions').style.display = 'none';
                 document.getElementById('general-units').style.display = 'block';
                 updateSelectionInfo();
+                if (clickedUnit.isSelected && typeof SFX !== 'undefined') SFX.speak('select',[clickedUnit]);
                 return;
             }
 
@@ -248,9 +252,6 @@ function setupEventListeners() {
                 setTimeout(() => { if (canvasEl) canvasEl.style.cursor = 'default'; }, 150);
             }
         }
-        // Initialize SFX on first user interaction
-        if (typeof SFX !== 'undefined') SFX.ensureContext();
-        if (gameState.selectedUnits.length > 0 && typeof SFX !== 'undefined') SFX.unitCommanded();
         handleRightClick(x, y, view3D()?.entityAt(screenX, screenY), e.shiftKey);
     });
 
@@ -512,6 +513,7 @@ function finishSelection(start, end, isMultiSelect = false) {
     });
 
     updateSelectionInfo();
+    if (gameState.selectedUnits.length && typeof SFX !== 'undefined') SFX.unitSelected();
 }
 
 function hideSelectionBox() {
@@ -546,6 +548,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     if (bombard) {
         const ships = gameState.selectedUnits.filter(unit => unit.type === 'warship' && isLocalPlayerEntity(unit));
         if (ships.length) {
+            if (typeof SFX !== 'undefined') SFX.speak('attack',ships);
             if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
                 Multiplayer.sendCommand({ action: 'BOMBARD', unitIds: ships.map(unit => unit.id), targetX: x, targetY: y });
             } else {
@@ -559,6 +562,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         (picked === building || pointOnBuildingGround(x, y, building)));
     if (tower) {
         const archers = gameState.selectedUnits.filter(canCrewDefenseTower);
+        if (archers.length && typeof SFX !== 'undefined') SFX.speak('move',archers);
         if (!archers.length) showNotification('Select archers or crossbowmen to crew the tower.');
         else if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'GARRISON', buildingId: tower.id, unitIds: archers.map(unit => unit.id) });
         else if (!assignTowerCrew(tower, archers)) showNotification('No crew can reach a free slot at this tower.');
@@ -580,6 +584,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             return;
         }
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
+            if (typeof SFX !== 'undefined') SFX.speak('build',builders);
             Multiplayer.sendCommand({
                 action: 'ASSIGN_BUILDERS',
                 buildingId: constructionTarget.id,
@@ -589,6 +594,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             return;
         }
         const added = assignWorkersToConstruction(constructionTarget, builders);
+        if (added && typeof SFX !== 'undefined') SFX.speak('build',builders);
         const currentWorkers = typeof getConstructionWorkers === 'function'
             ? getConstructionWorkers(constructionTarget).length
             : 0;
@@ -614,6 +620,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     if (clickedTransport) {
         const landUnits = gameState.selectedUnits.filter(u => canEmbark(u));
         if (landUnits.length > 0) {
+            if (typeof SFX !== 'undefined') SFX.speak('move',landUnits);
             if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
                 Multiplayer.sendCommand({
                     action: 'EMBARK',
@@ -664,6 +671,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     );
     const enemyTarget = enemyUnit || enemyBuilding;
     if (enemyTarget) {
+        if (typeof SFX !== 'undefined') SFX.speak('attack');
         // Multiplayer client: send ATTACK command to host
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
             Multiplayer.sendCommand({
@@ -684,6 +692,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         y >= obj.y && y <= obj.y + obj.height
     );
     if (resource) {
+        if (typeof SFX !== 'undefined') SFX.speak(resource.resourceType);
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
             Multiplayer.sendCommand({
                 action: 'GATHER',
@@ -757,6 +766,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             }
         }
     }
+    if (typeof SFX !== 'undefined') SFX.speak('move');
     // Multiplayer client: send MOVE command to host
     if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
         Multiplayer.sendCommand({

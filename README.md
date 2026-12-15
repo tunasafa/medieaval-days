@@ -88,6 +88,10 @@ River Valley launches fully zoomed out at 42° above the ground and 45° to buil
 
 The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. The five civilizations share the same directional animation system in WebGL and Canvas2D. See [River Valley field art](docs/field-art.md) for the army and fleet previews, measurements, rendering tradeoffs and rebuild steps.
 
+## Game audio
+
+[Listen to all five civilizations and six alerts](docs/audio-preview.mp3). In **Options** or the in-game **Settings**, choose a civilization under **Preview voices from** and press **Play** beside **Unit voices**. Effects, alerts and voices have separate volume controls. See [Game audio](docs/audio.md) for the listening guide, event rules and rebuild steps.
+
 ## Combat
 
 In every mode, idle combat units engage visible enemies near their posts and prioritize enemies attacking their faction. They pursue until they can strike, switch targets while threats remain nearby, and return to their posts when the area is clear. Ridges can block direct ranged fire.

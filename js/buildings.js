@@ -352,9 +352,9 @@ function completeConstruction(building) {
     });
 
     if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty();
-    if (typeof SFX !== 'undefined') SFX.buildingPlace();
+    if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
-    else showNotification(`${displayName(building.type)} constructed!`);
+    else if (owner === getLocalPlayerId()) showNotification(`${displayName(building.type)} constructed!`);
     if (gameState.selectedBuilding === building) {
         showBuildingActions(building);
         updateSelectionInfo();
@@ -494,8 +494,8 @@ function placeBuilding(type, x, y, options = {}) {
             tilemap.applyBridgeTerrain(bridge);
         }
         if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
-        if (typeof SFX !== 'undefined') SFX.buildingPlace();
-        showNotification(`Bridge built (${formatCost(bridgeCost)}).`);
+        if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
+        if (owner === getLocalPlayerId()) showNotification(`Bridge built (${formatCost(bridgeCost)}).`);
         return;
     }
     const allUnits = [...gameState.units, ...gameState.enemyUnits];
@@ -574,7 +574,11 @@ function placeBuilding(type, x, y, options = {}) {
         }
     }
     const assigned = assignWorkersToConstruction(building, getBuilderUnitsFromIds(workerIds, owner));
-    if (typeof SFX !== 'undefined') SFX.buildingPlace();
+    if (owner !== getLocalPlayerId()) return;
+    if (typeof SFX !== 'undefined') {
+        SFX.buildingPlace();
+        if (assigned) SFX.speak('build',getBuilderUnitsFromIds(workerIds,owner));
+    }
     showNotification(`${displayName(type)} foundation placed. ${assigned} villager(s) building.`);
 }
 
@@ -916,7 +920,7 @@ function handleBuildingDestruction(building) {
     if (typeof ParticleSystem !== 'undefined') {
         ParticleSystem.emitBuildingRubble(building.x, building.y, building.width, building.height);
     }
-    if (typeof SFX !== 'undefined') SFX.buildingDestroyed();
+    if (typeof SFX !== 'undefined') SFX.signal(building.player,'loss');
     const cfg = getBuildingConfig(building.type);
     const owner = building.player || 'player';
     getAllUnits().forEach(unit => {

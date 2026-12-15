@@ -704,8 +704,8 @@ function updateUnit(unit, deltaTime) {
                 unit.gatheredAmount = (unit.gatheredAmount || 0) + (config.gatherRate || 2.5) * (deltaTime / 1000);
                 if (unit.gatheredAmount >= carryCapacity) {
                     getResourcesForPlayer(unit.player).food += unit.gatheredAmount;
-                    if (typeof SFX !== 'undefined') SFX.resourceDeposit();
-                    showNotification(`+${Math.floor(unit.gatheredAmount)} food (fishing)`);
+                    if (typeof SFX !== 'undefined' && isLocalPlayerEntity(unit)) SFX.resourceDeposit();
+                    if (isLocalPlayerEntity(unit)) showNotification(`+${Math.floor(unit.gatheredAmount)} food (fishing)`);
                     unit.gatheredAmount = 0;
                 }
             } else {
@@ -1174,7 +1174,7 @@ function updateUnit(unit, deltaTime) {
 
                 if (hasProjectile) {
                     ProjectileSystem.spawn(unit, target, attackPoint);
-                    if (typeof SFX !== 'undefined') {
+                    if (typeof SFX !== 'undefined' && canPlayerSeeEntity(unit)) {
                         if (unit.type === 'catapult' || unit.type === 'ballista' || unit.type === 'warship') {
                             SFX.siegeFire();
                         } else {
@@ -1184,10 +1184,11 @@ function updateUnit(unit, deltaTime) {
                     if (bombardPoint) finishUnitAttack(unit, config);
                 } else if (target) {
                     target.health -= config.attack;
+                    if (config.attack > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);
                     if (typeof ParticleSystem !== 'undefined') {
                         ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, config.attack);
                     }
-                    if (typeof SFX !== 'undefined') SFX.swordHit();
+                    if (typeof SFX !== 'undefined' && canPlayerSeeEntity(unit)) SFX.swordHit();
                     if (typeof ParticleSystem !== 'undefined' && !buildingTarget) {
                         ParticleSystem.emitBlood(target.x, target.y);
                     }
@@ -1396,8 +1397,8 @@ function updateUnit(unit, deltaTime) {
             if (unit.gatheredAmount > 0 && unit.gatherType) {
                 const resources = getResourcesForPlayer(unit.player);
                 resources[unit.gatherType] = (resources[unit.gatherType] || 0) + unit.gatheredAmount;
-                if (typeof SFX !== 'undefined') SFX.resourceDeposit();
-                showNotification(`+${Math.floor(unit.gatheredAmount)} ${unit.gatherType}`);
+                if (typeof SFX !== 'undefined' && isLocalPlayerEntity(unit)) SFX.resourceDeposit();
+                if (isLocalPlayerEntity(unit)) showNotification(`+${Math.floor(unit.gatheredAmount)} ${unit.gatherType}`);
             }
             const lastGatherType = unit.gatherType;
             unit.gatheredAmount = 0;
@@ -1556,8 +1557,8 @@ function updateUnit(unit, deltaTime) {
             if (unit.gatheredAmount > 0 && unit.gatherType) {
                 const resources = getResourcesForPlayer(unit.player);
                 resources[unit.gatherType] = (resources[unit.gatherType] || 0) + unit.gatheredAmount;
-                if (typeof SFX !== 'undefined') SFX.resourceDeposit();
-                showNotification(`+${Math.floor(unit.gatheredAmount)} ${unit.gatherType}`);
+                if (typeof SFX !== 'undefined' && isLocalPlayerEntity(unit)) SFX.resourceDeposit();
+                if (isLocalPlayerEntity(unit)) showNotification(`+${Math.floor(unit.gatheredAmount)} ${unit.gatherType}`);
             }
 
             const lastGatherType = unit.gatherType;
@@ -1925,8 +1926,8 @@ function spawnUnit(type, spawnAnchor) {
     if (typeof ParticleSystem !== 'undefined') {
         ParticleSystem.emitUnitTrainEffect(position.x, position.y);
     }
-    if (typeof SFX !== 'undefined') SFX.unitTrained();
-    showNotification(`${type} training complete!`);
+    if (typeof SFX !== 'undefined') SFX.unitTrained(newUnit);
+    if (owner === getLocalPlayerId()) showNotification(`${type} training complete!`);
     return newUnit;
 }
 
@@ -2140,7 +2141,7 @@ function handleUnitDeath(unit) {
         else if (unit.type==='ballista' || unit.type==='catapult') ParticleSystem.emitDust(unit.x,unit.y);
         else ParticleSystem.emitBlood(unit.x, unit.y);
     }
-    if (typeof SFX !== 'undefined') SFX.unitDeath();
+    if (typeof SFX !== 'undefined' && canPlayerSeeEntity(unit)) SFX.unitDeath();
     const container = getUnitContainerForPlayer(unit.player);
     const index = container.indexOf(unit);
     if (index > -1) {

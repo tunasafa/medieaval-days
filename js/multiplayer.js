@@ -843,6 +843,7 @@ const Multiplayer = (() => {
         } else {
             gameState.matchMode = 'online';
         }
+        if (typeof SFX !== 'undefined') SFX.prepare();
         if (typeof assetManager !== 'undefined' && typeof assetManager.preloadGameAssets === 'function') {
             await assetManager.preloadGameAssets();
         }
@@ -943,6 +944,7 @@ const Multiplayer = (() => {
             p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
             p2Upgrades: gameState.p2Upgrades || null,
             p2Modifiers: gameState.p2Modifiers || null,
+            soundEvents: typeof SFX !== 'undefined' ? SFX.guestSounds() : undefined,
             projectileShots: ProjectileSystem.serializeShots(visible, lan),
             navalImpacts: ProjectileSystem.serializeNavalImpacts(visible)
         };
@@ -1041,6 +1043,7 @@ const Multiplayer = (() => {
         if (state.p2CurrentAge) gameState.p2CurrentAge = state.p2CurrentAge;
         if (state.p2Upgrades) gameState.p2Upgrades = state.p2Upgrades;
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
+        if (typeof SFX !== 'undefined') SFX.receive(state.soundEvents);
         ProjectileSystem.showRemoteShots(state.projectileShots || [], state.navalImpacts || []);
         if (state.worldObjects) mergeWorldObjects(state.worldObjects);
         if (state.resourceAmounts) {

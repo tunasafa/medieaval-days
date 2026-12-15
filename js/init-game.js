@@ -2,6 +2,7 @@
 async function initGame() {
     // Preload terrain, shared materials and the armies in this match.
     console.log('Loading game assets...');
+    if (typeof SFX !== 'undefined') SFX.prepare();
     await assetManager.preloadGameAssets();
     console.log('All assets loaded successfully!');
 

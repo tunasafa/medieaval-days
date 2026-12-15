@@ -291,7 +291,8 @@ function completeResearch(research, owner = research?.owner || 'player') {
     if (building && building.activeResearchId === research.id) {
         building.activeResearchId = null;
     }
-    showNotification(`${upgrade.name} researched!`);
+    if (typeof SFX !== 'undefined') SFX.signal(owner,'research');
+    if (owner === getLocalPlayerId()) showNotification(`${upgrade.name} researched!`);
     if (typeof showBuildingActions === 'function' && gameState.selectedBuilding) {
         showBuildingActions(gameState.selectedBuilding);
     }

@@ -259,6 +259,29 @@
                 <span>Edge Scrolling</span>
                 <input type="checkbox" id="setting-edge-scrolling" checked>
             </label>
+            <section class="sound-settings" aria-label="Game audio">
+                <div class="sound-row">
+                    <label for="sound-effects">Effects</label>
+                    <input type="range" min="0" max="100" id="sound-effects">
+                    <button type="button" data-sound-preview="effects" aria-label="Preview effects">Play</button>
+                </div>
+                <div class="sound-row">
+                    <label for="sound-alerts">Alerts</label>
+                    <input type="range" min="0" max="100" id="sound-alerts">
+                    <button type="button" data-sound-preview="alerts" aria-label="Preview alerts">Play</button>
+                </div>
+                <div class="sound-row">
+                    <label for="sound-voices">Unit voices</label>
+                    <input type="range" min="0" max="100" id="sound-voices">
+                    <button type="button" data-sound-preview="voices" aria-label="Preview unit voices">Play</button>
+                </div>
+                <label class="voice-preview">
+                    Preview voices from
+                    <select id="voice-preview">
+                        <option value="">My civilization</option>
+                    </select>
+                </label>
+            </section>
         </div>
     </div>
 

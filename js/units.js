@@ -2136,7 +2136,9 @@ function handleUnitDeath(unit) {
     unit.path = unit.attackPath = unit.returnPath = unit.gatherPath = null;
     unit.target = unit.targetResource = null;
     if (typeof ParticleSystem !== 'undefined') {
-        ParticleSystem.emitBlood(unit.x, unit.y);
+        if (GAME_CONFIG.units[unit.type]?.vessel) ParticleSystem.emitNavalImpact(unit.x,unit.y);
+        else if (unit.type==='ballista' || unit.type==='catapult') ParticleSystem.emitDust(unit.x,unit.y);
+        else ParticleSystem.emitBlood(unit.x, unit.y);
     }
     if (typeof SFX !== 'undefined') SFX.unitDeath();
     const container = getUnitContainerForPlayer(unit.player);

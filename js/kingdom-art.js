@@ -1,127 +1,207 @@
+// Shared atlas layout and animation state for WebGL, the HUD and Canvas2D.
 const KingdomArt = (() => {
-    const frameSize = 40;
-    const objectSize = 96;
-    const unitTypes = [
-        'villager', 'militia', 'warrior', 'axeman', 'archer', 'crossbowman', 'catapult', 'ballista',
-        'fishingBoat', 'transportSmall', 'transportLarge', 'warship'
-    ];
-    const buildings = ['townCenter', 'house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy'];
-    const scenery = [
-        'food1', 'food2', 'food3', 'food4', 'food5', 'wood1', 'wood2', 'wood3', 'wood4',
-        'stone1', 'stone2', 'gold1', 'gold2', 'tree1', 'tree2', 'tree3', 'bush1', 'bush2', 'bush3', 'bush4'
-    ];
-    const unitRows = new Map(unitTypes.map((name, row) => [name, row]));
-    const objects = new Map([...buildings, ...scenery].map((name, index) => [name, index]));
-    const combatTypes = new Set(unitTypes.filter(type => !['fishingBoat', 'transportSmall', 'transportLarge', 'villager'].includes(type)));
-    const unitScale = { catapult: 4, ballista: 4, fishingBoat: 3.3, transportSmall: 3.8, transportLarge: 4.7, warship: 5.2 };
+    const styles = { desert: 'desert', enemy: 'host', gothic_vampiric: 'gothic', jagged_warlike: 'clan' };
+    const types = ['villager','militia','warrior','axeman','archer','crossbowman',
+        'catapult','ballista','fishingBoat','transportSmall','transportLarge','warship'];
+    const sizes = [75,76,81,81,76,76,123,118,97,119,150,178];
+    const buildings = ['town-center','house','barracks','archeryRange','craftery','blacksmith','university','defenseTower','navy'];
+    const scenery = {
+        wood1:[1,1,351,323], wood2:[370,1,230,323], wood3:[607,1,331,323], wood4:[949,1,303,323],
+        food1:[4,359,305,245], food2:[939,355,313,259], food3:[616,334,316,278], food4:[316,340,297,267],
+        stone1:[1,624,313,288], stone2:[324,634,290,274], gold1:[627,636,313,277], gold2:[942,623,310,291],
+        bush1:[2,957,314,250], bush2:[324,939,290,267], bush3:[624,941,300,267], bush4:[946,956,305,250]
+    };
+    Object.assign(scenery, { tree1:scenery.wood1, tree2:scenery.wood2, tree3:scenery.wood3, food5:scenery.bush1 });
+    const portraits = new Map();
+    const actors = new WeakMap();
+    const trees = new WeakMap();
+    const headingStep = Math.PI/4;
+
+    function styleFor(owner) {
+        return styles[getFactionConfig(owner)?.assetFolder] || 'kingdom';
+    }
 
     function image(name) {
-        if (!assetManager.isLoaded('art', name)) return null;
-        const loaded = assetManager.getAsset('art', name);
+        if (!assetManager.isLoaded('art',name)) return null;
+        const loaded = assetManager.getAsset('art',name);
         return loaded.naturalWidth > 0 ? loaded : null;
     }
 
-    function usesKingdomArt(owner) {
-        const civilization = gameState.civilizations?.[owner];
-        return civilization ? civilization === 'kingdom' : owner === 'player';
+    // Also called by the offline costume bake. Keep sheets within 2048 pixels.
+    function frameRect(id,frame,direction) {
+        const mobile = id >= 6;
+        const size = mobile ? 75 : 64;
+        const cols = mobile ? 27 : 32;
+        // The extra twelve worker poses occupy the last three infantry rows.
+        const first = mobile ? (id-6)*5 : id === 0 && frame >= 12 ? 60 : id*12;
+        const index = (first+frame)*8+direction;
+        return [index%cols*size, (mobile?1344:0)+Math.floor(index/cols)*size, size, size];
+    }
+
+    const cells = types.map((type,id)=>Array.from({ length:id===0?24:id>=6?5:12 },(_,frame)=>
+        Array.from({length:8},(_,direction)=>frameRect(id,frame,direction))));
+    function cell(type,frame,direction) {
+        return cells[types.indexOf(type)][frame][direction];
+    }
+
+    function pose(unit, now, yaw = 0) {
+        const x = unit.__renderX ?? unit.x, z = unit.__renderY ?? unit.y;
+        let actor = actors.get(unit);
+        if (!actor) {
+            actor = { x, z, angle:0, moved:-Infinity, beat:-1, state:'', health:unit.health };
+            actors.set(unit, actor);
+        }
+        const dx = x-actor.x, dz = z-actor.z;
+        if (dx*dx+dz*dz > .025) {
+            actor.angle = Math.atan2(dx,dz);
+            actor.moved = now;
+            actor.x = x;
+            actor.z = z;
+        }
+        const state = unit.state;
+        const moving = now-actor.moved < 95;
+        const building = state === 'building', gathering = state === 'gathering';
+        const working = building || gathering || state === 'attacking' || state === 'fishing';
+        const target = state === 'attacking' ? unit.target || unit.targetPoint :
+            gathering ? unit.targetResource : building && unit.buildTargetId && findBuildingById(unit.buildTargetId);
+        if (!moving && target) actor.angle = Math.atan2(target.x+(target.width||0)/2-x,target.y+(target.height||0)/2-z);
+        const cargo = unit.cargo?.length || 0;
+        if (actor.cargo !== undefined && actor.cargo !== cargo) actor.transfer = now;
+        actor.cargo = cargo;
+        if (actor.state==='returning' && state!=='returning' && typeof ParticleSystem !== 'undefined') {
+            ParticleSystem.emitGatherSparkle(x,z,actor.load);
+        }
+        actor.load = unit.gatherType;
+        if (actor.state !== state) {
+            actor.start = now;
+            actor.state = state;
+        }
+        const id = types.indexOf(unit.type);
+        const time = now + (Number(unit.id) % 491 || 0);
+        const reload = GAME_CONFIG.units[unit.type]?.reloadMs || 1000;
+        const attack = unit.lastAttack == null ? now-actor.start : gameState.gameTime-unit.lastAttack;
+        const attacking = state === 'attacking' && !moving;
+        const tempo = attacking ? Math.max(0,attack) % reload / reload * 4 : (now-actor.start)/160;
+        const beat = Math.floor(tempo) % 4;
+        let frame;
+        if (id >= 6) {
+            frame = (working || moving || id>=8) ? Math.floor(time/(moving || working ? 145 : 390))%4 : 0;
+            if (attacking) frame = beat === 0 ? 4 : 0;
+            if ((state==='fishing' && beat===2) || now-actor.transfer<480) frame = 4;
+        } else if (moving) {
+            frame = state==='returning' && id===0 ? 20+Math.floor(time/128)%4 : 2+Math.floor(time/88)%6;
+        } else if (working) {
+            const food = (unit.gatherType || target?.resourceType) === 'food';
+            frame = (id===0 && building ? 12 : id===0 && gathering && food ? 16 : 8) + (attacking ? (beat+2)%4 : beat);
+        } else frame = Math.floor(time/790)%2;
+        if (actor.health > unit.health) actor.hit = now;
+        actor.health = unit.health;
+        actor.impact = !moving && (gathering || building) && beat===2 && actor.beat!==2;
+        actor.beat = beat;
+        actor.moving = moving;
+        actor.frame = frame;
+        actor.direction = (Math.round((yaw-actor.angle)/headingStep)%8+8)%8;
+        actor.rect = cells[id][frame][actor.direction];
+        actor.size = sizes[id];
+        actor.anchor = id>=6 ? 51/80 : 55/64;
+        actor.recoil = Math.max(0,1-(now-(actor.hit ?? -Infinity))/190);
+        if (actor.impact && target && typeof ParticleSystem !== 'undefined') {
+            const px = x+Math.sin(actor.angle)*26, pz = z+Math.cos(actor.angle)*26;
+            if (building) ParticleSystem.emitDust(px,pz);
+            else {
+                ParticleSystem.emitGatherSparkle(px,pz,target.resourceType);
+                const tree = trees.get(target);
+                if (tree) {
+                    tree.cut = now;
+                    tree.heading = actor.angle;
+                }
+            }
+        }
+        return actor;
+    }
+
+    // Work on local observations only. Both simulation ticks and LAN snapshots
+    // change the same resource object. Never serialize visual state or revive a node.
+    function treePose(obj,now) {
+        if (obj.resourceType !== 'wood') return null;
+        let state = trees.get(obj);
+        if (obj.amount > 0) {
+            if (!state || state.fall != null) {
+                state = { cut:-Infinity, angle:0, sign:(obj.id%2 ? -1 : 1) };
+                trees.set(obj,state);
+            }
+            state.seen = now;
+            const elapsed = now-state.cut;
+            state.angle = elapsed < 300 ? Math.sin(elapsed*.031)*.048*(1-elapsed/300) : 0;
+        } else {
+            if (!state || obj.amount !== 0 || now-state.seen>2000) return null;
+            state.fall ??= now;
+            const t = (now-state.fall)/900;
+            if (t >= 1.4) return null;
+            state.angle = state.sign * (Math.PI*.49*Math.min(1,t*t) - (t>1 ? .07*Math.sin((t-1)*25) : 0));
+            if (t>=1 && !state.landed) {
+                state.landed = true;
+                if(typeof ParticleSystem !== 'undefined') {
+                    const heading = state.heading ?? state.sign*Math.PI/2;
+                    ParticleSystem.emitDust(obj.x+obj.width/2+obj.height*.55*Math.sin(heading),
+                        obj.y+obj.height/2+obj.height*.55*Math.cos(heading));
+                }
+            }
+        }
+        return state;
     }
 
     function portrait(type, owner = 'player') {
-        return usesKingdomArt(owner) && unitRows.has(type) ? `assets/art/portraits/${type}.png` : '';
+        const style = styleFor(owner), atlas = image('field/'+style);
+        if (!atlas || !types.includes(type)) return '';
+        const key = style+'/'+type;
+        if (!portraits.has(key)) {
+            const cv = document.createElement('canvas');
+            cv.width = cv.height = 80;
+            cv.getContext('2d').drawImage(atlas,...cell(type,0,7),0,0,80,80);
+            portraits.set(key,cv.toDataURL());
+        }
+        return portraits.get(key);
     }
 
-    function drawObject(ctx, name, x, y, width, height, opacity = 1) {
-        const index = objects.get(name);
-        if (index === undefined) return false;
-        const atlas = image('valley-objects');
-        if (!atlas) return false;
+    function drawObject(ctx,name,x,y,width,height,opacity=1) {
+        const rect = scenery[name], atlas = image('field/grove');
+        if (!rect || !atlas) return false;
         ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.shadowBlur = 0;
+        ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha *= opacity;
-        ctx.drawImage(atlas, index % 6 * objectSize, Math.floor(index / 6) * objectSize, objectSize, objectSize,
-            x, y, width, height);
+        ctx.drawImage(atlas,...rect,x,y,width,height);
         ctx.restore();
         return true;
     }
 
-    function drawBuilding(ctx, type, owner, width, height, opacity = 1) {
-        if (type === 'defenseTower') {
-            ctx.save();
-            ctx.globalAlpha *= opacity;
-            ctx.scale(width / 100, height / 100);
-            ctx.fillStyle = '#514c40';
-            ctx.fillRect(18, 30, 66, 64);
-            ctx.fillStyle = getFactionConfig(owner).assetFolder === 'desert' ? '#c29c65' : '#9a9682';
-            ctx.fillRect(13, 14, 69, 66);
-            ctx.fillStyle = '#292a22';
-            ctx.fillRect(26, 26, 42, 34);
-            ctx.fillRect(44, 66, 12, 14);
-            ctx.fillStyle = getFactionColor(owner);
-            ctx.fillRect(50, 14, 24, 9);
-            ctx.restore();
-            return true;
-        }
-        if (!usesKingdomArt(owner)) return false;
-        if (type !== 'town-center') return drawObject(ctx, type, 0, 0, width, height, opacity);
-        return drawObject(ctx, 'townCenter', width * 0.08, height * 0.08, width * 0.84, height * 0.84, opacity);
-    }
-
-    function isUnit(unit) {
-        return usesKingdomArt(unit.player) && unitRows.has(unit.type);
-    }
-
-    function facing(dx, dy) {
-        return (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8;
-    }
-
-    function frameFor(unit, now) {
-        const x = unit.__renderX ?? unit.x;
-        const y = unit.__renderY ?? unit.y;
-        const dx = x - (unit.__artX ?? x);
-        const dy = y - (unit.__artY ?? y);
-        unit.__artX = x;
-        unit.__artY = y;
-        const moving = dx * dx + dy * dy > 0.02;
-        let frame = 0;
-        if (moving) unit.__artFacing = facing(dx, dy);
-        const phase = typeof unit.id === 'number' ? unit.id % 4 : 0;
-        if (unit.state === 'attacking' && unit.target && combatTypes.has(unit.type)) {
-            const { tx, ty } = computeAttackAim(unit, unit.target, unit.targetPoint);
-            const range = GAME_CONFIG.units[unit.type].attackRange;
-            if (Math.hypot(tx - unit.x, ty - unit.y) <= range + 30) {
-                unit.__artFacing = facing(tx - unit.x, ty - unit.y);
-                frame = 5 + (Math.floor(now / 145) + phase) % 3;
-            }
-        } else if (unit.state === 'fishing' || (!moving && unit.type === 'villager' &&
-                   (unit.state === 'gathering' || unit.state === 'building'))) {
-            const target = unit.targetResource || (unit.buildTargetId && findBuildingById(unit.buildTargetId));
-            if (target) unit.__artFacing = facing(target.x + (target.width || 0) / 2 - unit.x,
-                target.y + (target.height || 0) / 2 - unit.y);
-            frame = 5 + (Math.floor(now / 155) + phase) % 3;
-        }
-        if (!frame && (moving || unit.state === 'moving' || unit.state === 'returning')) {
-            frame = 1 + (Math.floor(now / 105) + phase) % 4;
-        }
-        return frame;
-    }
-
-    function drawUnit(ctx, unit, now) {
-        if (!isUnit(unit)) return false;
-        const atlas = image('kingdom-units');
-        if (!atlas) return false;
-        const frame = frameFor(unit, now);
-        const scale = unitScale[unit.type] || 2.8;
-        const size = frameSize * scale;
-        unit.__spriteDrawWidth = size;
-        unit.__spriteDrawHeight = size;
-        ctx.shadowBlur = 0;
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(atlas, (unit.__artFacing ?? 2) * frameSize,
-            (unitRows.get(unit.type) * 8 + frame) * frameSize, frameSize, frameSize,
-            -20 * scale, -24 * scale, size, size);
+    function drawBuilding(ctx,type,owner,width,height,opacity=1) {
+        const i = buildings.indexOf(type==='townCenter'?'town-center':type);
+        const atlas = image('field/'+styleFor(owner)+'-buildings');
+        if (i<0 || !atlas) return false;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.globalAlpha *= opacity;
+        ctx.drawImage(atlas,i%3*384,Math.floor(i/3)*384,384,384,0,0,width,height);
+        ctx.restore();
         return true;
     }
 
-    return { image, portrait, drawObject, drawBuilding, drawUnit };
+    function drawUnit(ctx,unit,now) {
+        const atlas = image('field/'+styleFor(unit.player));
+        if (!atlas || !types.includes(unit.type)) return false;
+        const { rect,size,anchor,recoil } = pose(unit,now);
+        unit.__spriteDrawWidth = unit.__spriteDrawHeight = size;
+        ctx.shadowBlur = 0;
+        ctx.imageSmoothingEnabled = true;
+        ctx.fillStyle = 'rgba(23,19,14,.32)';
+        ctx.beginPath();
+        ctx.ellipse(3,0,size*.22,size*.11,0,0,Math.PI*2);
+        ctx.fill();
+        ctx.drawImage(atlas,...rect,-size/2,-size*anchor-recoil*4,size,size);
+        return true;
+    }
+    return { image,portrait,drawObject,drawBuilding,drawUnit,styleFor,pose,cell,scenery,treePose,frameRect,types };
 })();
+
+if (typeof module !== 'undefined') module.exports = KingdomArt;

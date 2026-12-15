@@ -1,6 +1,6 @@
 // Game Initialization
 async function initGame() {
-    // Preload all game assets (units as GIF, buildings/resources as PNG)
+    // Preload terrain, shared materials and the armies in this match.
     console.log('Loading game assets...');
     await assetManager.preloadGameAssets();
     console.log('All assets loaded successfully!');
@@ -62,13 +62,6 @@ async function initGame() {
 }
 
 async function drawUIIcons() {
-    // Ensure resource assets are loaded
-    await Promise.all([
-        ensureAssetLoaded('resources', 'food1'),
-        ensureAssetLoaded('resources', 'wood1'),
-        ensureAssetLoaded('resources', 'stone1'),
-        ensureAssetLoaded('resources', 'gold1')
-    ]);
     // Resource icons - fit exactly to 28x28 canvases
     const foodCv = document.querySelector('.resource-icon.food');
     const woodCv = document.querySelector('.resource-icon.wood');

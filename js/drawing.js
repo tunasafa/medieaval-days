@@ -449,17 +449,25 @@ function drawWorldObjects(ctx) {
     const viewH = GAME_CONFIG.canvas.height / zoom;
 
     const valleyArt = typeof RiverValley !== 'undefined' && RiverValley.active() && typeof KingdomArt !== 'undefined';
+    const now = performance.now();
     const terrainDrawsCliffs = valleyArt && KingdomArt.image('valley-ground');
     gameState.worldObjects.forEach(obj => {
         if (obj.variant === 'valley-cliff' && terrainDrawsCliffs) return;
-        if (obj.type === 'resource' && (obj.amount === 0 || obj.amount <= 0)) {
-            return;
-        }
         const drawX = obj.x - gameState.camera.x;
         const drawY = obj.y - gameState.camera.y;
         if (drawX + obj.width < 0 || drawX > viewW ||
             drawY + obj.height < 0 || drawY > viewH) return;
 
+        const tree = valleyArt && KingdomArt.treePose(obj,now);
+        if (obj.type === 'resource' && obj.amount <= 0 && !tree) return;
+        if (tree) {
+            ctx.save();
+            ctx.translate(drawX + obj.width/2,drawY + obj.height);
+            ctx.rotate(-tree.angle);
+            KingdomArt.drawObject(ctx,obj.spriteName,-obj.width/2,-obj.height,obj.width,obj.height);
+            ctx.restore();
+            return;
+        }
         if (valleyArt && obj.spriteName && KingdomArt.drawObject(ctx, obj.spriteName, drawX, drawY, obj.width, obj.height)) return;
 
     if (obj.type === 'resource') {

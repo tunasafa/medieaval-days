@@ -16,7 +16,7 @@ class AssetManager {
             return this.loadPromises.get(assetKey);
         }
 
-    const loadPromise = new Promise((resolve) => {
+        const loadPromise = new Promise((resolve) => {
             const tryLoad = (exts) => {
                 if (!exts || exts.length === 0) {
                     console.warn(`Failed to load asset: ${assetKey} (tried multiple extensions)`);
@@ -30,7 +30,7 @@ class AssetManager {
                 const ext = exts[0];
                 const img = new Image();
 
-        img.onload = () => {
+                img.onload = () => {
                     this.assets.set(assetKey, img);
                     this.loadPromises.delete(assetKey);
                     resolve(img);
@@ -42,7 +42,9 @@ class AssetManager {
 
                 img.src = `${this.basePath}${category}/${name}.${ext}`;
             };
-        const extsToTry = category === 'units' ? ['gif'] : ['png'];
+            const extsToTry = category === 'units' ? ['gif'] :
+                category === 'art' && name.startsWith('field/') && !['field/facades','field/grove'].includes(name)
+                    ? ['webp'] : ['png'];
             tryLoad(extsToTry);
         });
         this.loadPromises.set(assetKey, loadPromise);
@@ -100,300 +102,15 @@ class AssetManager {
     }
 
     async preloadGameAssets() {
-        const assetList = [
-            { category: 'art', name: 'valley-objects' },
-            { category: 'art', name: 'valley-ground' },
-            { category: 'units', name: 'villager/walk/villager_walk_east' },
-            { category: 'units', name: 'villager/walk/villager_walk_southeast' },
-            { category: 'units', name: 'villager/walk/villager_walk_south' },
-            { category: 'units', name: 'villager/walk/villager_walk_southwest' },
-            { category: 'units', name: 'villager/walk/villager_walk_west' },
-            { category: 'units', name: 'villager/walk/villager_walk_northwest' },
-            { category: 'units', name: 'villager/walk/villager_walk_northeast' },
-            { category: 'units', name: 'villager/idle/villager-idle_east' },
-            { category: 'units', name: 'villager/idle/villager-idle_south-east' },
-            { category: 'units', name: 'villager/idle/villager-idle_south' },
-            { category: 'units', name: 'villager/idle/villager-idle_south-west' },
-            { category: 'units', name: 'villager/idle/villager-idle_west' },
-            { category: 'units', name: 'villager/idle/villager-idle_north-west' },
-            { category: 'units', name: 'villager/idle/villager-idle_north' },
-            { category: 'units', name: 'villager/idle/villager-idle_north-east' },
-            { category: 'units', name: 'villager/gather/villager_gathering_east' },
-            { category: 'units', name: 'villager/gather/villager_gathering_south-east' },
-            { category: 'units', name: 'villager/gather/villager_gathering_south' },
-            { category: 'units', name: 'villager/gather/villager_gathering_south-west' },
-            { category: 'units', name: 'villager/gather/villager_gathering_west' },
-            { category: 'units', name: 'villager/gather/villager_gathering_north-west' },
-            { category: 'units', name: 'villager/gather/villager_gathering_north' },
-            { category: 'units', name: 'villager/gather/villager_gathering_north-east' },
-            { category: 'units', name: 'archer/walk/archer_walk_east' },
-            { category: 'units', name: 'archer/walk/archer_walk_southeast' },
-            { category: 'units', name: 'archer/walk/archer_walk_south' },
-            { category: 'units', name: 'archer/walk/archer_walk_southwest' },
-            { category: 'units', name: 'archer/walk/archer_walk_west' },
-            { category: 'units', name: 'archer/walk/archer_walk_northwest' },
-            { category: 'units', name: 'archer/walk/archer_walk_north' },
-            { category: 'units', name: 'archer/walk/archer_walk_northeast' },
-            { category: 'units', name: 'archer/attack/archer_attack_east' },
-            { category: 'units', name: 'archer/attack/archer_attack_southeast' },
-            { category: 'units', name: 'archer/attack/archer_attack_south' },
-            { category: 'units', name: 'archer/attack/archer_attack_southwest' },
-            { category: 'units', name: 'archer/attack/archer_attack_west' },
-            { category: 'units', name: 'archer/attack/archer_attack_northwest' },
-            { category: 'units', name: 'archer/attack/archer_attack_north' },
-            { category: 'units', name: 'archer/attack/archer_attack_northeast' },
-            { category: 'units', name: 'archer/idle/archer_idle_east' },
-            { category: 'units', name: 'archer/idle/archer_idle_southeast' },
-            { category: 'units', name: 'archer/idle/archer_idle_south' },
-            { category: 'units', name: 'archer/idle/archer_idle_southwest' },
-            { category: 'units', name: 'archer/idle/archer_idle_west' },
-            { category: 'units', name: 'archer/idle/archer_idle_northwest' },
-            { category: 'units', name: 'archer/idle/archer_idle_north' },
-            { category: 'units', name: 'archer/idle/archer_idle_northeast' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_east' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_south-east' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_south' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_south-west' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_west' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_north-west' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_north' },
-            { category: 'units', name: 'militia/idle/militia_idle-idle_north-east' },
-            { category: 'units', name: 'militia/walking/militia_walking_east' },
-            { category: 'units', name: 'militia/walking/militia_walking_south-east' },
-            { category: 'units', name: 'militia/walking/militia_walking_south' },
-            { category: 'units', name: 'militia/walking/militia_walking_south-west' },
-            { category: 'units', name: 'militia/walking/militia_walking_west' },
-            { category: 'units', name: 'militia/walking/militia_walking_north-west' },
-            { category: 'units', name: 'militia/walking/militia_walking_north' },
-            { category: 'units', name: 'militia/walking/militia_walking_north-east' },
-            { category: 'units', name: 'militia/attack/militia_attack_east' },
-            { category: 'units', name: 'militia/attack/militia_attack_south-east' },
-            { category: 'units', name: 'militia/attack/militia_attack_south' },
-            { category: 'units', name: 'militia/attack/militia_attack_south-west' },
-            { category: 'units', name: 'militia/attack/militia_attack_west' },
-            { category: 'units', name: 'militia/attack/militia_attack_north-west' },
-            { category: 'units', name: 'militia/attack/militia_attack_north' },
-            { category: 'units', name: 'militia/attack/militia_attack_north-east' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_east' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_southeast' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_south' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_southwest' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_west' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_northwest' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_north' },
-            { category: 'units', name: 'crossbowman/idle/crossbowman_northeast' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_east' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_southeast' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_south' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_southwest' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_west' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_northwest' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_north' },
-            { category: 'units', name: 'crossbowman/walk/crossbowman_northeast' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_east' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_southeast' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_south' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_southwest' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_west' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_northwest' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_north' },
-            { category: 'units', name: 'crossbowman/attack/crossbowman_northeast' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_east' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_south-east' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_south' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_south-west' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_west' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_north-west' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_north' },
-            { category: 'units', name: 'warrior/idle/warrior_idle_north-east' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_east' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_south-east' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_south' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_south-west' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_west' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_north-west' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_north' },
-            { category: 'units', name: 'warrior/walking/warrior_walking_north-east' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_east' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_south-east' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_south' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_south-west' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_west' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_north-west' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_north' },
-            { category: 'units', name: 'warrior/attack/warrior_attack_north-east' },
-            { category: 'units', name: 'ballista/idle/ballista_east' },
-            { category: 'units', name: 'ballista/idle/ballista_southeast' },
-            { category: 'units', name: 'ballista/idle/ballista_south' },
-            { category: 'units', name: 'ballista/idle/ballista_southwest' },
-            { category: 'units', name: 'ballista/idle/ballista_west' },
-            { category: 'units', name: 'ballista/idle/ballista_northwest' },
-            { category: 'units', name: 'ballista/idle/ballista_north' },
-            { category: 'units', name: 'ballista/idle/ballista_northeast' },
-            { category: 'units', name: 'ballista/walk/ballista_east' },
-            { category: 'units', name: 'ballista/walk/ballista_southeast' },
-            { category: 'units', name: 'ballista/walk/ballista_south' },
-            { category: 'units', name: 'ballista/walk/ballista_southwest' },
-            { category: 'units', name: 'ballista/walk/ballista_west' },
-            { category: 'units', name: 'ballista/walk/ballista_northwest' },
-            { category: 'units', name: 'ballista/walk/ballista_north' },
-            { category: 'units', name: 'ballista/walk/ballista_northeast' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_east' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_southeast' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_south' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_southwest' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_west' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_northwest' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_north' },
-            { category: 'units', name: 'ballista/attack/ballista_attack_northeast' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_east' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_southeast' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_south' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_southwest' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_west' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_northwest' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_north' },
-            { category: 'units', name: 'axeman/idle/axeman_idle_northeast' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_east' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_southeast' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_south' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_southwest' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_west' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_northwest' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_north' },
-            { category: 'units', name: 'axeman/walking/axeman_walking_northeast' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_east' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_southeast' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_south' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_southwest' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_west' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_northwest' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_north' },
-            { category: 'units', name: 'axeman/attack/axeman_attack_northeast' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_east' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_southeast' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_south' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_southwest' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_west' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_northwest' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_north' },
-            { category: 'units', name: 'catapult/idle/catapult_idle_northeast' },
-            { category: 'units', name: 'catapult/move/catapult_move_east' },
-            { category: 'units', name: 'catapult/move/catapult_move_southeast' },
-            { category: 'units', name: 'catapult/move/catapult_move_south' },
-            { category: 'units', name: 'catapult/move/catapult_move_southwest' },
-            { category: 'units', name: 'catapult/move/catapult_move_west' },
-            { category: 'units', name: 'catapult/move/catapult_move_northwest' },
-            { category: 'units', name: 'catapult/move/catapult_move_north' },
-            { category: 'units', name: 'catapult/move/catapult_move_northeast' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_east' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_southeast' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_south' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_southwest' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_west' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_northwest' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_north' },
-            { category: 'units', name: 'catapult/attack/catapult_attack_northeast' },
-            { category: 'units', name: 'FishingBoat/fishingboat_east' },
-            { category: 'units', name: 'FishingBoat/fishingboat_southeast' },
-            { category: 'units', name: 'FishingBoat/fishingboat_south' },
-            { category: 'units', name: 'FishingBoat/fishingboat_southwest' },
-            { category: 'units', name: 'FishingBoat/fishingboat_west' },
-            { category: 'units', name: 'FishingBoat/fishingboat_northwest' },
-            { category: 'units', name: 'FishingBoat/fishingboat_north' },
-            { category: 'units', name: 'FishingBoat/fishingboat_northeast' },
-            { category: 'units', name: 'TransportLarge/transport_east' },
-            { category: 'units', name: 'TransportLarge/transport_southeast' },
-            { category: 'units', name: 'TransportLarge/transport_south' },
-            { category: 'units', name: 'TransportLarge/transport_southwest' },
-            { category: 'units', name: 'TransportLarge/transport_west' },
-            { category: 'units', name: 'TransportLarge/transport_northwest' },
-            { category: 'units', name: 'TransportLarge/transport_north' },
-            { category: 'units', name: 'TransportLarge/transport_northeast' },
-            { category: 'units', name: 'warship/warship_east' },
-            { category: 'units', name: 'warship/warship_southeast' },
-            { category: 'units', name: 'warship/warship_south' },
-            { category: 'units', name: 'warship/warship_southwest' },
-            { category: 'units', name: 'warship/warship_west' },
-            { category: 'units', name: 'warship/warship_northwest' },
-            { category: 'units', name: 'warship/warship_north' },
-            { category: 'units', name: 'warship/warship_northeast' },
-            { category: 'textures', name: 'bush1' },
-            { category: 'textures', name: 'bush2' },
-            { category: 'textures', name: 'bush3' },
-            { category: 'textures', name: 'bush4' },
-            { category: 'textures', name: 'tree1' },
-            { category: 'textures', name: 'tree2' },
-            { category: 'textures', name: 'tree3' },
-            { category: 'buildings', name: 'house' },
-            { category: 'buildings', name: 'townCenter' },
-            { category: 'buildings', name: 'barracks' },
-            { category: 'buildings', name: 'archeryRange' },
-            { category: 'buildings', name: 'craftery' },
-            { category: 'buildings', name: 'navy' },
-            { category: 'buildings', name: 'university' },
-            { category: 'resources', name: 'food1' },
-            { category: 'resources', name: 'food2' },
-            { category: 'resources', name: 'food3' },
-            { category: 'resources', name: 'food4' },
-            { category: 'resources', name: 'food5' },
-            { category: 'resources', name: 'wood1' },
-            { category: 'resources', name: 'wood2' },
-            { category: 'resources', name: 'wood3' },
-            { category: 'resources', name: 'wood4' },
-            { category: 'resources', name: 'stone1' },
-            { category: 'resources', name: 'stone2' },
-            { category: 'resources', name: 'gold1' },
-            { category: 'resources', name: 'gold2' }
-        ];
-
-        const selectedEnemyCount = Math.max(1, Math.min(4,
-            GAME_CONFIG.world?.enemyCount ?? ((GAME_CONFIG.world?.numPlayers || 3) - 1)
-        ));
-        const enemyAssetFolders = new Set(
-            (GAME_CONFIG.enemyFactions || [])
-                .slice(0, selectedEnemyCount)
-                .map(faction => faction.assetFolder)
-                .filter(Boolean)
-        );
-        enemyAssetFolders.add('enemy');
-        if (typeof getFactionConfig === 'function') {
-            ['player', 'player2'].forEach(playerId => {
-                const folder = getFactionConfig(playerId)?.assetFolder;
-                if (folder) enemyAssetFolders.add(folder);
-            });
-        } else {
-            enemyAssetFolders.add('desert');
+        const owners = gameState.civilizations ? Object.keys(gameState.civilizations) : [];
+        if (!owners.length) {
+            owners.push('player',...GAME_CONFIG.enemyFactions.slice(0,GAME_CONFIG.world.enemyCount).map(f=>f.id));
+            if (typeof Multiplayer !== 'undefined' && Multiplayer.isMultiplayer) owners.push('player2');
         }
-
-        enemyAssetFolders.forEach(folder => {
-            const buildingNames = folder === 'enemy'
-                ? ['house', 'townCenter', 'barracks', 'archeryRange', 'craftery', 'navy']
-                : ['house', 'townCenter', 'barracks', 'archeryRange', 'craftery', 'navy', 'university'];
-            buildingNames.forEach(name => {
-                assetList.push({ category: 'buildings', name: `${folder}/${name}` });
-            });
-        });
-
-        const enemyUnitPrefixes = [
-            'villager/', 'archer/', 'militia/', 'warrior/', 'axeman/', 'crossbowman/',
-            'ballista/', 'catapult/', 'warship/', 'FishingBoat/', 'TransportLarge/'
-        ];
-        const themedUnitAssets = assetList
-            .filter(asset => asset.category === 'units' && enemyUnitPrefixes.some(prefix => asset.name.startsWith(prefix)))
-            .flatMap(asset => Array.from(enemyAssetFolders).map(folder => ({
-                category: 'units',
-                name: `${folder}/${asset.name}`
-            })));
-        assetList.push(...themedUnitAssets);
-
-        console.log('Loading game assets...');
-        const kingdomAtlas = await this.loadAsset('art', 'kingdom-units');
-        const openingAssets = kingdomAtlas.naturalWidth > 0
-            ? assetList.filter(asset => asset.category !== 'units')
-            : assetList;
-        await this.loadAssets(openingAssets);
-        console.log('All game assets loaded!');
+        const styles = new Set(owners.map(KingdomArt.styleFor));
+        const names = ['valley-ground','field/facades','field/grove'];
+        for (const style of styles) names.push('field/'+style,'field/'+style+'-buildings');
+        await Promise.all(names.map(name=>this.loadAsset('art',name)));
     }
 
     cleanup() {

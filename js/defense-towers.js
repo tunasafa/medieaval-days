@@ -46,6 +46,7 @@ function boardDefenseTower(unit) {
     if (unit._domGif) unit._domGif.remove();
     unit._domGif = null;
     tower.crew.push(unit);
+    if (typeof ParticleSystem !== 'undefined') ParticleSystem.emitDust(doorX,doorY);
     return true;
 }
 
@@ -58,6 +59,7 @@ function releaseDefenseTowerCrew(tower, destroyed = false) {
             unit.x = unit.prevX = exit.x;
             unit.y = unit.prevY = exit.y;
             unit.state = 'idle';
+            if (typeof ParticleSystem !== 'undefined') ParticleSystem.emitDust(exit.x,exit.y);
             unit.nextDefenseAt = (gameState.gameTime || 0) + 500;
         } else if (destroyed) {
             unit.health = 0;

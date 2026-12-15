@@ -10,7 +10,17 @@
 | [Night Court](#night-court) | Keeping the opponent guessing | Field a recruit now or tie up population for a later entrance elsewhere? | Watch the belfries and keep troops together. Its field archers do the least damage. |
 | [Warlike Clan](#warlike-clan) | Moving a camp towards the next breach | Spend banked work on a recruit or move the camp and lose the head start? | Switch crossings. Its troops take the longest to get there. |
 
-Everyone wins by destroying the last hostile Town Center while protecting their own. Keep the same starting units, resource nodes, population rules, age costs, common buildings, ships and technologies for both seats. Standard starts with 300 food, 250 wood, 125 stone and 100 gold. A civilization belongs to its owner, independent of seat, color or art. Two players can still choose the same one.
+**[Vehicles and fleets](vehicles-and-fleets.md)** gives each civilization four land vehicles, four water units and five tools. Its production rules replace the common Craftery and Navy menus in this proposal.
+
+| Civilization | Signature engine | Flagship | What changes across the river |
+| --- | --- | --- | --- |
+| [Crown Kingdom](vehicles-and-fleets.md#crown-kingdom) | Royal Catapult | The Astrolabe | Trade fishing income for vision and guide Longwatch from the water. |
+| [Sun Emirate](vehicles-and-fleets.md#sun-emirate) | Sunwheel | The Golden Souk | Spend food on speed or move the food delivery point itself. |
+| [Iron Host](vehicles-and-fleets.md#iron-host) | Walking Keep | The Long Sabbath | Turn a crossing into a recovery route for veteran troops. |
+| [Night Court](vehicles-and-fleets.md#night-court) | Midnight Bell | The Second Moon | Spend the same four reserves on decoys, stronger attacks or real landings. |
+| [Warlike Clan](vehicles-and-fleets.md#warlike-clan) | Hammerhead | The Foundry | Ship a packed hall or build vehicles on a new bank. |
+
+Everyone wins by destroying the last hostile Town Center while protecting their own. Keep the same starting units, resource nodes, population rules, age costs, common buildings and shared technologies for both seats. Standard starts with 300 food, 250 wood, 125 stone and 100 gold. A civilization belongs to its owner, independent of seat, color or art. Two players can still choose the same one.
 
 ## What equal means
 
@@ -36,7 +46,7 @@ Apply common upgrades first. For example, Fletching makes a Crown Archer deal `(
 
 ### Where the advantage changes hands
 
-A Warrior normally has 60 HP. Iron gets 72 and Sun gets 48. Over the same clear distance, Clan Warriors take 50% longer than Sun Warriors. Once in position, a Clan Catapult takes 10 direct hits to remove a 460 HP wall, against 15 for Crown. Both still need 60 hits against an unupgraded 2,400 HP Town Center.
+A Warrior normally has 60 HP. Iron gets 72 and Sun gets 48. Over the same clear distance, Clan Warriors take 50% longer than Sun Warriors. Once in position, the Clan's Hammerhead takes six hits to remove a 460 HP wall, against 15 for Crown's Royal Catapult. [Starting across the water can reverse the result](vehicles-and-fleets.md#reading-the-battle-rules).
 
 Give each side **one ordinary Warrior** and an undefended wall. Count the walk to attack range plus one second per hit after the first. Over 600 world units the Clan wins in **56.6 s** against Iron's **59.7 s**. Over 3,600 units Iron wins in **98.2 s** against the Clan's **104.7 s**. Their times cross at 1,560 units. That is a reason to relocate the Clan's production even if the player already has enough troops.
 
@@ -44,10 +54,10 @@ The score gives the five jobs equal weight. The exclusive branches below have a 
 
 ## How to read the production trees
 
-- **Dark Age** starts with the five modifiers and the current shared roster. The Town Center trains Villagers. Barracks train Militia and Warriors. The Archery Range trains Archers. Keep the existing Navy options.
-- **Feudal** still unlocks Axemen and Crossbowmen. Villagers can now build their civilization's hall, then its facility. Each completed hall has one queue. Each facility has one queue and a passive function. Research the named tool once at the facility. The tool equips all eligible current and future specialists.
-- **Castle** still opens land siege at the Craftery. Each facility can now build its vehicle. A University and the tool unlock a choice of two inventions. Starting one blocks the other. Completion makes the choice permanent. Losing the University before completion clears the choice under ordinary lost-research rules.
-- **Imperial** opens one final invention at the hall after either Castle choice. It competes with recruitment. Exclusive inventions count once each for normal development speed. No discounts on aging.
+- **Dark Age** starts with the five modifiers. The Town Center trains Villagers. Barracks train Militia and Warriors. The Archery Range trains Archers. The Navy builds the local fisher and ferry.
+- **Feudal** unlocks Axemen, Crossbowmen and the local escort. Villagers can build their civilization's hall, then its facility. A hall can train a cart in place of its next recruit. Each hall and facility has one queue. Research the specialist tool once at the facility to equip current and future specialists. Pick a craft tool at the Blacksmith.
+- **Castle** opens the local field vehicle and engine at the Craftery, the support vehicle at the facility and a travel tool choice at the Blacksmith. A University and the specialist tool unlock a choice of two inventions. Starting one blocks the other. Completion makes the choice permanent. Losing the University before completion clears the choice under ordinary lost-research rules.
+- **Imperial** opens the flagship at the Navy and one final invention at the hall after either Castle choice. It competes with recruitment. Exclusive inventions count once each for normal development speed. No discounts on aging.
 
 | Purchase | Base work | Limits and common stats |
 | --- | ---: | --- |
@@ -56,19 +66,19 @@ The score gives the five jobs equal weight. The exclusive branches below have a 
 | Troop | 35 s | One population. See each training rule for how the work is spent. |
 | Specialist | 25 s | One population, 35 HP, speed 1.5, sight 7 cells. No attack, gathering or construction unless specified. |
 | Tool | 30 s | One research payment per owner. |
-| Vehicle | 50 s | Two per owner, one population each, 120 HP, speed 1, sight 6 unless overridden. Land only, large gates, no attack. |
+| Support vehicle | 50 s | Two per owner, one population each, 120 HP, speed 1, sight 6 unless overridden. Land only, large gates, no attack. |
 | Castle choice | 50 s | One of two inventions per owner. |
 | Imperial invention | 70 s | One research payment per owner. |
 
 | Investment | Food | Wood | Stone | Gold |
 | --- | ---: | ---: | ---: | ---: |
 | One of each Feudal order | 160 | 270 | 80 | 140 |
-| One vehicle | 0 | 120 | 0 | 80 |
+| One support vehicle | 0 | 120 | 0 | 80 |
 | One Castle choice | 100 | 60 | 0 | 90 |
 | One Imperial invention | 150 | 0 | 0 | 200 |
 | Total | 410 | 450 | 80 | 510 |
 
-Count the whole promotion price for Iron and the ordinary hiring price for Sun. These totals exclude shared infrastructure, aging, repeat orders and operating costs.
+This core investment counts the whole promotion price for Iron and the ordinary hiring price for Sun. It excludes shared infrastructure, aging, repeat orders and operating costs. See the [combined budget](vehicles-and-fleets.md#counting-the-cost) for the other vehicles and Blacksmith tools.
 
 Reserve resources and population when an order is accepted. Keep the 20-order queue limit. Hold finished orders if the door is blocked. Count foundations, queued vehicles, passengers and reserves against their respective limits. A lost producer loses its unfinished orders and releases reservations. Completed research survives. Existing facilities keep working if the hall falls. Rebuild the hall to place another facility.
 
@@ -235,7 +245,7 @@ These are priorities for an economy-driven rival. Use the same costs, queues, vi
 
 ## How to test balance
 
-**Today.** Run `node scripts/check-civilizations.js`. It reads the tables above and the game's current configuration. It checks points, the ten comparisons, exclusive costs, each recruit's specialty and the Feudal race. The field numbers assume clear ground, no upgrades and no travel time for projectiles.
+**Today.** Run `node scripts/check-civilizations.js`. It reads both proposals and the game's current configuration. It checks points, the ten comparisons, exclusive costs, each recruit's specialty, the Feudal race and the vehicle and fleet trials. The field numbers assume clear ground, no upgrades and no travel time for projectiles.
 
 **When playable.** Start with Standard resources and equal human rules. Swap starting banks and host seats on the same map, then swap civilizations between players. Use all ten pairings and five mirrors. Repeat on an open route, a ridge crossing and a fortified crossing. Include a naval detour. Separately test scarce gold, no walls and Sandbox. The current computer receives scripted reinforcements and has a lower unit cap, so use it for behavior checks only.
 

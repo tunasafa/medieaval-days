@@ -38,7 +38,7 @@ there are now different player kinds / faction looks, not only one same kingdom 
 | Night Court | <img width="90" alt="night court town center" src="assets/buildings/gothic_vampiric/townCenter.png" /> | rival ai faction with gothic / vampiric style |
 | Warlike Clan | <img width="90" alt="warlike clan town center" src="assets/buildings/jagged_warlike/townCenter.png" /> | rival ai faction with jagged warlike style |
 
-The [five-civilization design](docs/civilizations.md) proposes distinct production trees, inventions, strengths and weaknesses for each faction. Run `node scripts/check-civilizations.js` to compare their budgets and field performance using the current game stats. These rules are still at the design stage.
+The [five-civilization design](docs/civilizations.md) proposes distinct production trees, inventions, strengths and weaknesses for each faction. [Vehicles and fleets](docs/vehicles-and-fleets.md) adds four land vehicles, four ships and five tools per civilization. Run `node scripts/check-civilizations.js` to compare budgets, recruitment, wall and river trials against the current game stats. These rules are still at the design stage.
 
 latest changes:
 

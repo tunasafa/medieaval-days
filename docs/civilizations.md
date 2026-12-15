@@ -88,6 +88,22 @@ These are base stats. Use the peak value in place of its base stat when active, 
 
 One sight cell is 64 world units. Distances below use world units. Movement, boarding or garrisoning resets stationary effects. Identical effects never stack. A staffed building occupies the specialist until released. Use normal exit and destruction rules for occupants.
 
+### A Feudal race with two population spaces
+
+Start the clock with one completed hall and one completed facility each. Deduct their prices from the same Feudal budget. Give each side two free population spaces, clear doors, no research, no prior recruits and no banked work. Queue the combat recruit immediately. In parallel, queue the specialist followed by the tool at the facility. Crown's specialist trains with the recruit, so its facility starts the tool immediately. Night releases its recruit at the Theatre. The usual Feudal speed multiplier is 1.08.
+
+| First combat order | Food | Wood | Gold | Spaces | First fighter (s) | Fighter, specialist and tool (s) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Longwatch and Surveyor | 60 | 50 | 90 | 2 | 52.6 | 52.6 |
+| Dune Runner | 100 | 0 | 20 | 1 | 32.4 | 50.9 |
+| Oathguard from scratch | 80 | 0 | 40 | 1 | 40.5 | 50.9 |
+| Vesper | 80 | 0 | 40 | 1 | 27.0 | 50.9 |
+| Rift Walker | 60 | 0 | 60 | 1 | 36.0 | 50.9 |
+
+The first fighters arrive **25.6 seconds apart**. The complete groups finish **1.7 seconds apart**. This gives Night a window to contest the crossing before Crown can set up. Early preparation changes the order again. Iron can promote an existing Militia in 16.2 s, and Clan can spend 20 saved seconds to train in 15.4 s.
+
+Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and Night can still start. Clan needs 20 more gold. Crown needs another space and 50 more gold, so an ordinary Archer is an alternative once it finds 5 more gold. With only 40 food, 50 wood and 95 gold in the same one-space test, Sun alone can start an exclusive troop by switching contracts.
+
 ## Crown Kingdom
 
 **Hold a sightline.** Open with an Archery Range. Place the first post by timber near a crossing. Moving the surveyor up to the army gives up short deliveries just when more wood would pay for a Craftery.
@@ -134,13 +150,13 @@ One sight cell is 64 world units. Distances below use world units. Movement, boa
 
 | Feudal order | Name | Food | Wood | Stone | Gold | Rule |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| Hall | Oath Hall | 0 | 140 | 60 | 0 | Receives one friendly Militia at its door per promotion. |
+| Hall | Oath Hall | 0 | 140 | 60 | 0 | Accepts a friendly Militia at its door or trains one internally as part of a full promotion. |
 | Facility | Infirmary | 0 | 80 | 20 | 0 | Trains a Chirurgeon. Houses two recovering foot troops. Each restores 1 HP/s after 6 s out of combat. |
 | Troop | Oathguard | 80 | 0 | 0 | 40 | Always has peak HP. Gains 2 attack against units while within 96 of another friendly Oathguard. |
 | Specialist | Chirurgeon | 60 | 0 | 0 | 20 | Restores 1 HP/s to one adjacent foot troop within 64 after both spend 6 s out of combat. Cannot combine with a bed. |
 | Tool | Folding Cot | 20 | 50 | 0 | 80 | A Chirurgeon staffing the Infirmary opens a third bed. |
 
-**Promotion.** The troop row includes the Militia's 60 food, 20 gold and 21 s of work at a Barracks. Charge only 20 food and 20 gold plus 14 s at the Hall. Both jobs use Iron's 0.80 muster rate. Keep the same population slot and percentage of HP. A half-health Militia becomes a 72/144 Oathguard. The recruit must physically arrive and survive. No remote conversion or free heal.
+**Promotion.** From scratch, pay the whole troop row and reserve one space. The Hall performs both stages in one 35 s order. Only the Oathguard leaves. Alternatively, bring a surviving Militia from a Barracks. Its 60 food, 20 gold and 21 s of work are already paid. Charge just 20 food, 20 gold and 14 s at the Hall once it arrives. Both routes use Iron's 0.80 muster rate. A promotion keeps the same population slot and percentage of HP. A half-health Militia becomes a 72/144 Oathguard.
 
 - **Castle vehicle — Litter Cart.** Speed 1.4. Carries two injured foot troops to safety. They cannot act or recover aboard. Use normal transport loss rules.
 - **Castle choice.** *Triage* doubles bed recovery up to half HP, then returns to normal. *Field Medicine* lets a stationary Chirurgeon work at 128 distance instead of 64. One patient at a time.
@@ -160,7 +176,7 @@ One sight cell is 64 world units. Distances below use world units. Movement, boa
 | Specialist | Listener | 40 | 0 | 0 | 40 | Raises a staffed Belfry's sight to 11 cells. In the field, gains sight 10 after standing still for 4 s. |
 | Tool | Bell Rope | 40 | 90 | 0 | 20 | When an enemy enters a staffed Belfry's sight, its next call within 15 s takes 1 s less. Once per Belfry every 30 s. |
 
-**Delayed deployment.** At completion, a paid reserve stays at the Theatre. A completed Belfry calls one to its door after 6 s. The call occupies its queue and shows a warning to opponents who can see that Belfry. Reserve the unit during the call. A blocked exit holds it, a lost Belfry returns it to reserve, and a lost Theatre loses all unreleased reserves. A full reserve forces ordinary release at the Theatre. Deployed units cannot reenter reserve.
+**Delayed deployment.** At completion, a paid reserve stays at the Theatre. Release one at its own door in 2 s or call one to a completed Belfry in 6 s. Either call occupies the destination queue and shows a warning to opponents who can see that building. Reserve the unit during the call. A blocked exit holds it, a lost Belfry returns it to reserve, and a lost Theatre loses all unreleased reserves. A full reserve forces ordinary release at the Theatre. Deployed units cannot reenter reserve.
 
 - **Castle vehicle — Pageant Wagon.** After parking for 8 s, it can call one reserve using the same warning and delay, then must return to the Theatre to renew the privilege. Moving during a call cancels it. Only one wagon can call at a time.
 - **Castle choice.** *Stage Machinery* reduces the Belfry call to 4 s. *Coded Bells* lets a staffed Belfry that sees at least three enemies call two reserves together in 6 s. Reserve both slots and require two clear exits.
@@ -205,9 +221,21 @@ The table gives each side a decision in the same position. It predicts where a f
 | Iron / Clan | Decide whether to defend a wall or give it up to protect the beds. | Switch from the wall to the Infirmary if the line pulls back. |
 | Night / Clan | Leave a Listener near an unpacking site and save a call. | Force a deployment at one Belfry, then move the Pit towards the other. |
 
+## How computer rivals should play
+
+These are priorities for an economy-driven rival. Use the same costs, queues, visibility and deployment rules as a human. Defend a threatened Town Center first. When a specialty is unavailable, the common roster remains useful.
+
+| Rival | Opening priority | Decision during play | Fallback |
+| --- | --- | --- | --- |
+| Crown | Start with Archers and keep two spaces for the first Lodge order. | Move a Surveyor from timber when Longwatch have a clear view of a contested crossing. | If a ridge blocks the shot, reposition. Train single Archers while short on space. |
+| Sun | Put the first Waystation on the longest safe food route. | Use the coin contract when it preserves enough food for the next age and also leaves enough gold to advance. | If a shipment is lost, send villagers home with the next loads until the route is clear. |
+| Iron | Train Militia early and promote in pairs when the front is quiet. | Rotate a guard below 40% HP out when a healthy replacement is in position. | If beds are full, keep the next guard in the field with a Chirurgeon. |
+| Night | Release the first Vesper immediately. Scout a second route for a Belfry. | Keep one reserve while both doors are safe. Call it when an isolated enemy enters sight. | If the Theatre comes under attack, release reserves locally before they are lost. |
+| Clan | Save idle work while scouting the nearest crossing. | Move the Pit when the next site is safe and the expected walking time saved on several recruits exceeds the move and setup time. | If the route is unsafe, spend banked work at home and march together. |
+
 ## How to test balance
 
-**Today.** Run `node scripts/check-civilizations.js`. It reads the tables above and the game's current configuration. It checks each row and column, the ten comparisons, exclusive costs and each recruit's specialty against its shared counterpart. The field numbers assume clear ground, no upgrades and no travel time for projectiles.
+**Today.** Run `node scripts/check-civilizations.js`. It reads the tables above and the game's current configuration. It checks points, the ten comparisons, exclusive costs, each recruit's specialty and the Feudal race. The field numbers assume clear ground, no upgrades and no travel time for projectiles.
 
 **When playable.** Start with Standard resources and equal human rules. Swap starting banks and host seats on the same map, then swap civilizations between players. Use all ten pairings and five mirrors. Repeat on an open route, a ridge crossing and a fortified crossing. Include a naval detour. Separately test scarce gold, no walls and Sandbox. The current computer receives scripted reinforcements and has a lower unit cap, so use it for behavior checks only.
 

@@ -5,7 +5,7 @@ const fieldBrowser = require('./field-browser');
 
 async function bake() {
     const THREE = await import('/vendor/three/three.module.min.js');
-    const { buildingModel, architectureMaterial, atlasGrid } = await import('/js/battlefield-models.mjs');
+    const { buildingModel, wallModel, architectureMaterial, atlasGrid } = await import('/js/battlefield-models.mjs');
     const scene = new THREE.Scene();
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
     renderer.setSize(384,384);
@@ -48,11 +48,12 @@ async function bake() {
     scene.add(sun,new THREE.HemisphereLight(0xfff3e0,0xadc4d4,2.1));
     gameState.waterLayout = 'river-valley';
     const atlas = document.createElement('canvas');
-    atlas.width = atlas.height = 1152;
+    atlas.width = 1152;
+    atlas.height = 1152+192;
     const ctx = atlas.getContext('2d');
     const sheets = { architecture:architecture.split(',')[1] };
     for (const style of ['kingdom','desert','host','gothic','clan']) {
-        ctx.clearRect(0,0,1152,1152);
+        ctx.clearRect(0,0,atlas.width,atlas.height);
         Object.keys(BUILDING_GROUND_PLANS).forEach((type, i) => {
             const b = { ...getBuildingConfig(type), type, x:0, y:0 };
             const geometry = buildingModel(b,getBuildingGroundParts(b),style);
@@ -77,6 +78,23 @@ async function bake() {
             scene.remove(mesh);
             geometry.dispose();
         });
+        // The small last row is calibrated to ground coordinates. Separate
+        // diagonal sections preserve the stone scale in the Canvas fallback.
+        camera.position.set(0,1800,1270);
+        camera.lookAt(0,0,0);
+        camera.left=-120; camera.right=120; camera.top=180; camera.bottom=-60;
+        camera.updateProjectionMatrix();
+        for(const [i,type] of ['cityWall','smallGate','largeGate'].entries()) {
+            for(const diagonal of [false,true]) {
+                const length=WALL_SPACING*(diagonal?Math.SQRT2:1);
+                const mesh=new THREE.Mesh(wallModel(length,WALL_DEPTH,getWallOpening({type}),style),material);
+                scene.add(mesh);
+                renderer.render(scene,camera);
+                ctx.drawImage(renderer.domElement,(i+(diagonal?3:0))*192,1152,192,192);
+                scene.remove(mesh);
+                mesh.geometry.dispose();
+            }
+        }
         sheets[style+'-buildings'] = atlas.toDataURL('image/webp',.94).split(',')[1];
     }
     renderer.dispose();

@@ -672,7 +672,6 @@ body.menu-open .game-container {
 }
 
 #defense-tower-tile[hidden], #city-wall-tile[hidden] { display: none; }
-.tower-icon { font: 40px/46px Georgia, serif; }
 
 .wall-placement-hint {
     position: absolute;

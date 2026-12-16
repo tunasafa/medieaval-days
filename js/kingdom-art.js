@@ -180,11 +180,35 @@ const KingdomArt = (() => {
     function drawBuilding(ctx,type,owner,width,height,opacity=1) {
         const i = buildings.indexOf(type==='townCenter'?'town-center':type);
         const atlas = image('field/'+styleFor(owner)+'-buildings');
-        if (i<0 || !atlas) return false;
+        if (!atlas) return false;
+        if (type==='cityWall') {
+            ctx.drawImage(atlas,24,1188,144,144,0,0,width,height);
+            return true;
+        }
+        if (i<0) return false;
         ctx.save();
         ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha *= opacity;
-        ctx.drawImage(atlas,i%3*384,Math.floor(i/3)*384,384,384,0,0,width,height);
+        const size=Math.max(width,height);
+        ctx.drawImage(atlas,i%3*384,Math.floor(i/3)*384,384,384,(width-size)/2,height-size,size,size);
+        ctx.restore();
+        return true;
+    }
+
+    function drawWall(ctx,building) {
+        const sheet=image('field/'+styleFor(building.player)+'-buildings');
+        if (!sheet) return false;
+        const f=building.wallFootprint;
+        const opening=getWallOpening(building);
+        const column=(f.length>WALL_SPACING+1?3:0)+(opening?building.type==='smallGate'?1:2:0);
+        ctx.save();
+        ctx.translate(f.cx-building.x,f.cy-building.y);
+        ctx.rotate(Math.atan2(f.uy,f.ux)+(f.ux<0 || (f.ux===0 && f.uy<0)?Math.PI:0));
+        if(building.gateLocked && opening) {
+            ctx.fillStyle='#452b20';
+            ctx.fillRect(-opening/2,-55,opening,61);
+        }
+        ctx.drawImage(sheet,column*192,1152,192,192,-120,-180,240,240);
         ctx.restore();
         return true;
     }
@@ -203,7 +227,7 @@ const KingdomArt = (() => {
         ctx.drawImage(atlas,...rect,-size/2,-size*anchor-recoil*4,size,size);
         return true;
     }
-    return { image,portrait,drawObject,drawBuilding,drawUnit,styleFor,pose,cell,scenery,treePose,frameRect,types };
+    return { image,portrait,drawObject,drawBuilding,drawWall,drawUnit,styleFor,pose,cell,scenery,treePose,frameRect,types };
 })();
 
 if (typeof module !== 'undefined') module.exports = KingdomArt;

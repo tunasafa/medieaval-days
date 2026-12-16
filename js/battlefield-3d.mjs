@@ -489,8 +489,12 @@ function drawEntities(now) {
         if (wall) shadow(x+17*progress,height,z-12*progress,wall.length*1.29,wall.depth*2.15,direction,1);
         else for (const part of getBuildingGroundParts(building) || [building]) {
             const drift = Math.min(part.width,part.height)*.25*progress;
+            if (part.name==='targets') {
+                for(let i=-1;i<=1;i++) shadow(part.x+part.width*(.5+.36*i)+6,height,part.y,47,24,0);
+                continue;
+            }
             shadow(part.x+part.width/2+drift,height,part.y+part.height/2-drift*.6,
-                part.width*1.32+drift,part.height*1.3+drift*.5,0,1);
+                part.width*1.32+drift,part.height*1.3+drift*.5,0,part.name==='tower' && style!=='host' ? .22:1);
         }
         const research = getActiveResearchForBuilding(building);
         if (building.isSelected || (wall && isWallRunSelected(building)) ||

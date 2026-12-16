@@ -1241,17 +1241,18 @@ function drawBuildings(ctx) {
             !hasPlayerExploredEnemyEntity(building)) return;
         const drawX = building.x - gameState.camera.x;
         const drawY = building.y - gameState.camera.y;
-        if (drawX + building.width < 0 || drawX > viewW ||
-            drawY + building.height < 0 || drawY > viewH) return;
+        const margin = building.wallFootprint ? 180 : Math.abs(building.width-building.height);
+        if (drawX + building.width < -margin || drawX > viewW+margin ||
+            drawY + building.height < -margin || drawY > viewH+margin) return;
 
         ctx.save();
         ctx.translate(drawX, drawY);
         if (building.wallFootprint) {
             ctx.globalAlpha = building.underConstruction ? 0.55 : 1;
-            const desert = getFactionConfig(building)?.assetFolder === 'desert';
-            const stone = desert ? '#c29d6c' : '#969585';
-            for (const part of getWallGroundParts(building)) {
-                paintWallFootprint(ctx, part, building.x, building.y, stone, '#484239');
+            if (typeof KingdomArt === 'undefined' || !KingdomArt.drawWall(ctx,building)) {
+                for (const part of getWallGroundParts(building)) {
+                    paintWallFootprint(ctx, part, building.x, building.y, '#969585', '#484239');
+                }
             }
             ctx.globalAlpha = 1;
         }

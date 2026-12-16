@@ -58,7 +58,7 @@ class Panels {
         const crop = coords || size || texture==null ? 1 : ratio/repeats;
         const tile = texture==null ? 0 : 1+texture+(texture<5 ? 5*this.row : 0);
         const base = this.position.length / 3;
-        const color = new THREE.Color(tint);
+        const color = new THREE.Color(texture===shields ? this.cloth : tint);
         if(texture===planks) color.multiply(new THREE.Color(0xcdc0ba));
         for (let i=0;i<points.length;i++) {
             const u = coords ? coords[i][0] : (xy[i][0]-left)/w, v = coords ? coords[i][1] : xy[i][1]/height;
@@ -67,7 +67,7 @@ class Panels {
             this.span.push(sx,sy);
             const light = size ? .61+.39*v : texture===windows || texture===library ? 1-.26*v : 1;
             this.pigment.push(color.r*light,color.g*light,color.b*light,tile);
-            this.wind.push(wind>0 ? wind*u : wind);
+            this.wind.push(wind*u);
             if(i>1) this.index.push(base,base+i-1,base+i);
         }
     }
@@ -89,9 +89,10 @@ class Panels {
 
     // Small flat insets and medallions share the building draw call. dir=0
     // faces south, dir=1 east, dir=2 north and dir=3 west.
-    inset(x,z,y,w,h,texture,dir=0,tint=0xffffff) {
+    inset(x,z,y,w,h,texture,dir=0,tint=0xffffff,lean=0) {
         const dx=[1,0,-1,0][dir]*w/2, dz=[0,-1,0,1][dir]*w/2;
-        this.panel([[x-dx,y,z-dz],[x+dx,y,z+dz],[x+dx,y+h,z+dz],[x-dx,y+h,z-dz]],texture,tint);
+        const tx=x+[0,1,0,-1][dir]*lean, tz=z+[1,0,-1,0][dir]*lean;
+        this.panel([[x-dx,y,z-dz],[x+dx,y,z+dz],[tx+dx,y+h,tz+dz],[tx-dx,y+h,tz-dz]],texture,tint);
     }
 
     disc(x,z,y,r,texture,dir=0) {
@@ -99,7 +100,7 @@ class Panels {
         const count=this.distant ? 8 : 12;
         for(let i=0;i<count;i++) {
             const u=Math.cos(TAU*i/count), v=Math.sin(TAU*i/count);
-            points.push([x+(dir===0 ? r*u : 0),y+r*v,z-(dir===1 ? r*u : 0)]);
+            points.push([x+[1,0,-1,0][dir]*r*u,y+r*v,z+[0,-1,0,1][dir]*r*u]);
             coords.push([.5+.47*u,.5+.47*v]);
         }
         this.panel(points,texture,0xffffff,0,coords);
@@ -140,6 +141,7 @@ class Panels {
 
     // A cross gable runs towards the street and exposes the triangular end.
     gable(x,z,y,w,d,h,face=frame) {
+        h*=[1,.94,.87,1.3,1.12][this.row];
         const l=x-w/2, r=x+w/2, a=z+d/2, b=z-d/2;
         this.panel([[l,y,a],[r,y,a],[x,y+h,a]],face);
         this.panel([[r,y,b],[l,y,b],[x,y+h,b]],face);
@@ -147,7 +149,10 @@ class Panels {
         this.panel([[l,y,b],[l,y,a],[x,y+h,a],[x,y+h,b]],shingles);
         for(const end of [a,b]) for(const side of signs) {
             const tip=x+side*w*.53;
-            this.panel([[tip,y-4,end+.4],[x,y+h-4,end+.4],[x,y+h+2,end+.4],[tip,y+2,end+.4]],null,beam);
+            const edge=end===a?a+.35:b-.35;
+            const horn=this.row===4 ? -side*w*.12 : 0;
+            const rise=this.row===4 ? h*.23 : 0;
+            this.panel([[tip,y-4,edge],[x+horn,y+h+rise-4,edge],[x+horn,y+h+rise+2,edge],[tip,y+2,edge]],null,beam);
         }
     }
 
@@ -287,7 +292,8 @@ export function wallModel(length,depth,opening,style,team,distant=false) {
             else m.crown(x,0,142,Math.min(35,pier*.5+9),h,6);
         }
         portal(m,0,0,62,opening,depth+4,21);
-        m.box(0,0,GATE_CLEARANCE,opening,depth+4,25,windows,windows);
+        m.box(0,0,GATE_CLEARANCE,opening,depth+4,25,masonry);
+        for(const side of signs) m.inset(0,side*(depth/2+3),86,29,29,arms,side>0?0:2);
         m.hip(0,0,113,opening+10,depth+15,19,opening*.36);
         m.pennant(0,0,131,41);
     }
@@ -301,7 +307,7 @@ export function gateModel(style,opening=84) {
     const a=opening/2, h=GATE_CLEARANCE;
     for(const side of signs) {
         const z=side*3;
-        m.panel([[-a,0,z],[a,0,z],[a,h,z],[-a,h,z]],grille,0xffffff,-1);
+        m.panel([[-a,0,z],[a,0,z],[a,h,z],[-a,h,z]],grille);
     }
     m.panel([[-a,0,3],[a,0,3],[a,0,-3],[-a,0,-3]],null,iron);
     return m.finish();
@@ -310,10 +316,16 @@ export function gateModel(style,opening=84) {
 function watch(m,x,z,y,r,h,flag=false) {
     if(m.distant) {
         const w=r*1.86;
-        m.box(x,z,y,w,w,h*.76,masonry);
-        m.box(x,z,y+h*.76,w*1.12,w*1.12,h*.24,windows);
         const rise=r*[1.46,1.1,.42,2.26,1.28][m.row];
-        m.hip(x,z,y+h,w*1.37,w*1.37,rise,m.row===2?w*.3:0);
+        if(r>34 && m.row!==2) {
+            m.round(x,z,y,r*1.08,r*.97,h*.76,6,masonry);
+            m.round(x,z,y+h*.76,r*1.14,r*1.14,h*.24,6,windows);
+            m.crown(x,z,y+h,r*1.35,rise,6);
+        } else {
+            m.box(x,z,y,w,w,h*.76,masonry);
+            m.box(x,z,y+h*.76,w*1.12,w*1.12,h*.24,windows);
+            m.hip(x,z,y+h,w*1.37,w*1.37,rise,m.row===2?w*.3:0);
+        }
         if(flag) m.pennant(x,z,y+h+rise-2,Math.max(31,r*.91));
         return;
     }
@@ -336,14 +348,26 @@ function watch(m,x,z,y,r,h,flag=false) {
     if(flag) m.pennant(x,z,peak-2,Math.max(31,r*.91));
 }
 
+// Offset markings from the actual tapered face. The overview hexagon has
+// points on the x axis and flats on the z axis.
+function towerFace(m,r,t,side=false) {
+    if(m.distant) {
+        if(m.row===2) return r*.93+.4;
+        return r*(1.08-.11*t/.76)*(side ? 1:Math.cos(Math.PI/6))+.4;
+    }
+    const apothem=m.row===2 ? 1.35*Math.cos(Math.PI/4) : Math.cos(Math.PI/8);
+    return r*apothem*(.94-.2*(t-.17))+.4;
+}
+
 function capital(m,parts) {
     for(const {name,x,z,w,d} of parts) {
         if(name==='wall') {
             curtain(m,x,z,w,d,92,d>w);
         } else if(name==='tower') {
             const r=Math.min(w,d)*.51;
-            watch(m,x,z,0,r,z>0?122:161,z>0);
-            m.banner(x,z+r*.97,80,32);
+            const h=z>0?122:161;
+            watch(m,x,z,0,r,h,z>0);
+            m.banner(x,z+towerFace(m,r,38/h),80,32);
         } else if(name==='keep') {
             // Recessed gallery, raised council hall and central clock tower.
             m.box(x,z,0,w,d,19,masonry,masonry,shade,true);
@@ -355,7 +379,7 @@ function capital(m,parts) {
             if(!m.distant) for(const sign of signs) {
                 m.box(x+sign*w*.244,front,18,53,40,83,windows,masonry);
                 m.gable(x+sign*w*.244,front-6,101,64,61,44,masonry);
-                m.banner(x+sign*w*.244,front+21,123,33);
+                m.banner(x+sign*w*.244,front+26,123,33);
             }
             m.box(x,front-6,0,108,74,96,door,masonry);
             m.gable(x,front-9,96,119,89,61,masonry);
@@ -365,6 +389,8 @@ function capital(m,parts) {
             m.box(x,z,top,109,108,9,masonry,masonry,shade,true);
             m.disc(x,z+48,262,28,clockFace);
             m.disc(x+48,z,262,28,clockFace,1);
+            m.disc(x,z-48,262,28,clockFace,2);
+            m.disc(x-48,z,262,28,clockFace,3);
             const peak=m.crown(x,z,top+9,77,m.row===3?154:93);
             m.pennant(x,z,peak,72);
         }
@@ -373,6 +399,12 @@ function capital(m,parts) {
     if(front.length===2) {
         const z=front[0].z, d=front[0].d+8;
         const span=front[1].x-front[0].x-front[0].w;
+        // A paved courtyard is flush with the ground, leaving the central
+        // route and the spawn point unobstructed.
+        const edge=front[1].x+front[1].w, back=parts[0].z+parts[0].d/2-2;
+        m.panel([[-edge,.24,z],[edge,.24,z],[edge,.24,back],[-edge,.24,back]],masonry,0xe5d6bd);
+        const half=span*.22, mid=(z+back)/2;
+        m.panel([[-half,.41,mid+half],[half,.41,mid+half],[half,.41,mid-half],[-half,.41,mid-half]],arms);
         for(const sign of signs) m.box(sign*(span/2+8),z,0,27,d+13,110,masonry);
         portal(m,0,z,65,span,d,27);
         m.box(0,z,99,span+50,d+18,36,windows,windows);
@@ -394,6 +426,7 @@ function cottage(m,{x,z,w,d}) {
     const cx=x+w*.29, cz=z-d*.18;
     m.box(cx,cz,h,17,17,peak-h+11,brick);
     m.box(cx,cz,peak+11,21,21,7,masonry,masonry,shade,true);
+    if(!m.distant) m.timber(cx,cz,peak+18,14,14,1,iron);
 }
 
 function barracks(m,{x,z,w,d},tower) {
@@ -410,32 +443,39 @@ function barracks(m,{x,z,w,d},tower) {
         const tx=sign>0 && tower?tower.x:x-w*.38;
         const tz=sign>0 && tower?tower.z:z-d*.28;
         watch(m,tx,tz,0,w*.137,sign>0?134:117,true);
-        m.banner(px,front+d*.108,86,24);
+        m.banner(px,front+d*.13,91,23);
+        if(!m.distant) m.inset(x+sign*(w*.5+.6),z+d*.12,21,36,36,arms,sign>0 ? 1:3);
     }
     portal(m,x,front,46,w*.33,d*.24,23);
     m.box(x,front,75,w*.38,d*.28,12,masonry,masonry,0xffffff,true);
     const n=m.distant?1:3;
-    for(let i=-n;i<=n;i++) m.box(x+i*w*.39/n,front+d*.085,86,18,14,13,masonry,masonry,0xffffff,true);
+    for(let i=-n;i<=n;i++) m.box(x+i*w*.39/n,front+d*.058,85,18,14,13,masonry,masonry,0xffffff,true);
     m.inset(x,z-.038*d,4,73,71,arch);
+    if(!m.distant) {
+        m.inset(x,z-d*.5-1,0,86,75,shields,2);
+        for(const sign of signs) m.inset(x+sign*w*.25,z-d*.5-1,29,28,36,slit,2);
+    }
 }
 
 function range(m,{x,z,w,d},targets) {
     const front=z+d*.44;
     m.box(x,z,0,w,d,7,planks,planks,shade,true);
-    m.box(x,z-d*.38,7,w,d*.24,49,windows,masonry);
+    m.box(x,z-d*.38,7,w,d*.24,55,windows,masonry);
     // Open shooting line. The braced supports carry a long, low canopy.
     for(const t of [-.47,-.16,.16,.47]) {
         const px=x+w*t;
         m.box(px,front,7,8,8,55,planks);
+        m.inset(px,front+4.5,35,8,17,null,0,m.cloth);
         for(const sign of signs) m.panel([[px,37,front+4],[px,51,front+4],[px+sign*20,61,front+4]],null,beam);
     }
     m.timber(x,front,58,w+9,9,7);
-    m.hip(x,z,62,w+15,d+15,36,w*.43);
+    m.hip(x,z,62,w+15,d+15,[36,27,30,51,43][m.row],w*.43);
     const bx=x-w*.37;
     m.box(bx,z,61,43,43,51,windows);
-    m.crown(bx,z,112,35,43,6);
-    m.pennant(bx,z,153,39);
+    const peak=m.crown(bx,z,112,35,m.row===3 ? 68:43,6);
+    m.pennant(bx,z,peak-2,39);
     m.disc(x,z+d*.59,72,22,target);
+    m.disc(x,z-d*.51,35,20,target,2);
     if(targets) for(const n of [-1,0,1]) {
         const px=targets.x+n*targets.w*.36;
         const tz=targets.z;
@@ -454,6 +494,7 @@ function workshop(m,{x,z,w,d},porch) {
         m.box(px,z,0,w*.5,d,h,shop,windows);
         m.gable(px,z,h,w*.52,d+8,sign<0?48:37,masonry);
         m.disc(px,z+d/2+5,h+9,sign<0?23:16,gear);
+        m.disc(px,z-d/2-5,h+9,sign<0?23:16,gear,2);
     }
     m.disc(x+w/2+1,z,35,28,gear,1);
     if(!porch) return;
@@ -482,6 +523,8 @@ function smithy(m,{x,z,w,d},forge) {
     const size=w*.39;
     // The tall, sooty furnace breaks through a low, asymmetrical lean-to.
     m.box(x,z-d*.12,0,w,d*.76,64,shop,brick);
+    m.inset(x,z-d*.5-1,5,55,52,fire,2);
+    for (const sign of signs) m.inset(x+sign*(w*.5+1),z-d*.19,15,34,32,coals,sign>0 ? 1:3);
     m.roof(x,z-d*.12,64,w,d*.76,29);
     m.box(bx,bz-22,0,size,size,67,fire,brick);
     m.inset(bx+size*.5+.7,bz-22,13,size*.58,size*.58,coals,1);
@@ -502,6 +545,8 @@ function academy(m,{x,z,w,d},dome) {
     m.box(x,z,13,w-6,d-6,m.distant?72:64,library,windows,0xffffff,m.distant);
     if(!m.distant) m.box(x,z,77,w,d,8,masonry,masonry,shade,true);
     m.box(x,z-d*.16,85,w*.88,d*.67,45,windows,windows);
+    m.inset(x,z-d*.5-1,20,60,55,library,2);
+    m.inset(x,z-d*.5-1,85,42,42,clockFace,2);
     m.roof(x,z-d*.16,130,w*.9,d*.7,39);
     for(const sign of signs) {
         const px=x+sign*w*.41;
@@ -535,9 +580,15 @@ function shipyard(m,{x,z,w,d},dock) {
     }
     m.gable(x,z,82,w+13,d+14,60,m.row===0?frame:masonry);
     m.disc(x,z+d/2+8,102,19,arms);
+    m.inset(x,z-d/2-1,12,w*.72,70,nets,2);
     const tip=[x,56,z+d*.79];
     const keel=[x,20,z+d*.58];
-    m.panel([[x-39,37,z+d*.27],tip,[x+39,37,z+d*.27]],planks,shade);
+    m.panel([[x-39,37,z+d*.27],tip,[x+39,37,z+d*.27]],planks,0xeac09b);
+    m.panel([[x-39,37,z+d*.27],[x+39,37,z+d*.27],[x+39,37,z-d*.25],[x-39,37,z-d*.25]],planks,0xeac09b);
+    if(!m.distant) {
+        for(let i=-1;i<=1;i++) m.timber(x,z+i*21,37.5,76,6,4,beam);
+        m.timber(x,tip[2],43,6,6,25,m.trim);
+    }
     for(const sign of signs) {
         const end=[x+sign*39,37,z+d*.27];
         const foot=[x+sign*28,12,z+d*.25];
@@ -555,7 +606,11 @@ function shipyard(m,{x,z,w,d},dock) {
     // Harbour crane, hanging tackle and pennant.
     const crane=px-6, back=pz-19;
     m.box(crane,back,12,16,16,112,planks);
-    m.timber(crane,back+24,110,15,99,10,oak);
+    m.box(crane,back+24,110,15,99,10,planks,planks,0xffffff,true);
+    if(!m.distant) {
+        m.disc(crane+9,back,74,14,gear,1);
+        m.box(crane,back+65,106,18,12,16,planks,planks,shade,true);
+    }
     for(const sign of signs) {
         const a=crane+sign*6;
         m.panel([[a,52,back],[a,65,back],[a,111,back+54],[a,111,back+67]],null,beam);
@@ -583,8 +638,13 @@ export function buildingModel(building,parts,style,team,distant=false) {
         case 'defenseTower': {
             const {x,z,w,d}=main, r=Math.min(w,d)*.51;
             watch(m,x,z,0,r,164,true);
-            m.inset(x,z+r*1.02,0,42,44,door);
-            m.banner(x,z+r*.95,104,28);
+            m.box(x,z+r*.92,0,43,15,44,door,masonry,0xffffff,true);
+            m.banner(x,z+towerFace(m,r,67/164),104,28);
+            const offset=towerFace(m,r,57/164,true);
+            for(const sign of signs) m.inset(x+sign*offset,z,57,22,32,slit,sign>0?1:3,shade,
+                towerFace(m,r,89/164,true)-offset);
+            m.inset(x,z-towerFace(m,r,66/164),66,27,33,arms,2,
+                towerFace(m,r,99/164)-towerFace(m,r,66/164));
             break;
         }
         case 'house': cottage(m,main); break;
@@ -603,7 +663,8 @@ export function bridgeModel(length,width) {
     return m.finish();
 }
 
-// Both the icon bake and the live renderer use this material. Only cloth tips move.
+// The icon bake and live renderer share a material. Animate the painted
+// wheel discs and embers in the vertex shader without separate mesh updates.
 export function architectureMaterial(map,clock={value:0}) {
     const material=new THREE.MeshLambertMaterial({map,side:THREE.DoubleSide});
     material.onBeforeCompile=shader=>{
@@ -621,9 +682,18 @@ export function architectureMaterial(map,clock={value:0}) {
             #include <begin_vertex>
             panelColor = pigment;
             vMapUv *= span;
+            if (pigment.a == ${gear+1}.0) {
+                float phase = windTime * 0.36;
+                float s = sin(phase), c = cos(phase);
+                vMapUv = mat2(c,s,-s,c) * (vMapUv - 0.5) + 0.5;
+            }
+            if (pigment.a == ${fire+1}.0 || pigment.a == ${coals+1}.0) {
+                float glow = 0.16 * sin(7.0*windTime) + 0.09 * sin(17.0*windTime + position.x);
+                panelColor.rgb *= vec3(1.19 + glow,1.08 + glow,1.0);
+            }
             if (wind > 0.0) transformed.z += wind * 5.0 * sin(windTime * 4.0 + position.y * 0.09);
             #ifdef USE_INSTANCING
-                if (wind < 0.0) vMapUv.y *= instanceMatrix[1].y;
+                if (pigment.a == ${grille+1}.0) vMapUv.y *= instanceMatrix[1].y;
             #endif
         `);
         // Take derivatives before wrapping. Otherwise the texture seams turn
@@ -633,7 +703,7 @@ export function architectureMaterial(map,clock={value:0}) {
             uniform vec2 grid;
             uniform float border;
         `+shader.fragmentShader.replace('#include <map_fragment>',`
-            diffuseColor.rgb *= panelColor.rgb;
+            vec3 tint = panelColor.rgb;
             vec2 tileScale = (1.0 - 2.0 * border) / grid;
             vec2 dx = dFdx(vMapUv) * tileScale;
             vec2 dy = dFdy(vMapUv) * tileScale;
@@ -641,8 +711,17 @@ export function architectureMaterial(map,clock={value:0}) {
                 float id = floor(panelColor.a - 0.5);
                 vec2 offset = vec2(mod(id,grid.x),grid.y-1.0-floor(id/grid.x));
                 vec2 coord = (offset+border)/grid + fract(vMapUv)*tileScale;
-                diffuseColor.rgb *= textureGrad(map,coord,dx,dy).rgb;
+                vec3 paint = textureGrad(map,coord,dx,dy).rgb;
+                if (id == ${shields}.0) {
+                    // Keep the metal trim, artwork and oak in the painting.
+                    // Only the red heraldic dye picks up the local cloth colour.
+                    float dye = smoothstep(0.38,0.82,(paint.r-3.0*paint.g)/max(paint.r,0.025));
+                    paint = mix(paint,tint*paint.r*2.7,dye);
+                    tint = vec3(1.0);
+                }
+                diffuseColor.rgb *= paint;
             }
+            diffuseColor.rgb *= tint;
         `);
     };
     return material;

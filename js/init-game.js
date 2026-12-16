@@ -89,7 +89,7 @@ async function drawUIIcons() {
 
     // Building cards use the same faction art as the placed structures.
     const iconSize = 48;
-    for (const type of ['house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy']) {
+    for (const type of ['house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall']) {
         const icon = document.querySelector(`.building-icon.${type}`);
         if (!icon) continue;
         icon.width = icon.height = Math.round(iconSize * dpr);

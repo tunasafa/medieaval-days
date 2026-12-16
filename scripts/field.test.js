@@ -33,7 +33,7 @@ test('all configured units have non-overlapping frames and all five factions hav
         state.civilizations={player2:id};
         const style = art.styleFor('player2');
         styles.add(style);
-        for(const [suffix,w,h] of [['',2048,2020],['-buildings',1152,1152]]) {
+        for(const [suffix,w,h] of [['',2048,2020],['-buildings',1152,1344]]) {
             const bytes = fs.readFileSync('assets/art/field/'+style+suffix+'.webp');
             assert.equal(bytes.toString('ascii',8,16),'WEBPVP8X');
             assert.equal(bytes.readUIntLE(24,3)+1,w);
@@ -49,26 +49,73 @@ test('roofs and masonry stay within the building budget for every civilization',
     function check(geometry,limit,label) {
         const triangles = geometry.index.count/3;
         assert.ok(triangles>0 && triangles<=limit,label+' submitted '+triangles);
-        const { position, uv, wind, pigment } = geometry.attributes;
-        for(const attribute of [position,uv,wind,pigment]) {
+        const { position, uv, span, wind, pigment } = geometry.attributes;
+        for(const attribute of [position,uv,span,wind,pigment]) {
             assert.equal(attribute.count,position.count);
             assert.ok(attribute.array.every(Number.isFinite));
         }
         assert.ok(uv.array.every(v=>v>=0 && v<=1));
+        assert.ok(span.array.every(v=>v>0));
+        for(let i=0;i<position.count;i++) {
+            assert.ok(pigment.getW(i)>=0 && pigment.getW(i)<=41);
+        }
         geometry.dispose();
     }
     for (const id of Object.keys(civs)) {
         state.civilizations={player:id};
         const style = art.styleFor('player');
+        const closeLimits = {'town-center':1600,house:150,barracks:580,blacksmith:240,university:420,navy:270};
         for (const type of Object.keys(plans)) {
             const b = { ...building(type), x:3060, y:140, type };
             const limit = type==='town-center' ? 750 : type==='house' ? 90 : 200;
-            check(models.buildingModel(b,ground(b),style),limit,id+' '+type);
+            check(models.buildingModel(b,ground(b),style,null,true),limit,id+' distant '+type);
+            check(models.buildingModel(b,ground(b),style),closeLimits[type] || 200,id+' close '+type);
         }
-        for(const gap of [0,56,96]) check(models.wallModel(160,40,gap,style),110,id+' wall');
-        check(models.gateModel(style),10,id+' gate');
+        for(const length of [160,160*Math.SQRT2]) for(const gap of [0,84,120]) {
+            check(models.wallModel(length,40,gap,style,null,true),110,id+' distant wall');
+            check(models.wallModel(length,40,gap,style),215,id+' close wall');
+            if(gap) check(models.gateModel(style,gap),10,id+' gate');
+        }
     }
     check(models.bridgeModel(400,60),72,'bridge');
+});
+
+test('stone density stays constant along straight and diagonal walls and both gate widths',async()=>{
+    const models=await import('../js/battlefield-models.mjs');
+    let period;
+    for (const distant of [false,true]) for (const length of [160,160*Math.SQRT2]) {
+        for(const gap of [0,84,120]) {
+            const mesh=models.wallModel(length,40,gap,'kingdom',null,distant);
+            mesh.computeBoundingBox();
+            if(!gap) assert.equal(mesh.boundingBox.max.y,109);
+            const {position,uv,span,pigment}=mesh.attributes;
+            // Compare world and UV edge lengths on every masonry triangle,
+            // including the sloped foot and the narrow faces of the merlons.
+            const edges=mesh.index.array;
+            for(let i=0;i<edges.length;i++) {
+                const a=edges[i], b=edges[i%3===2?i-2:i+1];
+                if(pigment.getW(a)!==4) continue;
+                const distance=Math.hypot(position.getX(b)-position.getX(a),position.getY(b)-position.getY(a),
+                    position.getZ(b)-position.getZ(a));
+                const tiles=Math.hypot((uv.getX(b)-uv.getX(a))*span.getX(a),(uv.getY(b)-uv.getY(a))*span.getY(a));
+                period ??= distance/tiles;
+                assert.ok(Math.abs(distance-period*tiles)<.001,'Masonry projection stretched');
+            }
+            mesh.dispose();
+        }
+    }
+    assert.ok(period>0 && period<100);
+});
+
+test('enlarged field art preserves the original units and their gameplay data',()=>{
+    const {art}=world();
+    const previous=[75,76,81,81,76,76,123,118,97,119,150,178];
+    for(const [i,type] of art.types.entries()) {
+        const unit={type,x:100,y:220,id:18,health:25,state:'idle'};
+        const {size}=art.pose(unit,0);
+        assert.ok(size>previous[i]*1.07 && size<=previous[i]*1.17);
+        assert.deepEqual(unit,{type,x:100,y:220,id:18,health:25,state:'idle'});
+    }
 });
 
 test('movement, work, hauling, combat and naval actions select the intended clips',()=>{

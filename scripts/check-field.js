@@ -49,7 +49,7 @@ function review(fleet) {
     const owners = ['player','enemy-2','enemy-1','enemy-3','enemy-4'];
     const x = fleet ? 5344 : 12000;
     const z = fleet ? 10465 : 7960;
-    const zoom = 1.48;
+    const zoom = fleet ? 1.27 : 1.48;
     const offset = .38;
     if (!fleet) Battlefield3D.rotate(offset-.58,-.42);
     GAME_CONFIG.canvas.width = 1780;
@@ -82,7 +82,7 @@ function review(fleet) {
         for(let i=0;i<6;i++) plant('bush'+(i%4+1),-586+i*234,453,117);
     }
     owners.forEach((owner,i)=>{
-        const dx=(i-2)*233;
+        const dx=(i-2)*(fleet?276:233);
         if(!fleet) {
             const b=entity('barracks',owner,dx,-81);
             Object.assign(b,{width:250,height:178,x:b.x-125,y:b.y-89});
@@ -91,8 +91,8 @@ function review(fleet) {
         const types=fleet ? ['transportLarge','warship','fishingBoat','transportSmall'] :
             ['villager','archer','crossbowman','militia','warrior','axeman','catapult','ballista'];
         types.forEach((type,j)=>{
-            const px=dx+(fleet || j>=6 ? j%2*112-56 : (j%3-1)*60);
-            const pz=fleet ? Math.floor(j/2)*211-110+j%2*89 : j<6 ? 108+Math.floor(j/3)*115 : 376;
+            const px=dx+(fleet ? j%2*136-68 : j>=6 ? j%2*112-56 : (j%3-1)*60);
+            const pz=fleet ? Math.floor(j/2)*239-130+j%2*99 : j<6 ? 108+Math.floor(j/3)*115 : 376;
             const unit=entity(type,owner,px,pz);
             const dir=(fleet ? 1 : j%2===0 ? -1 : 1)*Math.PI/4+offset;
             unit.x-=5*Math.sin(dir);
@@ -110,7 +110,7 @@ function review(fleet) {
 // Exercise the real grid lengths, gate lifts, overview meshes and the
 // relationship between a deployed figure and a finished wall.
 function district(proof) {
-    const x=12000, z=7950;
+    const x=11850, z=8200;
     Battlefield3D.rotate(.26-.58,-.42);
     gameState.buildings=[];
     gameState.worldObjects=[];
@@ -138,8 +138,11 @@ function district(proof) {
         gameState.worldObjects.push({...entity('decoration',i*24-860,-505+60*Math.sin(i*2.7)),
             spriteName:'tree'+(i%3+1),width:h,height:h});
     }
-    for(let i=0;i<19;i++) gameState.worldObjects.push({...entity('decoration',i*76-789,422+56*Math.sin(i)),
-        spriteName:'bush'+(i%4+1),width:89,height:89});
+    for(let i=0;i<18;i++) {
+        const dx=(i%2===0 ? -1:1)*(538+i*9);
+        gameState.worldObjects.push({...entity('decoration',dx-38,420+91*Math.sin(i*1.3)),
+            spriteName:'bush'+(i%4+1),width:81,height:81});
+    }
     for(const dx of [-444,-226,188,406]) {
         for(let i=-1;i<=1;i++) gameState.units.push(entity(i===0?'warrior':'archer',dx+49*i,486));
     }
@@ -151,11 +154,12 @@ function district(proof) {
         gameState.camera.y=z-610;
     };
     buildUnitSpatialIndex();
+    const snapshot=()=>document.querySelector('.battlefield-3d').toDataURL('image/webp',.96).split(',')[1];
     view(.5);
     const far=testDraw(2200);
+    const overview=proof && snapshot();
     view(1.12);
     const near=testDraw(2300);
-    const snapshot=()=>document.querySelector('.battlefield-3d').toDataURL('image/webp',.96).split(',')[1];
     const closed=proof && snapshot();
     const unit=entity('villager',0,410);
     gameState.units.push(unit);
@@ -166,8 +170,38 @@ function district(proof) {
     unit.x-=320;
     buildUnitSpatialIndex();
     const other=testDraw(3250);
+    let rear;
+    if(proof) {
+        Battlefield3D.rotate(Math.PI);
+        testDraw(3300);
+        rear=snapshot();
+        Battlefield3D.rotate(-Math.PI);
+    }
     Battlefield3D.rotate(.58-.26,.42);
-    return {far,near,open:open.batches,other:other.batches,closed,lifted};
+    return {far,near,open:open.batches,other:other.batches,closed,lifted,overview,rear};
+}
+
+function checkCanvasArt() {
+    const cv=document.createElement('canvas');
+    cv.width=cv.height=384;
+    const ctx=cv.getContext('2d',{willReadFrequently:true});
+    const verify=(label,paint)=>{
+        ctx.clearRect(0,0,384,384);
+        if(!paint()) throw Error('Missing Canvas art for '+label);
+        const rgba=ctx.getImageData(0,0,384,384).data;
+        if(!rgba.some((v,i)=>i%4===3 && v>180)) throw Error('Empty Canvas art for '+label);
+    };
+    for (const player of ['player',...GAME_CONFIG.enemyFactions.map(f=>f.id)]) {
+        for(const type of [...Object.keys(BUILDING_GROUND_PLANS),'cityWall']) {
+            verify(player+' '+type,()=>KingdomArt.drawBuilding(ctx,type,player,384,384));
+        }
+        for (const type of ['cityWall','smallGate','largeGate']) for (const dy of [0,1]) {
+            const n=Math.hypot(1,dy);
+            const wallFootprint=wallBox(192,192,WALL_SPACING*n,WALL_DEPTH,1/n,dy/n);
+            verify(player+' '+type,()=>KingdomArt.drawWall(ctx,{x:0,y:0,player,type,wallFootprint}));
+        }
+    }
+    return true;
 }
 
 fieldBrowser(async (client,run)=>{
@@ -194,6 +228,7 @@ fieldBrowser(async (client,run)=>{
         await run('Battlefield3D.zoomAt(GAME_CONFIG.canvas.width*.65,GAME_CONFIG.canvas.height*.6,1.10)');
         await capture('town');
         await run('GAME_CONFIG.world.enemyCount=4;assetManager.preloadGameAssets()');
+        assert.ok(await run('('+checkCanvasArt.toString()+')()'));
         const mixed = await run('('+sample.toString()+')()');
         console.log('Five armies',mixed);
         for (const style of ['kingdom','desert','host','gothic','clan']) {
@@ -235,7 +270,7 @@ fieldBrowser(async (client,run)=>{
         assert.equal(town.other['door:kingdom:84'],undefined);
         console.log('Fortified town triangles',town.far.triangles,'overview,',town.near.triangles,'close');
         if (process.env.FIELD_PROOF) {
-            for(const view of ['closed','lifted']) {
+            for(const view of ['closed','lifted','overview','rear']) {
                 fs.writeFileSync(process.env.FIELD_PROOF+'-'+view+'.webp',Buffer.from(town[view],'base64'));
             }
             for(const fleet of [false,true]) {

@@ -69,8 +69,9 @@ const wss = new WebSocketServer({
 });
 
 function logServerError(err) {
+    process.exitCode = 1;
     if (err.code === 'EADDRINUSE') {
-        console.error(`Port ${PORT} is already in use. Stop the other server or run with PORT=XXXX npm run server`);
+        console.error(`Port ${PORT} is already in use. Stop the other server or set PORT before running npm run ${lanMode ? 'lan' : 'server'}.`);
     } else {
         console.error('Signaling server error:', err.message);
     }
@@ -412,8 +413,15 @@ server.listen(PORT, HOST, () => {
     console.log(lanMode ? 'Medieval Days LAN server' : 'Medieval Days WebRTC signaling server');
     console.log(`Listening on ${HOST}:${PORT}`);
     if (lanMode) {
-        console.log(`On this machine: http://localhost:${PORT}/`);
+        const lobbyUrl = `http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/?lan=1`;
+        console.log(`On this machine: ${lobbyUrl}`);
         for (const address of lanAddresses) console.log(`On your network: http://${address}:${PORT}/`);
+        console.log('Keep this window open during play. Press Ctrl+C to stop the server.');
+        if (process.argv.includes('--open')) {
+            const opener = { win32: 'explorer.exe', darwin: 'open' }[process.platform] || 'xdg-open';
+            const browser = require('node:child_process').spawn(opener, [lobbyUrl], { stdio: 'ignore' });
+            browser.on('error', () => console.log(`Open ${lobbyUrl} in your browser.`));
+        }
     }
     console.log('Waiting for rooms...');
     console.log('');

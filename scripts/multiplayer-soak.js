@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
 const fs = require('node:fs');
 const { connect, evaluate, fetchJson, delay } = require('./perf-smoke');
 
@@ -17,7 +19,7 @@ const url = lan ? `http://127.0.0.1:${signalPort}/` : process.env.PERF_URL || 'h
 
 async function main() {
     const server = spawn(process.execPath, lan ? ['server.js', '--lan'] : ['server.js'], {
-        cwd: require('node:path').join(__dirname, '..'),
+        cwd: path.join(__dirname, '..'),
         env: { ...process.env, HOST: '127.0.0.1', PORT: String(signalPort) },
         stdio: 'ignore'
     });
@@ -85,9 +87,23 @@ async function main() {
                     return send.call(this, raw);
                 };
             ` });
-            const loaded = new Promise(resolve => client.on('Page.loadEventFired', resolve));
-            await client.send('Page.navigate', { url: lan && i === 1 ? `${url}?room=SOAK` : url });
+            const pageLoaded = () => new Promise(resolve => client.on('Page.loadEventFired', resolve));
+            const loaded = pageLoaded();
+            const fromDownload = lan && i === 1;
+            const file = pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
+            await client.send('Page.navigate', { url: fromDownload ? file : url });
             await loaded;
+            if (fromDownload) {
+                assert(await evaluate(client, `document.getElementById('btn-menu-mp').offsetWidth > 0 &&
+                    document.getElementById('btn-menu-lan').offsetWidth > 0`), 'both modes appear in the downloaded game');
+                await evaluate(client, "document.getElementById('btn-menu-lan').click()");
+                assert(await evaluate(client, `document.getElementById('lan-connect').offsetWidth > 0 &&
+                    !document.getElementById('mp-room-options').offsetWidth`), 'LAN entry is separate from online rooms');
+                const lobbyLoaded = pageLoaded();
+                await evaluate(client, `document.getElementById('lan-address').value = '${url}?room=SOAK';
+                    document.getElementById('lan-join-form').requestSubmit()`);
+                await lobbyLoaded;
+            }
         }
         const [host, guest] = clients;
         let expectedLineup;
@@ -97,7 +113,7 @@ async function main() {
                     "Array.from(document.getElementById('lan-civilization').options, option => option.value)"),
                     [lanRules.randomChoice, ...Object.keys(lanRules.civilizations)]);
             }
-            await evaluate(host, `document.getElementById('btn-menu-mp').click();
+            await evaluate(host, `document.getElementById('btn-menu-lan').click();
                 document.getElementById('mp-room-input').value = 'SOAK';
                 document.getElementById('lan-civilization').value = '${lanHost}';
                 document.getElementById('lan-preset').value = '${lanPreset}';

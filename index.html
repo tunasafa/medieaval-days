@@ -7,11 +7,14 @@
     <title>MEDIEVAL DAYS</title>
     <!-- LAN mode -->
     <!-- Online fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Almendra+SC&family=MedievalSharp&family=Uncial+Antiqua&display=swap"
-        rel="stylesheet">
+    <script>
+        if (location.protocol !== 'file:') {
+            const fonts = document.createElement('link');
+            fonts.rel = 'stylesheet';
+            fonts.href = 'https://fonts.googleapis.com/css2?family=Almendra+SC&family=MedievalSharp&family=Uncial+Antiqua&display=swap';
+            document.head.append(fonts);
+        }
+    </script>
     <!-- End online fonts -->
     <link rel="stylesheet" href="css/style.css">
 </head>
@@ -48,7 +51,8 @@
             </div>
             <div class="menu-actions">
                 <button id="btn-menu-start" class="menu-primary">Play</button>
-                <button id="btn-menu-mp" class="menu-secondary">Multiplayer</button>
+                <button id="btn-menu-mp" class="menu-secondary">Online Multiplayer</button>
+                <button id="btn-menu-lan" class="menu-secondary">LAN Multiplayer</button>
                 <button id="btn-menu-settings" class="menu-secondary">Options</button>
             </div>
         </div>
@@ -289,12 +293,30 @@
 
     <!-- Multiplayer Connection Modal -->
     <div class="modal-overlay" id="mp-modal" aria-hidden="true">
-        <div class="modal-panel mp-panel">
+        <div class="modal-panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="mp-title">
             <div class="modal-header">
-                <div id="mp-title">Multiplayer</div>
+                <div id="mp-title">Online Multiplayer</div>
                 <button class="modal-close" id="mp-close" aria-label="Close multiplayer">x</button>
             </div>
-            <div class="mp-options">
+            <div id="lan-connect" class="mp-options" hidden>
+                <section class="mp-section">
+                    <h3>Host on this computer</h3>
+                    <p id="lan-download"><a href="https://github.com/tunasafa/medieaval-days/archive/refs/heads/main.zip">Download the game</a> and extract the ZIP.</p>
+                    <p>Install <a href="https://nodejs.org/" target="_blank" rel="noopener noreferrer">Node.js</a> once. In the game folder, double-click <strong>Start LAN.cmd</strong> on Windows or <strong>Start LAN.command</strong> on Mac.</p>
+                    <small>First setup needs internet. Keep the launcher open. In the browser lobby, choose <strong>Host LAN</strong> and share the invite.</small>
+                    <a class="mp-action" id="lan-local" href="http://localhost:9000/?lan=1" target="_blank" rel="noopener noreferrer">Open running LAN server</a>
+                </section>
+                <form id="lan-join-form" class="mp-section">
+                    <h3>Join a friend</h3>
+                    <p>On the same network, paste the host’s invite. If you enter an IP address, you’ll also need the room code.</p>
+                    <label class="mp-label" for="lan-address">Invite link or host IP address</label>
+                    <input class="mp-input" id="lan-address" type="text" placeholder="192.168.1.25:9000"
+                        autocomplete="off" spellcheck="false" aria-describedby="lan-address-error" required>
+                    <small id="lan-address-error" role="alert"></small>
+                    <button class="mp-action" type="submit">Open LAN lobby</button>
+                </form>
+            </div>
+            <div id="mp-room-options" class="mp-options">
                 <div id="lan-setup" hidden>
                     <label class="mp-label" for="lan-civilization">Your civilization</label>
                     <select class="mp-input" id="lan-civilization" aria-describedby="lan-choice-help"></select>
@@ -378,7 +400,15 @@
     <script src="js/init-game.js"></script>
     <script src="js/game-loop.js"></script>
     <script src="js/ui.js"></script>
-    <script type="module" src="js/battlefield-3d.mjs"></script>
+    <script>
+        // Browsers block module imports from a double-clicked local HTML file.
+        if (location.protocol !== 'file:') {
+            const field = document.createElement('script');
+            field.type = 'module';
+            field.src = 'js/battlefield-3d.mjs';
+            document.body.append(field);
+        }
+    </script>
 </body>
 
 </html>

@@ -579,6 +579,20 @@ test('a full production queue never charges resources or grows', () => {
     assert.equal(charges,0);
 });
 
+test('LAN menu accepts private host addresses and preserves the room from an invite', () => {
+    const { lanLobbyUrl } = load(['js/ui.js'], { document: { addEventListener() {} }, URL });
+    assert.equal(lanLobbyUrl(' 192.168.1.25 '), 'http://192.168.1.25:9000/?lan=join');
+    assert.equal(lanLobbyUrl('10.0.0.8:9100'), 'http://10.0.0.8:9100/?lan=join');
+    assert.equal(lanLobbyUrl('http://172.31.5.8:9000/?room=md-Test'), 'http://172.31.5.8:9000/?room=MD-TEST');
+    assert.equal(lanLobbyUrl('127.0.0.1:9105/?room=SOAK'), 'http://127.0.0.1:9105/?room=SOAK');
+    assert.equal(lanLobbyUrl('localhost'), 'http://localhost:9000/?lan=join');
+    for (const bad of ['', 'MD-ABCD', 'javascript:alert(1)', 'file:///index.html', '10.1', '10.0.0.256',
+        '192.168.0.1:65536', '172.32.0.1', 'http://localhost@evil.example', 'https://example.com/',
+        'http://10.0.0.1/?room=bad%20code', 'http://10.0.0.1/settings']) {
+        assert.equal(lanLobbyUrl(bad), null, bad);
+    }
+});
+
 test('LAN assigns distinct civilizations, preserves manual choices and locks the advertised lineup', () => {
     const rules = require('../js/lan-rules');
     const ids = Object.keys(rules.civilizations);

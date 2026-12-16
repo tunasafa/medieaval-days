@@ -1221,11 +1221,38 @@ button:active {
     line-height: 1;
 }
 
-.mp-options {
+.mp-options:not([hidden]) {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 16px;
     padding: 18px;
 }
+
+#lan-connect {
+    font: 15px/1.4 "Trebuchet MS", Arial, sans-serif;
+}
+
+#lan-connect h3 {
+    font: bold 21px "Almendra SC", "Times New Roman", serif;
+}
+
+#lan-connect a {
+    color: var(--ink);
+    font-weight: bold;
+}
+
+#lan-connect .mp-action {
+    text-decoration: none;
+    text-align: center;
+}
+
+#lan-join-form {
+    padding-top: 16px;
+    border-top: 3px double var(--bronze);
+}
+
+#lan-address-error { color: #842d19; }
+#lan-address-error:empty { display: none; }
 
 #lan-setup:not([hidden]), #lan-lobby:not([hidden]), #lan-share:not([hidden]) {
     display: grid;
@@ -1532,6 +1559,7 @@ button:active {
 
 .menu-shell {
     position: relative;
+    margin-block: auto;
     z-index: 2;
     display: grid;
     justify-items: center;
@@ -1650,10 +1678,10 @@ button:active {
 
 .menu-actions {
     display: grid;
-    grid-template-columns: 1fr;
-    gap: 26px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
     width: min(420px, 100%);
-    margin-top: 28px;
+    margin-top: 20px;
 }
 
 .menu-actions button {
@@ -1679,8 +1707,12 @@ button:active {
 }
 
 .menu-actions .menu-secondary {
+    padding-inline: 8px;
+    font-size: clamp(20px, 5vw, 30px);
     background: linear-gradient(180deg, rgba(234, 217, 173, 0.96), rgba(184, 140, 82, 0.88));
 }
+
+.menu-actions button[hidden] { display: none; }
 
 .menu-actions button:hover:not(:disabled) {
     border-color: var(--line-dark);
@@ -1805,16 +1837,20 @@ button:active {
         font-size: 50px;
     }
 
-    .menu-actions {
-        gap: 22px;
-        margin-top: 22px;
-    }
-
     .menu-actions button {
         min-height: 58px;
         font-size: 34px;
     }
 
+}
+
+@media (max-height: 760px) {
+    .main-menu { padding-block: 14px; }
+    .menu-shell { padding-block: 18px; }
+    .menu-shell h1 { font-size: min(6vw, 56px); }
+    .menu-actions { gap: 12px; }
+    .menu-actions button { min-height: 54px; padding-block: 8px; }
+    .mp-panel { max-height: calc(100dvh - 48px); }
 }
 
 @media (max-width: 700px) {
@@ -1836,7 +1872,6 @@ button:active {
     .menu-shell {
         width: min(332px, calc(100vw - 28px));
         padding: 15px;
-        transform: translateX(-56px);
     }
 
     .menu-shell h1 {
@@ -1866,7 +1901,7 @@ button:active {
     .menu-actions {
         width: 100%;
         margin-top: 12px;
-        gap: 18px;
+        gap: 10px;
     }
 
     .menu-actions button {

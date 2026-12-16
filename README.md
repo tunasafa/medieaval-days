@@ -100,7 +100,15 @@ Warships lob bombs at ships, coastal troops, and buildings up to 640 world units
 
 ## Play on a local network
 
-Run `npm install` once on the host computer, then run `npm run lan`. Open one of the LAN addresses printed by the server. Choose **LAN Multiplayer**, select a civilization and rules preset, and click **Host LAN**. Share the invite link with a guest on the same network. The guest chooses a civilization and clicks **Join LAN**. The host can start after both assignments appear.
+**LAN Multiplayer** appears on the start menu on GitHub Pages and when you open a downloaded `index.html`. Both versions show host instructions and accept LAN invites. A browser page cannot start a server on your computer, so one player runs the launcher. The game itself runs in both players’ browsers.
+
+1. **Host** — Extract the game ZIP and install [Node.js LTS](https://nodejs.org/). Double-click `Start LAN.cmd` on Windows or `Start LAN.command` on macOS. On Linux, run `sh "Start LAN.command"` in the game folder. The first launch downloads the WebSocket dependency. Later launches work offline.
+2. Keep the launcher window open. The browser opens the LAN lobby automatically. If needed, use **LAN Multiplayer → Open running LAN server** on the host computer or visit the address printed by the launcher.
+3. Pick a civilization and rules preset, click **Host LAN**, then share the **Invite link** with the guest.
+4. **Guest** — Connect to the same network. Open the invite in a browser or paste it into **LAN Multiplayer → Join a friend**. You can also enter the host’s local IP address and supply the room code in the lobby. Choose a civilization and click **Join LAN**. The guest needs no installation.
+5. Once both civilization assignments appear, the host clicks **Start Game**. Close the launcher after the match to stop serving the game.
+
+For manual startup, run `npm install` once, then `npm run lan`. Open the printed address. The default is [localhost on port 9000](http://localhost:9000/?lan=1) on the host. Guests use the host’s network address, for example `192.168.1.25:9000`. Use a trusted local network.
 
 LAN supports two human players on River Valley. Each player can choose **Random** (the default), **Crown Kingdom**, **Sun Emirate**, **Iron Host**, **Night Court** or **Warlike Clan**. The two civilizations must be different. The server honors manual picks first and draws from the remaining choices when the guest joins. If both players manually pick the same civilization, the guest can choose again and rejoin. Both players see the same lineup before starting. The game keeps those assignments at launch.
 
@@ -110,7 +118,7 @@ Select villagers to build a **Defense Tower** for 70 wood and 80 stone. Select a
 
 LAN uses a host-authoritative simulation. Guests receive their own economy and visible rival forces. Use the same build on both computers. Hosts can inspect the complete simulation because it runs in their browser.
 
-To run the LAN browser test with the existing multiplayer suite, use `SOAK_LAN=1 CHROME_BIN="/path/to/chrome" npm run test:multiplayer`. This checks duplicate rejection and a guest retry with Random. Add `SOAK_LAN_RANDOM=1` to test two random choices.
+To run the LAN browser test with the existing multiplayer suite, use `SOAK_LAN=1 CHROME_BIN="/path/to/chrome" npm run test:multiplayer`. The guest starts from a local HTML file, enters a LAN invite, and retries with Random after a duplicate pick. Add `SOAK_LAN_RANDOM=1` to test two random choices.
 
 ## Performance and multiplayer validation
 

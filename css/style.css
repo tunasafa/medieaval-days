@@ -1612,7 +1612,8 @@ button:active {
     margin-bottom: 10px;
 }
 
-.menu-field-header span {
+.menu-field-header span,
+.menu-field-header label {
     color: var(--muted);
     font-size: 11px;
     text-transform: uppercase;

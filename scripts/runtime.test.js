@@ -593,6 +593,24 @@ test('LAN menu accepts private host addresses and preserves the room from an inv
     }
 });
 
+test('solo play uses the chosen civilization and never repeats it among the rivals', () => {
+    const picker = { value: '' };
+    const context = load(['js/config.js', 'js/lan-rules.js', 'js/game-state.js', 'js/utilities.js', 'js/ui.js'], {
+        document: { addEventListener() {}, getElementById: id => id === 'solo-civilization' ? picker : null }
+    });
+    const rules = require('../js/lan-rules');
+    for (const [id, civilization] of Object.entries(rules.civilizations)) for (let rivals = 1; rivals <= 4; rivals++) {
+        picker.value = id;
+        const factions = JSON.parse(vm.runInContext(`gameState.soloCivilizations = buildSoloCivilizations(${rivals});
+            JSON.stringify(Object.keys(gameState.soloCivilizations).map(getFactionConfig))`, context));
+        assert.equal(factions[0].name, civilization.name);
+        assert.equal(factions[0].assetFolder, civilization.assetFolder);
+        assert.equal(factions.length, rivals + 1);
+        assert.equal(new Set(factions.map(f => f.name)).size, rivals + 1);
+        assert.equal(new Set(factions.map(f => f.color)).size, rivals + 1);
+    }
+});
+
 test('LAN assigns distinct civilizations, preserves manual choices and locks the advertised lineup', () => {
     const rules = require('../js/lan-rules');
     const ids = Object.keys(rules.civilizations);

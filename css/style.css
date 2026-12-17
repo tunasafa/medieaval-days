@@ -1264,6 +1264,8 @@ button:active {
     gap: 10px;
 }
 
+.mp-section[hidden] { display: none; }
+
 .mp-room-row {
     display: grid;
     grid-template-columns: 1fr 84px;
@@ -1593,17 +1595,6 @@ button:active {
     text-shadow: 1px 1px 0 rgba(255, 249, 220, 0.62);
 }
 
-.menu-setup {
-    width: min(420px, 100%);
-    margin-top: 18px;
-    padding: 12px 14px 14px;
-    border: 1px solid rgba(139, 90, 51, 0.44);
-    background: rgba(255, 248, 220, 0.34);
-    box-shadow:
-        inset 0 0 12px rgba(110, 70, 37, 0.16),
-        0 7px 16px rgba(0, 0, 0, 0.18);
-}
-
 .menu-field-header {
     display: flex;
     align-items: center;
@@ -1612,17 +1603,16 @@ button:active {
     margin-bottom: 10px;
 }
 
-.menu-field-header span,
-.menu-field-header label {
-    color: var(--muted);
-    font-size: 11px;
-    text-transform: uppercase;
-}
-
 .menu-field-header strong {
     color: var(--ink);
     font-size: 14px;
     text-shadow: 1px 1px 0 rgba(255, 249, 220, 0.64);
+}
+
+.solo-rivals {
+    margin-top: 10px;
+    color: var(--ink);
+    font-size: 14px;
 }
 
 .enemy-options {
@@ -1858,10 +1848,6 @@ button:active {
     .menu-shell {
         width: min(440px, 100%);
     }
-
-    .menu-setup {
-        margin-top: 14px;
-    }
 }
 
 @media (max-width: 560px) {
@@ -1883,12 +1869,6 @@ button:active {
 
     .menu-mode {
         margin-top: 6px;
-    }
-
-    .menu-setup {
-        width: 100%;
-        margin-top: 12px;
-        padding: 10px;
     }
 
     .enemy-options {

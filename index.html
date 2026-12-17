@@ -16,7 +16,13 @@
         }
     </script>
     <!-- End online fonts -->
-    <link rel="stylesheet" href="css/style.css">
+    <script>
+        // GitHub Pages lets browsers reuse each file for ten minutes, so a reload could
+        // pair this page with older scripts. Every deploy changes lastModified.
+        const assetVersion = '?v=' + (Date.parse(document.lastModified) || Date.now());
+        document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
+            <script type="importmap">{"imports":{"./js/battlefield-models.mjs":"./js/battlefield-models.mjs${assetVersion}"}}<\/script>`);
+    </script>
 </head>
 
 <body class="menu-open">
@@ -25,42 +31,8 @@
         <div class="menu-shell">
             <h1>MEDIEVAL DAYS</h1>
             <div class="menu-mode">Real-Time Strategy Game</div>
-            <div class="menu-setup" aria-label="Battle setup">
-                <div class="menu-field-header">
-                    <label for="solo-civilization">Your Civilization</label>
-                </div>
-                <select class="mp-input" id="solo-civilization">
-                    <option value="kingdom" selected>Crown Kingdom</option>
-                    <option value="emirate">Sun Emirate</option>
-                    <option value="iron-host">Iron Host</option>
-                    <option value="night-court">Night Court</option>
-                    <option value="warlike-clan">Warlike Clan</option>
-                </select>
-                <div class="menu-field-header">
-                    <span>Rival Kingdoms</span>
-                    <strong id="enemy-count-label">2 Enemies</strong>
-                </div>
-                <div class="enemy-options" role="radiogroup" aria-label="Enemy count">
-                    <label class="enemy-option">
-                        <input type="radio" name="enemy-count" value="1">
-                        <span>1</span>
-                    </label>
-                    <label class="enemy-option">
-                        <input type="radio" name="enemy-count" value="2" checked>
-                        <span>2</span>
-                    </label>
-                    <label class="enemy-option">
-                        <input type="radio" name="enemy-count" value="3">
-                        <span>3</span>
-                    </label>
-                    <label class="enemy-option">
-                        <input type="radio" name="enemy-count" value="4">
-                        <span>4</span>
-                    </label>
-                </div>
-            </div>
             <div class="menu-actions">
-                <button id="btn-menu-start" class="menu-primary">Play</button>
+                <button id="btn-menu-start" class="menu-primary">Solo Game</button>
                 <button id="btn-menu-mp" class="menu-secondary">Online Multiplayer</button>
                 <button id="btn-menu-lan" class="menu-secondary">LAN Multiplayer</button>
                 <button id="btn-menu-settings" class="menu-secondary">Options</button>
@@ -301,6 +273,47 @@
 
     <div class="game-tooltip" id="game-tooltip"></div>
 
+    <div class="modal-overlay" id="solo-modal" aria-hidden="true">
+        <div class="modal-panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="solo-title">
+            <div class="modal-header">
+                <div id="solo-title">Solo Game</div>
+                <button class="modal-close" id="solo-close" aria-label="Close solo game setup">x</button>
+            </div>
+            <form class="mp-options" id="solo-form">
+                <div class="mp-section">
+                    <label class="mp-label" for="solo-civilization">Your civilization</label>
+                    <select class="mp-input" id="solo-civilization"></select>
+                </div>
+                <div>
+                    <div class="menu-field-header">
+                        <span class="mp-label">Rival kingdoms</span>
+                        <strong id="enemy-count-label">2 Enemies</strong>
+                    </div>
+                    <div class="enemy-options" role="radiogroup" aria-label="Enemy count">
+                        <label class="enemy-option">
+                            <input type="radio" name="enemy-count" value="1">
+                            <span>1</span>
+                        </label>
+                        <label class="enemy-option">
+                            <input type="radio" name="enemy-count" value="2" checked>
+                            <span>2</span>
+                        </label>
+                        <label class="enemy-option">
+                            <input type="radio" name="enemy-count" value="3">
+                            <span>3</span>
+                        </label>
+                        <label class="enemy-option">
+                            <input type="radio" name="enemy-count" value="4">
+                            <span>4</span>
+                        </label>
+                    </div>
+                    <p class="solo-rivals" id="solo-rivals" aria-live="polite"></p>
+                </div>
+                <button id="btn-solo-start" class="mp-action mp-start-action" type="submit">Start Game</button>
+            </form>
+        </div>
+    </div>
+
     <!-- Multiplayer Connection Modal -->
     <div class="modal-overlay" id="mp-modal" aria-hidden="true">
         <div class="modal-panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="mp-title">
@@ -345,6 +358,15 @@
                         <button id="btn-mp-copy-code" class="mp-copy-action" type="button">Copy</button>
                     </div>
                 </div>
+                <div class="mp-section" id="mp-opponents">
+                    <label class="mp-label" for="mp-enemy-count">Opponents when hosting</label>
+                    <select class="mp-input" id="mp-enemy-count">
+                        <option value="1">Your friend only</option>
+                        <option value="2" selected>Your friend and 1 computer kingdom</option>
+                        <option value="3">Your friend and 2 computer kingdoms</option>
+                        <option value="4">Your friend and 3 computer kingdoms</option>
+                    </select>
+                </div>
                 <div class="mp-section">
                     <button id="btn-mp-host" class="mp-action">Host Room</button>
                     <p id="mp-host-info" class="mp-host-info">
@@ -380,42 +402,22 @@
     </div>
 
     <!-- JavaScript Files -->
-    <script src="js/config.js"></script>
-    <script src="js/lan-rules.js"></script>
-    <script src="js/game-state.js"></script>
-    <script src="js/upgrades.js"></script>
-    <script src="js/hotkeys.js"></script>
-    <script src="js/river-valley.js"></script>
-    <script src="js/water-shape.js"></script>
-    <script src="js/tilemap.js"></script>
-    <script src="js/asset-manager.js"></script>
-    <script src="js/kingdom-art.js"></script>
-    <script src="js/pixel-art.js"></script>
-    <script src="js/utilities.js"></script>
-    <script src="js/audio.js"></script>
-    <script src="js/pathfinding.js"></script>
-    <script src="js/sfx.js"></script>
-    <script src="js/particles.js"></script>
-    <script src="js/projectiles.js"></script>
-    <script src="js/defense-towers.js"></script>
-    <script src="js/fog-of-war.js"></script>
-    <script src="js/units.js"></script>
-    <script src="js/buildings.js"></script>
-    <script src="js/walls.js"></script>
-    <script src="js/resources.js"></script>
-    <script src="js/ai.js"></script>
-    <script src="js/drawing.js"></script>
-    <script src="js/multiplayer.js"></script>
-    <script src="js/event-listeners.js"></script>
-    <script src="js/init-game.js"></script>
-    <script src="js/game-loop.js"></script>
-    <script src="js/ui.js"></script>
+    <script>
+        // Written during parsing so they run in this order, before DOMContentLoaded.
+        for (const name of [
+            'config', 'lan-rules', 'game-state', 'upgrades', 'hotkeys', 'river-valley',
+            'water-shape', 'tilemap', 'asset-manager', 'kingdom-art', 'pixel-art', 'utilities',
+            'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
+            'fog-of-war', 'units', 'buildings', 'walls', 'resources', 'ai',
+            'drawing', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'
+        ]) document.write(`<script src="js/${name}.js${assetVersion}"><\/script>`);
+    </script>
     <script>
         // Browsers block module imports from a double-clicked local HTML file.
         if (location.protocol !== 'file:') {
             const field = document.createElement('script');
             field.type = 'module';
-            field.src = 'js/battlefield-3d.mjs';
+            field.src = 'js/battlefield-3d.mjs' + assetVersion;
             document.body.append(field);
         }
     </script>

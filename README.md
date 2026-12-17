@@ -42,6 +42,8 @@ The [five-civilization design](docs/civilizations.md) proposes distinct producti
 
 latest changes:
 
+- added a Solo Game setup where you choose your civilization and 1-4 rivals, who always play the other civilizations; online hosts choose their opponents in the multiplayer menu
+- tied the CSS and JavaScript URLs to each deploy so a reload never mixes old and new files
 - bounded long-match growth (200 units per human player, 120 per computer faction, 20 queued units per building), lighter path searches, and cleanup of dead/offscreen unit sprites
 - fixed simulation timing across display refresh rates, added guest movement interpolation, and bounded multiplayer snapshot buffering with acknowledgements and slow-guest recovery
 - prepared online multiplayer for GitHub Pages by adding a Render free-tier signaling server Blueprint and wiring the game to `wss://medieaval-days-signal.onrender.com`

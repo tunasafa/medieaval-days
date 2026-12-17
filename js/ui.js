@@ -617,6 +617,7 @@ function setupLanMenu() {
     document.getElementById('btn-mp-host').textContent = 'Host LAN';
     document.getElementById('btn-mp-join').textContent = 'Join LAN';
     document.getElementById('mp-advanced').hidden = true;
+    document.getElementById('mp-opponents').hidden = true;
     const selection = document.getElementById('lan-civilization');
     selection.add(new Option('Random', LAN_RULES.randomChoice));
     for (const [id, civilization] of Object.entries(LAN_RULES.civilizations)) {
@@ -709,6 +710,7 @@ function closeOpenModal() {
     setModalOpen('tech-tree-modal', false);
     setModalOpen('settings-modal', false);
     setModalOpen('mp-modal', false);
+    setModalOpen('solo-modal', false);
     return hadOpen;
 }
 
@@ -723,7 +725,7 @@ function syncMainMenuButtons() {
             startBtn.textContent = 'Generating World...';
             startBtn.disabled = true;
         } else {
-            startBtn.textContent = gameState.ui.hasStarted ? 'Resume' : 'Play';
+            startBtn.textContent = gameState.ui.hasStarted ? 'Resume' : 'Solo Game';
             startBtn.disabled = false;
         }
     }
@@ -731,20 +733,45 @@ function syncMainMenuButtons() {
     if (menuBtn) {
         menuBtn.textContent = isMainMenuOpen() ? 'Resume' : 'Menu';
     }
-    document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
-        input.disabled = !!gameState.ui.hasStarted || !!gameState.ui.gameLoading;
+    const loading = !!gameState.ui.gameLoading;
+    document.querySelectorAll('#solo-form input, #solo-form select, #btn-solo-start').forEach(control => {
+        control.disabled = loading;
     });
-    populateSoloCivilizations();
-    const soloCiv = document.getElementById('solo-civilization');
-    if (soloCiv) soloCiv.disabled = !!gameState.ui.hasStarted || !!gameState.ui.gameLoading;
+    const soloStart = document.getElementById('btn-solo-start');
+    if (soloStart) soloStart.textContent = loading ? 'Generating World...' : 'Start Game';
     syncMultiplayerStartButton();
 }
 
-function populateSoloCivilizations() {
+function setupSoloMenu() {
     const select = document.getElementById('solo-civilization');
-    if (!select || select.options.length) return;
     for (const [id, civ] of Object.entries(LAN_RULES.civilizations)) select.add(new Option(civ.name, id));
-    select.value = 'kingdom';
+    select.addEventListener('change', updateSoloSetup);
+    document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
+        input.addEventListener('change', updateSoloSetup);
+    });
+    document.getElementById('btn-menu-start').addEventListener('click', () => {
+        if (gameState.ui.hasStarted) return beginGameFromMenu();
+        setModalOpen('solo-modal', true);
+        select.focus();
+    });
+    const close = () => {
+        setModalOpen('solo-modal', false);
+        document.getElementById('btn-menu-start').focus();
+    };
+    document.getElementById('solo-close').addEventListener('click', close);
+    document.getElementById('solo-modal').addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        event.stopPropagation();
+        close();
+    });
+    document.getElementById('solo-form').addEventListener('submit', event => {
+        event.preventDefault();
+        if (gameState.ui.gameLoading) return;
+        // An open room would otherwise turn this into a multiplayer match.
+        if (Multiplayer.isMultiplayer) Multiplayer.disconnect({ quiet: true });
+        beginGameFromMenu();
+    });
+    updateSoloSetup();
 }
 
 function buildSoloCivilizations(enemyCount) {
@@ -756,17 +783,19 @@ function buildSoloCivilizations(enemyCount) {
     return lineup;
 }
 
-function getSelectedEnemyCount() {
-    const selected = document.querySelector('input[name="enemy-count"]:checked');
+function getSelectedEnemyCount(online = false) {
+    const selected = online ? document.getElementById('mp-enemy-count') :
+        document.querySelector('input[name="enemy-count"]:checked');
     const fallback = gameState.ui.selectedEnemyCount || GAME_CONFIG.world.enemyCount || 2;
     const value = Number.parseInt(selected?.value || String(fallback), 10);
     return Math.max(1, Math.min(4, Number.isFinite(value) ? value : 2));
 }
 
-function updateEnemyCountLabel() {
+function updateSoloSetup() {
     const count = getSelectedEnemyCount();
-    gameState.ui.selectedEnemyCount = count;
-    GAME_CONFIG.world.enemyCount = count;
+    const { player, ...rivals } = buildSoloCivilizations(count);
+    document.getElementById('solo-rivals').textContent =
+        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}.`;
     const label = document.getElementById('enemy-count-label');
     if (label) label.textContent = `${count} ${count === 1 ? 'Enemy' : 'Enemies'}`;
 }
@@ -784,12 +813,11 @@ async function beginGameFromMenu() {
         (typeof Multiplayer !== 'undefined' && Multiplayer.isMultiplayer ? 'online' : 'singleplayer');
 
     gameState.ui.gameLoading = true;
-    const enemyCount = getSelectedEnemyCount();
+    const enemyCount = getSelectedEnemyCount(gameState.matchMode === 'online');
     gameState.soloCivilizations = gameState.matchMode === 'singleplayer' ? buildSoloCivilizations(enemyCount) : null;
     gameState.ui.selectedEnemyCount = enemyCount;
     GAME_CONFIG.world.enemyCount = enemyCount;
     GAME_CONFIG.world.numPlayers = enemyCount + 1;
-    updateEnemyCountLabel();
     syncMainMenuButtons();
 
     try {
@@ -805,7 +833,7 @@ async function beginGameFromMenu() {
             await initResult;
         }
         toggleMainMenu(false);
-        toggleMultiplayerModal(false);
+        closeOpenModal();
 
         // In multiplayer, host broadcasts initial state to all clients
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isHost && Multiplayer.connected) {
@@ -956,11 +984,7 @@ function setupUiControls() {
     if (idleBtn) idleBtn.addEventListener('click', selectNextIdleVillager);
     const mainMenuBtn = document.getElementById('btn-main-menu');
     if (mainMenuBtn) mainMenuBtn.addEventListener('click', () => toggleMainMenu());
-    const menuStartBtn = document.getElementById('btn-menu-start');
-    if (menuStartBtn) menuStartBtn.addEventListener('click', beginGameFromMenu);
-    document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
-        input.addEventListener('change', updateEnemyCountLabel);
-    });
+    setupSoloMenu();
     const menuSettingsBtn = document.getElementById('btn-menu-settings');
     if (menuSettingsBtn) menuSettingsBtn.addEventListener('click', () => toggleSettingsModal(true));
     const techBtn = document.getElementById('btn-tech-tree');
@@ -991,7 +1015,6 @@ function setupUiControls() {
     scanIdleVillagers();
     updateIdleVillagerUI();
     updateGameTimerUI();
-    updateEnemyCountLabel();
     syncMainMenuButtons();
 
     // ─── Multiplayer UI Controls ────────────────────

@@ -122,6 +122,11 @@ function getFactionConfig(entityOrFaction) {
     const factionId = getFactionId(entityOrFaction);
     const civilization = typeof LAN_RULES !== 'undefined' && LAN_RULES.civilizations[gameState.civilizations?.[factionId]];
     if (civilization) return { ...civilization, id: factionId, color: factionId === 'player' ? '#4f8cff' : '#f2b84b' };
+    const soloCiv = typeof LAN_RULES !== 'undefined' && LAN_RULES.civilizations[gameState.soloCivilizations?.[factionId]];
+    if (soloCiv) {
+        const color = factionId === 'player' ? '#4f8cff' : (GAME_CONFIG.enemyFactions || []).find(f => f.id === factionId)?.color || '#e35f44';
+        return { ...soloCiv, id: factionId, color };
+    }
     if (factionId === 'player') {
         return { id: 'player', name: 'Kingdom', color: '#4f8cff', assetFolder: '' };
     }

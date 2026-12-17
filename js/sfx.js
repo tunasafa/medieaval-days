@@ -57,7 +57,7 @@ const SFX = (() => {
 
     function localArmy() {
         const owner = getLocalPlayerId();
-        const army = gameState.civilizations?.[owner];
+        const army = gameState.civilizations?.[owner] || gameState.soloCivilizations?.[owner];
         if (typeof LAN_RULES !== 'undefined' && LAN_RULES.isCivilization(army)) return army;
         return owner === 'player2' ? 'emirate' : 'kingdom';
     }

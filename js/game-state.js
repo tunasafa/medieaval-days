@@ -9,6 +9,7 @@ const gameState = {
     p2Upgrades: null,
     p2Modifiers: null,
     civilizations: null,
+    soloCivilizations: null,
     matchMode: 'singleplayer',
     selectedUnits: [],
     selectedBuilding: null,

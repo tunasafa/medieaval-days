@@ -734,7 +734,26 @@ function syncMainMenuButtons() {
     document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
         input.disabled = !!gameState.ui.hasStarted || !!gameState.ui.gameLoading;
     });
+    populateSoloCivilizations();
+    const soloCiv = document.getElementById('solo-civilization');
+    if (soloCiv) soloCiv.disabled = !!gameState.ui.hasStarted || !!gameState.ui.gameLoading;
     syncMultiplayerStartButton();
+}
+
+function populateSoloCivilizations() {
+    const select = document.getElementById('solo-civilization');
+    if (!select || select.options.length) return;
+    for (const [id, civ] of Object.entries(LAN_RULES.civilizations)) select.add(new Option(civ.name, id));
+    select.value = 'kingdom';
+}
+
+function buildSoloCivilizations(enemyCount) {
+    const chosen = document.getElementById('solo-civilization')?.value;
+    const player = LAN_RULES.isCivilization(chosen) ? chosen : 'kingdom';
+    const rivals = ['iron-host', 'emirate', 'night-court', 'warlike-clan', 'kingdom'].filter(id => id !== player);
+    const lineup = { player };
+    GAME_CONFIG.enemyFactions.slice(0, enemyCount).forEach((faction, i) => { lineup[faction.id] = rivals[i]; });
+    return lineup;
 }
 
 function getSelectedEnemyCount() {
@@ -766,6 +785,7 @@ async function beginGameFromMenu() {
 
     gameState.ui.gameLoading = true;
     const enemyCount = getSelectedEnemyCount();
+    gameState.soloCivilizations = gameState.matchMode === 'singleplayer' ? buildSoloCivilizations(enemyCount) : null;
     gameState.ui.selectedEnemyCount = enemyCount;
     GAME_CONFIG.world.enemyCount = enemyCount;
     GAME_CONFIG.world.numPlayers = enemyCount + 1;

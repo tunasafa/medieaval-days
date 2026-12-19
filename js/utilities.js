@@ -20,6 +20,7 @@ const BUILDING_GROUND_PLANS = {
     barracks: [['keep', 0.13, 0.17, 0.74, 0.53], ['tower', 0.71, 0.11, 0.17, 0.24]],
     archeryRange: [['hall', 0.11, 0.14, 0.71, 0.38], ['targets', 0.18, 0.72, 0.64, 0.055]],
     craftery: [['hall', 0.14, 0.14, 0.72, 0.48], ['porch', 0.22, 0.62, 0.57, 0.20]],
+    stable: [['hall', 0.08, 0.10, 0.84, 0.34], ['shed', 0.08, 0.44, 0.22, 0.30]],
     blacksmith: [['hall', 0.14, 0.13, 0.71, 0.53], ['forge', 0.24, 0.66, 0.30, 0.17]],
     university: [['hall', 0.12, 0.15, 0.76, 0.48], ['dome', 0.35, 0.45, 0.30, 0.27]],
     defenseTower: [['tower', 0.12, 0.12, 0.76, 0.76]],
@@ -28,11 +29,16 @@ const BUILDING_GROUND_PLANS = {
 
 const buildingPlanCache = new WeakMap();
 
+// The authored battlefields use detailed ground plans and allow fortifications.
+function onAuthoredMap() {
+    return Object.hasOwn(GAME_CONFIG.maps, gameState.waterLayout || '');
+}
+
 function getBuildingGroundParts(building) {
     if (building.wallFootprint) return getWallGroundParts(building);
     const type = building.type === 'townCenter' ? 'town-center' : building.type;
     const plan = BUILDING_GROUND_PLANS[type];
-    if (!plan || gameState.waterLayout !== 'river-valley') return null;
+    if (!plan || !onAuthoredMap()) return null;
     const { x, y, width, height } = building;
     const cached = buildingPlanCache.get(building);
     if (cached && x === cached.x && y === cached.y && width === cached.width && height === cached.height && type === cached.type) {
@@ -101,7 +107,7 @@ let nextEntityId = Date.now() * 1024;
 
 function hasFortifications() {
     return !!gameState.civilizations ||
-        (gameState.matchMode === 'singleplayer' && gameState.waterLayout === 'river-valley');
+        (gameState.matchMode === 'singleplayer' && onAuthoredMap());
 }
 
 /**
@@ -478,7 +484,7 @@ function getBridgeWorldObjects() {
  * @returns {boolean} True if entire rectangle is on land, false if any part touches water
  */
 function isRectOnLand(x, y, w, h) {
-    if (typeof RiverValley !== 'undefined' && RiverValley.active() && RiverValley.intersectsCliff(x, y, w, h)) return false;
+    if (typeof Terrain !== 'undefined' && Terrain.intersectsCliff(x, y, w, h)) return false;
     // Sample corners
     const pts = [
         [x, y], [x + w, y], [x, y + h], [x + w, y + h],
@@ -520,24 +526,20 @@ function getTerrainClearanceRadius(unitOrType) {
     return Math.max(isVessel ? 18 : 16, visualRadius - 1);
 }
 
-function getTerrainFootprintSamples(x, y, radius = 0) {
-    const samples = [{ x, y }];
-    if (radius <= 0) return samples;
+const terrainFootprints = new Map();
 
-    const inner = radius * 0.55;
-    const angles = [
-        0, Math.PI / 4, Math.PI / 2, Math.PI * 3 / 4,
-        Math.PI, Math.PI * 5 / 4, Math.PI * 3 / 2, Math.PI * 7 / 4
-    ];
-
-    for (const angle of angles) {
-        samples.push({ x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius });
+// Offsets of the centre, eight rim points and four inner points a unit must keep on its ground.
+function getTerrainFootprint(radius) {
+    let offsets = terrainFootprints.get(radius);
+    if (!offsets) {
+        offsets = [[0, 0]];
+        if (radius > 0) {
+            for (let i = 0; i < 8; i++) offsets.push([Math.cos(i * Math.PI / 4) * radius, Math.sin(i * Math.PI / 4) * radius]);
+            for (let i = 0; i < 8; i += 2) offsets.push([Math.cos(i * Math.PI / 4) * radius * 0.55, Math.sin(i * Math.PI / 4) * radius * 0.55]);
+        }
+        terrainFootprints.set(radius, offsets);
     }
-    for (let i = 0; i < angles.length; i += 2) {
-        const angle = angles[i];
-        samples.push({ x: x + Math.cos(angle) * inner, y: y + Math.sin(angle) * inner });
-    }
-    return samples;
+    return offsets;
 }
 
 function isTerrainPointAllowedForUnit(unitOrType, x, y) {
@@ -549,19 +551,17 @@ function isTerrainPointAllowedForUnit(unitOrType, x, y) {
     if (isVessel) {
         return inWater && !onBridge;
     }
-    return !inWater || onBridge;
+    if (onBridge) return true;
+    if (inWater) return false;
+    return typeof Terrain === 'undefined' || !Terrain.active() ||
+        !Terrain.isCliffCell(Math.floor(x / Terrain.cell), Math.floor(y / Terrain.cell));
 }
 
 function isTerrainFootprintAllowedForUnit(unitOrType, x, y, radius = getTerrainClearanceRadius(unitOrType)) {
-    const samples = getTerrainFootprintSamples(x, y, radius);
-    for (const sample of samples) {
-        if (sample.x < 0 || sample.y < 0 ||
-            sample.x >= GAME_CONFIG.world.width || sample.y >= GAME_CONFIG.world.height) {
-            return false;
-        }
-        if (!isTerrainPointAllowedForUnit(unitOrType, sample.x, sample.y)) {
-            return false;
-        }
+    for (const [dx, dy] of getTerrainFootprint(radius)) {
+        const px = x + dx, py = y + dy;
+        if (px < 0 || py < 0 || px >= GAME_CONFIG.world.width || py >= GAME_CONFIG.world.height ||
+            !isTerrainPointAllowedForUnit(unitOrType, px, py)) return false;
     }
     return true;
 }

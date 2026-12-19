@@ -176,7 +176,7 @@ async function main() {
             }
             assert.equal(await evaluate(guest, 'gameState.units.length'), 0, 'unseen rival units are absent from LAN state');
             const startingSites = await evaluate(host, `gameState.worldObjects.filter(object => object.type === 'resource').slice(0, 8).map(object =>
-                [object.resourceType, object.amount, isRectOnLand(object.x, object.y, object.width, object.height) && RiverValley.flatGround(object)])`);
+                [object.resourceType, object.amount, isRectOnLand(object.x, object.y, object.width, object.height) && Terrain.flatGround(object)])`);
             assert.deepEqual(startingSites.slice(0, 4), startingSites.slice(4));
             assert.equal(new Set(startingSites.map(site => site[0])).size, 4);
             assert(startingSites.every(site => site[2]), 'starting resources are on flat land');
@@ -402,19 +402,21 @@ async function verifyWalls(host, guest) {
     const site = await evaluate(host, `(() => {
         const workers = getUnitsForPlayer('player2').filter(unit => unit.type === 'villager');
         const worker = workers[0];
-        const anchor = snapWallPoint(worker.x, worker.y);
-        for (const [dx,dy] of [[1,0],[0,1],[1,1],[0,-1],[-1,0],[-1,-1]]) {
-            for (const offset of [1,-1,2,-2]) {
-                const start = { x: anchor.x - dy * offset * WALL_SPACING, y: anchor.y + dx * offset * WALL_SPACING };
-                const end = { x: start.x + dx * WALL_SPACING * 2, y: start.y + dy * WALL_SPACING * 2 };
-                const plan = wallPlacementPlan(start, end, 'player2');
-                if (!plan.reason) return { start, end, ids: workers.map(unit => unit.id), cost: plan.cost,
-                    stock: { ...getResourcesForPlayer('player2') } };
-            }
+        const reasons = new Set();
+        const spots = [];
+        for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) spots.push([i, j]);
+        spots.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+        for (const [i, j] of spots) for (const [dx, dy] of [[1,0],[0,1],[1,1]]) {
+            const start = snapWallPoint(worker.x + i * WALL_SPACING, worker.y + j * WALL_SPACING);
+            const end = { x: start.x + dx * WALL_SPACING * 2, y: start.y + dy * WALL_SPACING * 2 };
+            const plan = wallPlacementPlan(start, end, 'player2');
+            if (!plan.reason) return { start, end, ids: workers.map(unit => unit.id), cost: plan.cost,
+                stock: { ...getResourcesForPlayer('player2') } };
+            reasons.add(plan.reason);
         }
-        return null;
+        return { reasons: [...reasons] };
     })()`);
-    assert(site, 'a visible wall site is available to guest builders');
+    assert(site.start, 'a visible wall site is available to guest builders: ' + site.reasons);
     const placement = await evaluate(guest, `(() => {
         gameState.selectedUnits = ${JSON.stringify(site.ids)}.map(findUnitById);
         const start = ${JSON.stringify(site.start)}, end = ${JSON.stringify(site.end)};

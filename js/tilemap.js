@@ -535,7 +535,7 @@ class Tilemap {
     _buildWaterPatterns() {
         const SIZE = this.waterPatternSize;
         const probe = document.createElement('canvas').getContext('2d');
-        const valley = typeof RiverValley !== 'undefined' && RiverValley.active();
+        const valley = typeof Terrain !== 'undefined' && Terrain.active();
         this._waterPatterns = [];
 
         for (let depth = 0; depth < WATER_PALETTE.length; depth++) {
@@ -610,15 +610,10 @@ class Tilemap {
             return;
         }
         const view = this._visibleWorldSize();
-        if (typeof RiverValley !== 'undefined' && RiverValley.active() && typeof KingdomArt !== 'undefined') {
-            const image = KingdomArt.image('valley-ground');
-            if (image) {
-                RiverValley.drawTerrain(ctx, camera, view, this, image, (layer, origin, area, scale) => {
-                    if (this._hasWaterNear(origin, area)) this._drawWater(layer, origin, scale, area);
-                });
-                this._drawVoid(ctx, camera, view);
-                return;
-            }
+        if (typeof Terrain !== 'undefined' && Terrain.active()) {
+            Terrain.drawFlat(ctx, camera, view);
+            this._drawVoid(ctx, camera, view);
+            return;
         }
 
         const viewW = Math.ceil(view.width);

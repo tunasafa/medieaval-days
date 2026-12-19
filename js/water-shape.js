@@ -211,8 +211,8 @@ class WaterField {
      * @param {number} o.rx - X radius
      * @param {number} o.ry - Y radius
      */
-    addLake({ x, y, rx, ry }) {
-        this.bodies.push({ kind: 'lake', x, y, rx, ry });
+    addLake({ x, y, rx, ry, angle = 0 }) {
+        this.bodies.push({ kind: 'lake', x, y, rx, ry, angle });
         this._bounds = null;
         return this;
     }
@@ -247,14 +247,19 @@ class WaterField {
             return this._ellipseSdf(body, x, y);
         }
         // River: distance to the polyline minus the locally-interpolated radius.
+        // Inlined and free of allocations: a map samples this millions of times.
         const poly = body.poly;
         let best = Infinity;
-        for (let i = 0; i < poly.length - 1; i++) {
-            const a = poly[i], b = poly[i + 1];
-            const { dist, t } = distToSegment(x, y, a.x, a.y, b.x, b.y);
-            const r = a.r + (b.r - a.r) * t;
-            const d = dist - r;
+        for (let i = 1, a = poly[0]; i < poly.length; i++) {
+            const b = poly[i];
+            const vx = b.x - a.x, vy = b.y - a.y, wx = x - a.x, wy = y - a.y;
+            const length = vx * vx + vy * vy;
+            let t = length > 0 ? (wx * vx + wy * vy) / length : 0;
+            t = t < 0 ? 0 : t > 1 ? 1 : t;
+            const dx = wx - t * vx, dy = wy - t * vy;
+            const d = Math.sqrt(dx * dx + dy * dy) - (a.r + (b.r - a.r) * t);
             if (d < best) best = d;
+            a = b;
         }
         return best;
     }
@@ -318,8 +323,9 @@ class WaterField {
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const b of this.bodies) {
             if (b.kind === 'lake') {
-                x0 = Math.min(x0, b.x - b.rx); x1 = Math.max(x1, b.x + b.rx);
-                y0 = Math.min(y0, b.y - b.ry); y1 = Math.max(y1, b.y + b.ry);
+                const reach = b.angle ? Math.max(b.rx, b.ry) : 0;
+                x0 = Math.min(x0, b.x - (reach || b.rx)); x1 = Math.max(x1, b.x + (reach || b.rx));
+                y0 = Math.min(y0, b.y - (reach || b.ry)); y1 = Math.max(y1, b.y + (reach || b.ry));
             } else {
                 for (const p of b.poly) {
                     x0 = Math.min(x0, p.x - p.r); x1 = Math.max(x1, p.x + p.r);
@@ -581,16 +587,17 @@ function ringsToPath(rings) {
  * @param {number} o.seed - Seed for reproducibility
  * @returns {WaterField} The constructed field
  */
-function buildWorldWaterField({ worldWidth, worldHeight, layout, seed }) {
+function buildWorldWaterField({ worldWidth, worldHeight, layout, seed, towns }) {
+    if (typeof Terrain !== 'undefined' && Terrain.recipes[layout]) {
+        return Terrain.build({ map: layout, seed, towns: towns || GAME_CONFIG.world.numPlayers }).water;
+    }
     const field = new WaterField({ seed, worldWidth, worldHeight });
     const rng = waterMulberry32(seed);
     const W = worldWidth, H = worldHeight;
 
     field.layoutName = layout || 'highland-river';
 
-    if (typeof RiverValley !== 'undefined' && field.layoutName === RiverValley.layout) {
-        RiverValley.addWater(field, W, H);
-    } else if (field.layoutName === 'coastal-bay') {
+    if (field.layoutName === 'coastal-bay') {
         // Broken southern inlets: useful for fishing and naval pressure, but
         // split by wide dry lanes so the lower map never becomes one hard wall.
         const leftInlet = {

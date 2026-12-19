@@ -22,9 +22,10 @@ const GAME_CONFIG = {
     },
     production: {
         'town-center': ['villager'],
-        barracks: ['militia', 'warrior', 'axeman'],
+        barracks: ['militia', 'warrior', 'axeman', 'elite'],
         archeryRange: ['archer', 'crossbowman'],
-        craftery: ['ballista', 'catapult'],
+        stable: ['cavalry'],
+        craftery: ['ballista', 'catapult', 'vehicle'],
         navy: ['fishingBoat', 'transportLarge', 'warship']
     },
     pathfinding: {
@@ -59,6 +60,25 @@ const GAME_CONFIG = {
         bridgeMaxSpan: 960,    // maximum river width one bridge placement can cross
         contourStep: 32,       // marching-squares sampling step for the drawn coast
         maxWaterDepth: 3       // number of depth bands for shading
+    },
+    // Battlefields. js/terrain.js holds the recipe for each id. Colours are the
+    // ones used on the minimap, the map picker and the Canvas2D battlefield.
+    maps: {
+        'river-valley': { name: 'River Valley', climate: 'temperate', note: 'Green hills split by a forked river. Hold the bridges.' },
+        'red-canyon': { name: 'Red Canyon', climate: 'canyon', note: 'Stepped mesas above a deep river gorge. Few ways down.' },
+        'frost-peaks': { name: 'Frost Peaks', climate: 'alpine', note: 'A snowbound massif with narrow passes and cold lakes.' },
+        'emerald-isles': { name: 'Emerald Isles', climate: 'coast', note: 'Home islands joined by causeways. Fleets decide it.' },
+        'dune-sea': { name: 'Dune Sea', climate: 'desert', note: 'Open dunes, rock outcrops and a handful of oases.' },
+        'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', note: 'Dark woods, winding water and old granite tors.' }
+    },
+    defaultMap: 'river-valley',
+    climates: {
+        temperate: { map: { low: [104, 124, 62], high: [134, 138, 84], shore: [168, 150, 104], rock: [118, 112, 100], road: [162, 136, 94], shallow: [88, 148, 140], deep: [34, 82, 104] } },
+        canyon: { map: { low: [184, 128, 80], high: [196, 116, 68], shore: [122, 130, 72], rock: [150, 78, 48], road: [206, 162, 112], shallow: [92, 148, 132], deep: [36, 94, 104] } },
+        alpine: { map: { low: [130, 138, 112], high: [206, 214, 220], shore: [152, 154, 148], rock: [104, 108, 116], road: [158, 146, 126], peak: [240, 245, 250], shallow: [124, 168, 182], deep: [42, 84, 112] } },
+        coast: { map: { low: [92, 134, 62], high: [78, 110, 56], shore: [218, 200, 148], rock: [124, 118, 102], road: [198, 172, 120], shallow: [72, 178, 172], deep: [18, 82, 122] } },
+        desert: { map: { low: [214, 182, 124], high: [222, 190, 134], shore: [114, 136, 68], rock: [162, 122, 84], road: [196, 160, 108], shallow: [82, 158, 148], deep: [30, 96, 112] } },
+        moor: { map: { low: [84, 92, 60], high: [112, 98, 88], shore: [98, 88, 62], rock: [106, 108, 110], road: [134, 112, 82], shallow: [72, 104, 98], deep: [26, 50, 60] } }
     },
     units: {
         villager: {
@@ -116,6 +136,39 @@ const GAME_CONFIG = {
             attackRange: 30,
             buildTime: 35
         },
+        // The next three are roles. js/civilizations.js gives every people its
+        // own mount, exclusive troop and field vehicle for them.
+        cavalry: {
+            cost: { food: 90, gold: 70 },
+            health: 120,
+            maxHealth: 120,
+            attack: 11,
+            speed: 2.3,
+            attackRange: 34,
+            buildTime: 42,
+            mounted: true,
+            separation: 34
+        },
+        elite: {
+            cost: { food: 90, gold: 90 },
+            health: 90,
+            maxHealth: 90,
+            attack: 12,
+            speed: 1.4,
+            attackRange: 32,
+            buildTime: 46
+        },
+        vehicle: {
+            cost: { wood: 160, gold: 110 },
+            requiresLargeGate: true,
+            health: 170,
+            maxHealth: 170,
+            attack: 8,
+            speed: 1.2,
+            attackRange: 420,
+            buildTime: 52,
+            separation: 46
+        },
     catapult: {
             cost: { wood: 200, gold: 200 },
             requiresLargeGate: true,
@@ -124,7 +177,8 @@ const GAME_CONFIG = {
             attack: 40,
             speed: 0.8,
             attackRange: 960,
-            buildTime: 60
+            buildTime: 60,
+            separation: 48
         },
         ballista: {
             cost: { wood: 120, gold: 150 },
@@ -216,6 +270,14 @@ const GAME_CONFIG = {
             width: 320,
             height: 262
         },
+        stable: {
+            cost: { wood: 180, food: 60 },
+            health: 1100,
+            maxHealth: 1100,
+            buildTime: 44,
+            width: 330,
+            height: 270
+        },
         craftery: {
             cost: { wood: 200, stone: 100 },
             health: 1500,
@@ -277,7 +339,7 @@ const GAME_CONFIG = {
 };
 
 function getBattlefieldZoomRange(width = GAME_CONFIG.canvas.width, height = GAME_CONFIG.canvas.height) {
-    if (typeof RiverValley === 'undefined' || !RiverValley.active()) return { min: 0.5, max: 2 };
+    if (typeof Terrain === 'undefined' || !Terrain.active()) return { min: 0.5, max: 2 };
     const view = GAME_CONFIG.battlefieldView;
     const fit = Math.min(width / view.fitWidth, height / view.fitHeight);
     return {

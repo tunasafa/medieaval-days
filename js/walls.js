@@ -87,8 +87,7 @@ function wallPlacementPlan(start, end, owner) {
     const obstacles = gameState.worldObjects.filter(object =>
         ['resource', 'obstacle', 'no-go', 'noZone', 'bridge'].includes(object.type) &&
         (object.type !== 'resource' || object.amount > 0));
-    const elevation = typeof RiverValley !== 'undefined' && RiverValley.active() ? RiverValley.elevation : () => 0;
-    const level = elevation(a.x, a.y);
+    const terrain = typeof Terrain !== 'undefined' && Terrain.active() ? Terrain : null;
     const steps = Math.ceil(length / 16);
     for (const section of sections) {
         const part = section.footprint;
@@ -106,7 +105,7 @@ function wallPlacementPlan(start, end, owner) {
                     return fail('Move a unit into view of the entire wall run.');
                 }
                 if (isPointInWater(x, y)) return fail('Walls require dry ground.');
-                if (Math.abs(elevation(x, y) - level) > 4) return fail('Wall sections must stay on the same elevation.');
+                if (terrain?.cliffWithin(x, y, 4)) return fail('The slope is too steep for a wall.');
             }
         }
         if (wallTouchesWaterTile(part)) return fail('Walls require dry ground.');

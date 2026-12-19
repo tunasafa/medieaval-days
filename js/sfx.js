@@ -21,7 +21,7 @@ const SFX = (() => {
     const ready = {
         villager:'worker', militia:'infantry', warrior:'infantry', axeman:'infantry',
         archer:'ranged', crossbowman:'ranged', catapult:'catapult', ballista:'ballista',
-        warship:'warship', transportSmall:'transport', transportLarge:'transport', fishingBoat:'fishing'
+        cavalry:'infantry', elite:'infantry', vehicle:'ballista', warship:'warship', transportSmall:'transport', transportLarge:'transport', fishingBoat:'fishing'
     };
     const priorities = {
         victory:5, defeat:5, base:4, attack:3, wave:2, loss:2, age:2, research:2, warship:2,

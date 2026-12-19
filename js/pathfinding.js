@@ -97,7 +97,7 @@ class PathfindingGrid {
     }
 
     updateObstacles() {
-        this.useGroundPlans = gameState.waterLayout === 'river-valley' && typeof getBuildingGroundParts === 'function';
+        this.useGroundPlans = typeof onAuthoredMap === 'function' && onAuthoredMap();
         this.gateCells = new Map();
         // Reset grid
         for (let y = 0; y < this.height; y++) {
@@ -192,6 +192,21 @@ class PathfindingGrid {
                 }
             }
         });
+
+        // Ground too steep to climb.
+        if (typeof Terrain !== 'undefined' && Terrain.active()) {
+            const distances = Terrain.cliffDistances();
+            for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) {
+                const distanceSq = distances[y * this.width + x];
+                const cell = this.grid[y][x];
+                if (distanceSq === Infinity || cell.isBridge) continue;
+                cell.solidDistanceSq = distanceSq;
+                if (distanceSq === 0) {
+                    cell.walkable = false;
+                    cell.blocksUnits = !cell.isWater;
+                }
+            }
+        }
 
         // Mark large buildings as obstacle seeds. Clearance expands these seeds
         // by unit radius, which keeps corridors usable when units actually fit.
@@ -553,9 +568,11 @@ class AStarPathfinder {
         this.lastPathUsedEscape = false;
         this._allowUnsafeShoreline = !!options.allowUnsafeShoreline;
         this.pathUnit = options.unit;
+        this._trustOpenGround = !!this.grid.useGroundPlans;
         try {
             return this._findPathInternal(startX, startY, endX, endY, unitType);
         } finally {
+            this._trustOpenGround = false;
             this._allowUnsafeShoreline = previousShorelineMode;
             this.pathUnit = previousUnit;
         }
@@ -603,6 +620,22 @@ class AStarPathfinder {
             }
         }
 
+        if (exact) {
+            const path = this._searchCells(start, end, isShip, clearanceCells, unitType);
+            if (!path) return escapePoints;
+            if (!escapePoints) path.unshift({ x: startX, y: startY });
+            const targetCell = this.grid.worldToGrid(endX, endY);
+            const tip = path[path.length - 1];
+            if (targetCell.x === end.x && targetCell.y === end.y &&
+                this.hasTerrainFootprintLineOfSight(tip.x, tip.y, endX, endY, unitType)) {
+                path.push({ x: endX, y: endY });
+            }
+            const straight = this.simplifyPathLOS(path, isShip, clearanceCells, unitType);
+            const safe = this.validatePath(straight, isShip, clearanceCells, unitType) ||
+                this.validatePath(path, isShip, clearanceCells, unitType);
+            return safe && escapePoints ? escapePoints.concat(safe.slice(1)) : (safe || escapePoints);
+        }
+
         const stride = this.grid.width;
         const openHeap = new BinaryMinHeap(stride);
         const closedList = new Set();
@@ -637,19 +670,6 @@ class AStarPathfinder {
                     temp = cameFrom.get(temp.y * stride + temp.x);
                 }
                 path.reverse();
-                if (exact) {
-                    if (!escapePoints) path.unshift({ x: startX, y: startY });
-                    const targetCell = this.grid.worldToGrid(endX, endY);
-                    const tip = path[path.length - 1];
-                    if (targetCell.x === end.x && targetCell.y === end.y &&
-                        this.hasTerrainFootprintLineOfSight(tip.x, tip.y, endX, endY, unitType)) {
-                        path.push({ x: endX, y: endY });
-                    }
-                    const straight = this.simplifyPathLOS(path, isShip, clearanceCells, unitType);
-                    const safe = this.validatePath(straight, isShip, clearanceCells, unitType) ||
-                        this.validatePath(path, isShip, clearanceCells, unitType);
-                    return safe && escapePoints ? escapePoints.concat(safe.slice(1)) : (safe || escapePoints);
-                }
                 // Post-process for smoother paths
                 const simplified = this.simplifyPathLOS(path, isShip, clearanceCells);
                 const rounded = this.roundCorners(simplified, isShip, clearanceCells);
@@ -686,16 +706,9 @@ class AStarPathfinder {
                 if (closedList.has(neighborKey) || !this.isWalkable(neighbor.x, neighbor.y, isShip, clearanceCells)) {
                     continue;
                 }
-                if (exact && (Number.isFinite(this.grid.grid[current.y][current.x].solidDistanceSq) ||
-                    Number.isFinite(this.grid.grid[neighbor.y][neighbor.x].solidDistanceSq))) {
-                    const a = this.grid.gridToWorld(current.x, current.y);
-                    const b = this.grid.gridToWorld(neighbor.x, neighbor.y);
-                    if (!this.hasTerrainFootprintLineOfSight(a.x, a.y, b.x, b.y, unitType)) continue;
-                }
-
                 const moveCost = this.getMoveCost(current, neighbor, isShip);
                 const parent = cameFrom.get(currentKey) || null;
-                const turnCost = exact ? 0 : this.getTurnPenalty(parent, current, neighbor, isShip);
+                const turnCost = this.getTurnPenalty(parent, current, neighbor, isShip);
                 const tentativeGScore = gScore.get(currentKey) + moveCost + turnCost;
 
                 if (!gScore.has(neighborKey) || tentativeGScore < gScore.get(neighborKey)) {
@@ -715,6 +728,96 @@ class AStarPathfinder {
         // Exhausted the open set. If we at least computed a way out of a pocket,
         // hand that back so the unit is not left permanently immobile.
         return escapePoints || null;
+    }
+
+    // A* over flat arrays. Steps beside walls and cliffs are checked against the unit's real
+    // footprint once, then remembered for everyone who may pass the same gates.
+    _searchCells(start, end, isShip, clearanceCells, unitType) {
+        const { width, height, gateCells } = this.grid, grid = this.grid.grid, cells = width * height;
+        if (this._scratch?.g.length !== cells) {
+            this._scratch = { g: new Float64Array(cells), from: new Int32Array(cells), seen: new Int32Array(cells), closed: new Int32Array(cells), run: 0 };
+        }
+        const { g, from, seen, closed } = this._scratch, run = ++this._scratch.run;
+        const { cost, edges } = this._fieldFor(isShip, clearanceCells);
+        const pass = gateCells?.size ? `${this.pathUnit ? getFactionId(this.pathUnit) : ''}|${GAME_CONFIG.units[unitType]?.requiresLargeGate ? 1 : 0}` : '';
+        if (!edges.has(pass)) edges.set(pass, { known: new Uint8Array(cells), open: new Uint8Array(cells) });
+        const { known, open } = edges.get(pass);
+        const maxSearchCells = GAME_CONFIG.pathfinding?.maxSearchCells || 60000;
+        const estimate = (x, y) => {
+            const dx = Math.abs(x - end.x), dy = Math.abs(y - end.y);
+            return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
+        };
+        const keys = [], nodes = [];
+        const push = (key, node) => {
+            let i = keys.length;
+            while (i > 0) {
+                const parent = (i - 1) >> 1;
+                if (keys[parent] <= key) break;
+                keys[i] = keys[parent];
+                nodes[i] = nodes[parent];
+                i = parent;
+            }
+            keys[i] = key;
+            nodes[i] = node;
+        };
+        const pop = () => {
+            const top = nodes[0], key = keys.pop(), node = nodes.pop(), n = keys.length;
+            if (n) {
+                let i = 0;
+                for (let child = 1; child < n; child = 2 * i + 1) {
+                    if (child + 1 < n && keys[child + 1] < keys[child]) child++;
+                    if (keys[child] >= key) break;
+                    keys[i] = keys[child];
+                    nodes[i] = nodes[child];
+                    i = child;
+                }
+                keys[i] = key;
+                nodes[i] = node;
+            }
+            return top;
+        };
+
+        const startKey = start.y * width + start.x, endKey = end.y * width + end.x;
+        g[startKey] = 0;
+        from[startKey] = -1;
+        seen[startKey] = run;
+        push(estimate(start.x, start.y), startKey);
+        for (let expanded = 0; nodes.length && expanded < maxSearchCells;) {
+            const key = pop();
+            if (closed[key] === run) continue;
+            closed[key] = run;
+            expanded++;
+            if (key === endKey) {
+                const path = [];
+                for (let at = key; at >= 0; at = from[at]) path.push(this.grid.gridToWorld(at % width, Math.floor(at / width)));
+                return path.reverse();
+            }
+            const x = key % width, y = (key - x) / width, tight = grid[y][x].solidDistanceSq !== Infinity;
+            for (let i = 0; i < 8; i++) {
+                const dx = ESCAPE_DIRS[i][0], dy = ESCAPE_DIRS[i][1], nx = x + dx, ny = y + dy;
+                const next = ny * width + nx;
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height || closed[next] === run || !this.isWalkable(nx, ny, isShip, clearanceCells)) continue;
+                // Keep diagonals from slipping between two blocked cells.
+                if (i > 3 && (!this.isWalkable(x, ny, isShip, clearanceCells) || !this.isWalkable(nx, y, isShip, clearanceCells))) continue;
+                if (tight || grid[ny][nx].solidDistanceSq !== Infinity) {
+                    const bit = 1 << i;
+                    if (!(known[key] & bit)) {
+                        known[key] |= bit;
+                        const a = this.grid.gridToWorld(x, y), b = this.grid.gridToWorld(nx, ny);
+                        if (this.hasTerrainFootprintLineOfSight(a.x, a.y, b.x, b.y, unitType)) open[key] |= bit;
+                    }
+                    if (!(open[key] & bit)) continue;
+                }
+                const step = cost[next] ||= this.getMoveCost({ x: nx, y: ny }, { x: nx, y: ny }, isShip);
+                const total = g[key] + (i > 3 ? step * 1.414 : step);
+                if (seen[next] === run && total >= g[next]) continue;
+                seen[next] = run;
+                g[next] = total;
+                from[next] = key;
+                push(total + estimate(nx, ny), next);
+            }
+        }
+        return null;
     }
 
     // Check line of sight between two world points using grid walkability
@@ -848,6 +951,15 @@ class AStarPathfinder {
         return result;
     }
 
+    // Far from every wall, cliff, shore and the rim, so the full footprint test cannot fail.
+    _isOpenGround(x, y, unit) {
+        const { cellSize, grid } = this.grid, cell = grid[Math.floor(y / cellSize)]?.[Math.floor(x / cellSize)];
+        if (!cell || cell.solidDistanceSq !== Infinity || cell.isBridge) return false;
+        if (GAME_CONFIG.units[unit.type]?.vessel ? !(cell.waterClearance > 2) : !(cell.shoreClearance > 2)) return false;
+        const { width, height, radius } = GAME_CONFIG.world;
+        return Math.hypot(x - width / 2, y - height / 2) + cellSize < radius;
+    }
+
     hasTerrainFootprintLineOfSight(x0, y0, x1, y1, unitOrType, skipStart = false) {
         if (typeof validateTerrainMovement !== 'function') return true;
         const dx = x1 - x0;
@@ -860,6 +972,7 @@ class AStarPathfinder {
             const t = i / steps;
             const sx = x0 + dx * t;
             const sy = y0 + dy * t;
+            if (this._trustOpenGround && this._isOpenGround(sx, sy, unit)) continue;
             if (!validateTerrainMovement(unit, sx, sy)) return false;
         }
         return true;
@@ -897,14 +1010,39 @@ class AStarPathfinder {
         return result.length > 1 ? result : null;
     }
 
+    // What the grid allows one kind of traveller, remembered until the grid is rebuilt.
+    _fieldFor(isShip, clearanceCells) {
+        const grid = this.grid, shore = this._allowUnsafeShoreline;
+        let field = this._field;
+        if (field && field.version === grid.version && field.isShip === isShip && field.clearance === clearanceCells && field.shore === shore) return field;
+        if (this._fieldVersion !== grid.version) {
+            this._fields = new Map();
+            this._fieldVersion = grid.version;
+        }
+        const key = `${isShip ? 1 : 0}|${clearanceCells}|${shore ? 1 : 0}`;
+        field = this._fields.get(key);
+        if (!field) {
+            const cells = grid.width * grid.height;
+            field = { version: grid.version, isShip, clearance: clearanceCells, shore, walk: new Uint8Array(cells), cost: new Float32Array(cells), edges: new Map() };
+            this._fields.set(key, field);
+        }
+        return this._field = field;
+    }
+
     isWalkable(x, y, isShip = false, clearanceCells = 0, unit = this.pathUnit) {
         if (!this.grid.isValidCell(x, y)) return false;
-
-        const cell = this.grid.grid[y][x];
+        const index = y * this.grid.width + x;
         if (this.grid.gateCells?.size) {
-            const gates = this.grid.gateCells.get(y * this.grid.width + x);
+            const gates = this.grid.gateCells.get(index);
             if (gates?.some(gate => !unitMayUseGate(unit, gate))) return false;
         }
+        if (this.grid._dirty) return this._computeWalkable(x, y, isShip, clearanceCells);
+        const { walk } = this._fieldFor(isShip, clearanceCells);
+        return (walk[index] ||= this._computeWalkable(x, y, isShip, clearanceCells) ? 1 : 2) === 1;
+    }
+
+    _computeWalkable(x, y, isShip, clearanceCells) {
+        const cell = this.grid.grid[y][x];
         const requiredClearance = Math.max(0, clearanceCells || 0);
         if (this.grid.useGroundPlans) {
             const p = this.grid.gridToWorld(x, y);

@@ -98,10 +98,26 @@ const UPGRADE_DEFAULT_MODIFIERS = {
     trainingSpeedMult: 0,
     researchSpeedMult: 0,
     projectileFire: false,
-    towerDamage: 0
+    towerDamage: 0,
+    buildSpeed: 0,
+    gatherFood: 0,
+    gatherWood: 0,
+    gatherStone: 0,
+    gatherGold: 0,
+    engineRange: 0,
+    engineAttack: 0,
+    engineSpeed: 0,
+    mountAttack: 0,
+    mountSpeed: 0,
+    troopSpeed: 0,
+    troopArmor: 0,
+    troopHealth: 0,
+    strikeRate: 0,
+    shipSpeed: 0,
+    regeneration: 0
 };
 
-const UPGRADE_MELEE_TYPES = new Set(['militia', 'warrior', 'axeman']);
+const UPGRADE_MELEE_TYPES = new Set(['militia', 'warrior', 'axeman', 'cavalry']);
 const UPGRADE_RANGED_TYPES = new Set(['archer', 'crossbowman']);
 const UPGRADE_RANGED_RANGE_STEP = 32;
 const DEFAULT_CARRY_CAPACITY = 25;
@@ -177,8 +193,13 @@ function formatUpgradeCost(cost) {
         .join(', ');
 }
 
-function getUpgradeEntries() {
-    return Object.entries(GAME_UPGRADES).filter(([, upgrade]) => !upgrade.requiresFortifications || hasFortifications());
+function canOwnerResearch(upgrade, owner) {
+    return (!upgrade.requiresFortifications || hasFortifications()) &&
+        (!upgrade.civilization || upgrade.civilization === getCivilizationId(owner));
+}
+
+function getUpgradeEntries(owner = getLocalPlayerId()) {
+    return Object.entries(GAME_UPGRADES).filter(([, upgrade]) => canOwnerResearch(upgrade, owner));
 }
 
 function getUpgradesForBuilding(buildingType) {
@@ -207,7 +228,7 @@ function getActiveResearchForBuilding(building) {
 function getUpgradeStatus(upgradeId, building = null) {
     const owner = building?.player || getLocalPlayerId();
     const upgrade = GAME_UPGRADES[upgradeId];
-    if (!upgrade || (upgrade.requiresFortifications && !hasFortifications())) return { state: 'missing', label: 'Missing' };
+    if (!upgrade || !canOwnerResearch(upgrade, owner)) return { state: 'missing', label: 'Missing' };
     if (isUpgradeResearched(upgradeId, owner)) return { state: 'researched', label: 'Researched' };
     const active = getActiveResearchForUpgrade(upgradeId, owner);
     if (active) return { state: 'researching', label: 'Researching', active };
@@ -355,9 +376,9 @@ function formatProductionSeconds(baseSeconds, kind = 'unit', owner = getLocalPla
 
 function getEffectiveUnitConfig(unitOrType) {
     const type = typeof unitOrType === 'string' ? unitOrType : unitOrType?.type;
-    const base = GAME_CONFIG.units[type];
-    if (!base) return {};
     const owner = typeof unitOrType === 'string' ? getLocalPlayerId() : unitOrType?.player;
+    const base = typeof getCivilizationModifiedUnit === 'function' ? getCivilizationModifiedUnit(type, owner) : GAME_CONFIG.units[type];
+    if (!base) return {};
     if (owner && typeof isHumanFaction === 'function' && !isHumanFaction(owner)) return base;
     const state = ensureUpgradeState(owner);
     const config = { ...base };
@@ -372,6 +393,7 @@ function getEffectiveUnitConfig(unitOrType) {
         config.speed = (config.speed || 0) * (1 + state.modifiers.villagerSpeed);
         config.carryCapacity = DEFAULT_CARRY_CAPACITY + state.modifiers.villagerCarry;
     }
+    if (typeof applyCivilizationModifiers === 'function') applyCivilizationModifiers(config, type, state.modifiers);
     return config;
 }
 

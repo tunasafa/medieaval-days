@@ -20,8 +20,10 @@
         // GitHub Pages lets browsers reuse each file for ten minutes, so a reload could
         // pair this page with older scripts. Every deploy changes lastModified.
         const assetVersion = '?v=' + (Date.parse(document.lastModified) || Date.now());
+        const modules = Object.fromEntries(['surfaces', 'shading', 'shapes', 'nature', 'terrain', 'effects', 'props', 'architecture', 'rig', 'bodies', 'figures']
+            .map(name => `./js/render/${name}.mjs`).map(path => [path, path + assetVersion]));
         document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
-            <script type="importmap">{"imports":{"./js/battlefield-models.mjs":"./js/battlefield-models.mjs${assetVersion}"}}<\/script>`);
+            <script type="importmap">${JSON.stringify({ imports: modules })}<\/script>`);
     </script>
 </head>
 
@@ -163,6 +165,12 @@
                             <div class="command-name">Archery Range</div>
                             <div class="command-cost">150 Wood</div>
                         </div>
+                        <div class="building command-tile" data-type="stable">
+                            <span class="command-key">G</span>
+                            <canvas class="building-icon stable" width="48" height="48"></canvas>
+                            <div class="command-name">Stable</div>
+                            <div class="command-cost">180W, 60F</div>
+                        </div>
                         <div class="building command-tile" data-type="craftery">
                             <span class="command-key">V</span>
                             <canvas class="building-icon craftery" width="48" height="48"></canvas>
@@ -274,7 +282,7 @@
     <div class="game-tooltip" id="game-tooltip"></div>
 
     <div class="modal-overlay" id="solo-modal" aria-hidden="true">
-        <div class="modal-panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="solo-title">
+        <div class="modal-panel mp-panel solo-panel" role="dialog" aria-modal="true" aria-labelledby="solo-title">
             <div class="modal-header">
                 <div id="solo-title">Solo Game</div>
                 <button class="modal-close" id="solo-close" aria-label="Close solo game setup">x</button>
@@ -282,8 +290,14 @@
             <form class="mp-options" id="solo-form">
                 <div class="mp-section">
                     <label class="mp-label" for="solo-civilization">Your civilization</label>
-                    <select class="mp-input" id="solo-civilization"></select>
+                    <select class="mp-input" id="solo-civilization" aria-describedby="solo-creed"></select>
+                    <p class="solo-rivals" id="solo-creed" aria-live="polite"></p>
                 </div>
+                <fieldset class="map-picker">
+                    <legend class="mp-label">Battlefield</legend>
+                    <div class="map-options" id="solo-maps"></div>
+                    <p class="solo-rivals" id="solo-map-note" aria-live="polite"></p>
+                </fieldset>
                 <div>
                     <div class="menu-field-header">
                         <span class="mp-label">Rival kingdoms</span>
@@ -358,6 +372,10 @@
                         <button id="btn-mp-copy-code" class="mp-copy-action" type="button">Copy</button>
                     </div>
                 </div>
+                <div class="mp-section" id="mp-battlefield">
+                    <label class="mp-label" for="mp-map">Battlefield when hosting</label>
+                    <select class="mp-input" id="mp-map"></select>
+                </div>
                 <div class="mp-section" id="mp-opponents">
                     <label class="mp-label" for="mp-enemy-count">Opponents when hosting</label>
                     <select class="mp-input" id="mp-enemy-count">
@@ -405,8 +423,8 @@
     <script>
         // Written during parsing so they run in this order, before DOMContentLoaded.
         for (const name of [
-            'config', 'lan-rules', 'game-state', 'upgrades', 'hotkeys', 'river-valley',
-            'water-shape', 'tilemap', 'asset-manager', 'kingdom-art', 'pixel-art', 'utilities',
+            'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain',
+            'tilemap', 'asset-manager', 'kingdom-art', 'pixel-art', 'utilities',
             'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
             'fog-of-war', 'units', 'buildings', 'walls', 'resources', 'ai',
             'drawing', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'

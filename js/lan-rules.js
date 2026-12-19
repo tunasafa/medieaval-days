@@ -1,5 +1,5 @@
 const LAN_RULES = Object.freeze({
-    protocolVersion: 4,
+    protocolVersion: 5,
     randomChoice: 'random',
     civilizations: Object.freeze({
         kingdom: Object.freeze({ name: 'Crown Kingdom', assetFolder: '' }),

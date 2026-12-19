@@ -47,10 +47,14 @@ function getMinimapBaseLayer(minimapCanvas, scaleX, scaleY) {
     base.height = minimapCanvas.height;
     const baseCtx = base.getContext('2d');
 
-    baseCtx.fillStyle = typeof RiverValley !== 'undefined' && RiverValley.active() ? '#697c49' : '#2a8f52';
-    baseCtx.fillRect(0, 0, base.width, base.height);
+    const painted = typeof Terrain !== 'undefined' && Terrain.active();
+    if (painted) baseCtx.drawImage(Terrain.paint(base.width, base.height), 0, 0);
+    else {
+        baseCtx.fillStyle = '#2a8f52';
+        baseCtx.fillRect(0, 0, base.width, base.height);
+    }
 
-    if (tilemap && tilemap.hasWater) {
+    if (!painted && tilemap && tilemap.hasWater) {
         const cellW = tilemap.tileSize * scaleX;
         const cellH = tilemap.tileSize * scaleY;
         for (let ty = 0; ty < tilemap.height; ty++) {
@@ -355,7 +359,7 @@ function drawBridgeDeck(ctx, x, y, width, height, orientation = 'horizontal', op
     const alpha = options.alpha ?? 1;
     const valid = options.valid !== false;
     const geom = getBridgeIsoGeometry(x, y, width, height, orientation);
-    const valley = typeof RiverValley !== 'undefined' && RiverValley.active();
+    const valley = typeof Terrain !== 'undefined' && Terrain.active();
     const deck = valid ? (valley ? '#a98156' : options.color || '#A66C3C') : '#A64A45';
     const deckDark = valid ? '#58351E' : '#672828';
     const rail = valid ? '#5C3720' : '#713333';
@@ -448,11 +452,9 @@ function drawWorldObjects(ctx) {
     const viewW = GAME_CONFIG.canvas.width / zoom;
     const viewH = GAME_CONFIG.canvas.height / zoom;
 
-    const valleyArt = typeof RiverValley !== 'undefined' && RiverValley.active() && typeof KingdomArt !== 'undefined';
+    const valleyArt = typeof Terrain !== 'undefined' && Terrain.active() && typeof KingdomArt !== 'undefined';
     const now = performance.now();
-    const terrainDrawsCliffs = valleyArt && KingdomArt.image('valley-ground');
     gameState.worldObjects.forEach(obj => {
-        if (obj.variant === 'valley-cliff' && terrainDrawsCliffs) return;
         const drawX = obj.x - gameState.camera.x;
         const drawY = obj.y - gameState.camera.y;
         if (drawX + obj.width < 0 || drawX > viewW ||

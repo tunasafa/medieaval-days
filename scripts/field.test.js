@@ -15,7 +15,8 @@ function world(extra = {}) {
 
 test('all configured units have non-overlapping frames and all five factions have full sheets',()=>{
     const {art,cfg,civs,state} = world();
-    assert.deepEqual([...art.types].sort(),Object.keys(cfg.units).sort());
+    assert.ok(art.types.every(type=>cfg.units[type]));
+    for(const type of Object.keys(cfg.units)) assert.ok(art.cell(type,0,0),type+' has a painting for browsers without 3D');
     const occupied = new Set();
     for (const [i,type] of art.types.entries()) {
         const frames = i===0 ? 24 : i>=6 ? 5 : 12;
@@ -33,7 +34,7 @@ test('all configured units have non-overlapping frames and all five factions hav
         state.civilizations={player2:id};
         const style = art.styleFor('player2');
         styles.add(style);
-        for(const [suffix,w,h] of [['',2048,2020],['-buildings',1152,1344]]) {
+        for(const [suffix,w,h] of [['',2048,2020],['-buildings',1152,1728]]) {
             const bytes = fs.readFileSync('assets/art/field/'+style+suffix+'.webp');
             assert.equal(bytes.toString('ascii',8,16),'WEBPVP8X');
             assert.equal(bytes.readUIntLE(24,3)+1,w);
@@ -43,68 +44,66 @@ test('all configured units have non-overlapping frames and all five factions hav
     assert.equal(styles.size,5);
 });
 
-test('roofs and masonry stay within the building budget for every civilization',async()=>{
-    const models = await import('../js/battlefield-models.mjs');
-    const {art,civs,state,ground,building,plans} = world();
-    function check(geometry,limit,label) {
-        const triangles = geometry.index.count/3;
-        assert.ok(triangles>0 && triangles<=limit,label+' submitted '+triangles);
-        const { position, uv, span, wind, pigment } = geometry.attributes;
-        for(const attribute of [position,uv,span,wind,pigment]) {
-            assert.equal(attribute.count,position.count);
-            assert.ok(attribute.array.every(Number.isFinite));
+const peoples = Object.keys(require('../js/lan-rules').civilizations);
+
+test('every civilization has its own model for every building, inside the triangle budget and the plot',async()=>{
+    const { buildingModel, wallModel, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
+    const { plans, building } = world();
+    const check=(geometry,limit,label)=>{
+        const triangles=geometry.attributes.position.count/3;
+        assert.ok(triangles>=40 && triangles<=limit,label+' has '+triangles);
+        for(const name of ['position','normal','uv','color','make']) {
+            assert.equal(geometry.attributes[name].count,geometry.attributes.position.count,label+' '+name);
+            assert.ok(geometry.attributes[name].array.every(Number.isFinite),label+' '+name);
         }
-        assert.ok(uv.array.every(v=>v>=0 && v<=1));
-        assert.ok(span.array.every(v=>v>0));
-        for(let i=0;i<position.count;i++) {
-            assert.ok(pigment.getW(i)>=0 && pigment.getW(i)<=41);
+        return triangles;
+    };
+    for(const type of Object.keys(plans)) {
+        const shapes=new Set();
+        for(const people of peoples) {
+            const b={...building(type),type}, model=buildingModel(b,people), {min,max}=model.boundingBox;
+            shapes.add(check(model,type==='town-center'?26000:13000,people+' '+type));
+            const room=type==='navy'?40:24;
+            assert.ok(min.x>=-b.width/2-room && max.x<=b.width/2+room && min.z>=-b.height/2-room && max.z<=b.height/2+room,
+                `${people} ${type} leaves its ${b.width}x${b.height} plot: ${[min.x,max.x,min.z,max.z].map(Math.round)}`);
+            assert.ok(max.y>30 && max.y<440,people+' '+type+' height '+max.y);
         }
-        geometry.dispose();
+        assert.equal(shapes.size,peoples.length,type+' differs between all peoples');
     }
-    for (const id of Object.keys(civs)) {
-        state.civilizations={player:id};
-        const style = art.styleFor('player');
-        const closeLimits = {'town-center':1600,house:150,barracks:580,blacksmith:240,university:420,navy:270};
-        for (const type of Object.keys(plans)) {
-            const b = { ...building(type), x:3060, y:140, type };
-            const limit = type==='town-center' ? 750 : type==='house' ? 90 : 200;
-            check(models.buildingModel(b,ground(b),style,null,true),limit,id+' distant '+type);
-            check(models.buildingModel(b,ground(b),style),closeLimits[type] || 200,id+' close '+type);
+    for(const people of peoples) {
+        for(const length of [160,160*Math.SQRT2]) for(const opening of [0,84,120]) {
+            const wall=wallModel(length,40,opening,people);
+            check(wall,2600,people+' wall '+opening);
+            if(!opening) continue;
+            check(gateModel(people,opening),3600,people+' gate');
+            // Nothing may hang inside the passage.
+            const {position}=wall.attributes;
+            for(let i=0;i<position.count;i++) assert.ok(Math.abs(position.getX(i))>opening/2-9 || position.getY(i)>GATE_CLEARANCE-18,people+' blocks its gate');
         }
-        for(const length of [160,160*Math.SQRT2]) for(const gap of [0,84,120]) {
-            check(models.wallModel(length,40,gap,style,null,true),110,id+' distant wall');
-            check(models.wallModel(length,40,gap,style),215,id+' close wall');
-            if(gap) check(models.gateModel(style,gap),10,id+' gate');
-        }
+        check(rubbleModel(200,150,people),4000,people+' rubble');
+        check(bridgeModel(400,96,people),4000,people+' bridge');
     }
-    check(models.bridgeModel(400,60),72,'bridge');
 });
 
-test('stone density stays constant along straight and diagonal walls and both gate widths',async()=>{
-    const models=await import('../js/battlefield-models.mjs');
-    let period;
-    for (const distant of [false,true]) for (const length of [160,160*Math.SQRT2]) {
-        for(const gap of [0,84,120]) {
-            const mesh=models.wallModel(length,40,gap,'kingdom',null,distant);
-            mesh.computeBoundingBox();
-            if(!gap) assert.equal(mesh.boundingBox.max.y,109);
-            const {position,uv,span,pigment}=mesh.attributes;
-            // Compare world and UV edge lengths on every masonry triangle,
-            // including the sloped foot and the narrow faces of the merlons.
-            const edges=mesh.index.array;
-            for(let i=0;i<edges.length;i++) {
-                const a=edges[i], b=edges[i%3===2?i-2:i+1];
-                if(pigment.getW(a)!==4) continue;
-                const distance=Math.hypot(position.getX(b)-position.getX(a),position.getY(b)-position.getY(a),
-                    position.getZ(b)-position.getZ(a));
-                const tiles=Math.hypot((uv.getX(b)-uv.getX(a))*span.getX(a),(uv.getY(b)-uv.getY(a))*span.getY(a));
-                period ??= distance/tiles;
-                assert.ok(Math.abs(distance-period*tiles)<.001,'Masonry projection stretched');
-            }
-            mesh.dispose();
+test('every civilization has its own animated figure for every unit',async()=>{
+    const { figureModel } = await import('../js/render/figures.mjs');
+    const { cfg } = world();
+    for(const type of Object.keys(cfg.units)) {
+        const shapes=new Set();
+        for(const people of peoples) {
+            const figure=figureModel(type,people), label=people+' '+type, {geometry,rows,clips}=figure;
+            assert.ok(figure.triangles<=(type==='vehicle'?8000:7000),label+' has '+figure.triangles);
+            for(const clip of ['idle','walk','attack','die']) assert.ok(rows[clip],label+' '+clip);
+            assert.ok(clips.image.data.every(Number.isFinite),label);
+            const bones=clips.image.width/3, {make}=geometry.attributes;
+            for(let i=0;i<make.count;i++) assert.ok(make.getW(i)<bones,label+' bone');
+            const last=Math.max(...Object.values(rows).map(([start,count])=>start+count));
+            assert.equal(clips.image.height,last+1,label+' rows');
+            shapes.add(figure.triangles+':'+figure.height);
         }
+        assert.equal(shapes.size,peoples.length,type+' differs between all peoples');
     }
-    assert.ok(period>0 && period<100);
+    for(const people of peoples) for(const clip of ['chop','mine','hammer','reap','carry']) assert.ok(figureModel('villager',people).rows[clip]);
 });
 
 test('enlarged field art preserves the original units and their gameplay data',()=>{

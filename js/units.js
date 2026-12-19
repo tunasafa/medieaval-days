@@ -77,9 +77,8 @@ function getNearbyUnits(unit, radius) {
 }
 
 function getUnitSeparationDistance(unit) {
-    return GAME_CONFIG.units[unit.type]?.vessel
-        ? VESSEL_MIN_SEPARATION
-        : UNIT_MIN_SEPARATION;
+    const config = GAME_CONFIG.units[unit.type];
+    return config?.vessel ? VESSEL_MIN_SEPARATION : config?.separation || UNIT_MIN_SEPARATION;
 }
 
 function getDeterministicSeparationDirection(unit, other) {
@@ -701,7 +700,7 @@ function updateUnit(unit, deltaTime) {
             if (inWater) {
                 unit.state = 'fishing';
                 unit.gatherType = 'food';
-                unit.gatheredAmount = (unit.gatheredAmount || 0) + (config.gatherRate || 2.5) * (deltaTime / 1000);
+                unit.gatheredAmount = (unit.gatheredAmount || 0) + (config.gatherRate || 2.5) * getGatherMultiplier(unit, 'food') * (deltaTime / 1000);
                 if (unit.gatheredAmount >= carryCapacity) {
                     getResourcesForPlayer(unit.player).food += unit.gatheredAmount;
                     if (typeof SFX !== 'undefined' && isLocalPlayerEntity(unit)) SFX.resourceDeposit();
@@ -1170,7 +1169,7 @@ function updateUnit(unit, deltaTime) {
             if (unit.lastAttack == null || combatTime - unit.lastAttack >= (config.reloadMs || 1000)) {
                 unit.lastAttack = combatTime;
                 const hasProjectile = typeof ProjectileSystem !== 'undefined' &&
-                    ProjectileSystem.getProjectileType(unit.type);
+                    ProjectileSystem.getProjectileType(unit.type, unit.player);
 
                 if (hasProjectile) {
                     ProjectileSystem.spawn(unit, target, attackPoint);
@@ -1183,23 +1182,16 @@ function updateUnit(unit, deltaTime) {
                     }
                     if (bombardPoint) finishUnitAttack(unit, config);
                 } else if (target) {
-                    target.health -= config.attack;
-                    if (config.attack > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);
+                    const damage = strikeInMelee(unit, target, config);
                     if (typeof ParticleSystem !== 'undefined') {
-                        ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, config.attack);
+                        ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, damage);
+                        if (buildingTarget) ParticleSystem.emitMasonryChips(attackPoint.x, attackPoint.y);
                     }
                     if (typeof SFX !== 'undefined' && canPlayerSeeEntity(unit)) SFX.swordHit();
                     if (typeof ParticleSystem !== 'undefined' && !buildingTarget) {
-                        ParticleSystem.emitBlood(target.x, target.y);
+                        ParticleSystem.emitHitSpark(target.x, target.y);
                     }
-                    if (target.health <= 0) {
-                        if (buildingTarget) {
-                            handleBuildingDestruction(target);
-                        } else {
-                            handleUnitDeath(target);
-                        }
-                        finishUnitAttack(unit, config);
-                    }
+                    if (target.health <= 0) finishUnitAttack(unit, config);
                 }
             }
         }
@@ -1351,7 +1343,7 @@ function updateUnit(unit, deltaTime) {
                 }
             }
         } else {
-            const gathered = Math.min((unit.gatheredAmount || 0) + deltaTime / 1000 * config.gatherRate,
+            const gathered = Math.min((unit.gatheredAmount || 0) + deltaTime / 1000 * config.gatherRate * getGatherMultiplier(unit, unit.gatherType),
                 unit.targetResource.amount, carryCapacity);
             unit.gatheredAmount = gathered;
 
@@ -1723,7 +1715,7 @@ function isSpawnPathable(x, y, unitOrType) {
     const unit = typeof unitOrType === 'string' ? undefined : unitOrType;
     const unitType = unit?.type || unitOrType;
     if (typeof pathfindingGrid === 'undefined' || !pathfindingGrid || !pathfinder) return true;
-    if (pathfindingGrid._dirty && gameState.waterLayout === 'river-valley') updatePathfindingGrid();
+    if (pathfindingGrid._dirty && onAuthoredMap()) updatePathfindingGrid();
     const cell = pathfindingGrid.worldToGrid(x, y);
     if (!pathfindingGrid.isValidCell(cell.x, cell.y)) return false;
     const isShip = !!GAME_CONFIG.units[unitType]?.vessel;
@@ -1870,7 +1862,8 @@ function spawnUnit(type, spawnAnchor) {
             villager: ['town-center'],
             militia: ['barracks'], warrior: ['barracks'], axeman: ['barracks'],
             archer: ['archeryRange'], crossbowman: ['archeryRange'],
-            ballista: ['craftery'], catapult: ['craftery'],
+            elite: ['barracks'], cavalry: ['stable'],
+            ballista: ['craftery'], catapult: ['craftery'], vehicle: ['craftery'],
             fishingBoat: ['navy'], transportLarge: ['navy'], warship: ['navy']
         };
         const types = capable[type] || [];
@@ -1894,7 +1887,7 @@ function spawnUnit(type, spawnAnchor) {
         position = findWaterSpawnPoint(spawnBuilding, type);
     }
     if (!position) {
-        showNotification(`No clear space to deploy ${type} near this building.`);
+        showNotification(`No clear space to deploy ${unitName(type, owner)} near this building.`);
         return null;
     }
 
@@ -1907,7 +1900,7 @@ function spawnUnit(type, spawnAnchor) {
         factionColor: getFactionColor(owner),
         x: position.x,
         y: position.y,
-        health: GAME_CONFIG.units[type].maxHealth,
+        health: getEffectiveUnitConfig({ type, player: owner }).maxHealth,
         state: 'idle',
         target: null,
         isSelected: false,
@@ -1927,29 +1920,22 @@ function spawnUnit(type, spawnAnchor) {
         ParticleSystem.emitUnitTrainEffect(position.x, position.y);
     }
     if (typeof SFX !== 'undefined') SFX.unitTrained(newUnit);
-    if (owner === getLocalPlayerId()) showNotification(`${type} training complete!`);
+    if (owner === getLocalPlayerId()) showNotification(`${unitName(type, owner)} ready.`);
     return newUnit;
 }
 
 function trainUnit(type, producingBuilding = null) {
-    const ageRestrictions = {
-        'axeman': ['Feudal Age', 'Castle Age', 'Imperial Age'],
-        'catapult': ['Castle Age', 'Imperial Age'],
-        'ballista': ['Castle Age', 'Imperial Age'],
-        'crossbowman': ['Feudal Age', 'Castle Age', 'Imperial Age']
-    };
-
     const b = producingBuilding || gameState.selectedBuilding;
     if (!b || b.health <= 0 || !GAME_CONFIG.production[b.type]?.includes(type)) return false;
     const owner = b?.player || getLocalPlayerId();
     const currentAge = getAgeForPlayer(owner);
 
-    if (ageRestrictions[type] && !ageRestrictions[type].includes(currentAge)) {
-        showNotification(`Cannot train ${type} in ${currentAge}!`);
+    if (!isAgeAtLeast(currentAge, UNIT_AGES[type])) {
+        showNotification(`${unitName(type, owner)} requires the ${UNIT_AGES[type]}.`);
         return;
     }
 
-    const unitConfig = GAME_CONFIG.units[type];
+    const unitConfig = getCivilizationModifiedUnit(type, owner);
     if (!canAfford(unitConfig.cost, owner)) {
         showNotification(`Not enough resources!`);
         return;
@@ -1970,7 +1956,7 @@ function trainUnit(type, producingBuilding = null) {
     deductResources(unitConfig.cost, owner);
     // Initialize per-building queue
     const trainingTime = typeof getProductionTimeMs === 'function'
-        ? getProductionTimeMs(unitConfig.buildTime, 'unit', owner)
+        ? getProductionTimeMs(unitConfig.buildTime / getTrainingMultiplier(type, owner), 'unit', owner)
         : unitConfig.buildTime * 1000;
     b.trainingQueue = b.trainingQueue || [];
     b.trainingQueue.push({
@@ -1979,7 +1965,7 @@ function trainUnit(type, producingBuilding = null) {
         totalTime: trainingTime
     });
     const qLen = b.trainingQueue.length;
-    showNotification(`Queued ${type} at ${b.type} (${qLen} in line)`);
+    showNotification(`Queued ${unitName(type, owner)} at ${buildingName(b.type, owner)} (${qLen} in line)`);
 }
 
 function trainUnitFromBuilding(type, building) {
@@ -1994,7 +1980,7 @@ function trainUnitFromBuilding(type, building) {
             buildingId: building.id,
             unitType: type
         });
-        showNotification(`Queued ${displayName(type)}.`);
+        showNotification(`Queued ${unitName(type)}.`);
         return;
     }
     trainUnit(type, building);
@@ -2406,9 +2392,12 @@ function validateTerrainMovement(unit, newX, newY) {
         }
     }
 
+    if (!isVessel && typeof Terrain !== 'undefined' && Terrain.cliffWithin(newX, newY, clearanceRadius) &&
+        !isPointOnBridge(newX, newY)) return false;
+
     // Block generic no-go zones using an inflated rectangle so corners cannot clip.
     for (const obj of getBlockingWorldObjects()) {
-        if (gameState.waterLayout === 'river-valley') {
+        if (onAuthoredMap()) {
             if (distanceSquaredToGroundPart(newX, newY, obj) <= clearanceRadius * clearanceRadius) return false;
             continue;
         }

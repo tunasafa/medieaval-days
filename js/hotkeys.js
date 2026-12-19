@@ -19,7 +19,8 @@ const Hotkeys = (function() {
         'v': 'craftery',
         'b': 'blacksmith',
         'n': 'university',
-        'm': 'navy'
+        'm': 'navy',
+        'g': 'stable'
     };
 
     function isTextInput(target) {
@@ -128,18 +129,12 @@ const Hotkeys = (function() {
         if (quickTrainMap[key] !== undefined && gameState.selectedBuilding && isLocalPlayerEntity(gameState.selectedBuilding)) {
             e.preventDefault();
             const buildingType = gameState.selectedBuilding.type;
-            let trainableUnits = [];
-
-            if (buildingType === 'town-center') trainableUnits = ['villager'];
-            else if (buildingType === 'barracks') trainableUnits = ['militia', 'warrior', 'axeman'];
-            else if (buildingType === 'archeryRange') trainableUnits = ['archer', 'crossbowman'];
-            else if (buildingType === 'craftery') {
-                trainableUnits = ['ballista', 'catapult'];
+            const trainableUnits = [...(GAME_CONFIG.production[buildingType] || [])];
+            if (buildingType === 'craftery') {
                 const hasWater = typeof hasWaterTerrain === 'function' ? hasWaterTerrain() :
                     gameState.worldObjects.some(o => o.type === 'water' || o.type === 'lake');
                 if (hasWater) trainableUnits.push('bridge');
             }
-            else if (buildingType === 'navy') trainableUnits = ['fishingBoat', 'transportLarge', 'warship'];
 
             const unitToTrain = trainableUnits[quickTrainMap[key]];
             if (unitToTrain) {

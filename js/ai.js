@@ -82,14 +82,14 @@ function assignBombardment(unit, x, y) {
 }
 
 function hasGroundLineOfFire(from, to, startHeight = 24) {
-    if (typeof RiverValley === 'undefined' || !RiverValley.active()) return true;
+    if (typeof Terrain === 'undefined' || !Terrain.active()) return true;
     const dx = to.x - from.x, dy = to.y - from.y;
     const steps = Math.ceil(Math.hypot(dx, dy) / 24);
-    const origin = RiverValley.elevation(from.x, from.y) + startHeight;
-    const destination = RiverValley.elevation(to.x, to.y) + 22;
+    const origin = Terrain.elevation(from.x, from.y) + startHeight;
+    const destination = Terrain.elevation(to.x, to.y) + 22;
     for (let step = 1; step < steps; step++) {
         const t = step / steps;
-        if (RiverValley.elevation(from.x + dx * t, from.y + dy * t) >= origin + (destination - origin) * t) return false;
+        if (Terrain.elevation(from.x + dx * t, from.y + dy * t) >= origin + (destination - origin) * t) return false;
     }
     return true;
 }
@@ -178,6 +178,32 @@ function selectWaveTarget(enemyTC) {
         findNearestHostileBuilding(enemyTC);
 }
 
+// A computer town starts as a small settlement, not a lone keep.
+function settleVillage(town) {
+    if (typeof Terrain === 'undefined' || !Terrain.active()) return;
+    const centre = getCombatCenter(town);
+    const inward = Math.atan2(GAME_CONFIG.world.height / 2 - centre.y, GAME_CONFIG.world.width / 2 - centre.x);
+    const plots = [['barracks', 0.75, 620], ['stable', -0.75, 640], ['archeryRange', 1.5, 600], ['blacksmith', -1.5, 590],
+        ['craftery', 0.2, 760], ['university', -2.3, 600], ['house', 2.2, 560], ['house', 2.65, 600], ['house', -1.12, 820], ['house', 1.12, 820],
+        ['defenseTower', -0.28, 690]];
+    for (const [type, turn, reach] of plots) {
+        for (let attempt = 0; attempt < 14; attempt++) {
+            const angle = inward + turn + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.11;
+            const x = centre.x + Math.cos(angle) * (reach + attempt * 12), y = centre.y + Math.sin(angle) * (reach + attempt * 12);
+            if (!canPlaceBuilding(type, x, y)) continue;
+            const { width, height } = getBuildingConfig(type), { maxHealth } = getBuildingConfig(type);
+            const building = { id: generateId(), type, player: town.player, faction: town.player, factionName: getFactionName(town),
+                factionColor: getFactionColor(town), x: x - width / 2, y: y - height / 2, width, height, health: maxHealth, maxHealth,
+                rallyPoint: null, trainingQueue: [] };
+            getBuildingContainerForPlayer(town.player).push(building);
+            Terrain.settle(building);
+            break;
+        }
+    }
+    markPathfindingDirty();
+    updatePathfindingGrid();
+}
+
 function createEnemyBase() {
     const enemyTCs = gameState.enemyBuildings.filter(b =>
         b.type === 'town-center' &&
@@ -188,8 +214,10 @@ function createEnemyBase() {
         { type: 'axeman', count: 2 },
         { type: 'crossbowman', count: 2 },
         { type: 'warrior', count: 3 },
-        { type: 'archer', count: 4 }
+        { type: 'archer', count: 4 },
+        { type: 'cavalry', count: 2 }
     ];
+    for (const enemyTC of enemyTCs) settleVillage(enemyTC);
     for (const enemyTC of enemyTCs) {
         for (const { type, count } of composition) {
             for (let i = 0; i < count; i++) {
@@ -204,7 +232,7 @@ function createEnemyBase() {
                     factionColor: getFactionColor(enemyTC),
                     x: spawn.x,
                     y: spawn.y,
-                    health: GAME_CONFIG.units[type].maxHealth,
+                    health: getEffectiveUnitConfig({ type, player: enemyTC.player }).maxHealth,
                     state: 'idle',
                     target: null,
                     anim: { action: 'idle', direction: 'south', frame: 0, elapsed: 0 },
@@ -225,7 +253,7 @@ function updateEnemyAI(unit, deltaTime = 16) {
     unit.aiThinkElapsed = 0;
     unit.aiThinkInterval = thinkInterval;
 
-    if ((unit.state === 'idle' || unit.state === 'patrol') && GAME_CONFIG.units[unit.type]?.attackRange > 0) {
+    if ((unit.state === 'idle' || unit.state === 'patrol') && getEffectiveUnitConfig(unit).attackRange > 0) {
         let nearbyTarget = findNearestHostileUnit(unit, 240);
         if (!nearbyTarget) {
             nearbyTarget = findNearestHostileBuilding(unit, 440);
@@ -277,12 +305,14 @@ const AIManager = (function() {
         } else if (waveCount <= 5) {
             composition.push({ type: 'warrior', count: 4 });
             composition.push({ type: 'archer', count: 4 });
-            composition.push({ type: 'axeman', count: 2 });
+            composition.push({ type: 'cavalry', count: 2 });
         } else {
-            composition.push({ type: 'warrior', count: 6 });
-            composition.push({ type: 'crossbowman', count: 5 });
+            composition.push({ type: 'warrior', count: 4 });
+            composition.push({ type: 'crossbowman', count: 4 });
+            composition.push({ type: 'cavalry', count: 3 });
+            composition.push({ type: 'elite', count: 2 });
             composition.push({ type: 'catapult', count: 1 });
-            composition.push({ type: 'ballista', count: 1 });
+            composition.push({ type: waveCount % 2 ? 'vehicle' : 'ballista', count: 1 });
         }
 
         let spawnedCount = 0;
@@ -295,8 +325,8 @@ const AIManager = (function() {
             composition.forEach(group => {
                 for (let i = 0; i < group.count; i++) {
                     if (remaining <= 0) break;
-                    const cfg = GAME_CONFIG.units[group.type];
-                    if (!cfg) continue;
+                    const cfg = getEffectiveUnitConfig({ type: group.type, player: enemyTC.player });
+                    if (!cfg.maxHealth) continue;
                     const spawn = findSpawnPointNearBuilding(enemyTC, group.type);
                     if (!spawn) continue;
 

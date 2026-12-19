@@ -97,6 +97,8 @@ const ParticleSystem = (function () {
         },
         emitUnitTrainEffect: (x, y) => { for(let i=0;i<8;i++) spawn({x, y, vx:(Math.random()-0.5)*80, vy:-40-Math.random()*40, life:500, size:2, r:100, g:200, b:255, type:'spark'}) },
         emitDamageText: (x, y, amount) => { spawn({x: x + (Math.random()-0.5)*10, y: y - 10, vx: (Math.random()-0.5)*20, vy: -30, life: 800, size: 14, endSize: 14, r: 255, g: 50, b: 50, gravity: -10, friction: 0.95, type: 'text', text: '-' + Math.round(amount)}); },
+        emitMasonryChips: (x, y) => { for(let i=0;i<5;i++) spawn({x, y, vx:(Math.random()-0.5)*120, vy:-40-Math.random()*90, life:450, size:3, r:150, g:138, b:118, gravity:380, type:'rubble', rotation:Math.random()*6, rotationSpeed:(Math.random()-0.5)*12}); },
+        emitFireburst: (x, y) => { for(let i=0;i<22;i++) spawn({x:x+(Math.random()-0.5)*80, y:y+(Math.random()-0.5)*50, vx:(Math.random()-0.5)*90, vy:-30-Math.random()*70, life:500+Math.random()*700, size:6, endSize:1, r:255, g:110+Math.random()*90, b:30, gravity:-30, type:'spark'}); },
         getActiveCount: () => active.length
     };
 })();

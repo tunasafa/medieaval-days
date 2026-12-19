@@ -354,7 +354,7 @@ function completeConstruction(building) {
     if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty();
     if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
-    else if (owner === getLocalPlayerId()) showNotification(`${displayName(building.type)} constructed!`);
+    else if (owner === getLocalPlayerId()) showNotification(`${buildingName(building.type, owner)} constructed!`);
     if (gameState.selectedBuilding === building) {
         showBuildingActions(building);
         updateSelectionInfo();
@@ -377,7 +377,7 @@ function updateConstructionSites(deltaTime) {
 
         if (activeWorkers > 0) {
             const previousProgress = getConstructionProgressPct(building) / 100;
-            building.construction.timeRemaining -= deltaTime * activeWorkers;
+            building.construction.timeRemaining -= deltaTime * activeWorkers * getBuildMultiplier(building.player);
             const progress = getConstructionProgressPct(building) / 100;
             const progressHealth = fraction => Math.ceil((building.maxHealth || 1) * Math.max(0.08, fraction));
             if (building.wallFootprint) building.health += progressHealth(progress) - progressHealth(previousProgress);
@@ -706,7 +706,7 @@ function canPlaceGroundPlan(parts, type) {
         const bottom = part.y + part.height;
         const corners = [[part.x, part.y], [right, part.y], [part.x, bottom], [right, bottom]];
         if (corners.some(([x, y]) => Math.hypot(x - world.width / 2, y - world.height / 2) > world.radius)) return false;
-        if (typeof RiverValley !== 'undefined' && !RiverValley.flatGround(part)) return false;
+        if (type !== 'navy' && typeof Terrain !== 'undefined' && !Terrain.flatGround(part)) return false;
         for (const building of buildings) {
             if (building.wallFootprint) {
                 if (wallFootprintsOverlap(part, building.wallFootprint)) return false;
@@ -757,7 +757,7 @@ function showBuildingActions(building) {
     actionsSection.style.display = 'block';
     generalUnitsSection.style.display = 'none';
 
-    buildingTitle.textContent = `${displayName(building.type)} Actions`;
+    buildingTitle.textContent = buildingName(building.type, building.player);
 
     unitList.innerHTML = '';
 
@@ -835,20 +835,13 @@ function showBuildingActions(building) {
             }
             return;
         }
-        const unitConfig = GAME_CONFIG.units[unitType];
+        const unitConfig = getCivilizationModifiedUnit(unitType, building.player);
         if (!unitConfig) return;
-
-        const ageRestrictions = {
-            'axeman': ['Feudal Age', 'Castle Age', 'Imperial Age'],
-            'catapult': ['Castle Age', 'Imperial Age'],
-            'ballista': ['Castle Age', 'Imperial Age'],
-            'crossbowman': ['Feudal Age', 'Castle Age', 'Imperial Age']
-        };
 
         const ownerAge = typeof getAgeForPlayer === 'function'
             ? getAgeForPlayer(building.player || getLocalPlayerId())
             : gameState.currentAge;
-        if (ageRestrictions[unitType] && !ageRestrictions[unitType].includes(ownerAge)) {
+        if (!isAgeAtLeast(ownerAge, UNIT_AGES[unitType])) {
             const unitDiv = document.createElement('div');
             unitDiv.className = 'unit command-tile disabled';
             unitDiv.dataset.type = unitType;
@@ -857,12 +850,12 @@ function showBuildingActions(building) {
                 .map(([resource, amount]) => `${amount}${resource.charAt(0).toUpperCase()}`)
                 .join(', ');
 
-            const requiredAge = ageRestrictions[unitType][0];
+            const requiredAge = UNIT_AGES[unitType];
 
             unitDiv.innerHTML = `
                 ${commandKey ? `<span class="command-key">${commandKey}</span>` : ''}
                 <img class="unit-icon-img" src="${getUnitPortraitSrc(unitType)}" alt="">
-                <div class="command-name">${displayName(unitType)}</div>
+                <div class="command-name">${unitName(unitType)}</div>
                 <div class="command-cost">${costText}</div>
                 <div class="command-lock">Requires ${requiredAge}</div>
                 <div class="progress-bar"><div class="progress-fill" style="width: 0%;"></div></div>
@@ -896,7 +889,7 @@ function showBuildingActions(building) {
             ${commandKey ? `<span class="command-key">${commandKey}</span>` : ''}
             <div class="queue-pill" style="display:${queuedCount > 0 ? 'inline-flex' : 'none'};">x${queuedCount}</div>
             <img class="unit-icon-img" src="${getUnitPortraitSrc(unitType)}" alt="">
-            <div class="command-name">${displayName(unitType)}</div>
+            <div class="command-name">${unitName(unitType)}</div>
             <div class="command-cost">${costText}</div>
             <div class="progress-bar" data-type="${unitType}"><div class="progress-fill" style="width: ${progressPct}%;"></div></div>
         `;

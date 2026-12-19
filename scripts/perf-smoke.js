@@ -74,7 +74,7 @@ async function evaluate(client, expression) {
         timeout: 120000
     });
     if (result.exceptionDetails) {
-        throw new Error(result.exceptionDetails.text || 'Runtime evaluation failed');
+        throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text || 'Runtime evaluation failed');
     }
     return result.result.value;
 }

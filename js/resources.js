@@ -100,6 +100,11 @@ function getWorldObjectPlacementRect(obj) {
     };
 }
 
+function isOpenGround(x, y) {
+    if (typeof Terrain === 'undefined' || !Terrain.active()) return true;
+    return Terrain.isReachable(x, y) && Terrain.roadDistance(x, y) > 130;
+}
+
 function placementRectsOverlap(a, b) {
     return a.x + a.width > b.x && a.x < b.x + b.width &&
         a.y + a.height > b.y && a.y < b.y + b.height;
@@ -115,8 +120,8 @@ function createResourceNode(resourceType, variant, x, y, amount) {
     };
 }
 
-function addLanStartingResources() {
-    // Both River Valley starts have open ground on either side of the front gate.
+function addStartingResources() {
+    // Every town starts on level ground with open land on both sides of its gate.
     const offsets = [ ['food', -255, 485], ['wood', 255, 485], ['stone', -460, 370], ['gold', 460, 370] ];
     for (const town of getAllBuildings().filter(building => building.type === 'town-center')) {
         for (const [type, dx, dy] of offsets) {
@@ -147,14 +152,18 @@ function scatterResourcesAcrossWorld(options = {}) {
             const variant = chooseResourceVariant(resourceType);
             const { width, height } = variant;
             const placementRect = getWorldObjectPlacementRect({ type: 'resource', width, height, x: 0, y: 0 });
-            const x = Math.floor(Math.random() * (GAME_CONFIG.world.width - width));
-            const y = Math.floor(Math.random() * (GAME_CONFIG.world.height - height));
+            const grove = resourceType === 'wood' && typeof Terrain !== 'undefined' && Terrain.active() &&
+                Terrain.decorationPosition(width, height);
+            const x = Math.floor(grove ? grove.x : Math.random() * (GAME_CONFIG.world.width - width));
+            const y = Math.floor(grove ? grove.y : Math.random() * (GAME_CONFIG.world.height - height));
             // Reject if outside circular map radius
             const cx = GAME_CONFIG.world.width / 2;
             const cy = GAME_CONFIG.world.height / 2;
             if (Math.hypot(x + width / 2 - cx, y + height / 2 - cy) > GAME_CONFIG.world.radius) continue;
             // Reject if any part overlaps water (supports lakes/rivers)
             if (!isRectOnLand(x, y, width, height)) continue;
+            // Reject spots no worker can walk to, and the middle of a road
+            if (!isOpenGround(x + width / 2, y + height / 2)) continue;
             // Reject if overlapping buildings
             const overlapsBuilding = [...gameState.buildings, ...gameState.enemyBuildings].some(b => (
                 x + width > b.x && x < b.x + b.width && y + height > b.y && y < b.y + b.height
@@ -235,7 +244,7 @@ function scatterDecorationsAcrossWorld(options = {}) {
         if (Math.hypot(x + w / 2 - cx, y + h / 2 - cy) > GAME_CONFIG.world.radius) continue;
 
         // Avoid water (reject if any sampled point is in water)
-        if (!isRectOnLand(x, y, w, h)) continue;
+        if (!isRectOnLand(x, y, w, h) || !isOpenGround(x + w / 2, y + h / 2)) continue;
         // Avoid buildings
         const overlapsBuilding = [...gameState.buildings, ...gameState.enemyBuildings].some(b => (
             x + w > b.x && x < b.x + b.width && y + h > b.y && y < b.y + b.height

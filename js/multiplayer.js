@@ -55,7 +55,7 @@ const Multiplayer = (() => {
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
     const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
     const CLIENT_PLAYER_SLOTS = ['player2'];
-    const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower']);
+    const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower']);
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
@@ -899,7 +899,8 @@ const Multiplayer = (() => {
             worldWidth: GAME_CONFIG.world.width,
             worldHeight: GAME_CONFIG.world.height,
             layout: state.waterLayout,
-            seed: state.waterSeed
+            seed: state.waterSeed,
+            towns: state.mapTowns
         });
     }
 
@@ -938,6 +939,7 @@ const Multiplayer = (() => {
             gameOver: gameState.gameOver,
             waterLayout: gameState.waterLayout,
             waterSeed: gameState.waterSeed,
+            mapTowns: gameState.mapTowns,
             p2Resources: gameState.p2Resources || null,
             p2ResourceRates: gameState.p2ResourceRates || null,
             p2Population: gameState.p2Population || null,
@@ -967,7 +969,7 @@ const Multiplayer = (() => {
             x: Math.round(unit.x * 10) / 10,
             y: Math.round(unit.y * 10) / 10,
             health: Math.round(unit.health),
-            maxHealth: unit.maxHealth || GAME_CONFIG.units[unit.type]?.maxHealth,
+            maxHealth: getEffectiveUnitConfig(unit).maxHealth,
             state: unit.state,
             gatherType: ownUnit ? unit.gatherType || null : null,
             gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,

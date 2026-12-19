@@ -11,12 +11,16 @@ const ProjectileSystem = (function () {
     const PROJECTILE_TYPES = {
         arrow: { speed: 600, size: 8, width: 1.5, color: '#8B5A2B', tipColor: '#CFD8DC', trailLength: 3, arc: false, impactFn: 'emitArrowImpact' },
         bolt: { speed: 550, size: 10, width: 2, color: '#5D4037', tipColor: '#B0BEC5', trailLength: 4, arc: false, impactFn: 'emitArrowImpact' },
-        catapult_stone: { speed: 300, size: 6, width: 6, color: '#8C8C84', tipColor: '#A0A0A0', trailLength: 5, arcHeight: 200, worldArcHeight: 45, impactFn: 'emitSiegeImpact' },
+        catapult_stone: { speed: 300, size: 6, width: 6, color: '#8C8C84', tipColor: '#A0A0A0', trailLength: 5, arcHeight: 200, worldArcHeight: 170, impactFn: 'emitSiegeImpact' },
         ballista_bolt: { speed: 500, size: 14, width: 2.5, color: '#6D4C41', tipColor: '#CFD8DC', trailLength: 5, arc: false, impactFn: 'emitSiegeImpact' },
+        javelin: { speed: 520, size: 16, width: 2, color: '#7A5A34', tipColor: '#D8DEE2', trailLength: 3, worldArcHeight: 20, impactFn: 'emitArrowImpact' },
+        pitch_pot: { speed: 290, size: 8, width: 8, color: '#2B211C', tipColor: '#FF8A2B', trailLength: 7, arcHeight: 180, worldArcHeight: 130, impactFn: 'emitFireburst' },
         naval_bomb: { speed: 460, size: 8, width: 8, color: '#37302B', tipColor: '#F6AE55', trailLength: 7, arcHeight: 104, worldArcHeight: 104, impactFn: 'emitNavalImpact' }
     };
 
-    function getProjectileType(unitType) {
+    function getProjectileType(unitType, owner = null) {
+        const config = owner && typeof getCivilizationModifiedUnit === 'function' ? getCivilizationModifiedUnit(unitType, owner) : null;
+        if (config?.projectile !== undefined) return config.projectile;
         switch (unitType) {
             case 'archer': return 'arrow'; case 'crossbowman': return 'bolt';
             case 'catapult': return 'catapult_stone'; case 'ballista': return 'ballista_bolt';
@@ -25,7 +29,7 @@ const ProjectileSystem = (function () {
     }
 
     function spawn(fromUnit, target, targetPoint, options = {}) {
-        const projType = options.type || getProjectileType(fromUnit.type);
+        const projType = options.type || getProjectileType(fromUnit.type, fromUnit.player);
         if (!projType) return null;
         const config = PROJECTILE_TYPES[projType];
 
@@ -56,29 +60,35 @@ const ProjectileSystem = (function () {
         const speedMult = 1 + (modifiers?.projectileSpeedMult || 0);
         const finalSpeed = config.speed * speedMult;
 
+        const unitConfig = options.type ? null : getEffectiveUnitConfig(fromUnit);
+        const volley = options.volley ? 1 : unitConfig?.volley || 1;
+        for (let shot = 1; shot < volley; shot++) {
+            const side = (shot - (volley - 1) / 2) * 26;
+            spawn({ ...fromUnit, x: fromUnit.x - dy / Math.max(1, dist) * side, y: fromUnit.y + dx / Math.max(1, dist) * side },
+                target, targetPoint, { volley: true });
+        }
         const totalDist = Math.max(1, dist);
         const proj = {
             x: fromUnit.x, y: fromUnit.y, startX: fromUnit.x, startY: fromUnit.y, targetX: tx, targetY: ty,
             totalDist, traveled: 0, speed: finalSpeed, vx: dx / totalDist * finalSpeed, vy: dy / totalDist * finalSpeed,
             type: projType, config, target, damage, fromPlayer: fromUnit.player, angle: Math.atan2(dy, dx),
-            trail: [], arcOffset: 0, height: options.firingHeight || 22, alive: true
+            trail: [], arcOffset: 0, height: options.firingHeight || unitConfig?.crewHeight || 22, alive: true, attackerType: options.type ? null : fromUnit.type,
+            blast: unitConfig?.splash ? { splash: unitConfig.splash, burn: unitConfig.burn } : null
         };
-        if (options.firingHeight) proj.firingHeight = options.firingHeight;
+        if (options.firingHeight || unitConfig?.crewHeight) proj.firingHeight = options.firingHeight || unitConfig.crewHeight;
         projectiles.push(proj);
         return proj;
     }
 
-    function damageTarget(target, damage) {
+    function damageTarget(target, damage, shot = null) {
         if (!isUnitOnBattlefield(target)) return;
-        target.health -= damage;
-        if (damage > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);
+        if (shot?.attackerType && typeof strikeDamage === 'function') {
+            damage = strikeDamage({ type: shot.attackerType, player: shot.fromPlayer }, target, damage);
+        }
         if (typeof ParticleSystem !== 'undefined') {
             ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, damage);
         }
-        if (target.health <= 0) {
-            if (target.width && target.height) handleBuildingDestruction(target);
-            else handleUnitDeath(target);
-        }
+        wound(target, damage);
     }
 
     function blastNavalBomb(bomb) {
@@ -129,7 +139,8 @@ const ProjectileSystem = (function () {
 
             if (t >= 1) {
                 if (p.type === 'naval_bomb') blastNavalBomb(p);
-                else damageTarget(p.target, p.damage);
+                else damageTarget(p.target, p.damage, p);
+                if (p.blast) splashDamage(p);
                 playImpact(p.type, p.x, p.y);
                 projectiles.splice(i, 1);
             }
@@ -177,10 +188,10 @@ const ProjectileSystem = (function () {
     }
 
     function serializeShots(canSee, includeTowerShots) {
-        return projectiles.filter(p => (p.type === 'naval_bomb' || (includeTowerShots && p.firingHeight)) && canSee(p))
+        return projectiles.filter(p => canSee(p))
             .slice(0, 256).map(p => ({
                 x: Math.round(p.x), y: Math.round(p.y), vx: p.vx, vy: p.vy, type: p.type,
-                angle: p.angle, height: p.height, arcOffset: p.arcOffset
+                angle: p.angle, height: Math.round(p.height), arcOffset: Math.round(p.arcOffset)
             }));
     }
 

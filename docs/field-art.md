@@ -1,85 +1,68 @@
-# River Valley field art
+# Battlefield art
 
-The Crown Kingdom town below shows both gate widths. A worker is passing through the raised gate. [Compare the overview](field-overview.webp) to see how the buildings read at a distance.
+The 3D battlefield draws everything from code: land, water, plants, buildings, people, animals, machines and effects. There are no model files to download. Three.js r180 is the only library.
 
-![Fortified Crown Kingdom town with the large gate raised](field-town.webp)
+![Crown Kingdom town with a raised wall, two gates, yards and workshops](field-town.webp)
 
-## Recognizing buildings
+## Five ways to build
 
-| Building | Visible features |
-| --- | --- |
-| Town center | Enclosed paved court, corner towers, ceremonial gate and four clock faces |
-| House | Short front gable, off-center entrance and a single chimney |
-| Barracks | Twin guard rooms, shield racks, battlements and a central arch |
-| Archery range | Open gallery on braced posts with a line of round targets |
-| Craftery | Staggered workshop roofs, turning wheels and a covered loading bay |
-| Blacksmith | Two tapered flues, a firebox and glowing grates |
-| University | Stained-glass rotunda with a roof lantern, flanked by libraries |
-| Defense tower | Tapered shaft, projecting upper gallery and lookout flag |
-| Shipyard | Open boat shed, hull on a slipway and a crane over the pier |
+| Civilization | Architecture | Yards and details |
+| --- | --- | --- |
+| Crown Kingdom | Pale stone keeps, timber framing, slate spires and clay roofs | Post fences, flower beds, straw training figures, horses |
+| Sun Emirate | Sandstone courts, pointed arches, tiled domes and minarets | Palms, pools, striped awnings, camels and an elephant at the craftery |
+| Iron Host | Battered stone bases, red posts and tiered, upswept roofs | Plastered walls, bells, cherry trees, boar pens |
+| Night Court | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, fountains, bare trees |
+| Warlike Clan | Log longhouses, thatch and turf, crossed beast-head gables | Stake palisades, totems, standing stones, bear pens |
 
-City walls rise 109 world units from the ground to the battlements, up from 55. They keep the original grid, passability and gate rules. The portcullis lifts behind a stone arch. A lower-detail model takes over below 0.64 zoom. The close view adds a flared foot, two rows of battlements, a walk between them and projecting buttresses.
+Each building shows its trade: bays and a drill yard for the barracks, butts and a shooting lane for the archery range, stalls and a paddock for the stable, a half-built engine and a crane for the craftery, a forge and chimney for the blacksmith, gardens and instruments for the university, and a slipway for the navy.
 
 ## Armies and fleets
 
-The five columns show Crown Kingdom, Sun Emirate, Iron Host, Night Court and Warlike Clan. These are staged formations captured directly from the game renderer. Each land column includes the same barracks and eight land roles. Each water column includes both transport sizes, a fishing boat and a warship.
+![All eleven land roles of the five civilizations](field-army.webp)
 
-People appear about 16% larger. Vehicles and ships appear 8–9% larger. Their game positions, separation distances, combat ranges and production costs are unchanged.
+| Civilization | Mount | Siege engine | Vehicle |
+| --- | --- | --- | --- |
+| Crown Kingdom | Horse | Royal Trebuchet | March Tower |
+| Sun Emirate | Camel | War Elephant | Kite Chariot |
+| Iron Host | War boar | Walking Keep | Shield Wagon |
+| Night Court | Wolf | Midnight Bell | Mirror Coach |
+| Warlike Clan | Bear | Hammerhead | Scaffold Wagon |
 
-![Five barracks, work crews, soldiers and siege vehicles](field-army.webp)
+![Five fleets on a lake](field-fleet.webp)
 
-![Five fleets on the lake](field-fleet.webp)
+## Maps
 
-## What changes between armies
+| Map | Land |
+| --- | --- |
+| River Valley | A river between meadows and rocky hills |
+| Red Canyon | Stepped mesas, dry gulches and a river in the gorge |
+| Frost Peaks | A snowbound massif with lakes and passes |
+| Emerald Isles | Wooded islands joined by stone bridges, best held by a fleet |
+| Dune Sea | Dunes and sandstone outcrops around an oasis |
+| Blackwood Moor | Heather hills, dark woods and tarns |
 
-| Civilization | Architecture | Troops and vehicles |
-| --- | --- | --- |
-| [Crown Kingdom](../assets/art/field/kingdom-buildings.webp) | Teal fishscale slate, oak framing, stag banners | Steel helms, crested shields, pennants, crown sails |
-| [Sun Emirate](../assets/art/field/desert-buildings.webp) | Warm sandstone, carved arches, turquoise cupolas | Wrapped headwear, round shields, sun medallions, triangular sails |
-| [Iron Host](../assets/art/field/host-buildings.webp) | Dark ashlar, tiered red roofs, squared battlements | Red plumes, steel side plates, broad hulls and raised decks |
-| [Night Court](../assets/art/field/gothic-buildings.webp) | Purple slate, lancet windows and tall spires | Hoods, long capes, swept carriage sides and scalloped sails |
-| [Warlike Clan](../assets/art/field/clan-buildings.webp) | Log walls, green thatch, projecting ridge ends | Fur shoulders, round shields, timber guards and striped sails |
+Heights are real. Steep ground blocks walking, building and walls, and every town is connected to every other by land or bridge. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
 
-The game still assigns ownership through player IDs. LAN uses small team markings so seat colors can change independently of the heraldry. Both transports have art even though the current shipyard trains only the large one. Bridges are shared crossing structures. City walls and gates use the builder's architectural style. The proposed exclusive technology trees and vehicle rules in the design documents remain separate gameplay work.
+## Where things live
 
-## Rendering choices
+| File | Contents |
+| --- | --- |
+| `js/terrain.js` | Map recipes, heights, cliffs, water and roads for the simulation |
+| `js/render/terrain.mjs` | Ground, water, ground cover, sun and sky for each climate |
+| `js/render/architecture.mjs`, `props.mjs` | The five building styles, walls, gates, bridges, scaffolds and rubble |
+| `js/render/figures.mjs`, `bodies.mjs`, `rig.mjs` | Costumes, animals and engines, body parts, and bone animation |
+| `js/render/effects.mjs` | Projectiles, smoke, fire, dust, splashes, debris and collapses |
+| `js/render/surfaces.mjs`, `shading.mjs` | Material textures, lighting, fog of war and team colours |
+| `js/battlefield-3d.mjs` | Puts the scene together, picking, camera and command-panel portraits |
 
-River Valley keeps its vendored Three.js engine, WebGL 2 camera, selection system and browser LAN server. The game already grouped identical meshes, but many of those meshes included hundreds of modeled stones or shingles. Animation poses split units into more groups.
+New modules must also be listed in the import map in `index.html`.
 
-- Buildings keep real depth and the collision footprints in `js/utilities.js`. Indexed panels carry painted doors, windows, masonry, banners and roof surfaces. A normal hipped roof has six triangles across its slopes. Towers, chimneys and flags add silhouette. The same geometry produces the HUD and Canvas2D building sheets.
-- The architecture bake packs 41 swatches with padded edges into one 1568 × 1344 WebP. The renderer projects each surface onto its own plane and repeats materials in world units. Brick and tile scale stay consistent across different wall lengths and roof pitches. Arches and windows use whole bays or centered crops. The shader calculates texture gradients before wrapping into a swatch to prevent blurred seams.
-- The offline unit painter poses limbs and equipment in space and projects eight views. Each visible army shares a texture and an instanced plane, with an independent texture rectangle per unit. The renderer only uploads the active span of instance attributes. See [Three.js instancing](https://threejs.org/docs/pages/InstancedMesh.html) and [MDN on batching and texture atlases](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices#batch_draw_calls).
-- Trees, mines and crops share a separate sheet. Cutout pixels write depth, and transparent pixels are ignored for picking. The tradeoff is that units and vegetation face the camera at every elevation. Turning changes unit art in 45° steps. The [Godot 3D optimization guide](https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html) describes similar ways to simplify distant objects.
-- One blended pass draws soft ground shadows, with a different footprint for buildings. This approximates the lighting direction. The shadows cannot reproduce individual limbs or cast onto another building.
-- A 2048 × 2020 sheet occupies about 15.8 MiB as RGBA pixels before mipmaps. WebP reduces transfer size. The loader chooses sheets for the match and the renderer creates their GPU textures when those armies first appear.
+## Performance
 
-## Motion
+Objects of one kind share one draw call, and figures are animated on the graphics card. Resolution adapts when frames run long. Six hundred soldiers use the same number of draw calls as sixty.
 
-The 912 frames per civilization cover twelve unit types, including both transport sizes. Infantry have breathing, six walking frames and a four-frame action. Workers add separate building, food gathering and carrying cycles. Mining and chopping share a swing. Wheels turn during movement. The two siege units, fishing vessels, transports and warships have additional action poses. Ranged units use the existing projectile system.
+## Browsers without 3D
 
-Each chop rocks the tree. When its remaining wood reaches zero, the tree pivots away from the last observed worker, hits the ground and disappears after a dust effect. One resource node can provide many trips. The animation observes the transition on each client and leaves the resource and network state alone. A node first observed empty stays empty.
+Browsers without WebGL 2, and games opened directly from a file, use a flat Canvas view. Its building sheets come from the 3D models through `node scripts/bake-field-buildings.js`. Its troops are the older painted sheets, where cavalry, elites and vehicles borrow the nearest painting.
 
-Construction follows progress. Gate panels lift and lower, flags move in the wind, queues and research pulse, and boats bob and leave ripples. Some transitions use brief effects, such as a transport loading passengers, garrison dust, a hit reaction or a delivery sparkle. The Canvas2D fallback draws the same unit frames and tree response with flat building images. The 3D flag, gate, shadow and water effects belong to WebGL.
-
-## Measurements
-
-Triangle counts are for Crown Kingdom. The two right columns use the current indexed meshes. Shadow planes add two triangles each.
-
-| Asset | Original at `6043800` | Previous at `9cb3e39` | Overview | Close |
-| --- | ---: | ---: | ---: | ---: |
-| Town center | 24,428 | 484 | 643 | 1,432 |
-| House | 676 | 68 | 66 | 94 |
-| Barracks | 5,164 | 128 | 176 | 458 |
-| University | 6,066 | 122 | 166 | 307 |
-| Straight wall | — | 70 | 80 | 162 |
-| Warrior | 1,002 | 2 | 2 | 2 |
-| Oak | 348 | 2 | 2 | 2 |
-
-The fixed-camera browser test recorded 18 WebGL draw calls at both 60 and 600 units across all five armies. The larger scene submitted 2,957 triangles including terrain, five houses and shadows. Adding 540 units added 2,160 triangles. The fortified town with closed gates submitted 3,651 triangles at overview and 6,640 up close with the same area in view. These counters exclude the 2D HUD, simulation, asset decoding, pixel overdraw and GPU frame time.
-
-## Rebuild and verify
-
-- Run `npm test` to check simulation behavior, frame placement, directional clips, building budgets and tree depletion.
-- Run `npm run test:field` for live WebGL and Canvas2D checks. It starts a temporary server bound to localhost. Set `FIELD_PROOF=/tmp/field` to save army, fleet and town views, including gate and camera changes, plus screenshots of the match and stress test. `Battlefield3D.stats()` returns counters for the current view.
-- Run `npm run bake:field` after changing the offline painter or building meshes. Set `CHROME_BIN` to a Chromium-compatible executable if Brave is unavailable at the default macOS path. The unit bake uses Canvas2D and the building bake uses WebGL 2. Run from the project root.
-- `assets/art/field/` contains the shipped sheets and the painted source atlases. [The prompts](field-prompts.json) record the built-in image generation requests. If replacing [facades](../assets/art/field/facades.png) or [trade details](../assets/art/field/details.png), remeasure panel seams in `scripts/bake-field-buildings.js`. The cutout rectangles for the grove live in `js/kingdom-art.js`. Both bake scripts use the saved art locally.
+`node scripts/check-field.js` tests models, picking, gates, felling and crowds in a real browser. Add `FIELD_PROOF=/tmp/field` to save the pictures on this page.

@@ -26,7 +26,23 @@ function displayName(type) {
         .replace(/\b\w/g, char => char.toUpperCase());
 }
 
+// Cards show the real model of the local civilization once the 3D view is running.
+const modelPortraits = new WeakMap();
+function getModelPortraitSrc(kind, type) {
+    const canvas = typeof Battlefield3D !== 'undefined' && Battlefield3D.portrait(kind, type, getLocalPlayerId());
+    if (!canvas) return '';
+    if (!modelPortraits.has(canvas)) modelPortraits.set(canvas, canvas.toDataURL());
+    return modelPortraits.get(canvas);
+}
+
+globalThis.addEventListener?.('battlefield-ready', () => {
+    drawUIIcons();
+    updateUI(true);
+});
+
 function getUnitPortraitSrc(unitType) {
+    const model = getModelPortraitSrc('unit', unitType);
+    if (model) return model;
     const kingdom = typeof KingdomArt !== 'undefined' && KingdomArt.portrait(unitType, getLocalPlayerId());
     if (kingdom) return kingdom;
     return UNIT_PORTRAITS[unitType] || '';
@@ -145,18 +161,20 @@ function getUnitTooltipHTML(unitType) {
         : base;
     const cost = typeof formatUpgradeCost === 'function' ? formatUpgradeCost(base.cost || {}) : formatCost(base.cost || {});
     const parts = [
-        `<strong>${displayName(unitType)}</strong>`,
-        `HP: ${base.maxHealth || base.health || 0}`,
+        `<strong>${unitName(unitType)}</strong>`,
+        cfg.note || '',
+        `HP: ${cfg.maxHealth || cfg.health || 0}`,
+        cfg.armor ? `Armour: ${cfg.armor}` : '',
         `Attack: ${formatNumber(cfg.attack || 0)}`,
         `Range: ${formatNumber(cfg.attackRange || 0, 0)}`,
         `Speed: ${formatNumber(cfg.speed || 0, 2)}`,
         `Train: ${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(base.buildTime || 0, 'unit') : base.buildTime || 0}s`,
         `Cost: ${cost || 'Free'}`
     ];
-    if (unitType === 'villager') parts.splice(5, 0, `Carry: ${getUnitCarryCapacity({ type: unitType, player: getLocalPlayerId() })}`);
-    if (base.capacity) parts.splice(5, 0, `Capacity: ${base.capacity}`);
+    if (unitType === 'villager') parts.push(`Carry: ${getUnitCarryCapacity({ type: unitType, player: getLocalPlayerId() })}`);
+    if (base.capacity) parts.push(`Capacity: ${base.capacity}`);
     if (unitType === 'warship') parts.push('Shift + right-click to bombard a point.');
-    return parts.join('<br>');
+    return parts.filter(Boolean).join('<br>');
 }
 
 function getBuildingTooltipHTML(buildingType) {
@@ -166,7 +184,7 @@ function getBuildingTooltipHTML(buildingType) {
         ? getEffectiveBuildingMaxHealth(buildingType, getLocalPlayerId())
         : cfg.maxHealth;
     return [
-        `<strong>${displayName(buildingType)}</strong>`,
+        `<strong>${buildingName(buildingType)}</strong>`,
         `HP: ${maxHealth || 0}`,
         cfg.buildTime ? `Build: ${cfg.buildTime}s with 1 villager` : '',
         cfg.buildTime ? `Workers: ${GAME_CONFIG.construction?.minWorkers || 1}-${GAME_CONFIG.construction?.maxWorkers || 4}` : '',
@@ -209,7 +227,7 @@ function updateSelectionInfo() {
             : '';
         info.innerHTML = `
             <div class="selected-entity-title">
-                <strong>${displayName(building.type)}</strong>
+                <strong>${buildingName(building.type, building.player)}</strong>
                 <span class="faction-tag">${getFactionName(building)}</span>
             </div>
             <div class="selection-stat-grid">
@@ -234,7 +252,7 @@ function updateSelectionInfo() {
             : GAME_CONFIG.units[unit.type];
         info.innerHTML = `
             <div class="selected-entity-title">
-                <strong>${displayName(unit.type)}</strong>
+                <strong>${unitName(unit.type, unit.player)}</strong>
                 <span class="faction-tag">${getFactionName(unit)}</span>
             </div>
             <div class="selection-stat-grid">
@@ -301,7 +319,7 @@ function updateSelectionInfo() {
             card.className = 'selection-unit-card';
         card.innerHTML = `
                 <img src="${getUnitPortraitSrc(type)}" alt="">
-                <div>${displayName(type)}</div>
+                <div>${unitName(type)}</div>
                 <div>x${units.length}</div>
             `;
             card.addEventListener('click', () => subSelectUnitsByType(type));
@@ -393,7 +411,7 @@ function getUpgradeTooltipHTML(upgradeId, building = null) {
         `Cost: ${formatUpgradeCost(upgrade.cost)}`,
         `Time: ${upgrade.time}s`,
         typeof formatProductionSeconds === 'function' ? `Current Time: ${formatProductionSeconds(upgrade.time, 'research', owner)}s` : '',
-        `At: ${displayName(upgrade.researchedAt)}`,
+        `At: ${buildingName(upgrade.researchedAt, owner)}`,
         status.label
     ].filter(Boolean).join('<br>');
 }
@@ -426,11 +444,12 @@ function renderTechTreeModal() {
                 const status = getUpgradeStatus(upgradeId);
                 const active = status.active || getActiveResearchForUpgrade(upgradeId, getLocalPlayerId());
                 const card = document.createElement('div');
-                card.className = `tech-upgrade-card ${status.state}`;
+                card.className = `tech-upgrade-card ${status.state}${upgrade.civilization ? ' own' : ''}`;
                 card.innerHTML = `
+                    ${upgrade.kind ? `<div class="tech-kind">${upgrade.kind === 'tool' ? 'Own tool' : 'Own invention'}</div>` : ''}
                     <div class="tech-upgrade-title">${upgrade.name}</div>
                     <div class="tech-upgrade-meta">${upgrade.desc}</div>
-                    <div class="tech-upgrade-meta">${displayName(upgrade.researchedAt)} - ${formatUpgradeCost(upgrade.cost)} - ${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(upgrade.time, 'research', getLocalPlayerId()) : upgrade.time}s</div>
+                    <div class="tech-upgrade-meta">${buildingName(upgrade.researchedAt)} - ${formatUpgradeCost(upgrade.cost)} - ${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(upgrade.time, 'research', getLocalPlayerId()) : upgrade.time}s</div>
                     <div class="tech-upgrade-meta">${status.label}</div>
                     <div class="research-progress"><div class="research-fill" style="width: ${active ? getResearchProgressPct(active) : 0}%;"></div></div>
                 `;
@@ -746,6 +765,7 @@ function setupSoloMenu() {
     const select = document.getElementById('solo-civilization');
     for (const [id, civ] of Object.entries(LAN_RULES.civilizations)) select.add(new Option(civ.name, id));
     select.addEventListener('change', updateSoloSetup);
+    setupMapPicker();
     document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
         input.addEventListener('change', updateSoloSetup);
     });
@@ -753,6 +773,7 @@ function setupSoloMenu() {
         if (gameState.ui.hasStarted) return beginGameFromMenu();
         setModalOpen('solo-modal', true);
         select.focus();
+        paintMapPreviews();
     });
     const close = () => {
         setModalOpen('solo-modal', false);
@@ -772,6 +793,39 @@ function setupSoloMenu() {
         beginGameFromMenu();
     });
     updateSoloSetup();
+}
+
+function setupMapPicker() {
+    const root = document.getElementById('solo-maps');
+    const hosted = document.getElementById('mp-map');
+    for (const [id, map] of Object.entries(GAME_CONFIG.maps)) {
+        const option = document.createElement('label');
+        option.className = 'map-option';
+        option.innerHTML = `<input type="radio" name="solo-map" value="${id}" ${id === GAME_CONFIG.defaultMap ? 'checked' : ''}>
+            <canvas width="132" height="132" aria-hidden="true"></canvas><span>${map.name}</span>`;
+        option.querySelector('input').addEventListener('change', updateSoloSetup);
+        root.append(option);
+        hosted.add(new Option(map.name, id));
+    }
+}
+
+// One map per task keeps the menu responsive while the land is generated.
+function paintMapPreviews() {
+    const options = [...document.querySelectorAll('.map-option')].filter(option => !option.dataset.painted);
+    const next = () => {
+        const option = options.shift();
+        if (!option || gameState.ui.hasStarted || gameState.ui.gameLoading) return;
+        option.dataset.painted = 'true';
+        const canvas = option.querySelector('canvas');
+        canvas.getContext('2d').drawImage(Terrain.preview(option.querySelector('input').value, 3, canvas.width), 0, 0);
+        setTimeout(next, 20);
+    };
+    setTimeout(next, 60);
+}
+
+function getSelectedMap(online = false) {
+    const selected = online ? document.getElementById('mp-map') : document.querySelector('input[name="solo-map"]:checked');
+    return Object.hasOwn(GAME_CONFIG.maps, selected?.value) ? selected.value : GAME_CONFIG.defaultMap;
 }
 
 function buildSoloCivilizations(enemyCount) {
@@ -796,6 +850,8 @@ function updateSoloSetup() {
     const { player, ...rivals } = buildSoloCivilizations(count);
     document.getElementById('solo-rivals').textContent =
         `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}.`;
+    document.getElementById('solo-creed').textContent = CIVILIZATIONS[player].creed;
+    document.getElementById('solo-map-note').textContent = GAME_CONFIG.maps[getSelectedMap()].note;
     const label = document.getElementById('enemy-count-label');
     if (label) label.textContent = `${count} ${count === 1 ? 'Enemy' : 'Enemies'}`;
 }
@@ -815,6 +871,7 @@ async function beginGameFromMenu() {
     gameState.ui.gameLoading = true;
     const enemyCount = getSelectedEnemyCount(gameState.matchMode === 'online');
     gameState.soloCivilizations = gameState.matchMode === 'singleplayer' ? buildSoloCivilizations(enemyCount) : null;
+    gameState.selectedMap = getSelectedMap(gameState.matchMode !== 'singleplayer');
     gameState.ui.selectedEnemyCount = enemyCount;
     GAME_CONFIG.world.enemyCount = enemyCount;
     GAME_CONFIG.world.numPlayers = enemyCount + 1;

@@ -264,7 +264,7 @@ function setupEventListeners() {
         const mouseY = e.clientY - rect.top;
         const { min, max } = getBattlefieldZoomRange();
         let nextZoom;
-        if (view || (typeof RiverValley !== 'undefined' && RiverValley.active())) {
+        if (view || (typeof Terrain !== 'undefined' && Terrain.active())) {
             const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? GAME_CONFIG.canvas.height : 1);
             nextZoom = clamp(previousZoom * Math.exp(-delta * 0.0015), min, max);
         } else {
@@ -417,7 +417,7 @@ function resizeCanvas() {
     GAME_CONFIG.canvas.height = cssHeight;
     GAME_CONFIG.canvas.pixelRatio = dpr;
     if ((oldWidth !== cssWidth || oldHeight !== cssHeight) && typeof gameState !== 'undefined' &&
-        gameState.ui?.hasStarted && typeof RiverValley !== 'undefined' && RiverValley.active()) {
+        gameState.ui?.hasStarted && typeof Terrain !== 'undefined' && Terrain.active()) {
         const oldZoom = gameState.zoomLevel;
         const previousMin = getBattlefieldZoomRange(oldWidth, oldHeight).min;
         const { min, max } = getBattlefieldZoomRange();

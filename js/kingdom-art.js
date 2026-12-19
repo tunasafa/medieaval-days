@@ -6,7 +6,7 @@ const KingdomArt = (() => {
     // Keep a little space between deployed formations. These are visual
     // diameters only, independent of collision, weapon range and navigation.
     const sizes = [87,88,94,94,88,88,134,129,105,129,162,192];
-    const buildings = ['town-center','house','barracks','archeryRange','craftery','blacksmith','university','defenseTower','navy'];
+    const buildings = ['town-center','house','barracks','archeryRange','craftery','blacksmith','university','defenseTower','navy','stable'];
     const scenery = {
         wood1:[1,1,351,323], wood2:[370,1,230,323], wood3:[607,1,331,323], wood4:[949,1,303,323],
         food1:[4,359,305,245], food2:[939,355,313,259], food3:[616,334,316,278], food4:[316,340,297,267],
@@ -14,6 +14,10 @@ const KingdomArt = (() => {
         bush1:[2,957,314,250], bush2:[324,939,290,267], bush3:[624,941,300,267], bush4:[946,956,305,250]
     };
     Object.assign(scenery, { tree1:scenery.wood1, tree2:scenery.wood2, tree3:scenery.wood3, food5:scenery.bush1 });
+    // The painted sheets only serve browsers without 3D. Newer units
+    // borrow the closest painting there.
+    const standIns = { cavalry:'axeman', elite:'warrior', vehicle:'ballista' };
+    const sheetType = type => standIns[type] || type;
     const portraits = new Map();
     const actors = new WeakMap();
     const trees = new WeakMap();
@@ -43,7 +47,7 @@ const KingdomArt = (() => {
     const cells = types.map((type,id)=>Array.from({ length:id===0?24:id>=6?5:12 },(_,frame)=>
         Array.from({length:8},(_,direction)=>frameRect(id,frame,direction))));
     function cell(type,frame,direction) {
-        return cells[types.indexOf(type)][frame][direction];
+        return cells[types.indexOf(sheetType(type))][frame][direction];
     }
 
     function pose(unit, now, yaw = 0) {
@@ -78,7 +82,7 @@ const KingdomArt = (() => {
             actor.start = now;
             actor.state = state;
         }
-        const id = types.indexOf(unit.type);
+        const id = types.indexOf(sheetType(unit.type));
         const time = now + (Number(unit.id) % 491 || 0);
         const reload = GAME_CONFIG.units[unit.type]?.reloadMs || 1000;
         const attack = unit.lastAttack == null ? now-actor.start : gameState.gameTime-unit.lastAttack;
@@ -124,6 +128,12 @@ const KingdomArt = (() => {
 
     // Work on local observations only. Both simulation ticks and LAN snapshots
     // change the same resource object. Never serialize visual state or revive a node.
+    // The 3D field reports each axe blow: the tree shivers and later falls that way.
+    function strikeTree(obj, now, heading) {
+        const tree = trees.get(obj);
+        if (tree) Object.assign(tree, { cut:now, heading });
+    }
+
     function treePose(obj,now) {
         if (obj.resourceType !== 'wood') return null;
         let state = trees.get(obj);
@@ -155,7 +165,7 @@ const KingdomArt = (() => {
 
     function portrait(type, owner = 'player') {
         const style = styleFor(owner), atlas = image('field/'+style);
-        if (!atlas || !types.includes(type)) return '';
+        if (!atlas || !types.includes(sheetType(type))) return '';
         const key = style+'/'+type;
         if (!portraits.has(key)) {
             const cv = document.createElement('canvas');
@@ -190,7 +200,8 @@ const KingdomArt = (() => {
         ctx.imageSmoothingEnabled = true;
         ctx.globalAlpha *= opacity;
         const size=Math.max(width,height);
-        ctx.drawImage(atlas,i%3*384,Math.floor(i/3)*384,384,384,(width-size)/2,height-size,size,size);
+        // The tenth building sits below the row of walls.
+        ctx.drawImage(atlas,i%3*384,i===9?1344:Math.floor(i/3)*384,384,384,(width-size)/2,height-size,size,size);
         ctx.restore();
         return true;
     }
@@ -215,7 +226,7 @@ const KingdomArt = (() => {
 
     function drawUnit(ctx,unit,now) {
         const atlas = image('field/'+styleFor(unit.player));
-        if (!atlas || !types.includes(unit.type)) return false;
+        if (!atlas || !types.includes(sheetType(unit.type))) return false;
         const { rect,size,anchor,recoil } = pose(unit,now);
         unit.__spriteDrawWidth = unit.__spriteDrawHeight = size;
         ctx.shadowBlur = 0;
@@ -227,7 +238,7 @@ const KingdomArt = (() => {
         ctx.drawImage(atlas,...rect,-size/2,-size*anchor-recoil*4,size,size);
         return true;
     }
-    return { image,portrait,drawObject,drawBuilding,drawWall,drawUnit,styleFor,pose,cell,scenery,treePose,frameRect,types };
+    return { image,portrait,drawObject,drawBuilding,drawWall,drawUnit,styleFor,pose,cell,scenery,treePose,strikeTree,frameRect,types };
 })();
 
 if (typeof module !== 'undefined') module.exports = KingdomArt;

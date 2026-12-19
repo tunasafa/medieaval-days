@@ -30,18 +30,22 @@ version 0:
 
 In online play the host plays as Crown Kingdom and the guest plays as Sun Emirate. In LAN play either seat can use any of the five civilizations below.
 
-| kind | town center | notes |
-| --- | --- | --- |
-| Player One / Kingdom | <img width="90" alt="player one town center" src="assets/buildings/townCenter.png" /> | default local / host player |
-| Player Two / Desert | <img width="90" alt="desert town center" src="assets/buildings/desert/townCenter.png" /> | connected multiplayer player and desert-style faction |
-| Iron Host | <img width="90" alt="iron host town center" src="assets/buildings/enemy/townCenter.png" /> | rival ai faction |
-| Night Court | <img width="90" alt="night court town center" src="assets/buildings/gothic_vampiric/townCenter.png" /> | rival ai faction with gothic / vampiric style |
-| Warlike Clan | <img width="90" alt="warlike clan town center" src="assets/buildings/jagged_warlike/townCenter.png" /> | rival ai faction with jagged warlike style |
+| civilization | strength | mount | siege engine | vehicle |
+| --- | --- | --- | --- | --- |
+| Crown Kingdom | Long-range archers | Horse | Royal Trebuchet | March Tower |
+| Sun Emirate | Speed | Camel | War Elephant | Kite Chariot |
+| Iron Host | Sturdy, well-armoured troops | War boar | Walking Keep | Shield Wagon |
+| Night Court | Ambushes on isolated troops | Wolf | Midnight Bell | Mirror Coach |
+| Warlike Clan | Wrecking buildings | Bear | Hammerhead | Scaffold Wagon |
 
-The [five-civilization design](docs/civilizations.md) proposes distinct production trees, inventions, strengths and weaknesses for each faction. [Vehicles and fleets](docs/vehicles-and-fleets.md) adds four land vehicles, four ships and five tools per civilization. Run `node scripts/check-civilizations.js` to compare budgets, recruitment, wall and river trials against the current game stats. These rules are still at the design stage.
+Each civilization also has its own buildings, costumes, ships, elite troop and inventions. See [battlefield art](docs/field-art.md) for pictures. The live rules are in `js/civilizations.js`. The longer [design proposal](docs/civilizations.md) and [vehicles and fleets](docs/vehicles-and-fleets.md) also describe ideas that are not in the game. Run `node scripts/check-civilizations.js` to check the proposal's budgets.
 
 latest changes:
 
+- rebuilt the battlefield in 3D with a distinct architecture, army, fleet and set of inventions for each civilization
+- added six maps with real heights, cliffs, rivers, lakes and bridges: River Valley, Red Canyon, Frost Peaks, Emerald Isles, Dune Sea and Blackwood Moor
+- added cavalry, an elite troop and a signature vehicle per civilization, and the stable that trains riders
+- made long routes about ten times quicker to compute
 - added a Solo Game setup where you choose your civilization and 1-4 rivals, who always play the other civilizations; online hosts choose their opponents in the multiplayer menu
 - tied the CSS and JavaScript URLs to each deploy so a reload never mixes old and new files
 - bounded long-match growth (200 units per human player, 120 per computer faction, 20 queued units per building), lighter path searches, and cleanup of dead/offscreen unit sprites
@@ -78,17 +82,14 @@ previous updates:
 
 possible future updates:
 
-- special enemy sprites and buildings
 - completely isometric tiling map configuration
-- more maps
-- zoom in and out from the map
 - 2 and more player real time playable option
 
-## River Valley art
+## The battlefield
 
-River Valley launches fully zoomed out at 42° above the ground and 45° to building fronts in browsers with WebGL 2. Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom around the pointer, use the rotation buttons or `[` and `]` to turn, and middle-drag to turn and tilt. The center camera button restores the starting angle and zoom around the current location. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. Land units deploy in front of the building that produces them, with completed training held until a clear spot opens.
+Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom around the pointer, use the rotation buttons or `[` and `]` to turn, and middle-drag to turn and tilt. The center camera button restores the starting angle and zoom around the current location. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. Land units deploy in front of the building that produces them, with completed training held until a clear spot opens.
 
-The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. The five civilizations share the same directional animation system in WebGL and Canvas2D. See [River Valley field art](docs/field-art.md) for the army and fleet previews, measurements, rendering tradeoffs and rebuild steps.
+The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. It needs WebGL 2 and a web server or the LAN launcher. A game opened directly from a file uses a simpler flat view. See [battlefield art](docs/field-art.md) for previews and the code layout.
 
 ## Game audio
 
@@ -112,7 +113,7 @@ Warships lob bombs at ships, coastal troops, and buildings up to 640 world units
 
 For manual startup, run `npm install` once, then `npm run lan`. Open the printed address. The default is [localhost on port 9000](http://localhost:9000/?lan=1) on the host. Guests use the host’s network address, for example `192.168.1.25:9000`. Use a trusted local network.
 
-LAN supports two human players on River Valley. Each player can choose **Random** (the default), **Crown Kingdom**, **Sun Emirate**, **Iron Host**, **Night Court** or **Warlike Clan**. The two civilizations must be different. The server honors manual picks first and draws from the remaining choices when the guest joins. If both players manually pick the same civilization, the guest can choose again and rejoin. Both players see the same lineup before starting. The game keeps those assignments at launch.
+LAN supports two human players. The host picks the map. Each player can choose **Random** (the default), **Crown Kingdom**, **Sun Emirate**, **Iron Host**, **Night Court** or **Warlike Clan**. The two civilizations must be different. The server honors manual picks first and draws from the remaining choices when the guest joins. If both players manually pick the same civilization, the guest can choose again and rejoin. Both players see the same lineup before starting. The game keeps those assignments at launch.
 
 **Standard** starts each player with 300 food, 250 wood, 125 stone, and 100 gold. **Sandbox** uses the showcase resource pool. Both presets place matching resource nodes near the starting gates. The host serves the game files and runs the WebSocket relay locally. `npm run server` continues to run the existing online signaling service.
 

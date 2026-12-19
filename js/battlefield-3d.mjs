@@ -1,92 +1,52 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { architectureMaterial, bridgeModel, buildingModel, gateModel, wallModel, WALL_HEIGHT, GATE_CLEARANCE } from './battlefield-models.mjs';
+import { shared, prepareShading, modelMaterial, skyEnvironment } from './render/shading.mjs';
+import { Landscape, WEATHER } from './render/terrain.mjs';
+import { natureModel, plantFor, plantHeight } from './render/nature.mjs';
+import { Effects } from './render/effects.mjs';
+import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
+import { figureModel, Performer } from './render/figures.mjs';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 32000);
 const scene = new THREE.Scene();
 const raycaster = new THREE.Raycaster();
 const pickPoint = new THREE.Vector2();
-const probe = new THREE.Vector3();
-const transform = new THREE.Object3D();
-const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-const surfaces = [];
-const batches = new Map();
-const chunks = new Map();
-const visionTexture = { value: null };
-const worldSize = new THREE.Vector2(16000, 16000);
+const dummy = new THREE.Object3D();
+const shear = new THREE.Matrix4();
 const projected = new THREE.Vector3();
-const elevations = [];
+const normal = new THREE.Vector3();
+const colour = new THREE.Color();
+const batches = new Map();
 const viewSettings = GAME_CONFIG.battlefieldView;
 const radians = THREE.MathUtils.degToRad;
-const restingYaw = radians(viewSettings.heading);
-const restingPitch = radians(viewSettings.elevation);
-const minPitch = radians(viewSettings.minElevation);
-const maxPitch = radians(viewSettings.maxElevation);
-let yaw = restingYaw;
-let pitch = restingPitch;
-let renderer = null;
-let permanentlyUnavailable = false;
-let tiles = null;
-let groundPlane;
-let contactShadows;
-let ghost;
-let wallGhost;
-let overlaySize = '';
-let lastCamera = [];
-let terrainVersion = -1;
-let visionVersion = -1;
-let visibilityPixels;
-let focusX = 0;
-let focusY = 0;
-let terrainHalfWidth = 0;
-let terrainHalfHeight = 0;
-let groundHalfDepth = 0;
-let hoverPoint = null;
-let hoveredUnit = null;
-
-function lighting(material) {
-    const customize = material.onBeforeCompile;
-    material.customProgramCacheKey = () => 'vision:' + customize.toString();
-    material.onBeforeCompile = shader => {
-        customize.call(material,shader);
-        shader.uniforms.worldVision = visionTexture;
-        shader.uniforms.worldDimensions = { value: worldSize };
-        shader.vertexShader = `varying vec2 worldVisionCoordinate;\nuniform vec2 worldDimensions;\n${shader.vertexShader}`;
-        shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
-            vec4 worldVisionPosition = vec4(transformed, 1.0);
-            #ifdef USE_INSTANCING
-                worldVisionPosition = instanceMatrix * worldVisionPosition;
-            #endif
-            worldVisionCoordinate = (modelMatrix * worldVisionPosition).xz / worldDimensions;
-        `);
-        shader.fragmentShader = `varying vec2 worldVisionCoordinate;\nuniform sampler2D worldVision;\n${shader.fragmentShader}`;
-        shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-            vec2 uvFog = clamp(worldVisionCoordinate, 0.0, 1.0);
-            float visibility = texture2D(worldVision, uvFog).r;
-            outgoingLight = mix(vec3(0.018, 0.022, 0.021), outgoingLight, visibility);
-            #include <opaque_fragment>
-        `);
-    };
-    return material;
-}
-
-let modelMaterial;
-const windTime = { value:0 };
+const restingYaw = radians(viewSettings.heading), restingPitch = radians(viewSettings.elevation);
+const minPitch = radians(viewSettings.minElevation), maxPitch = radians(viewSettings.maxElevation);
+let yaw = restingYaw, pitch = restingPitch;
+let renderer = null, permanentlyUnavailable = false;
+let landscape = null, effects = null, sun = null, sunDirection = new THREE.Vector3();
+let solidMaterial, siteMaterial, plantMaterial, ghostMaterial, rings;
+let ghost = null, wallGhost = null;
+let overlaySize = '', lastCamera = [], visionVersion = -1, visionMoving = false, visionGoal, visibilityPixels;
+let focusX = 0, focusY = 0, focusHeight = null, reach = 0, groundHalfDepth = 0;
+let hoverPoint = null, hoveredUnit = null, lastNow = 0, landRevision = -1;
+let frameCost = 16, resolution = 1, resolutionAt = 0;
+const performers = new Map(), standing = new Map(), remains = [], corpses = [];
+const gates = new WeakMap(), bars = [], settledWear = new Set();
 
 function activate(inputCanvas) {
     if (renderer) return true;
-    if (permanentlyUnavailable || typeof RiverValley === 'undefined' || !RiverValley.active()) return false;
-    const terrainImage = KingdomArt.image('valley-ground');
-    if (!terrainImage || !tilemap?.isLoaded) return false;
+    if (permanentlyUnavailable || !Terrain.active() || !tilemap?.isLoaded) return false;
     const layer = document.createElement('canvas');
     layer.className = 'battlefield-3d';
     layer.setAttribute('aria-hidden', 'true');
-    const graphics = layer.getContext('webgl2', { alpha: false, antialias: false });
+    const graphics = layer.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
     if (!graphics) {
         permanentlyUnavailable = true;
         return false;
     }
-    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: false });
-    renderer.setPixelRatio(1);
+    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: true });
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.NeutralToneMapping;
     inputCanvas.before(layer);
     inputCanvas.parentElement.classList.add('has-battlefield-3d');
     layer.addEventListener('webglcontextlost', () => {
@@ -95,580 +55,539 @@ function activate(inputCanvas) {
         inputCanvas.parentElement.classList.remove('has-battlefield-3d');
         layer.remove();
     }, { once: true });
-    for (const unit of getAllUnits()) {
-        if (unit._domGif) {
-            unit._domGif.remove();
-            unit._domGif = null;
-        }
-    }
-    scene.background = new THREE.Color(0x293a36);
-    scene.add(new THREE.HemisphereLight(0xfff3e0, 0xadc4d4, 2.1));
-    const sun = new THREE.DirectionalLight(0xffefd5, 1.9);
-    sun.position.set(-600, 1250, 550);
-    scene.add(sun);
-    modelMaterial = lighting(architectureMaterial(atlas('architecture'),windTime));
-    tiles = RiverValley.patternSet(terrainImage);
-    groundPlane = new THREE.PlaneGeometry(RiverValley.chunkSize, RiverValley.chunkSize).rotateX(-Math.PI / 2);
-    worldSize.set(GAME_CONFIG.world.width, GAME_CONFIG.world.height);
-    const width = Math.ceil(worldSize.x / 64);
-    const height = Math.ceil(worldSize.y / 64);
+    for (const unit of getAllUnits()) { unit._domGif?.remove(); unit._domGif = null; }
+
+    setTimeout(() => window.dispatchEvent(new Event('battlefield-ready')));
+    prepareShading(renderer);
+    solidMaterial = modelMaterial();
+    siteMaterial = modelMaterial({ cut: true });
+    plantMaterial = modelMaterial({ plant: true });
+    ghostMaterial = modelMaterial({ ghost: true });
+    sun = new THREE.DirectionalLight(0xffffff, 3);
+    sun.castShadow = true;
+    sun.shadow.mapSize.setScalar(renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048);
+    sun.shadow.radius = 2.4;
+    scene.add(sun, sun.target);
+    const world = GAME_CONFIG.world;
+    shared.worldSize.value.set(world.width, world.height);
+    shared.worldRadius.value = world.radius;
+    const width = Math.ceil(world.width / 64), height = Math.ceil(world.height / 64);
     visibilityPixels = new Uint8Array(width * height);
-    visionTexture.value = new THREE.DataTexture(visibilityPixels, width, height, THREE.RedFormat);
-    visionTexture.value.minFilter = visionTexture.value.magFilter = THREE.LinearFilter;
-    visionTexture.value.needsUpdate = true;
-    // One blended ground pass. Rounded shadows for actors, squared shoulders
-    // under walls and roofs. No light-camera render or depth texture.
-    const footprint = new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2);
-    footprint.setAttribute('square',new THREE.InstancedBufferAttribute(new Float32Array(8192),1)
-        .setUsage(THREE.DynamicDrawUsage));
-    const shade = new THREE.MeshBasicMaterial({ color:0x191225, transparent:true, depthWrite:false });
-    shade.onBeforeCompile = shader => {
-        shader.vertexShader = 'attribute float square; varying vec3 footprint;\n'+shader.vertexShader
-            .replace('#include <begin_vertex>','#include <begin_vertex>\n footprint = vec3(position.xz * 2.0, square);');
-        shader.fragmentShader = 'varying vec3 footprint;\n'+shader.fragmentShader
-            .replace('#include <opaque_fragment>',`
-                vec2 d = abs(footprint.xy);
-                float radius = mix(length(d),max(d.x,d.y),footprint.z);
-                diffuseColor.a = (1.0-smoothstep(0.39+0.29*footprint.z,1.0,radius))*0.48;
-                #include <opaque_fragment>
-            `);
-    };
-    contactShadows = new THREE.InstancedMesh(footprint,shade,8192);
-    contactShadows.count = 0;
-    contactShadows.frustumCulled = false;
-    contactShadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    scene.add(contactShadows);
-    createElevations();
+    visionGoal = new Uint8Array(width * height);
+    shared.worldVision.value = new THREE.DataTexture(visibilityPixels, width, height, THREE.RedFormat);
+    shared.worldVision.value.minFilter = shared.worldVision.value.magFilter = THREE.LinearFilter;
+    effects = new Effects(scene);
+    effects.takeOver(ParticleSystem);
+    rings = ringBatch();
+    raiseLandscape();
+    if (typeof drawUIIcons === 'function') setTimeout(() => { drawUIIcons(); if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding); }, 0);
     return true;
 }
 
-function addTerrain(geometry, material, x, y, z) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    scene.add(mesh);
+function raiseLandscape() {
+    if (landRevision === Terrain.revision) return;
+    landRevision = Terrain.revision;
+    if (landscape) scene.remove(landscape.group);
+    const weather = WEATHER[Terrain.data.climate];
+    scene.background = shared.mist.value.set(weather.mist);
+    scene.environment = skyEnvironment(renderer, { zenith: weather.zenith, horizon: weather.horizon, ground: weather.earth });
+    scene.environmentIntensity = weather.ambient;
+    renderer.toneMappingExposure = weather.exposure;
+    sun.color.set(weather.sun);
+    sun.intensity = weather.power;
+    sunDirection.set(-0.42, weather.height, 0.72).normalize();
+    shared.cloudShade.value = weather.cloud;
+    Terrain.settleBuildings();
+    landscape = new Landscape(scene, Terrain.data, plantMaterial);
+    landscape.waterUniforms.sunDirection.value.copy(sunDirection);
+    for (const key of [...batches.keys()]) if (key.startsWith('nature:')) { scene.remove(batches.get(key)); batches.delete(key); }
+    settledWear.clear();
 }
 
-function createElevations() {
-    const texture = new THREE.CanvasTexture(tiles[4]);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.LinearFilter;
-    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(2, 2);
-    const grass = lighting(new THREE.MeshLambertMaterial({ map: texture }));
-    const rock = lighting(new THREE.MeshLambertMaterial({ color: 0x8b8170 }));
-    const strata = lighting(new THREE.MeshLambertMaterial({ color: 0x766e5f }));
-    const path = lighting(new THREE.MeshLambertMaterial({ color: 0xad956a, side: THREE.DoubleSide }));
-    const height = RiverValley.terraceHeight;
-    for (const hill of RiverValley.hills) {
-        const x = hill.x + hill.w / 2;
-        const z = hill.y + hill.h / 2;
-        addTerrain(new THREE.BoxGeometry(hill.w, height, hill.h), rock, x, height / 2 - 0.3, z);
-        addTerrain(new THREE.PlaneGeometry(hill.w, hill.h).rotateX(-Math.PI / 2), grass, x, height + 0.2, z);
-        for (const [left, top, across, deep] of RiverValley.cliffRects(hill)) {
-            const lipHeight = deep === 96 ? 25 : 16;
-            addTerrain(new THREE.BoxGeometry(across, lipHeight, deep), strata,
-                left + across / 2, lipHeight / 2, top + deep / 2);
-        }
-        const edge = hill.y + hill.h;
-        const left = hill.x + hill.ramp;
-        const right = left + hill.width;
-        const length = RiverValley.rampLength;
-        const end = edge + length;
-        const slope = new THREE.BufferGeometry();
-        slope.setAttribute('position', new THREE.Float32BufferAttribute([
-            left, height, edge, left, 0.6, end, right, 0.6, end,
-            left, height, edge, right, 0.6, end, right, height, edge
-        ], 3));
-        slope.computeVertexNormals();
-        addTerrain(slope, path, 0, 0, 0);
-        const slopeNormal = new THREE.Vector3(0, 1, height / length).normalize();
-        elevations.push({ left: hill.x, right: hill.x + hill.w, top: hill.y, bottom: edge,
-            plane: new THREE.Plane(new THREE.Vector3(0, 1, 0), -height) });
-        elevations.push({ left, right, top: edge, bottom: end,
-            plane: new THREE.Plane().setFromNormalAndCoplanarPoint(slopeNormal, new THREE.Vector3(left, height, edge)) });
-    }
-}
-
-function updateCamera() {
-    const { width, height } = GAME_CONFIG.canvas;
-    const zoom = gameState.zoomLevel || 1;
-    const parameters = [width, height, zoom, gameState.camera.x, gameState.camera.y, yaw, pitch];
-    if (parameters.every((value, i) => value === lastCamera[i])) return;
-    lastCamera = parameters;
-    const halfWidth = width / (2 * zoom);
-    const halfHeight = height / (2 * zoom);
-    focusX = gameState.camera.x + halfWidth;
-    focusY = gameState.camera.y + halfHeight;
-    groundHalfDepth = halfHeight / Math.sin(pitch);
-    const across = Math.abs(Math.cos(yaw));
-    const along = Math.abs(Math.sin(yaw));
-    terrainHalfWidth = across * halfWidth + along * groundHalfDepth + 250;
-    terrainHalfHeight = along * halfWidth + across * groundHalfDepth + 250;
-    camera.left = -halfWidth;
-    camera.right = halfWidth;
-    camera.top = halfHeight;
-    camera.bottom = -halfHeight;
-    camera.updateProjectionMatrix();
-    const distance = 8500;
-    camera.position.set(focusX + Math.sin(yaw) * Math.cos(pitch) * distance,
-        Math.sin(pitch) * distance, focusY + Math.cos(yaw) * Math.cos(pitch) * distance);
-    camera.lookAt(focusX, 0, focusY);
-    camera.updateMatrixWorld();
-}
-
-function addGroundChunk(x, y) {
-    const chunk = RiverValley.groundTexture(tiles, x, y);
-    const ctx = chunk.getContext('2d');
-    const size = RiverValley.chunkSize;
-    const scale = chunk.width / size;
-    const origin = { x, y };
-    const view = { width: size, height: size };
-    ctx.setTransform(scale, 0, 0, scale, 0, 0);
-    if (tilemap._hasWaterNear(origin, view)) tilemap._drawWater(ctx, origin, scale, view);
-    tilemap._drawVoid(ctx, origin, view);
-    const texture = new THREE.CanvasTexture(chunk);
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearMipmapLinearFilter;
-    const mesh = new THREE.Mesh(groundPlane, lighting(new THREE.MeshLambertMaterial({ map: texture })));
-    mesh.position.set(x + size / 2, 0, y + size / 2);
+// Flat rings and brackets on the ground under the selection.
+function ringBatch() {
+    const geometry = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2);
+    geometry.setAttribute('mark', new THREE.InstancedBufferAttribute(new Float32Array(512 * 4), 4).setUsage(THREE.DynamicDrawUsage));
+    const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, uniforms: { time: shared.time },
+        vertexShader: 'attribute vec4 mark; varying vec2 vAt; varying vec4 vMark; void main() { vAt = position.xz * 2.0; vMark = mark; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
+        fragmentShader: `varying vec2 vAt; varying vec4 vMark; uniform float time;
+            void main() { float square = step(1.0, vMark.a), d = mix(length(vAt), max(abs(vAt.x), abs(vAt.y)), square), w = fwidth(d) * 1.6 + 0.015;
+                float line = smoothstep(w, w * 0.4, abs(d - 0.93)), angle = atan(vAt.y, vAt.x);
+                float corner = square > 0.5 ? smoothstep(0.62, 0.66, min(abs(vAt.x), abs(vAt.y)) ) : 1.0;
+                float a = line * corner + smoothstep(0.55, 1.0, d) * step(d, 0.95) * 0.2;
+                if (a < 0.01) discard; gl_FragColor = vec4(vMark.rgb, a); }` });
+    const mesh = new THREE.InstancedMesh(geometry, material, 512);
+    mesh.count = 0;
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 3;
     scene.add(mesh);
     return mesh;
 }
 
-function removeChunk(mesh) {
-    scene.remove(mesh);
-    mesh.material.map.dispose();
-    mesh.material.dispose();
+function ring(x, z, width, depth, hex, square = 0, angle = 0) {
+    if (rings.count >= 512) return;
+    const y = Terrain.elevation(x, z), e = 14;
+    normal.set(Terrain.elevation(x - e, z) - Terrain.elevation(x + e, z), 2 * e, Terrain.elevation(x, z - e) - Terrain.elevation(x, z + e)).normalize();
+    dummy.position.set(x, y + 1.5, z);
+    dummy.quaternion.setFromUnitVectors(dummy.up, square ? dummy.up : normal);
+    dummy.rotateY(angle);
+    dummy.scale.set(width, 1, depth);
+    dummy.updateMatrix();
+    colour.set(hex);
+    rings.geometry.attributes.mark.setXYZW(rings.count, colour.r, colour.g, colour.b, square);
+    rings.setMatrixAt(rings.count++, dummy.matrix);
 }
 
-function updateTerrain() {
-    if (terrainVersion !== tilemap.version) {
-        for (const mesh of chunks.values()) removeChunk(mesh);
-        chunks.clear();
-        terrainVersion = tilemap.version;
-    }
-    for (const mesh of chunks.values()) mesh.visible = false;
-    const size = RiverValley.chunkSize;
-    const startX = Math.max(0, Math.floor((focusX - terrainHalfWidth) / size) * size);
-    const startY = Math.max(0, Math.floor((focusY - terrainHalfHeight) / size) * size);
-    for (let y = startY; y <= Math.min(worldSize.y, focusY + terrainHalfHeight); y += size) {
-        for (let x = startX; x <= Math.min(worldSize.x, focusX + terrainHalfWidth); x += size) {
-            const key = `${x},${y}`;
-            const mesh = chunks.get(key) || addGroundChunk(x, y);
-            mesh.visible = true;
-            chunks.delete(key);
-            chunks.set(key, mesh);
-        }
-    }
-    for (const [key, mesh] of chunks) {
-        if (chunks.size <= 72) break;
-        if (!mesh.visible) {
-            removeChunk(mesh);
-            chunks.delete(key);
-        }
-    }
+function updateCamera() {
+    const { width, height } = GAME_CONFIG.canvas, zoom = gameState.zoomLevel || 1;
+    const halfWidth = width / (2 * zoom), halfHeight = height / (2 * zoom);
+    const wantX = gameState.camera.x + halfWidth, wantY = gameState.camera.y + halfHeight;
+    const goal = Terrain.active() ? Terrain.elevation(wantX, wantY) : 0;
+    const jumped = Math.hypot(wantX - focusX, wantY - focusY) > 900;
+    if (focusHeight === null || jumped) focusHeight = goal;
+    const parameters = [width, height, zoom, gameState.camera.x, gameState.camera.y, yaw, pitch, focusHeight];
+    if (parameters.every((value, i) => value === lastCamera[i])) return;
+    lastCamera = parameters;
+    focusX = wantX;
+    focusY = wantY;
+    groundHalfDepth = halfHeight / Math.sin(pitch);
+    reach = Math.hypot(halfWidth, groundHalfDepth) + 330;
+    Object.assign(camera, { left: -halfWidth, right: halfWidth, top: halfHeight, bottom: -halfHeight });
+    camera.updateProjectionMatrix();
+    const distance = 8500;
+    camera.position.set(focusX + Math.sin(yaw) * Math.cos(pitch) * distance, focusHeight + Math.sin(pitch) * distance, focusY + Math.cos(yaw) * Math.cos(pitch) * distance);
+    camera.lookAt(focusX, focusHeight, focusY);
+    camera.updateMatrixWorld();
 }
 
-function updateVision() {
-    const revision = FogOfWar.getRevision();
-    if (visionVersion === revision) return;
-    visionVersion = revision;
-    const { width, height } = visionTexture.value.image;
-    for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
+// The shadow map follows the view and moves in whole texels, so edges hold still.
+function aimSun() {
+    const extent = Math.min(3600, reach * 0.94), shadow = sun.shadow.camera;
+    if (Math.abs(shadow.right - extent) > 1) {
+        Object.assign(shadow, { left: -extent, right: extent, top: extent, bottom: -extent, near: 200, far: 9000 });
+        shadow.updateProjectionMatrix();
+        sun.shadow.bias = -0.00035;
+        sun.shadow.normalBias = extent / 900;
+    }
+    const texel = extent * 2 / sun.shadow.mapSize.x, right = normal.set(sunDirection.z, 0, -sunDirection.x).normalize().clone(), up = right.clone().cross(sunDirection).negate().normalize();
+    const point = new THREE.Vector3(focusX, focusHeight, focusY), u = point.dot(right), v = point.dot(up);
+    point.addScaledVector(right, Math.round(u / texel) * texel - u).addScaledVector(up, Math.round(v / texel) * texel - v);
+    sun.target.position.copy(point);
+    sun.position.copy(point).addScaledVector(sunDirection, 4600);
+    sun.target.updateMatrixWorld();
+}
+
+function updateVision(delta) {
+    const revision = FogOfWar.getRevision(), { width, height } = shared.worldVision.value.image;
+    if (visionVersion !== revision) {
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
             const state = FogOfWar.getState(x * 64 + 32, y * 64 + 32);
-            visibilityPixels[y * width + x] = state === 2 ? 255 : state === 1 ? 122 : 0;
+            visionGoal[y * width + x] = state === 2 ? 255 : state === 1 ? 122 : 0;
         }
+        if (visionVersion === -1) visibilityPixels.set(visionGoal);
+        visionVersion = revision;
+        visionMoving = true;
     }
-    visionTexture.value.needsUpdate = true;
+    if (!visionMoving) return;
+    const pace = Math.max(4, Math.round(delta * 620));
+    visionMoving = false;
+    for (let i = 0; i < visionGoal.length; i++) {
+        const gap = visionGoal[i] - visibilityPixels[i];
+        if (!gap) continue;
+        visibilityPixels[i] += Math.max(-pace, Math.min(pace, gap));
+        visionMoving = true;
+    }
+    shared.worldVision.value.needsUpdate = true;
 }
 
 function onScreen(x, z, margin = 0) {
-    const dx = x-focusX, dz = z-focusY;
-    if (Math.abs(dx) > terrainHalfWidth+margin || Math.abs(dz) > terrainHalfHeight+margin) return false;
+    const dx = x - focusX, dz = z - focusY;
+    if (dx * dx + dz * dz > (reach + margin) ** 2) return false;
     const m = camera.matrixWorld.elements;
-    return Math.abs(dx*m[0]+dz*m[2]) <= camera.right+margin+95 &&
-        Math.abs(dx*m[8]+dz*m[10]) <= groundHalfDepth+margin+270;
+    return Math.abs(dx * m[0] + dz * m[2]) <= camera.right + margin + 120 && Math.abs(dx * m[8] + dz * m[10]) <= groundHalfDepth + margin + 420;
 }
 
-function atlas(name) {
-    const map = new THREE.Texture(KingdomArt.image('field/'+name));
-    map.colorSpace = THREE.SRGBColorSpace;
-    map.needsUpdate = true;
-    return map;
-}
-
-function batchFor(key, geometry, material, capacity) {
+function batchFor(key, geometry, material, capacity = 64) {
     let batch = batches.get(key);
+    if (batch && batch.count >= batch.instanceMatrix.count) {
+        // Grow by replacing the batch. Existing instances are copied across.
+        const bigger = createBatch(batch.geometry, batch.material, batch.instanceMatrix.count * 2);
+        bigger.count = batch.count;
+        bigger.instanceMatrix.array.set(batch.instanceMatrix.array);
+        for (const name of ['tint', 'pose']) bigger.userData[name].array.set(batch.userData[name].array);
+        scene.remove(batch);
+        batch.dispose();
+        batches.set(key, batch = bigger);
+        scene.add(batch);
+    }
     if (!batch) {
-        batch = new THREE.InstancedMesh(geometry(), material, capacity);
-        batch.geometry.computeBoundingBox();
-        batch.count = 0;
-        batch.frustumCulled = false;
-        batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-        batch.userData.entities = [];
-        batches.set(key,batch);
+        batch = createBatch(geometry(), material, capacity);
+        batches.set(key, batch);
         scene.add(batch);
     }
     return batch;
 }
 
-function place(batch, entity) {
-    transform.updateMatrix();
-    batch.userData.entities[batch.count] = entity;
-    batch.setMatrixAt(batch.count++,transform.matrix);
-}
-
-function submit(key, geometry, entity, x, y, z, direction=0, scale=[1,1,1]) {
-    const batch = batchFor(key,geometry,modelMaterial,768);
-    if (batch.count >= batch.instanceMatrix.count) return;
-    transform.position.set(x,y,z);
-    transform.rotation.set(0,direction,0);
-    transform.scale.set(...scale);
-    place(batch,entity);
-    return batch.geometry.boundingBox.max.y*scale[1];
-}
-
-function cards(name) {
-    const key = 'cards:'+name;
-    if (batches.has(key)) return batches.get(key);
-    const capacity = name==='grove' ? 4096 : 768;
-    const map = atlas(name);
-    const material = new THREE.MeshBasicMaterial({ map, alphaTest: .39 });
-    material.onBeforeCompile = shader => {
-        shader.vertexShader = 'attribute vec4 rect;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
-            #include <uv_vertex>
-            vMapUv = rect.xy + uv * rect.zw;
-        `);
-    };
-    const batch = batchFor(key,()=>{
-        const plane = new THREE.PlaneGeometry(1,1);
-        const rect = new THREE.InstancedBufferAttribute(new Float32Array(capacity*4),4);
-        plane.setAttribute('rect',rect.setUsage(THREE.DynamicDrawUsage));
-        return plane;
-    },lighting(material),capacity);
-    batch.userData.rect = batch.geometry.attributes.rect;
+function createBatch(source, material, capacity) {
+    const geometry = new THREE.BufferGeometry();
+    for (const name of ['position', 'normal', 'uv', 'color', 'make']) geometry.setAttribute(name, source.attributes[name]);
+    geometry.boundingBox = source.boundingBox;
+    geometry.boundingSphere = source.boundingSphere;
+    const batch = new THREE.InstancedMesh(geometry, material, capacity);
+    for (const name of ['tint', 'pose']) {
+        const attribute = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
+        geometry.setAttribute(name, attribute);
+        batch.userData[name] = attribute;
+    }
+    Object.assign(batch, { count: 0, frustumCulled: false, castShadow: true, receiveShadow: true, customDepthMaterial: material.userData.depth });
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     return batch;
 }
 
-// Anchor the feet at the projected ground point at any pitch. Offset along
-// the view ray so the transparent margin cannot cut the feet off at ground level.
-const restingTree = new THREE.Quaternion();
-const landing = new THREE.Euler();
-const lateral = new THREE.Vector3();
-const vertical = new THREE.Vector3();
-const viewRay = new THREE.Vector3();
+const white = new THREE.Color(1, 1, 1);
 
-function card(name,entity,rect,x,y,z,width,height,anchor,angle=0,tree=null) {
-    const batch = cards(name);
-    if (batch.count>=batch.instanceMatrix.count) return;
-    const { width:w, height:h } = batch.material.map.image;
-    const [left,top,rw,rh] = rect;
-    batch.userData.rect.setXYZW(batch.count,(left+.6)/w,1-(top+rh-.6)/h,(rw-1.2)/w,(rh-1.2)/h);
-    transform.position.set(x,y+.8,z);
-    transform.quaternion.copy(camera.quaternion);
-    if (tree?.fall != null) {
-        // Rotate the rigid canopy about its root until it rests on the terrain.
-        // The fall direction stays in world space if the camera turns mid-fall.
-        const heading = tree.heading ?? tree.sign*Math.PI/2;
-        restingTree.setFromEuler(landing.set(-Math.PI/2,heading+Math.PI,0,'YXZ'));
-        transform.quaternion.slerp(restingTree,Math.min(1,Math.abs(angle)/(Math.PI*.49)));
-    } else if (angle) transform.rotateZ(angle);
-    transform.translateY((anchor-.5)*height);
-    lateral.set(1,0,0).applyQuaternion(transform.quaternion);
-    vertical.set(0,1,0).applyQuaternion(transform.quaternion);
-    const margin = Math.abs(lateral.y)*width*.5+height*Math.max((1-anchor)*vertical.y,-anchor*vertical.y);
-    transform.position.addScaledVector(viewRay,margin/viewRay.y);
-    transform.scale.set(width,height,1);
-    place(batch,entity);
+function put(batch, matrix, tint = white, wear = 0, a = 0, b = 0, c = 1, d = 0) {
+    const i = batch.count++;
+    matrix.toArray(batch.instanceMatrix.array, i * 16);
+    batch.userData.tint.setXYZW(i, tint.r, tint.g, tint.b, wear);
+    batch.userData.pose.setXYZW(i, a, b, c, d);
 }
 
-function upload(attribute,count) {
-    if (!count) return;
-    attribute.clearUpdateRanges();
-    attribute.addUpdateRange(0,count*attribute.itemSize);
-    attribute.needsUpdate = true;
+function setPlace(x, y, z, angle = 0, scale = 1, rise = scale) {
+    dummy.position.set(x, y, z);
+    dummy.rotation.set(0, angle, 0);
+    dummy.scale.set(scale, rise, scale);
+    dummy.updateMatrix();
+    return dummy.matrix;
 }
 
-function shadow(x,y,z,w,d,angle=0,square=0) {
-    if (contactShadows.count>=contactShadows.instanceMatrix.count) return;
-    transform.position.set(x,y+.55,z);
-    transform.rotation.set(0,angle,0);
-    transform.scale.set(w,1,d);
-    transform.updateMatrix();
-    contactShadows.geometry.attributes.square.setX(contactShadows.count,square);
-    contactShadows.setMatrixAt(contactShadows.count++,transform.matrix);
-}
-
-function styleFor(entity) {
-    return KingdomArt.styleFor(entity.player);
-}
-
-function getBuildingMesh(building, style, teamColor, distant=false) {
-    const groundPlan = getBuildingGroundParts(building) || [{ ...building, name:'hall' }];
-    return buildingModel(building, groundPlan, style, teamColor, distant);
+const teamTones = new Map();
+function teamTone(entity) {
+    const hex = getFactionColor(entity);
+    if (!teamTones.has(hex)) teamTones.set(hex, new THREE.Color(hex));
+    return teamTones.get(hex);
 }
 
 function drawScenery(now) {
+    const climate = Terrain.data.climate;
     for (const object of gameState.worldObjects) {
-        const x = object.x+object.width/2, z = object.y+object.height/2;
-        if (!onScreen(x,z,object.height) || !FogOfWar.isExplored(x,z)) continue;
+        const x = object.x + object.width / 2, z = object.y + object.height / 2;
+        if (!onScreen(x, z, object.width) || !FogOfWar.isExplored(x, z)) continue;
         if (object.type === 'bridge') {
-            const vertical = object.orientation === 'vertical';
-            const length = vertical ? object.height : object.width;
-            const width = vertical ? object.width : object.height;
-            submit(`bridge:${length}:${width}`,()=>bridgeModel(length,width),null,x,0,z,vertical?Math.PI/2:0);
+            const vertical = object.orientation === 'vertical', length = vertical ? object.height : object.width, width = vertical ? object.width : object.height;
+            const people = object.player && object.player !== 'neutral' ? getCivilizationId(object.player) : 'stone';
+            const batch = batchFor(`bridge:${people}:${length}:${width}`, () => bridgeModel(length, width, people), solidMaterial, 8);
+            put(batch, setPlace(x, Terrain.elevation(x, z) - 13, z, vertical ? Math.PI / 2 : 0));
             continue;
         }
-        const rect = KingdomArt.scenery[object.spriteName];
-        if (!rect || (object.type!=='decoration' && object.type!=='resource')) continue;
-        const tree = KingdomArt.treePose(object,now);
-        if (object.type==='resource' && !(object.amount>0) && !tree) continue;
-        const tall = /^(wood|tree|food3)/.test(object.spriteName);
-        const height = object.height*(tall ? (object.type==='decoration' ? .74 : 1) : .64);
-        const width = height*rect[2]/rect[3];
-        const groundY = RiverValley.elevation(x,z);
-        const fall = tree?.angle || 0;
-        card('grove',object.amount>0?object:null,rect,x,groundY,z,width,height,tall ? .94 : .8,fall,tree);
-        const along = Math.sin(Math.abs(fall))*height*.4;
-        const heading = tree?.heading ?? (tree?.sign || 1)*Math.PI/2;
-        shadow(x+width*.17+along*Math.sin(heading),groundY,z-width*.12+along*Math.cos(heading),
-            width*1.2,width*.94);
+        if (!object.spriteName || (object.type !== 'decoration' && object.type !== 'resource')) continue;
+        const felled = KingdomArt.treePose(object, now);
+        if (object.type === 'resource' && !(object.amount > 0) && !felled) continue;
+        const plant = plantFor(object.spriteName, climate), tall = plantHeight[plant];
+        const seed = (object.id * 0.6180339) % 1, scale = (tall ? object.height * (object.type === 'decoration' ? 0.85 : 1.15) / tall * (tall < 40 ? 0.36 : 1) : object.width / 104) * (0.88 + seed * 0.24);
+        const batch = batchFor('nature:' + plant, () => natureModel(plant, climate), plantMaterial, 256);
+        dummy.position.set(x, Terrain.elevation(x, z) - 1, z);
+        if (felled && felled.angle) {
+            const heading = felled.heading ?? (felled.sign || 1) * Math.PI / 2;
+            dummy.quaternion.setFromAxisAngle(normal.set(Math.cos(heading), 0, -Math.sin(heading)), Math.abs(felled.angle));
+            dummy.rotateY(seed * 6.28);
+        } else dummy.rotation.set(0, seed * 6.28, 0);
+        dummy.scale.setScalar(scale * (object.type === 'resource' && !tall ? 0.72 + 0.28 * Math.min(1, object.amount / 900) : 1));
+        dummy.updateMatrix();
+        put(batch, dummy.matrix);
     }
 }
 
-const gates = new WeakMap();
-const effects = [];
+// A dock stands level on its bank, with piles reaching down into the water.
+const docks = new WeakMap();
+function dockLevel(building) {
+    if (!docks.has(building)) {
+        let level = 12;
+        for (let v = 0; v <= 4; v++) for (let u = 0; u <= 4; u++) level = Math.max(level, Math.min(34, Terrain.elevation(building.x + building.width * u / 4, building.y + building.height * v / 4)));
+        docks.set(building, level);
+    }
+    return docks.get(building);
+}
 
-function drawEntities(now) {
-    surfaces.length = 0;
-    effects.length = 0;
-    viewRay.setFromMatrixColumn(camera.matrixWorld,2);
-    windTime.value = now*.001;
-    hoveredUnit = null;
-    let hoverDistance = 22**2;
-    contactShadows.count = 0;
-    for (const batch of batches.values()) {
-        batch.count = 0;
-        batch.userData.entities.length = 0;
+// Where flames can catch on the outside of a model, highest parts first.
+const burning = new WeakMap();
+function fireSpots(building, geometry, height) {
+    if (!geometry) {
+        const { ux, uy } = building.wallFootprint || { ux: 1, uy: 0 };
+        return [-50, 10, 45].map(along => [ux * along, WALL_HEIGHT * 0.96, uy * along]);
     }
-    drawScenery(now);
-    // Orthographic zoom applies to the whole battlefield. Switching all
-    // instances together keeps each building type in a single visible batch.
-    const distant = gameState.zoomLevel < .64;
-    for (const building of getAllBuildings()) {
-        if (building.health <= 0 || !canPlayerSeeEntity(building, false)) continue;
-        const x = building.x+building.width/2;
-        const z = building.y+building.height/2;
-        if (!onScreen(x,z,Math.max(building.width,building.height))) continue;
-        const style = styleFor(building);
-        const team = gameState.civilizations?.[building.player] && getFactionColor(building);
-        const progress = building.underConstruction ? .19+getConstructionProgressPct(building)/125 : 1;
-        const wall = building.wallFootprint;
-        const opening = wall ? getWallOpening(building) : 0;
-        const key = wall
-            ? `wall:${style}:${team||''}:${building.type}:${wall.length}:${wall.depth}:${opening}:${distant}`
-            : `building:${style}:${team||''}:${building.type}:${building.width}:${building.height}:${distant}`;
-        const height = RiverValley.elevation(x,z);
-        const geometry = () => wall ? wallModel(wall.length,wall.depth,opening,style,team,distant)
-            : getBuildingMesh(building,style,team,distant);
-        const direction = wall ? -Math.atan2(wall.uy,wall.ux) : 0;
-        const modelHeight = submit(key,geometry,building,x,height,z,direction,[1,progress,1]);
-        if (opening) {
-            const open = !building.gateLocked && getNearbyUnits({x,y:z},80).some(unit=>
-                isUnitOnBattlefield(unit) && unitMayUseGate(unit,building) && (unit.x-x)**2+(unit.y-z)**2<=80**2);
-            const gate = gates.get(building) || { lift:0, now };
-            const delta = Math.max(0,now-gate.now)/420;
-            gate.lift = THREE.MathUtils.clamp(gate.lift+(open?delta:-delta),0,1);
-            gate.now = now;
-            gates.set(building,gate);
-            if (gate.lift<1) submit('door:'+style+':'+opening,()=>gateModel(style,opening),building,
-                x,height+gate.lift*GATE_CLEARANCE*progress,z,direction,[1,(1-gate.lift)*progress,1]);
+    if (!burning.has(geometry)) {
+        probe.geometry = geometry;
+        probe.matrixWorld.identity();
+        const caster = new THREE.Raycaster(), spots = [], from = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
+        for (let i = 0; i < 26; i++) {
+            const a = i * 2.4, r = Math.sqrt((i + 0.5) / 26) * 0.42;
+            caster.set(from.set(Math.cos(a) * r * building.width, height + 60, Math.sin(a) * r * building.height), down);
+            const hit = caster.intersectObject(probe, false)[0];
+            if (hit && hit.point.y > 20) spots.push(hit.point.toArray());
         }
-        if (wall) shadow(x+17*progress,height,z-12*progress,wall.length*1.29,wall.depth*2.15,direction,1);
-        else for (const part of getBuildingGroundParts(building) || [building]) {
-            const drift = Math.min(part.width,part.height)*.25*progress;
-            if (part.name==='targets') {
-                for(let i=-1;i<=1;i++) shadow(part.x+part.width*(.5+.36*i)+6,height,part.y,47,24,0);
-                continue;
-            }
-            shadow(part.x+part.width/2+drift,height,part.y+part.height/2-drift*.6,
-                part.width*1.32+drift,part.height*1.3+drift*.5,0,part.name==='tower' && style!=='host' ? .22:1);
+        spots.sort((a, b) => b[1] - a[1]);
+        burning.set(geometry, spots.length ? spots.slice(0, 9).sort((a, b) => (a[0] * 7 + a[2]) % 13 - (b[0] * 7 + b[2]) % 13) : [[0, height * 0.7, 0]]);
+    }
+    return burning.get(geometry);
+}
+
+function drawBuilding(building, now, delta) {
+    const x = building.x + building.width / 2, z = building.y + building.height / 2;
+    const people = getCivilizationId(building.player), tone = teamTone(building), wall = building.wallFootprint;
+    const y = building.type === 'navy' ? dockLevel(building) : Terrain.elevation(x, z), done = building.underConstruction ? getConstructionProgressPct(building) / 100 : 1;
+    const wear = done < 1 ? 0 : Math.max(0, 1 - building.health / (building.maxHealth || building.health));
+    let height;
+    if (wall) {
+        const opening = getWallOpening(building), angle = -Math.atan2(wall.uy, wall.ux), half = wall.length / 2;
+        const rise = (Terrain.elevation(wall.cx + wall.ux * half, wall.cy + wall.uy * half) - Terrain.elevation(wall.cx - wall.ux * half, wall.cy - wall.uy * half)) / wall.length;
+        const key = `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${opening}`;
+        const place = setPlace(x, y - 2, z, angle).clone().multiply(shear.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        const batch = batchFor((done < 1 ? 'site:' : '') + key, () => wallModel(wall.length, wall.depth, opening, people), done < 1 ? siteMaterial : solidMaterial, 32);
+        height = batch.geometry.boundingBox.max.y;
+        put(batch, place, tone, wear, height * (0.12 + done * 0.9));
+        if (opening && done === 1) {
+            const open = !building.gateLocked && getNearbyUnits({ x, y: z }, 80).some(unit => isUnitOnBattlefield(unit) && unitMayUseGate(unit, building) && (unit.x - x) ** 2 + (unit.y - z) ** 2 <= 6400);
+            const gate = gates.get(building) || { lift: 0 };
+            gate.lift = THREE.MathUtils.clamp(gate.lift + (open ? delta : -delta) / 0.42, 0, 1);
+            gates.set(building, gate);
+            const eased = gate.lift * gate.lift * (3 - 2 * gate.lift);
+            if (eased < 1) put(batchFor(`door:${people}:${opening}`, () => gateModel(people, opening), solidMaterial, 8), setPlace(x, y + eased * GATE_CLEARANCE, z, angle, 1, 1 - eased * 0.96), tone);
         }
-        const research = getActiveResearchForBuilding(building);
-        if (building.isSelected || (wall && isWallRunSelected(building)) ||
-            building.underConstruction || building.health<building.maxHealth || research) {
-            surfaces.push({ entity:building, x,z,height,modelHeight,building:true,research });
+    } else {
+        const key = `building:${people}:${building.type}:${building.width}:${building.height}`;
+        const batch = batchFor((done < 1 ? 'site:' : '') + key, () => buildingModel(building, people), done < 1 ? siteMaterial : solidMaterial, 16);
+        height = batch.geometry.boundingBox.max.y;
+        put(batch, setPlace(x, y, z), tone, wear, height * (0.05 + done * 0.97));
+        if (done < 1) {
+            const tall = Math.min(height, building.type === 'town-center' ? 170 : 96);
+            put(batchFor(`scaffold:${building.width}:${building.height}:${Math.round(tall)}`, () => scaffoldModel(building.width, building.height, tall), siteMaterial, 8), setPlace(x, y, z), tone, 0, 30 + tall * Math.min(1, done * 1.35));
         }
-        if ((research || building.trainingQueue?.length || building.underConstruction) && FogOfWar.isVisible(x,z)) {
-            effects.push({x,z,y:height+modelHeight*.8,kind:'work',phase:(now%1300)/1300});
+        if (!settledWear.has(building.id)) {
+            settledWear.add(building.id);
+            Terrain.settle(building);
+            landscape.wear(building);
         }
     }
+    const visible = FogOfWar.isVisible(x, z), research = getActiveResearchForBuilding(building);
+    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible });
+    if (visible) {
+        const busy = research || building.trainingQueue?.length;
+        for (const [vx, vy, vz, kind, rate] of done === 1 && !wall ? buildingVents(building, people) : []) {
+            if (Math.random() > delta * rate * (kind === 'smoke' && busy ? 2.2 : 1)) continue;
+            if (kind === 'smoke') effects.smoke(x + vx, y + vy, z + vz, { size: 11, dark: building.type === 'blacksmith' ? 0.16 : 0.62, alpha: 0.3 });
+            else effects.flame(x + vx, y + vy, z + vz, kind === 'torch' ? 8 : 15);
+        }
+        if (done < 1 && Math.random() < delta * 2.4 && getConstructionWorkers(building).length) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 13 });
+        if (wear > 0.4 && Math.random() < delta * wear * 44) {
+            const spots = fireSpots(building, wall ? null : batches.get(`building:${people}:${building.type}:${building.width}:${building.height}`)?.geometry, height);
+            const [fx, fy, fz] = spots[Math.floor(Math.random() * Math.ceil(spots.length * Math.min(1, wear * 1.1)))], size = wall ? 20 : 44;
+            effects.flame(x + fx, y + fy + size * 0.2, z + fz, size);
+            if (Math.random() < 0.3) effects.smoke(x + fx, y + fy + size, z + fz, { size: size * 0.7, dark: 0.07, speed: 46, life: 4.2, alpha: 0.62 });
+        }
+    }
+    if (building.isSelected && !wall) ring(x, z, building.width * 1.04, building.height * 1.04, 0xe9f5b4, 1);
+    if (building.isSelected || (wall && isWallRunSelected(building)) || building.underConstruction || building.health < building.maxHealth || research) {
+        bars.push({ entity: building, x, z, height: y, modelHeight: height, building: true, research });
+    }
+}
+
+// Buildings and troops that just vanished leave a collapse or a body behind.
+function settleLosses(now) {
+    const client = Multiplayer.isClient;
+    for (const [id, record] of standing) {
+        if (record.seen === now) continue;
+        standing.delete(id);
+        const { building, x, y, z, height, people } = record, wall = building.wallFootprint;
+        const fell = client ? !findBuildingById(id) && FogOfWar.isVisible(x, z) : !(building.health > 0);
+        if (!fell || !record.visible) continue;
+        effects.collapse(x, y, z, wall ? wall.length * 0.7 : building.width * 0.8, wall ? 40 : building.height * 0.8, height * 0.7, 0x9c9282, 0x6d4b30);
+        remains.push({ building, people, x, y, z, height, at: now, tone: teamTone(building).clone(), spin: Math.random() - 0.5 });
+        gameState.camera.shakeTime = wall ? 180 : 420;
+        gameState.camera.shakeIntensity = wall ? 3 : 7;
+    }
+    for (const [id, performer] of performers) {
+        if (performer.seen === now) continue;
+        const { unit } = performer;
+        const away = unit.state === 'embarked' || unit.state === 'garrisoned';
+        const died = client ? !findUnitById(id) && performer.hurt && FogOfWar.isVisible(performer.x, performer.z) : unit.health <= 0 && !away;
+        if (died && performer.visible) corpses.push({ performer, at: now });
+        performers.delete(id);
+    }
+    if (corpses.length > 90) corpses.splice(0, corpses.length - 90);
+}
+
+function drawRemains(now) {
+    for (let i = remains.length - 1; i >= 0; i--) {
+        const r = remains[i], age = (now - r.at) / 1000, wall = r.building.wallFootprint;
+        if (age > 30) { remains.splice(i, 1); continue; }
+        if (!onScreen(r.x, r.z, 200)) continue;
+        const key = wall ? `wall:${r.people}:${r.building.type}:${Math.round(wall.length)}:${wall.depth}:${getWallOpening(r.building)}` : `building:${r.people}:${r.building.type}:${r.building.width}:${r.building.height}`;
+        const angle = wall ? -Math.atan2(wall.uy, wall.ux) : 0;
+        if (age < 1.5 && batches.has(key)) {
+            const t = age / 1.5, drop = t * t;
+            dummy.position.set(r.x + Math.sin(age * 60) * (1 - t) * 2.4, r.y - drop * r.height * 0.96, r.z);
+            dummy.rotation.set(drop * 0.13 * r.spin, angle, drop * 0.2 * r.spin);
+            dummy.scale.setScalar(1);
+            dummy.updateMatrix();
+            put(batchFor(key, null, solidMaterial), dummy.matrix, r.tone, 1);
+        }
+        const w = wall ? wall.length : r.building.width * 0.72, d = wall ? wall.depth * 1.7 : r.building.height * 0.66, fade = Math.min(1, age / 1.2) - Math.max(0, (age - 24) / 6);
+        put(batchFor(`rubble:${r.people}:${Math.round(w)}:${Math.round(d)}`, () => rubbleModel(w, d, r.people), solidMaterial, 8), setPlace(r.x, r.y - (1 - fade) * 22, r.z, angle), r.tone, 0.7);
+        if (age < 14 && Math.random() < 0.07) effects.smoke(r.x + (Math.random() - 0.5) * w * 0.6, r.y + 14, r.z + (Math.random() - 0.5) * d * 0.6, { size: 20, dark: 0.16, life: 4, alpha: 0.3 });
+    }
+}
+
+function drawUnits(now, delta) {
+    let hoverDistance = 26 ** 2;
+    const draw = (performer, unit, dead) => {
+        const people = performer.people, figure = figureModel(unit.type, people);
+        const batch = batchFor(`figure:${people}:${unit.type}`, () => figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+        const { x, y, z, heading } = performer;
+        dummy.position.set(x, y - (dead ? Math.max(0, dead - 7) * 4 : 0), z);
+        dummy.rotation.set(performer.tiltX, heading, performer.tiltZ, 'YXZ');
+        dummy.scale.setScalar(figure.scale || 1);
+        dummy.updateMatrix();
+        dummy.rotation.order = 'XYZ';
+        put(batch, dummy.matrix, teamTone(unit), 0, performer.row, performer.before, performer.blend, 0);
+        return figure.height * (figure.scale || 1);
+    };
     for (const unit of getAllUnits()) {
         if (!isUnitOnBattlefield(unit) || !canPlayerSeeEntity(unit)) continue;
-        const x = unit.__renderX ?? unit.x;
-        const z = unit.__renderY ?? unit.y;
-        if (!onScreen(x,z)) continue;
-        const style = styleFor(unit);
-        const actor = KingdomArt.pose(unit,now,yaw);
-        const vessel = GAME_CONFIG.units[unit.type]?.vessel;
-        const height = vessel ? 1.4+Math.sin(now/580+x/100)*1.25 : RiverValley.elevation(x,z);
-        const size = actor.size;
-        const modelHeight = size*actor.anchor/Math.cos(pitch);
-        card(style,unit,actor.rect,x,height+actor.recoil*4,z,size,size,actor.anchor,actor.recoil*.19);
-        shadow(x+size*.12,Math.max(0,height),z-size*.07,size*(vessel ? .72 : .84),size*(vessel ? 1.04 : .56),
-            vessel ? actor.angle : .55);
-        if (vessel && (actor.moving || unit.state==='fishing')) {
-            effects.push({x,z,y:1,kind:'wake',phase:(now%1050)/1050});
-        }
-        if (gameState.civilizations) effects.push({x,z,y:height,kind:'team',color:getFactionColor(unit)});
+        const x = unit.__renderX ?? unit.x, z = unit.__renderY ?? unit.y, shown = onScreen(x, z);
+        let performer = performers.get(unit.id);
+        if (!performer) performers.set(unit.id, performer = new Performer(unit, getCivilizationId(unit.player)));
+        performer.unit = unit;
+        performer.seen = now;
+        performer.visible = shown;
+        performer.step(now, delta, x, z, shown ? effects : null);
+        if (!shown) continue;
+        const height = draw(performer, unit, 0), { y } = performer;
+        const radius = Math.max(19, figureModel(unit.type, performer.people).radius || 19);
+        if (unit.isSelected) ring(x, z, radius * 2.5, radius * 2.5, 0xe2f7a0);
         if (hoverPoint && !gameState.placingBuilding && !gameState.isSelecting) {
-            const body = project(x,z,height+modelHeight*.53);
-            const distance = (body.x-hoverPoint.x)**2+(body.y-hoverPoint.y)**2;
-            if (distance<hoverDistance) {
-                hoverDistance = distance;
-                hoveredUnit = {unit,x,z,height:height+modelHeight+10};
-            }
+            const body = project(x, z, y + height * 0.5), distance = (body.x - hoverPoint.x) ** 2 + (body.y - hoverPoint.y) ** 2;
+            if (distance < hoverDistance) { hoverDistance = distance; hoveredUnit = { unit, x, z, height: y + height + 10 }; }
         }
-        if (unit.isSelected || unit.health<getEffectiveUnitConfig(unit).maxHealth) {
-            surfaces.push({entity:unit,x,z,height,modelHeight,building:false});
-        }
+        if (unit.isSelected || unit.health < getEffectiveUnitConfig(unit).maxHealth - 0.5) bars.push({ entity: unit, x, z, height: y, modelHeight: height, building: false });
+        if (unit.type === 'vehicle' && unit.isSelected) { const { aura } = getEffectiveUnitConfig(unit); if (aura) ring(x, z, aura * 2, aura * 2, 0x9fd8e8); }
     }
-    for (const batch of batches.values()) {
-        batch.visible = batch.count>0;
-        upload(batch.instanceMatrix,batch.count);
-        if (batch.userData.rect) upload(batch.userData.rect,batch.count);
+    for (let i = corpses.length - 1; i >= 0; i--) {
+        const { performer, at } = corpses[i], age = (now - at) / 1000;
+        if (age > 11) { corpses.splice(i, 1); continue; }
+        if (!onScreen(performer.x, performer.z)) continue;
+        performer.fall(age, effects);
+        draw(performer, performer.unit, age);
     }
-    upload(contactShadows.instanceMatrix,contactShadows.count);
-    upload(contactShadows.geometry.attributes.square,contactShadows.count);
 }
 
-function bridgeGeometry() {
-    const base = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
-    const colors = [];
-    const color = new THREE.Color(0x9d764d);
-    for (let i = 0; i < base.attributes.position.count; i++) colors.push(color.r, color.g, color.b);
-    base.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    return base;
+function drawEntities(now, delta) {
+    bars.length = 0;
+    hoveredUnit = null;
+    rings.count = 0;
+    for (const batch of batches.values()) batch.count = 0;
+    drawScenery(now);
+    for (const building of getAllBuildings()) {
+        if (building.health <= 0 || !canPlayerSeeEntity(building, false)) continue;
+        if (onScreen(building.x + building.width / 2, building.y + building.height / 2, Math.max(building.width, building.height))) drawBuilding(building, now, delta);
+    }
+    drawUnits(now, delta);
+    settleLosses(now);
+    drawRemains(now);
+    for (const building of getAllBuildings()) {
+        if (!building.isSelected || !building.rallyPoint) continue;
+        ring(building.rallyPoint.x, building.rallyPoint.y, 40, 40, 0xffd76a);
+    }
+    for (const batch of batches.values()) {
+        batch.visible = batch.count > 0;
+        if (!batch.visible) continue;
+        for (const attribute of [batch.instanceMatrix, batch.userData.tint, batch.userData.pose]) {
+            attribute.clearUpdateRanges();
+            attribute.addUpdateRange(0, batch.count * attribute.itemSize);
+            attribute.needsUpdate = true;
+        }
+    }
+    rings.visible = rings.count > 0;
+    rings.instanceMatrix.needsUpdate = rings.geometry.attributes.mark.needsUpdate = true;
 }
 
 function drawGhost() {
     const type = gameState.placingBuilding;
     if (ghost) ghost.visible = false;
-    if (wallGhost) wallGhost.visible = false;
+    if (wallGhost) wallGhost.count = 0;
     if (!type) return;
-    if (type === 'cityWall') {
-        drawWallGhost();
-        return;
-    }
-    const { x, y } = gameState.placingBuildingPosition;
-    const config = getBuildingConfig(type);
+    const people = getCivilizationId(getLocalPlayerId());
+    if (type === 'cityWall') return drawWallGhost(people);
+    const { x, y } = gameState.placingBuildingPosition, config = getBuildingConfig(type);
     if (!config) return;
-    const style = styleFor({player:getLocalPlayerId()});
-    if (ghost?.userData.type !== type || ghost?.userData.style !== style) {
-        if (ghost) {
-            scene.remove(ghost);
-            ghost.geometry.dispose();
-            ghost.material.dispose();
-        }
-        const model = { type, x: 0, y: 0, width: config.width, height: config.height };
-        ghost = new THREE.Mesh(type === 'bridge' ? bridgeGeometry() : getBuildingMesh(model,style),
-            new THREE.MeshBasicMaterial({ color: 0xade396, transparent: true, opacity: 0.48, depthWrite: false }));
-        ghost.userData.type = type;
-        ghost.userData.style = style;
+    const bridge = type === 'bridge' ? computeBridgeBlockAt(x, y) : null;
+    const key = bridge ? `bridge:${bridge.width}:${bridge.height}` : type + people;
+    if (ghost?.userData.key !== key) {
+        if (ghost) scene.remove(ghost);
+        const vertical = bridge?.orientation === 'vertical';
+        ghost = createBatch(bridge ? bridgeModel(vertical ? bridge.height : bridge.width, vertical ? bridge.width : bridge.height, people)
+            : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people), ghostMaterial, 1);
+        ghost.castShadow = false;
+        ghost.userData.key = key;
         scene.add(ghost);
     }
     const last = ghost.userData;
-    if (last.x !== x || last.y !== y || last.version !== tilemap.version) {
-        last.x = x; last.y = y; last.version = tilemap.version;
-        last.valid = canPlaceBuilding(type, x, y);
+    if (last.x !== x || last.y !== y || last.version !== pathfindingGrid?.version || gameState.gameTime - last.at > 400) {
+        Object.assign(last, { x, y, version: pathfindingGrid?.version, at: gameState.gameTime, valid: canPlaceBuilding(type, x, y) });
     }
+    ghostMaterial.userData.ghost.value.setHex(last.valid ? 0x9fe070 : 0xf25a44);
     ghost.visible = true;
-    ghost.material.color.setHex(last.valid ? 0xade396 : 0xf27666);
-    ghost.position.set(x, RiverValley.elevation(x, y) + 2, y);
-    if (type === 'bridge') {
-        const bridge = computeBridgeBlockAt(x, y);
-        ghost.scale.set(bridge.width || 32, 13, bridge.height || 32);
-        ghost.position.set(bridge.x + bridge.width / 2, 8, bridge.y + bridge.height / 2);
-    }
+    ghost.count = 0;
+    if (bridge) put(ghost, setPlace(bridge.x + bridge.width / 2, 14, bridge.y + bridge.height / 2, bridge.orientation === 'vertical' ? Math.PI / 2 : 0));
+    else put(ghost, setPlace(x, Terrain.elevation(x, y) + 2, y));
+    for (const attribute of [ghost.instanceMatrix, ghost.userData.tint, ghost.userData.pose]) attribute.needsUpdate = true;
 }
 
-function drawWallGhost() {
+function drawWallGhost(people) {
     const preview = gameState.wallPreview;
     if (!preview) return;
     if (!wallGhost) {
-        const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.58, depthWrite: false });
-        wallGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), material, WALL_LIMIT);
+        wallGhost = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), WALL_LIMIT);
         wallGhost.frustumCulled = false;
-        wallGhost.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         scene.add(wallGhost);
     }
-    const sections = preview.sections.length ? preview.sections :
-        [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
+    const sections = preview.sections.length ? preview.sections : [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
     sections.forEach(({ footprint: part }, index) => {
-        transform.position.set(part.cx, RiverValley.elevation(part.cx, part.cy) + WALL_HEIGHT/2, part.cy);
-        transform.rotation.set(0, -Math.atan2(part.uy, part.ux), 0);
-        transform.scale.set(part.length, WALL_HEIGHT, part.depth);
-        transform.updateMatrix();
-        wallGhost.setMatrixAt(index, transform.matrix);
+        dummy.position.set(part.cx, Terrain.elevation(part.cx, part.cy) + WALL_HEIGHT / 2, part.cy);
+        dummy.rotation.set(0, -Math.atan2(part.uy, part.ux), 0);
+        dummy.scale.set(part.length, WALL_HEIGHT, part.depth);
+        dummy.updateMatrix();
+        wallGhost.setMatrixAt(index, dummy.matrix);
     });
     wallGhost.count = sections.length;
     wallGhost.instanceMatrix.needsUpdate = true;
     wallGhost.material.color.setHex(preview.reason ? 0xf27666 : 0xade396);
-    wallGhost.visible = true;
 }
 
-function project(x, y, height = RiverValley.elevation(x, y)) {
+function project(x, y, height = Terrain.elevation(x, y)) {
     projected.set(x, height, y).project(camera);
-    return { x: (projected.x + 1) * GAME_CONFIG.canvas.width / 2,
-        y: (1 - projected.y) * GAME_CONFIG.canvas.height / 2 };
+    return { x: (projected.x + 1) * GAME_CONFIG.canvas.width / 2, y: (1 - projected.y) * GAME_CONFIG.canvas.height / 2 };
 }
 
 function drawOverlay(ctx) {
     const zoom = gameState.zoomLevel || 1;
-    ctx.save();
-    for (const {x,z,y,kind,phase,color} of effects) {
-        const p = project(x,z,y);
-        const size = kind==='team' ? 13 : kind==='wake' ? 14+phase*31 : 6+phase*17;
-        ctx.globalAlpha = kind==='team' ? .92 : (1-phase)*.82;
-        ctx.strokeStyle = color || (kind==='wake' ? '#fffdeb' : '#ffce67');
-        ctx.lineWidth = kind==='team' ? 2.4 : 1.6;
-        ctx.beginPath();
-        ctx.ellipse(p.x,p.y,size*zoom,size*zoom*.56,0,kind==='team'?0:phase*6,kind==='team'?Math.PI:phase*6+5.25);
-        ctx.stroke();
-    }
-    ctx.restore();
-    for (const { entity, x, z, height, modelHeight, building, research } of surfaces) {
-        if (entity.isSelected && !building) {
-            const marker = project(x, z, height + 2);
-            ctx.beginPath();
-            ctx.ellipse(marker.x, marker.y, Math.max(5, 21 * zoom), Math.max(3, 21 * zoom * Math.sin(pitch)), 0, 0, Math.PI * 2);
-            ctx.strokeStyle = '#d7eaa1';
-            ctx.lineWidth = 1.8;
-            ctx.stroke();
-        }
+    for (const { entity, x, z, height, modelHeight, building, research } of bars) {
         if (building && entity.isSelected && entity.rallyPoint) {
-            const from = project(x, z);
-            const to = project(entity.rallyPoint.x, entity.rallyPoint.y);
+            const from = project(x, z), to = project(entity.rallyPoint.x, entity.rallyPoint.y);
             ctx.save();
-            ctx.strokeStyle = '#d7eaa1';
-            ctx.setLineDash([5, 6]);
+            ctx.strokeStyle = '#ffd76a';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 6]);
             ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
             ctx.restore();
-            ctx.fillStyle = '#d7eaa1';
-            ctx.fillRect(to.x - 2, to.y - 7, 5, 9);
         }
-        const h = (modelHeight || 60) + 10;
-        const marker = project(x, z, height + h);
-        const width = entity.wallFootprint ? THREE.MathUtils.clamp(WALL_SPACING * zoom * Math.sin(pitch) - 6, 14, 50)
-            : building ? 52 : 30;
-        const max = entity.maxHealth || (building ? getBuildingConfig(entity.type).maxHealth : getEffectiveUnitConfig(entity).maxHealth);
-        const value = entity.underConstruction && !entity.wallFootprint
-            ? getConstructionProgressPct(entity) / 100 : Math.max(0, Math.min(1, entity.health / max));
-        ctx.fillStyle = '#242822';
+        const marker = project(x, z, height + (modelHeight || 60) + 10);
+        const width = entity.wallFootprint ? THREE.MathUtils.clamp(WALL_SPACING * zoom * Math.sin(pitch) - 6, 14, 50) : building ? 52 : 30;
+        const max = building ? entity.maxHealth || getBuildingConfig(entity.type).maxHealth : getEffectiveUnitConfig(entity).maxHealth;
+        const value = entity.underConstruction && !entity.wallFootprint ? getConstructionProgressPct(entity) / 100 : THREE.MathUtils.clamp(entity.health / max, 0, 1);
+        ctx.fillStyle = 'rgba(20, 22, 18, 0.82)';
         ctx.fillRect(marker.x - width / 2, marker.y, width, 5);
-        ctx.fillStyle = value > 0.58 ? '#a9cf7a' : value > 0.28 ? '#dcb26e' : '#dc7058';
+        ctx.fillStyle = entity.underConstruction ? '#e2c46a' : value > 0.58 ? '#a5d46b' : value > 0.28 ? '#e6b25c' : '#e0654a';
         ctx.fillRect(marker.x - width / 2 + 1, marker.y + 1, (width - 2) * value, 3);
         if (entity.wallFootprint && entity.isSelected) {
             ctx.strokeStyle = '#f2e6ae';
@@ -676,57 +595,80 @@ function drawOverlay(ctx) {
             ctx.strokeRect(marker.x - width / 2, marker.y, width, 5);
         }
         if (research) {
-            ctx.fillStyle = '#242822';
+            ctx.fillStyle = 'rgba(20, 22, 18, 0.82)';
             ctx.fillRect(marker.x - width / 2, marker.y - 7, width, 5);
             ctx.fillStyle = '#8ed3dc';
             ctx.fillRect(marker.x - width / 2 + 1, marker.y - 6, (width - 2) * getResearchProgressPct(research) / 100, 3);
         }
     }
-    if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.forEachActive(p => {
-        if (!onScreen(p.x, p.y) || !FogOfWar.isVisible(p.x, p.y)) return;
-        const height = RiverValley.elevation(p.x, p.y) + p.height;
-        const head = project(p.x, p.y, height);
-        const tail = project(p.x - p.vx * 0.022, p.y - p.vy * 0.022, height);
-        ctx.strokeStyle = p.config.tipColor;
-        ctx.lineWidth = p.config.arcHeight ? 3 : 1.6;
-        ctx.beginPath(); ctx.moveTo(tail.x, tail.y); ctx.lineTo(head.x, head.y); ctx.stroke();
-        if (p.type === 'naval_bomb') {
-            ctx.fillStyle = p.config.color;
-            ctx.beginPath(); ctx.arc(head.x, head.y, 3, 0, Math.PI * 2); ctx.fill();
-        }
-    });
-    if (typeof ParticleSystem !== 'undefined') ParticleSystem.draw(ctx, null, (x, y) =>
-        onScreen(x, y) && FogOfWar.isVisible(x, y) ? project(x, y, RiverValley.elevation(x, y) + 22) : null);
+    ParticleSystem.draw(ctx, null, (x, y) => onScreen(x, y) && FogOfWar.isVisible(x, y) ? project(x, y, Terrain.elevation(x, y) + 52) : null);
     if (hoveredUnit) {
-        const { unit, x, z, height } = hoveredUnit;
-        const marker = project(x, z, height);
-        const role = unit.type === 'villager' ? 'Worker' : displayName(unit.type);
-        const text = `${getFactionName(unit)} · ${role}`;
+        const { unit, x, z, height } = hoveredUnit, marker = project(x, z, height), text = `${getFactionName(unit)} · ${unitName(unit.type, unit.player)}`;
         ctx.save();
         ctx.font = '12px system-ui';
         const width = Math.ceil(ctx.measureText(text).width) + 18;
-        ctx.fillStyle = '#28312b';
-        ctx.fillRect(marker.x - width / 2, marker.y - 20, width, 20);
-        ctx.fillStyle = '#efe3bf';
+        ctx.fillStyle = 'rgba(32, 38, 33, 0.92)';
+        ctx.fillRect(marker.x - width / 2, marker.y - 22, width, 20);
+        ctx.fillStyle = '#f3e7c3';
         ctx.textAlign = 'center';
-        ctx.fillText(text, marker.x, marker.y - 6);
+        ctx.fillText(text, marker.x, marker.y - 8);
         ctx.restore();
     }
 }
 
+// Trade resolution for frame rate on slow graphics hardware.
+function tuneResolution(now, elapsed) {
+    frameCost += (Math.min(120, elapsed) - frameCost) * 0.04;
+    if (now - resolutionAt < 2500) return;
+    const best = Math.min(GAME_CONFIG.canvas.pixelRatio || 1, 1.75), was = resolution;
+    if (frameCost > 25) resolution = Math.max(0.7, resolution - 0.2);
+    else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
+    if (frameCost > 34 && sun.shadow.mapSize.x > 2048) {
+        sun.shadow.mapSize.setScalar(2048);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+    }
+    resolutionAt = now;
+    if (was !== resolution) overlaySize = '';
+}
+
 function render(inputCanvas, ctx, now) {
     if (!activate(inputCanvas)) return false;
+    raiseLandscape();
+    const elapsed = now - (lastNow || now - 16), delta = Math.min(0.1, Math.max(0, elapsed / 1000));
+    lastNow = now;
     const { width, height } = GAME_CONFIG.canvas;
-    const size = `${width},${height}`;
+    if (!resolutionAt) { resolution = Math.min(GAME_CONFIG.canvas.pixelRatio || 1, 1.5); resolutionAt = now; }
+    tuneResolution(now, elapsed);
+    const size = `${width},${height},${resolution}`;
     if (size !== overlaySize) {
         overlaySize = size;
+        renderer.setPixelRatio(resolution);
         renderer.setSize(width, height, false);
     }
+    shared.time.value = now * 0.001 % 10000;
+    if (focusHeight !== null) {
+        const goal = Terrain.elevation(focusX, focusY), gap = goal - focusHeight;
+        focusHeight = Math.abs(gap) < 0.4 ? goal : focusHeight + gap * Math.min(1, delta * 5);
+    }
     updateCamera();
-    updateTerrain();
-    updateVision();
-    drawEntities(now);
+    const shake = gameState.camera;
+    if (shake.shakeTime > 0) {
+        shake.shakeTime -= elapsed;
+        const amount = shake.shakeIntensity * Math.min(1, shake.shakeTime / 200) * 0.6;
+        camera.position.x += Math.sin(now * 0.09) * amount;
+        camera.position.y += Math.cos(now * 0.11) * amount;
+        camera.updateMatrixWorld();
+        lastCamera = [];
+    }
+    landscape.waterUniforms.viewDirection.value.setFromMatrixColumn(camera.matrixWorld, 2);
+    landscape.update(focusX, focusY, reach, gameState.zoomLevel > 0.42);
+    aimSun();
+    updateVision(delta);
+    drawEntities(now, delta);
     drawGhost();
+    effects.projectiles(onScreen, p => isHumanFaction(p.fromPlayer) && getModifiersForPlayer(p.fromPlayer).projectileFire);
+    effects.update(now / 1000, delta);
     renderer.render(scene, camera);
     drawOverlay(ctx);
     return true;
@@ -739,44 +681,58 @@ function setRay(x, y) {
     return raycaster.ray;
 }
 
+// March the view ray down to the first ground it meets.
 function screenToWorld(x, y) {
-    const ray = setRay(x, y);
-    const hit = ray.intersectPlane(ground, new THREE.Vector3());
-    if (!hit) return null;
-    let best = hit;
-    for (const surface of elevations) {
-        const candidate = ray.intersectPlane(surface.plane, probe);
-        if (candidate && candidate.x >= surface.left && candidate.x <= surface.right && candidate.z >= surface.top &&
-            candidate.z <= surface.bottom && ray.origin.distanceToSquared(candidate) < ray.origin.distanceToSquared(best)) {
-            best = candidate.clone();
-        }
-    }
-    return { x: best.x, y: best.z };
-}
-
-const pickPixel = document.createElement('canvas').getContext('2d',{willReadFrequently:true});
-pickPixel.canvas.width = pickPixel.canvas.height = 1;
-
-function entityAt(x, y) {
-    setRay(x, y);
-    const candidates = [...batches.values()].filter(batch => batch.visible && batch.userData.entities.some(Boolean));
-    for (const batch of candidates) batch.computeBoundingSphere();
-    const hits = raycaster.intersectObjects(candidates, false);
-    for (const {object,instanceId,uv} of hits) {
-        const entity = object.userData.entities[instanceId];
-        if (!entity) continue;
-        const rect = object.userData.rect;
-        if (rect) {
-            const map = object.material.map.image;
-            const px = (rect.getX(instanceId)+uv.x*rect.getZ(instanceId))*map.width;
-            const py = (1-rect.getY(instanceId)-uv.y*rect.getW(instanceId))*map.height;
-            pickPixel.clearRect(0,0,1,1);
-            pickPixel.drawImage(map,Math.floor(px),Math.floor(py),1,1,0,0,1,1);
-            if (pickPixel.getImageData(0,0,1,1).data[3]<90) continue;
-        }
-        return entity;
+    const { origin, direction } = setRay(x, y);
+    if (direction.y > -0.01) return null;
+    const at = t => ({ x: origin.x + direction.x * t, y: origin.z + direction.z * t, h: origin.y + direction.y * t });
+    const first = (origin.y - 1100) / -direction.y, last = (origin.y + 2) / -direction.y, steps = 170;
+    let before = first;
+    for (let i = 1; i <= steps; i++) {
+        const t = first + (last - first) * i / steps, p = at(t);
+        if (p.h > Terrain.elevation(p.x, p.y) && i < steps) { before = t; continue; }
+        let low = before, high = t;
+        for (let k = 0; k < 14; k++) { const mid = (low + high) / 2, q = at(mid); if (q.h > Terrain.elevation(q.x, q.y)) low = mid; else high = mid; }
+        const hit = at(high);
+        return { x: hit.x, y: hit.y };
     }
     return null;
+}
+
+const probe = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+
+function entityAt(x, y) {
+    const ray = setRay(x, y);
+    let best = null, nearest = Infinity;
+    const offer = (entity, distance) => { if (distance < nearest) { nearest = distance; best = entity; } };
+    const near = (a, b, radius) => {
+        const dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy, t = length ? THREE.MathUtils.clamp(((x - a.x) * dx + (y - a.y) * dy) / length, 0, 1) : 0;
+        return Math.hypot(a.x + dx * t - x, a.y + dy * t - y) < radius;
+    };
+    const zoom = gameState.zoomLevel, depth = (px, py, pz) => (px - ray.origin.x) * ray.direction.x + (py - ray.origin.y) * ray.direction.y + (pz - ray.origin.z) * ray.direction.z;
+    for (const performer of performers.values()) {
+        if (!performer.visible) continue;
+        const { unit, x: ux, y: uy, z: uz } = performer, figure = figureModel(unit.type, performer.people);
+        if (near(project(ux, uz, uy), project(ux, uz, uy + figure.height * 0.85), Math.max(8, (figure.radius || 15) * zoom))) offer(unit, depth(ux, uy, uz) - 40);
+    }
+    for (const { building, x: bx, y: by, z: bz } of standing.values()) {
+        const wall = building.wallFootprint, people = getCivilizationId(building.player);
+        const batch = batches.get(wall ? `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${getWallOpening(building)}` : `building:${people}:${building.type}:${building.width}:${building.height}`)
+            || batches.get(`site:building:${people}:${building.type}:${building.width}:${building.height}`);
+        if (!batch) continue;
+        probe.geometry = batch.geometry;
+        probe.matrixWorld.copy(setPlace(bx, by, bz, wall ? -Math.atan2(wall.uy, wall.ux) : 0));
+        const hits = raycaster.intersectObject(probe, false);
+        if (hits.length) offer(building, hits[0].distance);
+    }
+    for (const object of gameState.worldObjects) {
+        if (object.type !== 'resource' || !(object.amount > 0)) continue;
+        const ox = object.x + object.width / 2, oz = object.y + object.height / 2;
+        if (!onScreen(ox, oz) || !FogOfWar.isExplored(ox, oz)) continue;
+        const ground = Terrain.elevation(ox, oz), tall = plantHeight[plantFor(object.spriteName, Terrain.data.climate)] ? object.height * 0.85 : object.height * 0.32;
+        if (near(project(ox, oz, ground + 8), project(ox, oz, ground + tall), Math.max(9, object.width * 0.3 * zoom))) offer(object, depth(ox, ground + 10, oz));
+    }
+    return best;
 }
 
 function rotate(horizontal, vertical = 0) {
@@ -784,13 +740,14 @@ function rotate(horizontal, vertical = 0) {
     pitch = Math.max(minPitch, Math.min(maxPitch, pitch + vertical));
 }
 
+function panVector(x, y) {
+    return { x: x * Math.cos(yaw) + y * Math.sin(yaw), y: -x * Math.sin(yaw) + y * Math.cos(yaw) };
+}
+
 function zoomAt(screenX, screenY, zoom) {
     const previous = gameState.zoomLevel;
     if (zoom === previous) return;
-    const halfWidth = GAME_CONFIG.canvas.width / 2;
-    const halfHeight = GAME_CONFIG.canvas.height / 2;
-    const delta = 1 / previous - 1 / zoom;
-    // At a fixed orthographic angle this offset holds at every terrain height.
+    const halfWidth = GAME_CONFIG.canvas.width / 2, halfHeight = GAME_CONFIG.canvas.height / 2, delta = 1 / previous - 1 / zoom;
     const shift = panVector((screenX - halfWidth) * delta, (screenY - halfHeight) * delta / Math.sin(pitch));
     gameState.zoomLevel = zoom;
     gameState.camera.x += halfWidth * delta + shift.x;
@@ -802,14 +759,10 @@ function resetView() {
     updateCamera();
     yaw = restingYaw;
     pitch = restingPitch;
-    gameState.zoomLevel = getBattlefieldZoomRange().min;
+    gameState.zoomLevel = getOpeningZoom();
     gameState.camera.x = focusX - GAME_CONFIG.canvas.width / (2 * gameState.zoomLevel);
     gameState.camera.y = focusY - GAME_CONFIG.canvas.height / (2 * gameState.zoomLevel);
     clampCameraToBounds();
-}
-
-function panVector(x, y) {
-    return { x: x * Math.cos(yaw) + y * Math.sin(yaw), y: -x * Math.sin(yaw) + y * Math.cos(yaw) };
 }
 
 function screenPanVector(x, y) {
@@ -822,8 +775,70 @@ function groundViewRadius() {
     return Math.max(camera.right, groundHalfDepth);
 }
 
+// Render one model on its own, for the command panel.
+const studio = { scene: null, portraits: new Map() };
+function portrait(kind, type, owner, size = 144) {
+    if (!renderer) return null;
+    const people = getCivilizationId(owner), hex = getFactionColor(owner), key = [kind, type, people, hex, size].join();
+    if (studio.portraits.has(key)) return studio.portraits.get(key);
+    if (!studio.scene) {
+        studio.scene = new THREE.Scene();
+        studio.scene.environment = skyEnvironment(renderer, { zenith: 0x8fb0d0, horizon: 0xfaf2e0, ground: 0x8a7a60 });
+        const key = new THREE.DirectionalLight(0xfff0d8, 2.8);
+        key.position.set(-0.5, 0.9, 0.9);
+        studio.scene.add(key);
+        studio.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
+        studio.target = new THREE.WebGLRenderTarget(size * 2, size * 2, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+        studio.clear = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
+        studio.clear.needsUpdate = true;
+    }
+    const config = getBuildingConfig(type), figure = kind === 'unit' ? figureModel(type, people) : null;
+    const source = figure ? figure.geometry : type === 'cityWall' ? wallModel(160, 40, 0, people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
+    const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
+    put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
+    studio.scene.add(mesh);
+    const box = source.boundingBox, tall = figure ? figure.height : box.max.y, wide = figure ? Math.max(figure.height, (figure.radius || 18) * 2.3) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const lift = figure ? 0.3 : 0.62, half = figure ? wide * 0.63 : Math.max((wide + tall * 0.5) * 0.49, tall * 0.43 + wide * 0.46);
+    Object.assign(studio.camera, { left: -half, right: half, top: half, bottom: -half });
+    studio.camera.updateProjectionMatrix();
+    studio.camera.position.set(Math.sin(0.72) * Math.cos(lift) * 1500, Math.sin(lift) * 1500 + tall * 0.45, Math.cos(0.72) * Math.cos(lift) * 1500);
+    studio.camera.lookAt(0, tall * 0.45, 0);
+    const vision = shared.worldVision.value, cloud = shared.cloudShade.value;
+    shared.worldVision.value = studio.clear;
+    shared.cloudShade.value = 0;
+    shared.worldRadius.value = 1e6;
+    const shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearAlpha(), exposure = renderer.toneMappingExposure;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.setRenderTarget(studio.target);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear();
+    renderer.render(studio.scene, studio.camera);
+    const n = studio.target.width, pixels = new Uint8Array(n * n * 4);
+    renderer.readRenderTargetPixels(studio.target, 0, 0, n, n, pixels);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(0x000000, clear);
+    renderer.shadowMap.autoUpdate = shadows;
+    renderer.toneMappingExposure = exposure;
+    shared.worldVision.value = vision;
+    shared.cloudShade.value = cloud;
+    shared.worldRadius.value = GAME_CONFIG.world.radius;
+    studio.scene.remove(mesh);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = n;
+    const ctx = canvas.getContext('2d'), image = ctx.createImageData(n, n);
+    // Rows come bottom up, with colour premultiplied by the antialiased edges.
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const from = ((n - 1 - y) * n + x) * 4, to = (y * n + x) * 4, alpha = Math.max(1, pixels[from + 3]) / 255;
+        for (let c = 0; c < 3; c++) image.data[to + c] = pixels[from + c] / alpha;
+        image.data[to + 3] = pixels[from + 3];
+    }
+    ctx.putImageData(image, 0, 0);
+    studio.portraits.set(key, canvas);
+    return canvas;
+}
+
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
-    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius,
-    stats: () => renderer && ({ ...renderer.info.render, shadows:contactShadows.count,
-        batches:Object.fromEntries([...batches].filter(([,b])=>b.visible).map(([key,b])=>[key,b.count])) }),
+    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius, portrait,
+    stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
+        batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, b.count])) }),
     active: () => !!renderer, setHoverPoint: point => { hoverPoint = point; } };

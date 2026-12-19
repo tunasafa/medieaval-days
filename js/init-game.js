@@ -59,7 +59,9 @@ async function initGame() {
         clampCameraToBounds();
     }
     gameLoop();
-    showNotification('Welcome to MEDIEVAL DAYS! Gather resources, build an army, and eliminate every rival command.');
+    showNotification(location.protocol === 'file:'
+        ? 'Browsers limit games opened from a file to a flat 2D view. Use the Start LAN launcher for the full 3D battlefield.'
+        : 'Welcome to MEDIEVAL DAYS! Gather resources, build an army, and eliminate every rival command.');
 }
 
 async function drawUIIcons() {
@@ -89,14 +91,19 @@ async function drawUIIcons() {
 
     // Building cards use the same faction art as the placed structures.
     const iconSize = 48;
-    for (const type of ['house', 'barracks', 'archeryRange', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall']) {
+    for (const type of ['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall']) {
         const icon = document.querySelector(`.building-icon.${type}`);
         if (!icon) continue;
         icon.width = icon.height = Math.round(iconSize * dpr);
         const ctx = icon.getContext('2d');
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         const player = getLocalPlayerId();
-        if (typeof KingdomArt === 'undefined' || !KingdomArt.drawBuilding(ctx, type, player, iconSize, iconSize)) {
+        ctx.clearRect(0, 0, iconSize, iconSize);
+        const model = typeof Battlefield3D !== 'undefined' && Battlefield3D.portrait('building', type, player);
+        if (model) {
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(model, 0, 0, iconSize, iconSize);
+        } else if (typeof KingdomArt === 'undefined' || !KingdomArt.drawBuilding(ctx, type, player, iconSize, iconSize)) {
             const name = getBuildingAssetName({ player }, getBuildingRenderAssetName(type));
             drawAssetFitted(ctx, 'buildings', name, 0, 0, iconSize, iconSize);
         }
@@ -113,134 +120,40 @@ async function drawUIIcons() {
  * movement border identical.
  */
 function createWorldObjects() {
-    const valley = typeof RiverValley !== 'undefined' ? RiverValley : null;
-    const waterRoll = valley?.layout || 'highland-river';
-    const seed = valley?.seed ?? ((Math.random() * 0x7FFFFFFF) | 0);
-
-    if (typeof buildWorldWaterField === 'function') {
-        gameState.waterField = buildWorldWaterField({
-            worldWidth: GAME_CONFIG.world.width,
-            worldHeight: GAME_CONFIG.world.height,
-            layout: waterRoll,
-            seed
-        });
-        gameState.waterLayout = waterRoll;
-        gameState.waterSeed = seed;
-        if (valley) valley.addCliffs();
-    } else {
-        createWorldObjectsLegacyRects();
-        return;
-    }
-
-    if (gameState.civilizations && valley?.active()) addLanStartingResources();
-    // Scatter resources globally across valid land (avoids water/buildings/units)
+    const map = Object.hasOwn(GAME_CONFIG.maps, gameState.selectedMap) ? gameState.selectedMap : GAME_CONFIG.defaultMap;
+    const seed = Terrain.chooseSeed(map);
+    gameState.mapTowns = GAME_CONFIG.world.numPlayers;
+    gameState.waterField = buildWorldWaterField({
+        worldWidth: GAME_CONFIG.world.width,
+        worldHeight: GAME_CONFIG.world.height,
+        layout: map,
+        seed,
+        towns: gameState.mapTowns
+    });
+    gameState.waterLayout = map;
+    gameState.waterSeed = seed;
+    Terrain.settleBuildings();
+    addNeutralBridges();
+    addStartingResources();
     scatterResourcesAcrossWorld();
-    // Scatter environmental decorations (bushes/trees) with similar rules
-    if (typeof scatterDecorationsAcrossWorld === 'function') {
-        scatterDecorationsAcrossWorld({ count: 360, positionFor: valley?.decorationPosition });
-    }
+    scatterDecorationsAcrossWorld({ count: 420, positionFor: Terrain.decorationPosition });
 }
 
-/**
- * Previous rectangle-stack water generation, retained for reference only.
- * Superseded by the SDF-based generation in createWorldObjects().
- */
-function createWorldObjectsLegacyRects() {
-     const centerX = GAME_CONFIG.world.width / 4;
-    const centerY = GAME_CONFIG.world.height / 2;
-    const enemyCenterX = GAME_CONFIG.world.width * 3/4;
-    const enemyCenterY = GAME_CONFIG.world.height / 2;
-    const waterRoll = Math.random() < 0.5 ? 'river' : 'lake';
-    if (waterRoll === 'river') {
-        // Curvy river using exponential-based path x(t) with varying width w(t)
-        const H = GAME_CONFIG.world.height;
-        const W = GAME_CONFIG.world.width;
-        const centerXBase = W / 2;
-        const steps = Math.max(60, Math.floor(H / 24));
-        const stepH = Math.max(8, Math.floor(H / steps));
-        const amp = Math.min(260, W * 0.22); // lateral amplitude
-        const k = 3.2; // steepness for exponential curve
-        const norm = Math.sinh(k / 2) || 1; // normalize [-0.5,0.5] domain
-    const thickness = 400; // base thickness (2x wider)
-        const kW = 4.0; // width emphasis toward center
-        for (let i = 0; i < steps; i++) {
-            const t = i / (steps - 1); // 0..1 along vertical axis
-            const s = t - 0.5; // centered -0.5..0.5
-            // Exponential-shaped lateral offset plus a gentle sine ripple
-            const expCurve = Math.sinh(k * s) / norm; // -1..1 with exponential growth toward ends
-            const ripple = Math.sin(Math.PI * 2.5 * t) * 0.15; // subtle oscillation
-            const cx = centerXBase + amp * (0.7 * expCurve + 0.3 * ripple);
-            // Width varies exponentially toward middle for a natural taper
-            const w = thickness * (0.65 + 0.35 * Math.exp(-kW * Math.abs(s)));
-            const x = Math.max(0, Math.floor(cx - w / 2));
-            const y = Math.max(0, Math.floor(t * H - stepH * 0.6));
-            const h = Math.min(H - y, Math.floor(stepH * 1.3));
-            gameState.worldObjects.push({
-                ...GAME_CONFIG.worldObjects.water,
-                x,
-                y,
-                width: Math.floor(Math.min(w, W - x)),
-                height: h
-            });
-        }
-    } else {
-        // Single, natural-shaped central lake without islands
-        const W = GAME_CONFIG.world.width;
-        const H = GAME_CONFIG.world.height;
-        const cx = W / 2;
-        const cy = H / 2;
-        // Base radii for an ellipse, sized to be a big central lake
-        const baseRx = Math.min(W, H) * 0.24;
-        const baseRy = Math.min(W, H) * 0.18;
-        // Scanline step for y; smaller values = smoother outline
-        const stepY = 12;
-        for (let y = Math.max(0, Math.floor(cy - baseRy)); y <= Math.min(H - 1, Math.ceil(cy + baseRy)); y += stepY) {
-            const dy = (y - cy) / baseRy; // -1..1
-            const bandFactor = Math.max(0, 1 - dy * dy); // 0..1
-            // Gentle width modulation for organic edges
-            const mod = 1 + 0.08 * Math.sin((y / H) * Math.PI * 4) + 0.05 * Math.cos((y / H) * Math.PI * 3.2);
-            const rx = baseRx * mod;
-            const halfWidth = Math.sqrt(Math.max(0, bandFactor)) * rx;
-            if (halfWidth <= 2) continue;
-            const x0 = Math.max(0, Math.floor(cx - halfWidth));
-            const x1 = Math.min(W - 1, Math.ceil(cx + halfWidth));
-            const w = Math.max(1, x1 - x0);
-            gameState.worldObjects.push({
-                ...GAME_CONFIG.worldObjects.lake,
-                x: x0,
-                y: Math.max(0, Math.floor(y - stepY * 0.5)),
-                width: w,
-                height: Math.min(H - Math.max(0, Math.floor(y - stepY * 0.5)), Math.ceil(stepY * 1.1))
-            });
-        }
-        // Add a continuous channel connecting the lake to the bottom edge near the center
-        const channelStartY = Math.min(H - 1, Math.ceil(cy + baseRy * 0.4));
-        let y = channelStartY;
-        const segH = 18; // vertical segment height
-        while (y < H) {
-            const t = (y - channelStartY) / Math.max(1, H - channelStartY);
-            // Slight taper/wobble for more natural look
-            const wobble = Math.sin(t * Math.PI * 2.2) * 0.06 + Math.cos(t * Math.PI * 1.7) * 0.04;
-            const channelHalf = Math.max(50, Math.floor(baseRx * (0.25 + 0.15 * (1 - t) + wobble)));
-            const x0 = Math.max(0, Math.floor(cx - channelHalf));
-            const w = Math.min(W - x0, channelHalf * 2);
-            gameState.worldObjects.push({
-                ...GAME_CONFIG.worldObjects.lake,
-                x: x0,
-                y: y,
-                width: w,
-                height: Math.min(segH, H - y)
-            });
-            y += segH;
-        }
+// Roads cross rivers on stone bridges that nobody owns.
+function addNeutralBridges() {
+    const { bridgeBlockSize: lane, bridgeBankApron: apron, tileSize } = GAME_CONFIG.terrain;
+    const snap = value => Math.round(value / tileSize) * tileSize;
+    for (const { x, y, axis } of Terrain.data.crossings) {
+        const horizontal = axis.name === 'horizontal';
+        const start = snap((horizontal ? x : y) - axis.reach[0] - apron);
+        const end = snap((horizontal ? x : y) + axis.reach[1] + apron);
+        const side = snap((horizontal ? y : x) - lane / 2);
+        gameState.worldObjects.push({
+            id: generateId(), type: 'bridge', player: 'neutral', orientation: axis.name, color: '#8d8472',
+            x: horizontal ? start : side, y: horizontal ? side : start,
+            width: horizontal ? end - start : lane, height: horizontal ? lane : end - start
+        });
     }
-    // Scatter resources globally across valid land (avoids water/buildings/units)
-    scatterResourcesAcrossWorld();
-    // Scatter environmental decorations (bushes/trees) with similar rules
-    if (typeof scatterDecorationsAcrossWorld === 'function') {
-        scatterDecorationsAcrossWorld({ count: 360 });
-    }
-
 }
 
 function createStartingVillagerForTownCenter(playerTC) {

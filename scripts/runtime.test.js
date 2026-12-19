@@ -5,8 +5,15 @@ const vm = require('node:vm');
 const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
+// Units need the shared rules wherever they are simulated.
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js'];
+
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
+    if (files.includes('js/units.js')) {
+        files = files.filter(file => !UNIT_RULES.includes(file));
+        files.splice(files.indexOf('js/utilities.js') + 1, 0, ...UNIT_RULES);
+    }
     for (const file of files) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context, { filename:file });
     return context;
 }
@@ -125,12 +132,13 @@ test('the minimap draws the 3D camera view as a circle centered on the battlefie
 
 test('battlefield resizing preserves the camera focus and zoom relative to the overview', () => {
     const canvas = { parentElement: { clientWidth: 380, clientHeight: 535 }, style: {} };
-    const context = load(['js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/event-listeners.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/water-shape.js', 'js/terrain.js', 'js/event-listeners.js'], {
         document: { getElementById: () => canvas }, window: { devicePixelRatio: 2 }
     });
     const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
         Object.assign(GAME_CONFIG.canvas, { width: 1018, height: 711 });
-        gameState.waterLayout = RiverValley.layout;
+        gameState.waterLayout = GAME_CONFIG.defaultMap;
+        Terrain.active = () => true;
         gameState.ui.hasStarted = true;
         gameState.zoomLevel = getBattlefieldZoomRange().min * 1.2;
         gameState.camera = { x: 7000, y: 6800 };
@@ -267,7 +275,7 @@ test('a warship moves into range on water and its shore bombardment damages only
     assert.equal(result.stayedInWater, true);
     assert.ok(result.distance <= 640 && result.distance > 600);
     assert.deepEqual(result.impact, [1720, 1700]);
-    assert.deepEqual(result.health, [22, 40, 40, 82]);
+    assert.deepEqual(result.health, [20, 40, 40, 80]);
     assert.equal(result.shot, 'naval_bomb');
     assert.equal(result.orderComplete, true);
 });
@@ -322,26 +330,29 @@ test('edge scrolling follows the inset battlefield and stays off outside its pla
     assert.ok(moves.inactive.every(([x, y]) => x === 0 && y === 0));
 });
 
-test('River Valley cliff footprints block movement and placement while the ramp stays open', () => {
+test('every map is deterministic, keeps all towns connected and blocks movement on its cliffs and water', () => {
     const context = load([
-        'js/config.js', 'js/game-state.js', 'js/river-valley.js', 'js/water-shape.js',
-        'js/tilemap.js', 'js/utilities.js', 'js/units.js'
+        'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js'
     ]);
-    assert.equal(vm.runInContext(`
-        gameState.waterLayout = RiverValley.layout;
-        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000,
-            layout: RiverValley.layout, seed: RiverValley.seed });
-        RiverValley.addCliffs();
-        const probe = { type: 'villager' };
-        gameState.worldObjects.some(object => object.variant === 'valley-cliff') &&
-            !validateTerrainMovement(probe, 13200, 8712) &&
-            validateTerrainMovement(probe, 13700, 8712) &&
-            !isRectOnLand(13180, 8690, 40, 40) &&
-            isRectOnLand(13680, 8690, 40, 40) &&
-            isPointInWater(12800, 6900);
-    `, context), true);
+    const report = JSON.parse(vm.runInContext(`JSON.stringify(Object.keys(GAME_CONFIG.maps).map(map => {
+        const build = () => buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: map, seed: Terrain.recipes[map].seeds[0], towns: 2 });
+        gameState.waterLayout = map;
+        gameState.waterField = build();
+        const { cells, cell } = Terrain, data = Terrain.data, probe = { type: 'villager' }, sum = data.height.reduce((a, v) => a + v, 0);
+        const first = kind => { for (let k = 0; k < cells * cells; k++) if (kind(k)) return [(k % cells + .5) * cell, (Math.floor(k / cells) + .5) * cell]; return null; };
+        const inside = k => Math.hypot(k % cells - cells / 2, Math.floor(k / cells) - cells / 2) * cell < 7000;
+        const dry = k => data.shore[Math.floor(k / cells) * Terrain.nodes + k % cells] > 120;
+        const cliff = first(k => data.blocked[k] && inside(k) && dry(k));
+        const towns = data.towns.map(t => ({ x: t.x, y: t.y }));
+        const result = { map, towns: towns.length, reachable: towns.every(t => Terrain.isReachable(t.x, t.y) && validateTerrainMovement(probe, t.x, t.y)),
+            cliff: cliff && !validateTerrainMovement(probe, cliff[0], cliff[1]), relief: data.height.some(h => h > 100) };
+        gameState.waterField = build();
+        result.same = Terrain.data.height.reduce((a, v) => a + v, 0) === sum;
+        return result;
+    }))`, context));
+    assert.equal(report.length, 6);
+    for (const { map, ...entry } of report) assert.deepEqual(entry, { towns: 2, reachable: true, cliff: true, relief: true, same: true }, map);
 });
-
 test('River Valley routes through the castle gate and uses exact points around its walls', () => {
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js'
@@ -387,8 +398,9 @@ test('single-player wall runs validate all sections and preserve independent hea
     const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
         Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
         let plateau = false;
-        const testHeight = x => plateau && x >= 1600 ? 44 : 0;
-        globalThis.RiverValley = { active: () => true, elevation: testHeight };
+        Object.assign(Terrain, { active: () => true, isCliffCell: () => false, cliffWithin: x => plateau && Math.abs(x - 1600) < 40, intersectsCliff: () => false,
+            cliffDistances: () => new Float32Array(1e6).fill(Infinity) });
+        Terrain.elevation = x => plateau && x >= 1600 ? 160 : 0;
         gameState.waterLayout = 'river-valley';
         gameState.resources = { wood: 100, stone: 100 };
         const worker = { id: 1, type: 'villager', player: 'player', x: 1340, y: 1460, health: 25, state: 'idle' };
@@ -432,7 +444,7 @@ test('single-player wall runs validate all sections and preserve independent hea
             sections: gameState.buildings.map(section => [section.type, section.health]) };
     })())`, context));
     assert.deepEqual(result, { wet: 'Walls require dry ground.', obstructed: false, untouched: true,
-        uneven: 'Wall sections must stay on the same elevation.', occupied: 'Move units clear of the wall first.',
+        uneven: 'The slope is too steep for a wall.', occupied: 'Move units clear of the wall first.',
         placed: true, assigned: 1, firstHealth: 456, buildingSecond: true, buildingThird: true,
         thirdFinished: true, count: 2, corner: true, wallCost: [85, 64], small: true, duplicate: false,
         large: true, sameRun: true, sections: [['smallGate', 456], ['largeGate', 460]] });

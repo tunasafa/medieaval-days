@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { surfaceTextures, layerScale, LAYER } from './surfaces.mjs';
+import { surfaceTextures, models, ground, foliage, layerScale, groundScale, TONE_LEVEL, LAYER, LEAVES } from './surfaces.mjs';
 
 // Uniforms shared by every material on the battlefield.
 export const shared = {
@@ -12,13 +12,26 @@ export const shared = {
     cloudShade: { value: 0.16 },
     toneMap: { value: null },
     reliefMap: { value: null },
-    layerScale: { value: layerScale }
+    layerScale: { value: layerScale },
+    leafTones: { value: null },
+    leafReliefs: { value: null },
+    groundTones: { value: null },
+    groundReliefs: { value: null },
+    groundScale: { value: groundScale },
+    occlusionMap: { value: null },
+    depthMap: { value: null },
+    occlusionFrame: { value: new THREE.Vector3(1, 1, 0) }        // pixels across, pixels down, strength
 };
 
 export function prepareShading(renderer) {
-    const { tone, relief } = surfaceTextures(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
-    shared.toneMap.value = tone;
-    shared.reliefMap.value = relief;
+    const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const show = () => {
+        shared.toneMap.value = models.tone; shared.reliefMap.value = models.relief;
+        shared.leafTones.value = foliage.tone; shared.leafReliefs.value = foliage.relief;
+        shared.groundTones.value = ground.tone; shared.groundReliefs.value = ground.relief;
+    };
+    for (const set of [models, ground, foliage]) surfaceTextures(set, sharp, show);
+    show();
 }
 
 export const visionPars = /* glsl */`
@@ -53,7 +66,22 @@ export const visionPars = /* glsl */`
     }
 `;
 
+// Shade gathered where surfaces meet, from the pass in occlusion.mjs.
+export const occlusionPars = /* glsl */`
+    uniform sampler2D occlusionMap;
+    uniform vec3 occlusionFrame;
+    float contactShade() { return occlusionFrame.z > 0.0 ? mix(1.0, texture2D(occlusionMap, gl_FragCoord.xy / occlusionFrame.xy).r, occlusionFrame.z) : 1.0; }
+`;
+export const occlusionFragment = /* glsl */`
+    float contact = contactShade();
+    reflectedLight.indirectDiffuse *= contact;
+    reflectedLight.indirectSpecular *= contact;
+    reflectedLight.directDiffuse *= mix(1.0, contact, 0.5);
+    reflectedLight.directSpecular *= contact;`;
+
+// People are small: their cloth and mail are woven finer than awnings and roofs.
 const surfacePars = /* glsl */`
+    #define FIGURE_GRAIN 1.7
     precision highp sampler2DArray;
     uniform sampler2DArray toneMap;
     uniform sampler2DArray reliefMap;
@@ -67,6 +95,7 @@ export function attachShared(shader, names = Object.keys(shared)) {
 const skinning = /* glsl */`
     uniform highp sampler2D clipMap;
     attribute vec4 pose;
+    attribute vec4 skin;
     mat4 clipBone(float row, float bone) {
         int x = int(bone) * 3, y = int(row);
         vec4 a = texelFetch(clipMap, ivec2(x, y), 0), b = texelFetch(clipMap, ivec2(x + 1, y), 0), c = texelFetch(clipMap, ivec2(x + 2, y), 0);
@@ -80,6 +109,21 @@ const skinning = /* glsl */`
     mat4 clipMatrix(float bone) {
         mat4 m = clipAt(pose.x, bone);
         return pose.z > 0.99 ? m : clipAt(pose.y, bone) * (1.0 - pose.z) + m * pose.z;
+    }
+    // skin = first bone, second bone, share of the first, 255 for clay without texture coordinates.
+    mat4 skinMatrix() {
+        mat4 m = clipMatrix(skin.x); float share = skin.z / 255.0;
+        return share > 0.99 ? m : m * share + clipMatrix(skin.y) * (1.0 - share);
+    }
+`;
+
+// Leaf cards. Distant mip levels would thin them out, so their cut-out is fattened there.
+const leafPars = /* glsl */`
+    precision highp sampler2DArray;
+    uniform sampler2DArray leafTones;
+    float leafCover(vec2 at, float layer) {
+        vec2 texel = at * 512.0; float level = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
+        return texture(leafTones, vec3(at, layer)).a * (1.0 + level * 0.28);
     }
 `;
 
@@ -97,60 +141,133 @@ const sway = /* glsl */`
 // Per instance: tint = team colour and a 0..1 wear value.
 export function modelMaterial({ clips = null, plant = false, ghost = false, cut = false } = {}) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.75,
-        side: plant ? THREE.DoubleSide : THREE.FrontSide, transparent: ghost, depthWrite: !ghost });
+        side: plant ? THREE.DoubleSide : THREE.FrontSide, shadowSide: plant ? THREE.DoubleSide : THREE.FrontSide, transparent: ghost, depthWrite: !ghost, alphaToCoverage: plant });
     const variant = (clips ? 'clips' : plant ? 'plant' : 'solid') + (ghost ? 'ghost' : '') + (cut ? 'cut' : '');
     const clipUniform = { value: clips };
     const ghostUniform = material.userData.ghost = { value: new THREE.Color(0xade396) };
     const deform = (shader, depthOnly) => {
         attachShared(shader);
         if (clips) shader.uniforms.clipMap = clipUniform;
-        shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${depthOnly ? '' : `varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile;`}
+        shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${clips ? '' : 'attribute vec4 rim;'}\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${plant && depthOnly ? 'varying vec4 vMake; varying vec2 vTile;' : ''}${depthOnly ? '' : `${plant ? 'varying float vKin;' : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}`}
             uniform float time; uniform vec2 wind;\n${clips ? skinning : ''}${sway}\n` + shader.vertexShader
             .replace('#include <beginnormal_vertex>', clips
-                ? 'mat4 bone = clipMatrix(make.w); vec3 objectNormal = mat3(bone) * normal;' : 'vec3 objectNormal = normal;')
+                ? 'mat4 bone = skinMatrix(); vec3 objectNormal = mat3(bone) * normal;' : 'vec3 objectNormal = normal;')
             .replace('#include <begin_vertex>', `vec3 transformed = position;
-                ${clips ? `${depthOnly ? 'mat4 bone = clipMatrix(make.w);' : ''} transformed = (bone * vec4(position, 1.0)).xyz;` : ''}
+                ${clips ? `${depthOnly ? 'mat4 bone = skinMatrix();' : ''} transformed = (bone * vec4(position, 1.0)).xyz;` : ''}
                 ${plant ? `#ifdef USE_INSTANCING
                     transformed = swayed(transformed, make.w, instanceMatrix[3].xyz);
-                #endif` : ''}
+                #endif
+                ${depthOnly ? 'vMake = make; vTile = uv;' : ''}` : ''}
                 ${cut ? 'vCut = vec2(position.y + sin(position.x * 0.21) * 4.0 + sin(position.z * 0.17) * 4.0, pose.x);' : ''}`);
         if (cut) shader.fragmentShader = 'varying vec2 vCut;\n' + shader.fragmentShader.replace('void main() {', 'void main() { if (vCut.x > vCut.y) discard;');
+        if (plant && depthOnly) shader.fragmentShader = `varying vec4 vMake; varying vec2 vTile;\n${leafPars}` + shader.fragmentShader.replace('void main() {', `void main() { if (vMake.x > ${LEAVES}.0 - 0.5 && leafCover(vTile, floor(vMake.x + 0.5) - ${LEAVES}.0) < 0.5) discard;`);
         if (!depthOnly) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
             vec4 placed = vec4(transformed, 1.0);
             #ifdef USE_INSTANCING
                 placed = instanceMatrix * placed;
             #endif
             vPlace = (modelMatrix * placed).xyz;
-            vMake = make; vTint = tint; vTile = uv;`);
+            vMake = make; vTint = tint; vTile = uv; vLift = position.y; ${plant ? `vKin = 0.5;
+            #ifdef USE_INSTANCING
+                vKin = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+            #endif
+` : ''} ${clips ? 'vRest = position; vRestFace = normal; vClay = skin.w;' : 'vRim = rim / 16.0;'}`);
     };
     material.onBeforeCompile = shader => {
         deform(shader, false);
         if (ghost) shader.uniforms.ghostColour = ghostUniform;
-        shader.fragmentShader = `varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile;\nuniform vec3 ghostColour;\n${surfacePars}${visionPars}\n`
+        shader.fragmentShader = `${plant ? `varying float vKin;${leafPars}uniform sampler2DArray leafReliefs;\n` : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}\nuniform vec3 ghostColour;\n${surfacePars}${visionPars}${occlusionPars}\n`
             + shader.fragmentShader
             .replace('#include <color_fragment>', `#include <color_fragment>
-                float layer = floor(vMake.x + 0.5);
-                vec2 tile = vTile * layerScale[int(layer)];
-                vec4 surfaceTone = texture(toneMap, vec3(tile, layer));
-                vec4 surfaceRelief = texture(reliefMap, vec3(tile, layer));
-                diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb * (0.55 + dot(diffuseColor.rgb, vec3(0.6))), vMake.z / 255.0);
-                diffuseColor.rgb *= surfaceTone.rgb * 2.0 * mix(0.62, 1.0, surfaceRelief.a);
-                diffuseColor.rgb *= mix(vec3(1.0), vec3(0.42, 0.38, 0.36), vTint.a * smoothstep(0.35, 0.75, surfaceTone.a + mistNoise(vPlace.xz * 0.05 + vPlace.y * 0.04) * 0.5));`)
+                int layer = int(vMake.x + 0.5);
+                ${clips ? `
+                // Sculpted parts are textured from the side they face in their resting pose.
+                vec2 tileAt = vTile, tileX = dFdx(vTile), tileY = dFdy(vTile);
+                if (vClay > 127.0) {
+                    vec3 away = abs(vRestFace), restX = dFdx(vRest), restY = dFdy(vRest);
+                    if (away.y > 0.8) { tileAt = vRest.xz; tileX = restX.xz; tileY = restY.xz; }
+                    else if (away.x > away.z) { tileAt = vRest.zy; tileX = restX.zy; tileY = restY.zy; }
+                    else { tileAt = vRest.xy; tileX = restX.xy; tileY = restY.xy; }
+                }
+                float tight = layerScale[layer] * FIGURE_GRAIN;
+                vec4 surfaceTone = textureGrad(toneMap, vec3(tileAt * tight, float(layer)), tileX * tight, tileY * tight);
+                vec4 surfaceRelief = textureGrad(reliefMap, vec3(tileAt * tight, float(layer)), tileX * tight, tileY * tight);` : `
+                vec2 tileX = dFdx(vTile), tileY = dFdy(vTile), tile = vTile * layerScale[layer];
+                ${plant ? `bool leafy = layer >= ${LEAVES}; float cover = 1.0;
+                if (leafy) { layer -= ${LEAVES}; cover = leafCover(vTile, float(layer)); cover = clamp((cover - 0.5) / max(fwidth(cover), 0.02) + 0.5, 0.0, 1.0); if (cover < 0.02) discard; }
+                vec4 surfaceTone = leafy ? textureGrad(leafTones, vec3(vTile, float(layer)), tileX, tileY) : textureGrad(toneMap, vec3(tile, float(layer)), tileX * layerScale[layer], tileY * layerScale[layer]);
+                vec4 surfaceRelief = leafy ? textureGrad(leafReliefs, vec3(vTile, float(layer)), tileX, tileY) : textureGrad(reliefMap, vec3(tile, float(layer)), tileX * layerScale[layer], tileY * layerScale[layer]);
+                // No two plants are quite the same green.
+                if (leafy) diffuseColor.rgb *= mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vKin);` : `
+                vec4 surfaceTone = texture(toneMap, vec3(tile, float(layer)));
+                vec4 surfaceRelief = texture(reliefMap, vec3(tile, float(layer)));`}`}
+                diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb * (${clips ? '0.1 + dot(diffuseColor.rgb, vec3(0.36))' : '0.55 + dot(diffuseColor.rgb, vec3(0.6))'}), vMake.z / 255.0);
+                diffuseColor.rgb *= surfaceTone.rgb * ${TONE_LEVEL.toFixed(4)} * mix(0.5, 1.0, surfaceRelief.a);
+                vec2 rimEdge = vec2(0.0);
+                ${clips || plant ? '' : `
+                // Weather: broad stains, streaks down the walls, damp earth at the foot, worn edges.
+                float stain = mistNoise(vTile * 0.013 + 3.7) * 0.6 + mistNoise(vec2(vTile.x * 0.09, vTile.y * 0.017)) * 0.4;
+                diffuseColor.rgb *= 0.8 + stain * 0.4;
+                float damp = smoothstep(34.0, -2.0, vLift + (mistNoise(vTile * 0.06) - 0.5) * 34.0) * (1.0 - vMake.y / 255.0);
+                diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.55, 0.42), damp * (0.45 + surfaceTone.a * 0.4));
+                if (vRim.z <= 0.0 && layer == ${LAYER.gravel} && vLift < mistNoise(vPlace.xz / 9.0) * 6.5 + surfaceTone.a * 3.0 - 2.0) discard;       // heaps peter out
+                if (vRim.z > 0.0) {
+                    // Yards are laid by hand: their edges break up into the ground.
+                    if (vLift < 4.5 && min(vRim.z, vRim.w) > 40.0 && (layer == ${LAYER.dirt} || layer == ${LAYER.gravel} || layer == ${LAYER.cobble} || layer == ${LAYER.turf})) {
+                        float ragged = min(min(vRim.x, vRim.z - vRim.x), min(vRim.y, vRim.w - vRim.y));
+                        if (ragged < mistNoise(vPlace.xz / 17.0) * 20.0 + surfaceTone.a * 9.0 - 5.0) discard;
+                    }
+                    vec2 near = min(vRim.xy, vRim.zw - vRim.xy), side = step(vRim.zw * 0.5, vRim.xy) * 2.0 - 1.0;
+                    float width = min(1.7, 0.2 * min(vRim.z, vRim.w));
+                    rimEdge = clamp(1.0 - near / width, 0.0, 1.0) * side;
+                    float worn = max(abs(rimEdge.x), abs(rimEdge.y)) * smoothstep(0.3, 0.62, surfaceTone.a * 0.6 + mistNoise(vTile * 0.22) * 0.5);
+                    diffuseColor.rgb *= 1.0 + worn * 0.42;
+                }`}
+                ${clips || plant ? '' : `
+                // Damage: soot first, then charred patches that eat their way out with glowing edges.
+                float embers = 0.0;
+                if (vTint.a > 0.12) {
+                    vec2 sootAt = vPlace.xz + vec2(vPlace.y * 0.8, -vPlace.y * 0.6);
+                    float burnt = mistNoise(sootAt * 0.023 + 4.0) * 0.56 + mistNoise(sootAt * 0.075 - 9.0) * 0.28 + mistNoise(sootAt * 0.24) * 0.1 + surfaceTone.a * 0.12 + smoothstep(10.0, 130.0, vLift) * 0.12 - 0.07, front = 1.0 - vTint.a * 0.55;
+                    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.4, 0.31, 0.25), smoothstep(front - 0.2, front, burnt));
+                    float charred = smoothstep(front, front + 0.05, burnt);
+                    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01) + surfaceTone.a * 0.02, charred * 0.94);
+                    embers = smoothstep(0.02, 0.0, abs(burnt - front - 0.03)) * smoothstep(0.3, 0.55, vTint.a) * smoothstep(0.56, 0.82, mistNoise(sootAt * 0.11 + time * 0.3)) * smoothstep(6.0, 22.0, vLift) * (1.0 - smoothstep(0.0, 0.1, vMake.y / 255.0));
+                }`}
+                ${plant ? 'diffuseColor.a = cover;' : ''}`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * surfaceRelief.b;')
-            .replace('#include <metalnessmap_fragment>', `float metalnessFactor = layer == ${LAYER.metal}.0 || layer == ${LAYER.scale}.0 ? 0.55 : 0.0;`)
+            .replace('#include <metalnessmap_fragment>', `float metalnessFactor = ${plant ? '!leafy && ' : ''}layer >= ${LAYER.mail} && layer <= ${LAYER.iron} ? 0.6 : 0.0;`)
+            .replace('#include <normal_fragment_begin>', plant ? '#include <normal_fragment_begin>\nif (leafy) normal = normalize(vNormal);' : '#include <normal_fragment_begin>')
             .replace('#include <normal_fragment_maps>', `
                 {
                     vec3 bump = surfaceRelief.xyz * 2.0 - 1.0; bump.z = sqrt(max(0.05, 1.0 - dot(bump.xy, bump.xy)));
                     vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
-                    vec2 st0 = dFdx(vTile), st1 = dFdy(vTile);
+                    vec2 st0 = tileX, st1 = tileY;
                     vec3 q1perp = cross(q1, normal), q0perp = cross(normal, q0);
                     vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;
                     float det = max(dot(T, T), dot(B, B)), scale = det == 0.0 ? 0.0 : inversesqrt(det);
+                    vec3 flat0 = normal;
                     normal = normalize(T * (bump.x * scale) + B * (bump.y * scale) + normal * bump.z);
+                    if (rimEdge != vec2(0.0)) {
+                        vec2 r0 = dFdx(vRim.xy), r1 = dFdy(vRim.xy);
+                        vec3 S = cross(q1, flat0) * r0.x + cross(flat0, q0) * r1.x, U = cross(q1, flat0) * r0.y + cross(flat0, q0) * r1.y;
+                        normal = normalize(normal + (normalize(S + 1e-6) * rimEdge.x + normalize(U + 1e-6) * rimEdge.y) * 0.75);
+                    }
                 }`)
+            .replace('#include <aomap_fragment>', clips ? occlusionFragment + `
+                float tucked = vMake.w / 255.0;
+                reflectedLight.indirectDiffuse *= tucked; reflectedLight.indirectSpecular *= tucked; reflectedLight.directDiffuse *= mix(0.55, 1.0, tucked); reflectedLight.directSpecular *= tucked;` : plant ? `if (leafy) {
+                    // Light soaks through leaves; the crown shades itself gently.
+                    #if NUM_DIR_LIGHTS > 0
+                        float through = dot(normal, directionalLights[0].direction);
+                        reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.36, 0.34, 0.12) * RECIPROCAL_PI * smoothstep(-0.9, 0.7, through);
+                    #endif
+                    float contact = mix(1.0, contactShade(), 0.55); reflectedLight.indirectDiffuse *= contact; reflectedLight.directDiffuse *= mix(1.0, contact, 0.4); reflectedLight.indirectSpecular *= 0.35; reflectedLight.directSpecular *= 0.4;
+                } else { ${occlusionFragment} }` : occlusionFragment)
             .replace('#include <emissivemap_fragment>', `
                 float glow = vMake.y / 255.0;
-                totalEmissiveRadiance += diffuseColor.rgb * glow * (2.6 + 0.7 * sin(time * 7.0 + vPlace.x * 0.3) * sin(time * 4.3 + vPlace.z * 0.21));`)
+                totalEmissiveRadiance += diffuseColor.rgb * glow * (2.6 + 0.7 * sin(time * 7.0 + vPlace.x * 0.3) * sin(time * 4.3 + vPlace.z * 0.21));
+                ${clips || plant ? '' : 'totalEmissiveRadiance += vec3(1.1, 0.2, 0.02) * embers;'}`)
             .replace('#include <opaque_fragment>', ghost ? 'outgoingLight = mix(outgoingLight, ghostColour, 0.6); diffuseColor.a = 0.62;\n#include <opaque_fragment>' : `
                 outgoingLight = applyVision(outgoingLight, vPlace);
                 #include <opaque_fragment>`);

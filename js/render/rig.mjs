@@ -84,13 +84,33 @@ export function personIdle(hold, t) {
     return out;
 }
 
+// Bend a two-part leg so that its foot reaches a place below the hip. `fore` points
+// the joint forwards (knees), otherwise backwards (hocks).
+export function reach(upper, lower, z, y, fore = true) {
+    const far = min(Math.hypot(z, y), (upper + lower) * 0.9995), line = Math.atan2(-z, -y), angle = (a, b, c) => Math.acos(max(-1, min(1, (a * a + b * b - c * c) / (2 * a * b))));
+    const hip = angle(upper, far, lower), foot = angle(lower, far, upper);
+    return fore ? [line - hip, hip + foot] : [line + hip, -hip - foot];
+}
+
+// Where a foot is in its stride: pushed back along the ground while it carries
+// weight, then lifted and swung forward. [forwards, up]
+export function footfall(t, sweep, duty, lift, lead = 0.46) {
+    t -= Math.floor(t);
+    if (t < duty) return [sweep * (lead - t / duty), 0];
+    const k = (t - duty) / (1 - duty), k2 = k * k, k3 = k2 * k, pull = -sweep * min(1, (1 - duty) / duty) * 0.55;
+    return [sweep * (lead - 1) * (2 * k3 - 3 * k2 + 1) + pull * (k3 - 2 * k2 + k) + sweep * lead * (3 * k2 - 2 * k3) + pull * (k3 - k2), lift * sin(PI * Math.pow(k, 0.8))];
+}
+
+// A jog at `run` 0.3, a sprint at 0.8, a laden walk below 0.1.
+const pace = run => ({ sweep: 21 + run * 11, duty: max(0.34, 0.55 - run * 0.42), lift: 3 + run * 5 });
+export const personStride = run => { const { sweep, duty } = pace(run); return sweep / duty; };
+
 export function personWalk(hold, t, { run = 0.35, lean = 0.1 } = {}) {
-    const a = t * TAU, w = 0.52 + run * 0.4, h = HOLD[hold], free = hold === 'arms' || hold === 'bow' ? 1 : 0.3;
-    const knee = x => max(0, sin(x + 2.3)) * (0.75 + run), out = {
-        hips: [0, sin(a) * 0.1, cos(a) * 0.035, 0, abs(sin(a)) * 1.5 - 1, 0], chest: [lean + run * 0.16, -sin(a) * 0.17, 0], head: [-lean * 0.8 - run * 0.1, sin(a) * 0.08, 0], cape: [0.4 + run * 0.6 + sin(a * 2) * 0.13],
-        legR: [-sin(a) * w, 0, 0.02], legL: [sin(a) * w, 0, -0.02], shinR: [knee(-a)], shinL: [knee(-a + PI)] };
+    const a = t * TAU, { sweep, duty, lift } = pace(run), w = 0.4 + run * 0.5, h = HOLD[hold], free = hold === 'arms' || hold === 'bow' ? 1 : 0.3, rise = -1.3 - run + cos(a * 2 - duty * TAU) * -(0.5 + run);
+    const out = { hips: [0, cos(a - 0.4) * (0.1 + run * 0.12), sin(a - 0.4) * 0.035, 0, rise, 0], chest: [lean + run * 0.2, -cos(a - 0.4) * (0.16 + run * 0.16), 0], head: [-lean * 0.8 - run * 0.14, cos(a - 0.4) * 0.07, 0], cape: [0.4 + run * 0.7 + sin(a * 2) * 0.1] };
+    for (const [side, from] of [['R', 0], ['L', 0.5]]) { const [z, y] = footfall(t + from, sweep, duty, lift), [up, low] = reach(9.5, 11.5, z, y - 21 - rise); out['leg' + side] = [up, 0, side === 'R' ? 0.02 : -0.02]; out['shin' + side] = [low]; }
     for (const name in h) out[name] = [...h[name]];
-    out.armR[0] += sin(a) * w * 0.85 * free; out.armL[0] -= sin(a) * w * 0.85 * free; out.handR[0] -= 0.25 * free * run * 2; out.handL[0] -= 0.25 * free * run * 2;
+    const swing = cos(a - 0.5) * w * free; out.armR[0] += swing; out.armL[0] -= swing; out.handR[0] -= 0.5 * free * run * 2 + max(0, -swing) * 0.4; out.handL[0] -= 0.5 * free * run * 2 + max(0, swing) * 0.4;
     return out;
 }
 
@@ -143,12 +163,12 @@ export const RIDE = { legR: [-1.15, 0, 0.62], shinR: [1.2], legL: [-1.15, 0, -0.
 
 // Proportions: shoulder height, half body length, half width of stance, neck root, head root.
 export const BEASTS = {
-    horse: { h: 31, l: 15, w: 4.6, neck: [0, 34, 14], head: [0, 49, 23], tail: [0, 34, -18], stride: 74 },
-    camel: { h: 38, l: 16, w: 5, neck: [0, 39, 17], head: [0, 59, 31], tail: [0, 42, -20], stride: 78 },
-    boar: { h: 19, l: 13, w: 6, neck: [0, 24, 13], head: [0, 23, 22], tail: [0, 27, -19], stride: 44 },
-    wolf: { h: 25, l: 15, w: 4.4, neck: [0, 29, 14], head: [0, 34, 22], tail: [0, 28, -18], stride: 62 },
-    bear: { h: 23, l: 16, w: 7.6, neck: [0, 32, 16], head: [0, 33, 25], tail: [0, 30, -21], stride: 52 },
-    elephant: { h: 37, l: 22, w: 12, neck: [0, 56, 25], head: [0, 56, 32], tail: [0, 54, -32], stride: 74 }
+    horse: { h: 31, l: 15, w: 4.6, neck: [0, 34, 14], head: [0, 49, 23], tail: [0, 34, -18] },
+    camel: { h: 38, l: 16, w: 5, neck: [0, 39, 17], head: [0, 59, 31], tail: [0, 42, -20] },
+    boar: { h: 19, l: 13, w: 6, neck: [0, 24, 13], head: [0, 23, 22], tail: [0, 27, -19] },
+    wolf: { h: 25, l: 15, w: 4.4, neck: [0, 29, 14], head: [0, 34, 22], tail: [0, 28, -18] },
+    bear: { h: 23, l: 16, w: 7.6, neck: [0, 32, 16], head: [0, 33, 25], tail: [0, 30, -21] },
+    elephant: { h: 37, l: 22, w: 12, neck: [0, 56, 25], head: [0, 56, 32], tail: [0, 54, -32] }
 };
 
 export function beastBones(rig, kind, parent = null, x = 0, y = 0, z = 0, s = 1, k = '') {
@@ -159,14 +179,27 @@ export function beastBones(rig, kind, parent = null, x = 0, y = 0, z = 0, s = 1,
     for (const [side, m] of [['R', -1], ['L', 1]]) for (const [end, n] of [['F', 1], ['B', -1]]) { at('up' + end + side, 'body', m * b.w, b.h, n * b.l); at('low' + end + side, 'up' + end + side, m * b.w, b.h * 0.48, n * b.l); }
 }
 
-// Four-beat walk blending into a bounding gallop.
+// Footfalls of each gait: when every foot lands, how long it stays down and how
+// far it sweeps. Slow teams trot, riders gallop, an elephant always walks.
+export function gaitOf(kind, speed) {
+    const { h } = BEASTS[kind];
+    if (kind === 'elephant') return { sweep: h * 0.8, duty: 0.62, lift: 5, falls: { BL: 0, FL: 0.24, BR: 0.5, FR: 0.74 }, pitch: 0.012, bounce: 0.5, sink: 1.2 };
+    if (speed < 0.6) return { sweep: h * 0.74, duty: 0.5, lift: h * 0.17, falls: { BL: 0, FR: 0.03, BR: 0.5, FL: 0.53 }, pitch: 0.02, bounce: h * 0.03, sink: h * 0.05 };
+    const bear = kind === 'bear';
+    return { sweep: h * (bear ? 0.92 : 0.96), duty: bear ? 0.34 : 0.3, lift: h * 0.26, falls: { BL: 0, BR: 0.1, FL: 0.44, FR: 0.55 }, pitch: bear ? 0.13 : 0.09, bounce: h * 0.055, sink: h * 0.06 };
+}
+export const beastStride = (kind, speed) => { const { sweep, duty } = gaitOf(kind, speed); return sweep / duty; };
+
 export function beastGait(kind, t, speed = 0.5, k = '', phase = 0, s = 1) {
-    const a = (t + phase) * TAU, heavy = kind === 'elephant' || kind === 'bear', g = speed, w = (0.36 + g * 0.42) * (heavy ? 0.8 : 1), out = {};
-    const offset = { FR: 0, BL: PI * (1 - g) + g * 2.9, FL: PI * (1 - g) + g * 0.7, BR: g * 3.6 };
-    for (const key in offset) { const p = a + offset[key], back = key[0] === 'B'; out[k + 'up' + key] = [-sin(p) * w]; out[k + 'low' + key] = [max(0, cos(p)) * (0.5 + g * 0.8) * (back ? 1 : 1)]; }
-    out[k + 'body'] = [sin(a + 0.7) * 0.085 * g, 0, sin(a) * 0.02 * (1 - g), 0, (sin(a * (g > 0.6 ? 1 : 2)) * (0.7 + g * 2.3) - 0.6) * s, 0];
-    out[k + 'neck'] = [sin(a + 1.5) * 0.1 * (0.5 + g) + g * 0.16, 0, 0]; out[k + 'skull'] = [-sin(a + 1.2) * 0.07, 0, 0]; out[k + 'tail'] = [-0.25 - g * 0.75 + sin(a) * 0.1, sin(a) * 0.2, 0];
-    if (kind === 'elephant') Object.assign(out, { [k + 'trunk']: [sin(a) * 0.16], [k + 'trunk2']: [-0.2 + sin(a + 1) * 0.24], [k + 'earR']: [0, 0.3 + sin(a * 2) * 0.2], [k + 'earL']: [0, -0.3 - sin(a * 2) * 0.2] });
+    t += phase; const { h, l } = BEASTS[kind], g = gaitOf(kind, speed), a = t * TAU, gallop = speed >= 0.6 && kind !== 'elephant', out = {};
+    const tip = gallop ? -g.pitch * cos(a - 1.3) : g.pitch * sin(a * 2), rise = (gallop ? cos(a - 5.8) : cos(a * 2 - 1.6)) * g.bounce - g.sink;
+    for (const key in g.falls) {
+        const front = key[0] === 'F', [z, y] = footfall(t - g.falls[key] + 1, g.sweep, g.duty, g.lift, front ? 0.5 : 0.42), hip = h + rise - (front ? l : -l) * sin(tip);
+        const [up, low] = reach(h * 0.52, h * 0.48, z, y - hip, front); out[k + 'up' + key] = [up - tip]; out[k + 'low' + key] = [low];
+    }
+    out[k + 'body'] = [tip, 0, gallop ? 0 : sin(a) * 0.018, 0, rise * s, 0];
+    out[k + 'neck'] = [-tip * 1.1 + (gallop ? 0.16 : 0.04) + sin(a + 1) * 0.04, 0, 0]; out[k + 'skull'] = [tip * 0.5 - (gallop ? 0.1 : 0.02), 0, 0]; out[k + 'tail'] = [gallop ? -0.8 + sin(a) * 0.16 : -0.3 + sin(a * 2) * 0.06, sin(a) * 0.14, 0];
+    if (kind === 'elephant') Object.assign(out, { [k + 'trunk']: [sin(a) * 0.14], [k + 'trunk2']: [-0.2 + sin(a + 1) * 0.2], [k + 'earR']: [0, 0.3 + sin(a * 2) * 0.16], [k + 'earL']: [0, -0.3 - sin(a * 2) * 0.16] });
     return out;
 }
 

@@ -87,12 +87,29 @@ export function yard(f, x0, z0, x1, z1, p, { gap = 60, at = 0.5, kind = p.fence,
 // A worn floor slab that lifts the plot off the grass.
 export function paving(f, x, z, w, d, colour, surface = 'gravel', h = 3) { f.use(colour, surface).box(x, -6, z, w, 6 + h, d); }
 
+// Each people's sign in gold, about two units across at s = 1.
+export function emblem(f, p, x, y, z, s = 1) {
+    return f.at(x, y, z, () => {
+        f.use(p.sign || 0xe8c053, 'metal');
+        const poly = points => { for (let i = 1; i < points.length - 1; i++) f.tri([...points[0], 0], [...points[i], 0], [...points[i + 1], 0]); }, ray = (n, r0, r1, w, from = 0) => { for (let i = 0; i < n; i++) { const a = from + i / n * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); poly([[c * r0 + k * w, k * r0 - c * w], [c * r1, k * r1], [c * r0 - k * w, k * r0 + c * w]]); } };
+        const disc = (cx, cy, r, n = 14) => poly(Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * Math.PI * 2) * r, cy + Math.sin(i / n * Math.PI * 2) * r]));
+        if (p.emblem === 'sun') { disc(0, 0, 0.46); ray(12, 0.56, 1, 0.12); }
+        else if (p.emblem === 'tiger') { for (const m of [0, 1, 2]) poly([[-0.7 + m * 0.5, 0.95], [-0.42 + m * 0.5, 0.8], [-0.2 + m * 0.5, -0.9], [-0.5 + m * 0.5, -0.2]]); }
+        else if (p.emblem === 'moon') { const n = 12; for (let i = 0; i < n; i++) { const at = (t, r, dx) => [Math.cos(t) * r + dx, Math.sin(t) * r], t = k => 0.75 + k / n * 4.78, q = k => 1.12 + k / n * 4.04; poly([at(t(i), 0.95, 0), at(t(i + 1), 0.95, 0), at(q(i + 1), 0.74, 0.3), at(q(i), 0.74, 0.3)]); } ray(4, 0.1, 0.42, 0.1); }
+        else if (p.emblem === 'paw') { poly([[-0.6, -0.5], [0, -0.9], [0.6, -0.5], [0.5, 0], [0, 0.2], [-0.5, 0]]); for (const [cx, cy] of [[-0.74, 0.28], [-0.27, 0.62], [0.27, 0.62], [0.74, 0.28]]) { disc(cx, cy, 0.2, 8); poly([[cx - 0.1, cy + 0.2], [cx + 0.1, cy + 0.2], [cx * 1.1, cy + 0.56]]); } }
+        else { poly([[-0.8, -0.75], [0.8, -0.75], [0.8, -0.45], [-0.8, -0.45]]); for (const [cx, w, h] of [[-0.62, 0.26, 0.6], [0, 0.34, 0.95], [0.62, 0.26, 0.6]]) { poly([[cx - w, -0.38], [cx + w, -0.38], [cx * 1.3, h]]); disc(cx * 1.3, h, 0.13, 8); } }
+    }, { s });
+}
+
+// Cloth hanging in soft folds, with a gold hem and the sign of its people.
 export function banner(f, x, y, z, p, { h = 54, w = 17, ry = 0, pole = true } = {}) {
     return f.at(x, y, z, () => {
-        if (pole) { f.use(p.timber, 'planks').cyl(0, 0, 0, 1.8, h, { seg: 6 }).use(0xe0b84e, 'metal').ball(0, h + 1, 0, 2.8, { seg: 6 }); f.use(p.timber, 'planks').box(w / 2, h - 7, 0, w, 2, 2); }
-        const t = h - 7, b = t - w * 1.9;
-        f.use(p.cloth, 'cloth', { team: 1 }).quad([1, b, 1], [w, b, 2.4], [w, t, 1], [1, t, 1], true).tri([1, b, 1], [w / 2, b - 8, 2], [w, b, 2.4]).tri([1, b, 1], [w, b, 2.4], [w / 2, b - 8, 2]);
-        f.use(0xe8c763, 'cloth').quad([w * 0.3, t - w * 1.1, 2.6], [w * 0.74, t - w * 1.1, 2.8], [w * 0.74, t - w * 0.6, 2.4], [w * 0.3, t - w * 0.6, 2.2], true);
+        if (pole) { f.use(p.timber, 'planks').cyl(0, 0, 0, 1.8, h, { seg: 8 }).use(0xe0b84e, 'metal').lathe(0, h - 1, 0, [[1.9, 0], [2.9, 2], [2.2, 4.4], [0.6, 7], [0, 10]], { seg: 8 }); f.use(p.timber, 'planks').at(w / 2 - 2, h - 5.6, 0, () => f.cyl(0, -w / 2 - 3, 0, 1.2, w + 6, { seg: 7, bottom: true }), { rz: Math.PI / 2 }); }
+        const t = h - 7, b = t - w * 1.9, n = 8, fold = (u, v) => 1.4 + Math.sin(u * 9.4 + 0.6) * (0.35 + v * 1.1), foot = u => b - (1 - Math.abs(u * 2 - 1)) * w * 0.48, spot = (u, v) => [1 + u * (w - 1), t + (foot(u) - t) * v, fold(u, v)];
+        const strip = (v0, v1) => { for (let i = 0; i < n; i++) f.quad(spot(i / n, v1(i / n)), spot((i + 1) / n, v1((i + 1) / n)), spot((i + 1) / n, v0((i + 1) / n)), spot(i / n, v0(i / n)), true); }, hem = 2.6 / (w * 1.9);
+        f.use(p.cloth, 'cloth', { team: 1 }); for (const [c, d] of [[0, 0.33], [0.33, 0.66], [0.66, 1 - hem]]) strip(() => c, () => d);
+        f.use(0xe3b750, 'cloth'); strip(() => 1 - hem, () => 1);
+        emblem(f, p, 1 + (w - 1) / 2, t - w * 0.92, 3.3, w * 0.31);
     }, { ry });
 }
 
@@ -108,13 +125,15 @@ export function torch(f, x, y, z, h = 34) {
     f.use(0x4a3626, 'planks').cyl(x, y, z, 1.8, h, { seg: 5 }).use(0x2c2a2a, 'metal').cyl(x, y + h, z, 3, 5, { r2: 4.4, seg: 6 }).use(0xff8a2c, 'plain', { glow: 1 }).ball(x, y + h + 6, z, 3, { seg: 6 });
 }
 
-export function dummy(f, x, z, p, ry = 0) {                        // a straw training dummy
-    return f.at(x, 0, z, () => {
-        f.use(p.timber, 'planks').cyl(0, -3, 0, 2.2, 44, { seg: 6 }).box(0, 27, 0, 30, 3, 3);
-        f.use(0xcaa456, 'thatch').ball(0, 24, 0, 8, { sy: 1.3, seg: 8 }).ball(0, 41, 0, 5.4, { seg: 7 });
-        f.use(p.cloth, 'cloth', { team: 0.8 }).cyl(0, 15, 0, 8.6, 11, { r2: 8, seg: 8, cap: false });
-        f.use(0x8a5a30, 'planks').at(13, 25, 4, () => f.cyl(0, 0, 0, 7, 2, { seg: 10 }), { rx: Math.PI / 2 });
-    }, { ry });
+// Straw training dummies are sculpted with the figures: scripts/figures/yard.mjs.
+export const dummy = (f, x, z, p, ry = 0) => f.guest('figure:dummy', x, 0, z, { ry });
+
+// A round shield leaning where it was left: domed, rimmed, painted.
+export function roundel(f, x, y, z, p, r = 10, rx = 1.35) {
+    return f.at(x, y, z, () => {
+        f.use(p.cloth, 'planks', { team: 1 }).lathe(0, 0, 0, [[r * 0.93, 0.2], [r * 0.62, 1.7], [r * 0.26, 2.5]], { seg: 20 }).use(0x8c9299, 'metal').lathe(0, 0, 0, [[r * 0.9, -0.8], [r, -0.5], [r, 0.9], [r * 0.9, 1]], { seg: 20 }).lathe(0, 2.2, 0, [[r * 0.3, 0], [r * 0.24, 1.6], [r * 0.1, 2.4], [0, 2.6]], { seg: 12 });
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; f.ball(Math.cos(a) * r * 0.8, 1.1, Math.sin(a) * r * 0.8, r * 0.055, { seg: 5 }); }
+    }, { rx });
 }
 
 export function rack(f, x, z, p, { ry = 0, kind = 'spear' } = {}) {
@@ -127,7 +146,7 @@ export function rack(f, x, z, p, { ry = 0, kind = 'spear' } = {}) {
             f.use(0xc9d0d6, 'metal');
             if (kind === 'axe') f.box(u + 3, 29, 0.5, 7, 8, 1.4, { taper: 0.7 }); else f.beam([u, 47, -1], [u, 56, -2.5], 2, 0.1, 4);
         }
-        f.use(p.cloth, 'cloth', { team: 1 }).at(27, 12, 3, () => f.cyl(0, 0, 0, 10, 2.4, { seg: 12 }), { rx: 1.35 }).use(0xd8b45a, 'metal').ball(27, 13, 6, 2.6, { seg: 6 });
+        roundel(f, 27, 12, 3, p, 10);
     }, { ry });
 }
 
@@ -203,31 +222,13 @@ export function laundry(f, x, z, p, ry = 0) {
 
 export function garden(f, x, z, w, d, crops = [0x5d8236, 0x7a9a3e, 0x8d5a7a]) {
     f.use(0x5a4230, 'dirt').box(x, -3, z, w, 5, d);
-    const rows = Math.max(2, Math.round(d / 13));
-    for (let j = 0; j < rows; j++) for (let i = 0; i < Math.round(w / 11); i++) f.use(crops[j % crops.length], 'leaf', { jitter: 0.16 }).ball(x - w / 2 + 6 + i * 11, 4, z - d / 2 + 7 + j * 13, 4.6, { seg: 6, rings: 3, lump: 0.15 });
+    const rows = Math.max(2, Math.round(d / 13)), n = Math.round(w / 12);
+    for (let j = 0; j < rows; j++) { const v = z - d / 2 + (j + 0.5) * d / rows; f.use(0x6b4f39, 'dirt').at(x, 1.6, v, () => f.cyl(0, -w / 2 + 2, 0, 3, w - 4, { seg: 6, bottom: true }), { rz: Math.PI / 2 }); for (let i = 0; i < n; i++) f.guest('plant:crop-' + crops[j % crops.length].toString(16).padStart(6, '0'), x - w / 2 + (i + 0.5) * w / n, 3, v, { ry: i * 1.7 + j, s: 0.85 + f.random() * 0.35 }); }
 }
 
-export function tree(f, x, z, kind = 'round', s = 1, colour = 0x55793a) {
-    return f.at(x, 0, z, () => {
-        if (kind === 'palm') {
-            f.use(0x8f7350, 'logs').curve([[0, -3, 0], [3, 30, 0], [9, 62, 0]], 4.4, 2.8, 6);
-            for (let k = 0; k < 8; k++) { const a = k * 0.785; f.use(k % 2 ? 0x55803a : 0x6f9444, 'leaf'); const c = Math.cos(a), n = Math.sin(a), m = [9 + c * 17, 70, n * 17], e = [9 + c * 33, 56, n * 33];
-                f.quad([9, 62, 0], [m[0] - n * 5, 68, m[2] + c * 5], e, [m[0] + n * 5, 68, m[2] - c * 5], true); }
-            f.use(0xa8622a, 'plain').ball(6, 58, 3, 3.4, { seg: 6 }).ball(12, 58, -3, 3.4, { seg: 6 });
-        } else if (kind === 'cypress') {
-            f.use(0x4c3a2b, 'logs').cyl(0, -3, 0, 2.4, 12, { seg: 6 }).use(colour, 'leaf').lathe(0, 6, 0, [[3, 0], [9, 12], [7.5, 34], [3.4, 54], [0, 66]], { seg: 8 });
-        } else if (kind === 'dead') {
-            f.use(0x3d3632, 'logs').curve([[0, -3, 0], [2, 20, 1], [-2, 40, 0]], 4, 2.4, 6);
-            for (let k = 0; k < 6; k++) { const a = k * 1.1, y = 24 + k * 4; f.curve([[0, y, 0], [Math.cos(a) * 12, y + 12, Math.sin(a) * 12], [Math.cos(a + 0.3) * 20, y + 17, Math.sin(a + 0.3) * 20]], 1.8, 0.5, 4); }
-        } else if (kind === 'plum') {
-            f.use(0x4a372c, 'logs').curve([[0, -3, 0], [5, 17, 2], [0, 32, 0]], 3.6, 2, 6);
-            for (let k = 0; k < 7; k++) f.use([0xe8a5b4, 0xf0c2c8, 0xd98aa0][k % 3], 'leaf').ball(Math.cos(k * 2.4) * 13, 36 + k * 3, Math.sin(k * 2.4) * 13, 9, { sy: 0.7, seg: 6, rings: 4, lump: 0.15 });
-        } else {
-            f.use(0x5d4632, 'logs').cyl(0, -3, 0, 3.4, 26, { r2: 2.4, seg: 6 });
-            for (let k = 0; k < 5; k++) f.use(colour, 'leaf', { jitter: 0.14 }).ball(Math.cos(k * 2.4) * (k ? 10 : 0), 32 + k * 4, Math.sin(k * 2.4) * (k ? 10 : 0), 13 - k, { seg: 7, rings: 5, lump: 0.14 });
-        }
-    }, { s });
-}
+// Garden trees are the same plants that grow outside: nature.mjs.
+const GARDEN = { palm: ['palm', 0.62], cypress: ['cypress', 0.74], plum: ['cherry', 0.6], round: ['oak', 0.56], dead: ['dead', 0.42] };
+export const tree = (f, x, z, kind = 'round', s = 1) => f.guest('plant:' + GARDEN[kind][0], x, 0, z, { ry: x * 0.7 + z, s: GARDEN[kind][1] * s });
 
 export function crane(f, x, z, p, ry = 0, h = 92) {
     return f.at(x, 0, z, () => {
@@ -258,18 +259,8 @@ export function tent(f, x, z, p, s = 1, ry = 0) {
 }
 
 // Grazing animals for pens, a few dozen triangles each.
-export function beast(f, x, z, kind, ry = 0, s = 1) {
-    return f.at(x, 0, z, () => {
-        const legs = (h, l, w, r, c) => { for (const a of [-1, 1]) for (const b of [-1, 1]) f.use(c, 'fur').beam([a * l, h, b * w], [a * l * 1.04, 0, b * w], r, r * 0.7, 5); };
-        if (kind === 'horse') { legs(19, 12, 4, 2.6, 0x4f3424); f.use(0x7a4e31, 'fur').ball(0, 25, 0, 9, { sx: 1.9, sy: 0.95, seg: 9 }).beam([13, 28, 0], [22, 43, 0], 5, 3.4, 7).beam([20, 44, 0], [31, 38, 0], 3.6, 2.3, 6); f.use(0x2d211a, 'fur').beam([12, 33, 0], [20, 47, 0], 2.2, 1.6, 4).beam([-17, 27, 0], [-22, 8, 0], 2.4, 1, 5); }
-        if (kind === 'camel') { legs(25, 13, 4.5, 2.6, 0xa07a4c); f.use(0xc39a62, 'fur').ball(0, 31, 0, 10, { sx: 1.8, sy: 0.9, seg: 9 }).ball(0, 41, 0, 7.5, { sy: 1.2, seg: 7 }).curve([[15, 31, 0], [24, 30, 0], [28, 47, 0]], 4.4, 3, 7).beam([26, 49, 0], [38, 46, 0], 3.7, 2.3, 6); }
-        if (kind === 'boar') { legs(10, 9, 4, 2.5, 0x2e2520); f.use(0x4e3d33, 'fur').ball(0, 16, 0, 10, { sx: 1.55, sy: 0.95, seg: 9 }).beam([9, 16, 0], [25, 11, 0], 7.5, 3.6, 7).use(0xeee4cc, 'plain').beam([21, 10, 3], [24, 16, 5], 1, 0.3, 4).beam([21, 10, -3], [24, 16, -5], 1, 0.3, 4); }
-        if (kind === 'wolf') { legs(17, 11, 3.6, 2.1, 0x2b2d34); f.use(0x4b4f5a, 'fur').ball(0, 21, 0, 7.6, { sx: 1.9, seg: 9 }).ball(10, 23, 0, 8, { seg: 8 }).beam([14, 27, 0], [28, 27, 0], 5.6, 2, 7).beam([-13, 22, 0], [-27, 15, 0], 3.2, 1, 5).cone(17, 31, 2.8, 1.8, 6, { seg: 4 }).cone(17, 31, -2.8, 1.8, 6, { seg: 4 }); }
-        if (kind === 'bear') { legs(14, 11, 6, 4, 0x3a281c); f.use(0x5a3d28, 'fur').ball(0, 21, 0, 12.5, { sx: 1.45, sy: 0.95, seg: 9 }).ball(16, 24, 0, 8, { seg: 8 }).beam([18, 23, 0], [29, 20, 0], 4.6, 2.8, 6).ball(16, 31, 5, 2.4, { seg: 5 }).ball(16, 31, -5, 2.4, { seg: 5 }); }
-        if (kind === 'sheep') { legs(8, 5, 2.6, 1.2, 0x3a322c); f.use(0xe8e0d0, 'fur').ball(0, 12, 0, 7, { sx: 1.35, seg: 8, lump: 0.08 }).use(0x3f362f, 'fur').ball(10, 14, 0, 3.2, { sx: 1.3, seg: 6 }); }
-        if (kind === 'hen') f.use(0xe9dcc0, 'plain').ball(0, 4.6, 0, 3, { sx: 1.3, seg: 6 }).beam([2, 5, 0], [4.6, 9, 0], 1.5, 1.1, 5).use(0xc43a2c, 'plain').box(5, 9.4, 0, 2, 2, 0.8).use(0xd98c2c, 'plain').beam([5.6, 8.6, 0], [7.6, 8.2, 0], 0.7, 0.1, 4);
-    }, { ry, s });
-}
+// Animals that live in the yard, drawn with the figures. They face +x at ry = 0.
+export const beast = (f, x, z, kind, ry = 0, s = 1) => f.guest(`figure:${['sheep', 'hen'].includes(kind) ? kind : 'mount'}`, x, 0, z, { ry: ry + Math.PI / 2, s: kind === 'horse' ? s : s * 0.74 });
 
 export function campfire(f, x, z, r = 12, pot = false) {
     f.at(x, 0, z, () => {
@@ -278,17 +269,6 @@ export function campfire(f, x, z, r = 12, pot = false) {
         f.use(0xff7a22, 'plain', { glow: 1 }).ball(0, 4, 0, r * 0.4, { sy: 0.6, seg: 6 });
         if (pot) { f.use(0x5c4229, 'planks').bar([-16, 0, 0], [0, 36, 0], 2).bar([16, 0, 0], [0, 36, 0], 2).use(0x2b2a2a, 'metal').ball(0, 16, 0, 6.5, { seg: 8, sy: 0.8 }).beam([0, 20, 0], [0, 35, 0], 0.5, 0.5, 4); }
     });
-}
-
-// Half-built engine on trestles: the heart of every workshop.
-export function engineFrame(f, x, z, p, ry = 0) {
-    return f.at(x, 0, z, () => {
-        f.use(p.timber, 'planks').box(0, 8, 13, 74, 6, 6).box(0, 8, -13, 74, 6, 6).box(-30, 8, 0, 6, 6, 32).box(30, 8, 0, 6, 6, 32);
-        for (const s of [-1, 1]) f.bar([-18, 12, s * 13], [2, 56, s * 13], 5).bar([22, 12, s * 13], [2, 56, s * 13], 5);
-        f.box(2, 52, 0, 6, 6, 34).use(0x9c7443, 'planks').bar([-34, 18, 0], [42, 78, 0], 5.4);
-        wheel(f, -30, 11, 19, 12); wheel(f, 30, 11, 19, 12);
-        f.use(0xb99a66, 'cloth').cyl(2, 50, -8, 5, 16, { seg: 7 });
-    }, { ry });
 }
 
 export function boatHull(f, x, y, z, L, B, H, colour, { ry = 0, ribs = false, prow = 0.4, stern = 0.2, bone = 0 } = {}) {

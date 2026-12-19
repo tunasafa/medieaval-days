@@ -1,26 +1,27 @@
+import { waterMaterial } from './water.mjs';
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { LAYER } from './surfaces.mjs';
-import { shared, visionPars, attachShared } from './shading.mjs';
+import { GROUND_LAYER, groundScale, TONE_LEVEL } from './surfaces.mjs';
+import { shared, visionPars, occlusionPars, occlusionFragment, attachShared } from './shading.mjs';
 import { coverModel, natureModel, plantHeight } from './nature.mjs';
 
 const CHUNK = 512;
 const srgb = hex => new THREE.Color(hex);
 
-// How each climate paints the land. Two base covers alternate in broad patches.
-// Cliffs, paths, shores, woodland floor and high ground replace them.
+// How each climate paints the land. Three covers share the open ground in broad
+// patches. Cliffs, paths, shores, woodland floor and high ground replace them.
 const LAND = {
-    temperate: { a: ['grass', 0x6f8446], b: ['meadow', 0x97935c], path: ['dirt', 0xa4845a], rock: ['rock', 0x8d8778, 0x77705f], shore: ['gravel', 0xb7a47c], peak: ['meadow', 0x98935f, 250], wood: ['litter', 0x5d5a32],
-        bed: 0x5f7a5c, cover: [['tuft', 2.2], ['flower', 0.5], ['pebble', 0.25]], bank: 'reed', wild: ['oak', 'pine', 'oak2'] },
-    canyon: { a: ['dirt', 0xc98a5c], b: ['gravel', 0xb8714a], path: ['sand', 0xdcae80], rock: ['rock', 0xbc6a44, 0xd99468], shore: ['meadow', 0x8c9450], peak: ['dirt', 0xd09a68, 190], wood: ['litter', 0x9a7a44],
-        bed: 0x8a6a4c, cover: [['tuft', 0.7], ['pebble', 0.8], ['cactus', 0.05]], bank: 'reed', wild: ['acacia', 'dead'] },
-    alpine: { a: ['meadow', 0x8e9a78], b: ['snow', 0xe9eff4], path: ['dirt', 0x9c8c74], rock: ['rock', 0x9a9c9e, 0x83868a], shore: ['gravel', 0xa5a69e], peak: ['snow', 0xf4f8fc, 150], wood: ['litter', 0x5f5f48],
+    temperate: { a: ['grass', 0x71873c], b: ['meadow', 0x8e8c4c], c: ['lush', 0x55742f], path: ['path', 0xa58c66], rock: ['rock', 0x8f8a7c, 0x746e60], shore: ['gravel', 0xa89a7c], peak: ['heath', 0x8a8458, 250], wood: ['litter', 0x6b5c3c],
+        bed: 0x5f7a5c, cover: [['tuft', 1.9], ['straw', 0.3], ['flower', 0.4], ['fern', 0.14], ['pebble', 0.2]], bank: 'reed', wild: ['oak', 'pine', 'oak2'] },
+    canyon: { a: ['dirt', 0xc48a5e], b: ['sand', 0xd09464], c: ['meadow', 0xa48c50], path: ['path', 0xcfa27a], rock: ['cliff', 0xbe6c44, 0xd8905e], shore: ['meadow', 0x86904c], peak: ['dirt', 0xd09a68, 190], wood: ['heath', 0x9a8448],
+        bed: 0x8a6a4c, cover: [['tuft', 0.7], ['pebble', 0.6], ['cactus', 0.045], ['pear', 0.05], ['barrel', 0.03]], bank: 'reed', wild: ['acacia', 'dead'] },
+    alpine: { a: ['thaw', 0xc3cbc4], b: ['snow', 0xe9eff6], c: ['meadow', 0x8c9870], path: ['path', 0x94836c], rock: ['rock', 0x9a9c9e, 0x7c8086], shore: ['gravel', 0x9b9e9a], peak: ['snow', 0xf2f7fd, 150], wood: ['litter', 0x6a6450],
         bed: 0x647a80, cover: [['tuft', 0.9], ['pebble', 0.6]], bank: 'pebble', wild: ['snowpine', 'snowpine2'] },
-    coast: { a: ['grass', 0x6a9048], b: ['meadow', 0x8f9f56], path: ['sand', 0xcdb183], rock: ['rock', 0x988e78, 0x7c735f], shore: ['sand', 0xecd9a6], peak: ['grass', 0x587f3c, 160], wood: ['litter', 0x54602f],
-        bed: 0xc9b98a, cover: [['tuft', 2], ['flower', 0.8], ['pebble', 0.2]], bank: 'pebble', wild: ['palm', 'oak'] },
-    desert: { a: ['sand', 0xe6c286], b: ['sand', 0xd8a969], path: ['dirt', 0xbf9a6a], rock: ['rock', 0xb58456, 0xcf9f6c], shore: ['grass', 0x7f9444], peak: ['sand', 0xefcf96, 150], wood: ['meadow', 0xb09a54],
-        bed: 0xa8935f, cover: [['tuft', 0.35], ['pebble', 0.3], ['cactus', 0.06]], bank: 'reed', wild: ['dead', 'acacia'] },
-    moor: { a: ['grass', 0x59653a], b: ['meadow', 0x7c6a52], path: ['dirt', 0x7d6a50], rock: ['rock', 0x73777a, 0x5c6064], shore: ['litter', 0x6c6040], peak: ['meadow', 0x75666f, 120], wood: ['litter', 0x443f29],
-        bed: 0x4c4c34, cover: [['tuft', 1.9], ['flower', 0.7], ['pebble', 0.35]], bank: 'reed', wild: ['pine', 'dead'] }
+    coast: { a: ['lush', 0x5c7c38], b: ['grass', 0x7c9148], c: ['meadow', 0x979654], path: ['path', 0xc8ae84], rock: ['rock', 0x988e78, 0x7c735f], shore: ['beach', 0xead6a4], peak: ['lush', 0x53703a, 160], wood: ['litter', 0x645a34],
+        bed: 0xc9b98a, cover: [['tuft', 1.9], ['fern', 0.2], ['flower', 0.55], ['pebble', 0.15]], bank: 'pebble', wild: ['palm', 'oak'] },
+    desert: { a: ['sand', 0xe2bd82], b: ['beach', 0xd8aa6c], c: ['dirt', 0xcda068], path: ['path', 0xc4a074], rock: ['cliff', 0xb98a5c, 0xd2a474], shore: ['meadow', 0x7f9444], peak: ['sand', 0xefcf96, 150], wood: ['heath', 0xa8964e],
+        bed: 0xa8935f, cover: [['tuft', 0.35], ['pebble', 0.28], ['cactus', 0.05], ['pear', 0.04], ['barrel', 0.04]], bank: 'reed', wild: ['dead', 'acacia'] },
+    moor: { a: ['heath', 0x656a3c], b: ['grass', 0x5c6638], c: ['meadow', 0x7c6a50], path: ['path', 0x76654e], rock: ['rock', 0x73777a, 0x595d62], shore: ['litter', 0x5f563c], peak: ['heath', 0x75666f, 120], wood: ['litter', 0x4b432e],
+        bed: 0x4c4c34, cover: [['tuft', 1.3], ['straw', 0.7], ['fern', 0.25], ['flower', 0.5], ['pebble', 0.3]], bank: 'reed', wild: ['pine', 'dead'] }
 };
 
 // Sun, sky and water for each climate.
@@ -54,9 +55,10 @@ export class Landscape {
         this.makeGround();
         this.makeWater();
         this.covers = new Map();
+        this.distant = new Map();               // lighter trees for wide views
         const kinds = new Set([...this.look.cover.map(([kind]) => kind), this.look.bank, 'rock']);
         for (const kind of kinds) this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 9000));
-        for (const kind of this.look.wild) this.covers.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate), 1400, true));
+        for (const kind of this.look.wild) { this.covers.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate), 1400, true)); this.distant.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate, true), 1400, true)); }
     }
 
     coverBatch(geometry, capacity, shadows = false) {
@@ -86,7 +88,7 @@ export class Landscape {
     }
 
     encode({ i0, i1, j0, j1 }) {
-        const { nodes, cell } = Terrain, { height, shore, roadDistance, blocked } = this.ground, half = this.half, cells = nodes - 1;
+        const { nodes, cell } = Terrain, { height, shore, roadDistance } = this.ground, half = this.half, cells = nodes - 1;
         for (let j = Math.max(0, j0 - 1); j <= Math.min(cells, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(cells, i1 + 1); i++) {
             const k = j * nodes + i, o = k * 4;
             const left = height[k - (i > 0 ? 1 : 0)], right = height[k + (i < cells ? 1 : 0)], up = height[k - (j > 0 ? nodes : 0)], down = height[k + (j < cells ? nodes : 0)];
@@ -96,14 +98,14 @@ export class Landscape {
             this.landPixels[o + 3] = half((down - up) / (2 * cell));
             this.coverPixels[o] = Math.min(255, roadDistance[k]);
             this.coverPixels[o + 1] = Terrain.forest(i * cell, j * cell) * 255;
-            this.coverPixels[o + 2] = i < cells && j < cells && blocked[j * cells + i] ? 255 : 0;
+            this.coverPixels[o + 2] = this.drift(i * cell, j * cell) * 255;
         }
         this.landTexture.needsUpdate = this.coverTexture.needsUpdate = true;
     }
 
     // Bare, trodden earth around every plot.
     wear(building) {
-        const { nodes, cell } = Terrain, reach = 70;
+        const { nodes, cell } = Terrain, reach = 96;
         for (let j = Math.max(0, Math.floor((building.y - reach) / cell)); j <= Math.min(nodes - 1, (building.y + building.height + reach) / cell); j++) {
             for (let i = Math.max(0, Math.floor((building.x - reach) / cell)); i <= Math.min(nodes - 1, (building.x + building.width + reach) / cell); i++) {
                 const dx = Math.max(building.x - i * cell, 0, i * cell - building.x - building.width), dy = Math.max(building.y - j * cell, 0, j * cell - building.y - building.height);
@@ -134,9 +136,9 @@ export class Landscape {
     makeGround() {
         const { look } = this, uniforms = { landMap: { value: this.landTexture }, coverMap: { value: this.coverTexture },
             peakLine: { value: look.peak[2] }, rockBand: { value: srgb(look.rock[2]) }, bedColour: { value: srgb(look.bed) }, sunken: { value: this.ground.sea ? 1 : 0 } };
-        const names = ['a', 'b', 'path', 'rock', 'shore', 'peak', 'wood'];
+        const names = ['a', 'b', 'c', 'path', 'rock', 'shore', 'peak', 'wood'];
         for (const name of names) {
-            uniforms[name + 'Layer'] = { value: LAYER[look[name][0]] };
+            uniforms[name + 'Layer'] = { value: GROUND_LAYER[look[name][0]] };
             uniforms[name + 'Tint'] = { value: srgb(look[name][1]) };
         }
         const deform = shader => {
@@ -155,19 +157,29 @@ export class Landscape {
             shader.fragmentShader = `
                 precision highp sampler2DArray;
                 varying vec3 vPlace;
-                uniform sampler2DArray toneMap, reliefMap;
-                uniform float layerScale[${shared.layerScale.value.length}];
+                uniform sampler2DArray groundTones, groundReliefs;
+                uniform float groundScale[${groundScale.length}];
                 uniform float peakLine, sunken; uniform vec3 rockBand, bedColour;
                 ${names.map(n => `uniform int ${n}Layer; uniform vec3 ${n}Tint;`).join(' ')}
-                ${landPars}${visionPars}
+                ${landPars}${visionPars}${occlusionPars}
                 vec3 groundTone; vec4 groundRelief; float groundHeight; vec3 groundNormal;
-                void cover(int layer, vec3 tint, vec2 uv, float weight) {
+                // Two looks at the same picture, slid apart by slow noise, hide the repeat.
+                void look(int layer, vec2 at, out vec4 tone, out vec4 relief) {
+                    vec2 uv = at * groundScale[layer], dx = dFdx(uv), dy = dFdy(uv);
+                    float slide = mistNoise(at / 290.0 + float(layer) * 7.3) * 7.0, i = floor(slide), f = fract(slide);
+                    vec2 one = sin(vec2(3.0, 7.0) * i), two = sin(vec2(3.0, 7.0) * (i + 1.0));
+                    vec4 a = textureGrad(groundTones, vec3(uv + one, float(layer)), dx, dy), b = textureGrad(groundTones, vec3(uv + two, float(layer)), dx, dy);
+                    float w = smoothstep(0.2, 0.8, f + (b.a - a.a) * 0.35);
+                    tone = mix(a, b, w);
+                    relief = mix(textureGrad(groundReliefs, vec3(uv + one, float(layer)), dx, dy), textureGrad(groundReliefs, vec3(uv + two, float(layer)), dx, dy), w);
+                }
+                // Covers meet where the taller grain wins: gravel through grass, not a soft fade.
+                void cover(int layer, vec3 tint, vec2 at, float weight) {
                     if (weight < 0.004) return;
-                    vec4 tone = texture(toneMap, vec3(uv * layerScale[layer], float(layer)));
-                    vec4 relief = texture(reliefMap, vec3(uv * layerScale[layer], float(layer)));
-                    float w = clamp((weight * 2.0 - 1.0 + (tone.a - groundHeight) * 0.9 * (1.0 - abs(weight * 2.0 - 1.0))) * 1.4 + 0.5 * step(1.0, weight) , 0.0, 1.0);
-                    w = smoothstep(0.0, 1.0, mix(weight, w, 0.7));
-                    groundTone = mix(groundTone, tint * tone.rgb * 2.0 * mix(0.72, 1.0, relief.a), w);
+                    vec4 tone, relief;
+                    look(layer, at, tone, relief);
+                    float w = weight >= 1.0 ? 1.0 : smoothstep(0.0, 1.0, clamp((weight * 2.0 - 1.0) * 1.35 + (tone.a - groundHeight) * 1.1 * (1.0 - abs(weight * 2.0 - 1.0)) + 0.5, 0.0, 1.0));
+                    groundTone = mix(groundTone, tint * tone.rgb * ${TONE_LEVEL.toFixed(4)} * mix(0.55, 1.0, relief.a), w);
                     groundRelief = mix(groundRelief, relief, w);
                     groundHeight = mix(groundHeight, tone.a, w);
                 }
@@ -177,31 +189,48 @@ export class Landscape {
                 vec4 land = texture2D(landMap, landUv), mask = texture2D(coverMap, landUv);
                 vec3 N = normalize(vec3(-land.b, 1.0, -land.a));
                 float slope = length(land.ba), shoreline = land.g;
-                float broad = mistNoise(at / 620.0) * 0.6 + mistNoise(at / 210.0 + 3.1) * 0.28 + mistNoise(at / 61.0) * 0.12;
-                float fine = mistNoise(at / 38.0) - 0.5;
+                float broad = mask.b;                                      // the same drifts the plants follow, see drift()
+                float fine = mistNoise(at / 38.0) - 0.5, speck = mistNoise(at / 11.0) - 0.5, third = mistNoise(at / 840.0 + 17.0) * 0.6 + mistNoise(at / 240.0 + 5.0) * 0.4;
                 groundTone = vec3(0.0); groundRelief = vec4(0.5, 0.5, 0.95, 1.0); groundHeight = 0.0;
-                {
-                    // A second, rotated scale hides the repeat.
-                    vec2 turned = mat2(0.8, 0.6, -0.6, 0.8) * at * 0.37;
-                    cover(aLayer, aTint, at, 1.0);
-                    vec3 wide = texture(toneMap, vec3(turned * layerScale[aLayer], float(aLayer))).rgb * 2.0;
-                    groundTone *= mix(vec3(1.0), wide, 0.55);
-                }
-                cover(bLayer, bTint, at * 0.94 + 37.0, smoothstep(0.44, 0.64, broad + fine * 0.1));
-                groundTone *= 0.8 + broad * 0.42;
-                cover(woodLayer, woodTint, at, smoothstep(0.62, 0.92, mask.g + fine * 0.2) * 0.85);
+                cover(aLayer, aTint, at, 1.0);
+                cover(cLayer, cTint, at * 1.06 + 91.0, smoothstep(0.52, 0.72, third + fine * 0.12) * 0.92);
+                cover(bLayer, bTint, at * 0.94 + 37.0, smoothstep(0.46, 0.66, broad + fine * 0.14));
+                // Hollows stay green and dark, crowns dry out.
+                groundTone *= 0.78 + broad * 0.46;
+                groundTone *= mix(vec3(1.0), vec3(1.1, 1.02, 0.84), smoothstep(0.45, 0.8, mistNoise(at / 1300.0 + 31.0)));
+                cover(woodLayer, woodTint, at, smoothstep(0.58, 0.9, mask.g + fine * 0.24) * 0.9);
                 cover(peakLayer, peakTint, at, smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)));
                 cover(shoreLayer, shoreTint, at, 1.0 - smoothstep(26.0, 92.0, shoreline + fine * 44.0));
-                cover(pathLayer, pathTint * 0.96, at, max(1.0 - smoothstep(34.0, 78.0, mask.r * 255.0 + fine * 34.0), smoothstep(0.35, 0.95, mask.a + fine * 0.35) * 0.9));
+                {
+                    // Roads: two wheel ruts, a grassy crown between them, ragged verges.
+                    float road = mask.r * 255.0 + fine * 30.0 + speck * 12.0;
+                    float trodden = smoothstep(0.3, 0.86, mask.a * 1.12 + fine * 0.3 + (mistNoise(at / 74.0 + 5.0) - 0.5) * 0.75) * 0.96, way = 1.0 - smoothstep(40.0, 84.0, road);
+                    float crown = (1.0 - smoothstep(4.0, 15.0, road)) * smoothstep(0.35, 0.65, mistNoise(at / 90.0 + 8.0)) * (1.0 - trodden);
+                    vec3 before = groundTone;
+                    float bare = max(way * (1.0 - crown * 0.75), trodden);
+                    cover(pathLayer, pathTint, at, bare);
+                    // Feet press the stones flat: worn ground is calmer than a river bed.
+                    float worn = smoothstep(0.35, 0.9, bare) * (0.42 + 0.3 * mistNoise(at / 57.0 + 2.0));
+                    groundTone = mix(groundTone, pathTint * (0.78 + 0.3 * mistNoise(at / 31.0) + 0.12 * speck), worn);
+                    groundRelief.xy = mix(groundRelief.xy, vec2(0.5), worn * 0.8);
+                    // The odd survivor of the turf that was here
+                    groundTone = mix(groundTone, before, trodden * smoothstep(0.66, 0.86, mistNoise(at / 58.0 + 61.0) * 0.7 + mistNoise(at / 9.0 + 7.0) * 0.36 * smoothstep(0.45, 0.7, mistNoise(at / 58.0 + 61.0))) * 0.42);
+                    float rut = exp(-pow((road - 24.0) / 7.5, 2.0)) * way * (1.0 - trodden) * (0.55 + 0.45 * mistNoise(at / 46.0));
+                    groundTone *= 1.0 - rut * 0.34;
+                    groundTone *= 1.0 + (exp(-pow((road - 37.0) / 7.0, 2.0)) * 0.12) * way;
+                    groundRelief.b -= rut * 0.12;
+                    groundTone *= 1.0 - trodden * 0.1 * (0.5 + broad);
+                }
                 float steep = smoothstep(0.46, 0.8, slope + fine * 0.16);
                 if (steep > 0.004) {
                     vec3 side = pow(abs(N), vec3(3.0)); side /= side.x + side.y + side.z;
-                    float lay = float(rockLayer), k = layerScale[rockLayer];
-                    vec2 across = vec2(at.x, vPlace.y * 1.25) * k, along = vec2(at.y, vPlace.y * 1.25) * k;
-                    vec4 tone = texture(toneMap, vec3(along, lay)) * side.x + texture(toneMap, vec3(at * k, lay)) * side.y + texture(toneMap, vec3(across, lay)) * side.z;
-                    vec4 relief = texture(reliefMap, vec3(along, lay)) * side.x + texture(reliefMap, vec3(at * k, lay)) * side.y + texture(reliefMap, vec3(across, lay)) * side.z;
+                    float lay = float(rockLayer), k = groundScale[rockLayer];
+                    vec2 across = vec2(at.x, vPlace.y * 1.15) * k, along = vec2(at.y, vPlace.y * 1.15) * k;
+                    vec4 tone = texture(groundTones, vec3(along, lay)) * side.x + texture(groundTones, vec3(at * k, lay)) * side.y + texture(groundTones, vec3(across, lay)) * side.z;
+                    vec4 relief = texture(groundReliefs, vec3(along, lay)) * side.x + texture(groundReliefs, vec3(at * k, lay)) * side.y + texture(groundReliefs, vec3(across, lay)) * side.z;
                     float band = mistNoise(vec2(vPlace.y / 19.0 + broad * 2.2, 3.0)) * 0.7 + mistNoise(vec2(vPlace.y / 6.0, broad * 3.0)) * 0.3;
-                    vec3 stone = mix(rockTint, rockBand, smoothstep(0.3, 0.7, band)) * tone.rgb * 2.0 * mix(0.6, 1.0, relief.a);
+                    vec3 stone = mix(rockTint, rockBand, smoothstep(0.3, 0.7, band)) * tone.rgb * ${TONE_LEVEL.toFixed(4)} * mix(0.45, 1.0, relief.a);
+                    steep = smoothstep(0.0, 1.0, clamp(steep * 1.5 - 0.5 + (tone.a - 0.4) * (1.0 - steep) * 1.5 + 0.25 * steep, 0.0, 1.0));
                     groundTone = mix(groundTone, stone, steep);
                     groundRelief = mix(groundRelief, relief, steep);
                 }
@@ -212,10 +241,11 @@ export class Landscape {
                     float caustic = pow(1.0 - abs(mistNoise(at / 24.0 + time * 0.35) + mistNoise(at / 17.0 - time * 0.28) - 1.0), 7.0);
                     groundTone = mix(groundTone, bedColour * (0.75 + fine * 0.5), 0.6) * (1.0 + caustic * 0.9 * smoothstep(-46.0, -4.0, vPlace.y));
                 }
-                groundNormal = normalize(N + vec3(groundRelief.x * 2.0 - 1.0, 0.0, -(groundRelief.y * 2.0 - 1.0)) * mix(0.62, 0.95, steep));
+                groundNormal = normalize(N + vec3(groundRelief.x * 2.0 - 1.0, 0.0, -(groundRelief.y * 2.0 - 1.0)) * mix(0.95, 1.35, steep));
                 diffuseColor.rgb = groundTone;`)
                 .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(groundRelief.b, 0.35, wet * 0.7);')
                 .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(groundNormal, 0.0)).xyz);')
+                .replace('#include <aomap_fragment>', occlusionFragment)
                 .replace('#include <opaque_fragment>', 'outgoingLight = applyVision(outgoingLight, vPlace);\n#include <opaque_fragment>');
         };
         const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
@@ -228,62 +258,12 @@ export class Landscape {
 
     makeWater() {
         const { weather } = this;
-        const uniforms = { landMap: { value: this.landTexture }, coverMap: { value: this.coverTexture },
+        const uniforms = { landMap: { value: this.landTexture },
             shallow: { value: srgb(weather.shallow) }, deep: { value: srgb(weather.deep) }, sky: { value: srgb(weather.horizon) }, zenith: { value: srgb(weather.zenith) },
             sunColour: { value: srgb(weather.sun) }, sunDirection: { value: new THREE.Vector3(0, 1, 0) }, viewDirection: { value: new THREE.Vector3(0, 1, 0) },
-            flow: { value: new THREE.Vector2(this.ground.sea ? 0.2 : 0.9, this.ground.sea ? 0.1 : 0.5) }, swell: { value: this.ground.sea ? 1 : 0.45 } };
+            swell: { value: this.ground.sea ? 1 : 0.4 } };
         this.waterUniforms = uniforms;
-        Object.assign(uniforms, Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade'].map(name => [name, shared[name]])));
-        const material = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
-            vertexShader: `attribute vec2 corner; varying vec3 vPlace; uniform float time, swell;
-                void main() { vec3 p = position; p.xz += corner;
-                    p.y = 0.4 + sin(p.x * 0.021 + time * 1.1) * sin(p.z * 0.017 - time * 0.8) * 1.6 * swell;
-                    vPlace = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-            fragmentShader: `varying vec3 vPlace; uniform vec3 shallow, deep, sky, zenith, sunColour, sunDirection, viewDirection; uniform vec2 flow; uniform float swell;
-                ${landPars}${visionPars}
-                // Each octave is turned a different way so the noise lattice never lines up.
-                vec2 ripple(vec2 p, float s, float turn) {
-                    float co = cos(turn), si = sin(turn), e = 0.6;
-                    mat2 spin = mat2(co, -si, si, co);
-                    p = spin * p;
-                    float a = mistNoise(p), b = mistNoise(p + vec2(e, 0.0)), c = mistNoise(p + vec2(0.0, e));
-                    return vec2(a - b, a - c) * s * spin;
-                }
-                void main() {
-                    vec2 at = vPlace.xz;
-                    vec4 land = texture2D(landMap, (at / ${Terrain.cell}.0 + 0.5) / ${Terrain.nodes}.0);
-                    float depth = vPlace.y - land.r, shoreline = -land.g;
-                    if (depth < -0.5) discard;
-                    vec2 drift = flow * time * 26.0;
-                    vec2 bend = ripple((at - drift) / 46.0, 0.55, 0.5) + ripple((at - drift * 1.6) / 19.0 + 11.0, 0.5, 1.9) + ripple((at + drift.yx * 0.5) / 130.0, 0.5 * (0.6 + swell), 2.7)
-                        + ripple((at - drift * 2.1) / vec2(13.0, 6.0), 0.42, 0.9);
-                    vec3 n = normalize(vec3(bend.x, 1.9, bend.y));
-                    float sink = 1.0 - exp(-max(depth, 0.0) / 26.0);
-                    vec3 body = mix(shallow, deep, smoothstep(0.1, 1.0, sink));
-                    float facing = max(dot(n, viewDirection), 0.0);
-                    float mirror = 0.03 + 0.97 * pow(1.0 - facing, 5.0);
-                    vec3 reflected = reflect(-viewDirection, n);
-                    vec3 skyTone = mix(sky, zenith, clamp(reflected.y * 1.2 - 0.1, 0.0, 1.0));
-                    float light = 0.55 + 0.6 * max(dot(n, sunDirection), 0.0);
-                    vec3 colour = mix(body * light, skyTone, clamp(mirror * 1.3 + 0.02, 0.0, 0.6));
-                    vec3 halfway = normalize(sunDirection + viewDirection);
-                    float glint = pow(max(dot(n, halfway), 0.0), 240.0) * 2.2 * smoothstep(0.42, 0.8, mistNoise(mat2(0.8, -0.6, 0.6, 0.8) * at / vec2(7.0, 3.2) + time * 0.9)) + pow(max(dot(n, halfway), 0.0), 60.0) * 0.07;
-                    colour += sunColour * glint;
-                    // Foam hugs the bank and rolls in with the swell.
-                    float froth = mistNoise(at / 13.0 + time * 0.22) * 0.6 + mistNoise(at / 5.5 - time * 0.3) * 0.4;
-                    float lap = 0.5 + 0.5 * sin(shoreline * 0.16 + time * 1.25 + mistNoise(at / 70.0) * 5.0);
-                    float edge = smoothstep(0.46, 0.72, froth + smoothstep(11.0, 0.0, shoreline) * 0.4 + lap * 0.24 * smoothstep(74.0, 10.0, shoreline) * (0.5 + swell * 0.6) - 0.22);
-                    edge *= smoothstep(78.0, 22.0, shoreline);
-                    float crest = smoothstep(0.74, 0.86, mistNoise((at - drift * 1.4) / vec2(54.0, 15.0)) * 0.62 + froth * 0.38) * smoothstep(0.6, 1.0, swell) * smoothstep(90.0, 320.0, shoreline);
-                    colour = mix(colour, vec3(0.86, 0.91, 0.9), clamp(edge * (0.45 + swell * 0.35) + crest * 0.6, 0.0, 1.0));
-                    float alpha = clamp(max(smoothstep(-0.5, 5.0, depth) * mix(0.5, 0.965, sink), edge * 0.85 * smoothstep(-0.5, 2.0, depth)), 0.0, 1.0);
-                    colour = applyVision(colour, vPlace);
-                    float seen = texture2D(worldVision, at / worldSize).r;
-                    alpha = mix(1.0, alpha, smoothstep(0.02, 0.4, seen));
-                    gl_FragColor = vec4(colour, alpha);
-                    #include <tonemapping_fragment>
-                    #include <colorspace_fragment>
-                }` });
+        const material = waterMaterial(uniforms);
         this.waterMesh = new THREE.Mesh(this.patch(8, 420), material);
         this.waterMesh.frustumCulled = false;
         this.waterMesh.renderOrder = 2;
@@ -304,7 +284,8 @@ export class Landscape {
         const { cells, cell } = Terrain, { ground } = this;
         let seed = (cx * 73856093 ^ cy * 19349663 ^ 0x5bd1e995) >>> 0;
         const random = () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return ((seed ^ seed >>> 13) >>> 0) / 4294967296; };
-        const add = (kind, x, y, scale, wide = 1) => {
+        const snowy = ground.climate === 'alpine', add = (kind, x, y, scale, wide = 1) => {
+            if (snowy && !kind.startsWith('wild') && kind !== 'rock' && kind !== 'pebble' && (Terrain.sample(ground.height, x, y) > 100 || this.drift(x, y) > 0.45)) return;
             const angle = random() * 6.283, c = Math.cos(angle) * scale * wide, s = Math.sin(angle) * scale * wide;
             lists.get(kind)?.push(c, 0, -s, 0, 0, scale * (0.85 + random() * 0.3), 0, 0, s, 0, c, 0, x, Terrain.sample(ground.height, x, y) - 0.6, y, 1);
         };
@@ -325,9 +306,17 @@ export class Landscape {
             if (shore < 60) { if (pick < 0.45) add(this.look.bank, x, y, 0.8 + random() * 0.4); continue; }
             // Snow lies over the ground cover on high land and in broad drifts.
             if (this.ground.climate === 'alpine' && (Terrain.sample(ground.height, x, y) > 105 || this.drift(x, y) > 0.47)) { if (pick > 0.965) add('pebble', x, y, 0.8); continue; }
+            // Plants keep company: thick drifts in some places, almost nothing in others.
+            const thick = this.drift(x * 3.1 + 900, y * 3.1 + 300), wood = Terrain.forest(x, y) > 0.62;
             let at = pick * 3.2;
-            for (const [kind, share] of this.look.cover) {
-                if (at < share) { add(kind, x, y, 0.6 + random() * 0.55); if (kind === 'tuft') { add(kind, x + 9 + random() * 14, y + random() * 18 - 9, 0.7 + random() * 0.5); } break; }
+            for (let [kind, share] of this.look.cover) {
+                if (at < share) {
+                    const grows = !['pebble', 'cactus', 'pear', 'barrel'].includes(kind); if (grows && thick < 0.36 + random() * 0.16) break;
+                    if (wood && kind === 'tuft' && this.covers.has('fern')) kind = random() < 0.4 ? 'fern' : random() < 0.5 ? 'straw' : kind;
+                    add(kind, x, y, 0.55 + random() * 0.5);
+                    if (grows && kind !== 'fern') for (let i = 0; i < 3 + thick * 5; i++) { const a = random() * 6.283, r = 8 + random() * 30; add(i === 1 && kind === 'flower' ? 'tuft' : kind, x + Math.cos(a) * r, y + Math.sin(a) * r, (0.5 + random() * 0.55) * (1 - r / 90)); }
+                    break;
+                }
                 at -= share;
             }
         }
@@ -348,7 +337,7 @@ export class Landscape {
         this.visibleKey = key;
         const land = this.landMesh.geometry, water = this.waterMesh.geometry, last = Math.ceil(16000 / CHUNK) - 1;
         let lands = 0, waters = 0;
-        for (const batch of this.covers.values()) batch.count = 0;
+        for (const set of [this.covers, this.distant]) for (const batch of set.values()) batch.count = 0;
         for (let y = Math.max(0, y0); y <= Math.min(last, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(last, x1); x++) {
             const mx = (x + 0.5) * CHUNK, my = (y + 0.5) * CHUNK;
             if (Math.hypot(mx - focusX, my - focusY) > reach + CHUNK * 0.72 || lands >= 420) continue;
@@ -360,7 +349,7 @@ export class Landscape {
             let lists = this.chunkCovers.get(id);
             if (!lists) this.chunkCovers.set(id, lists = this.scatter(x, y));
             for (const [kind, list] of lists) {
-                const batch = this.covers.get(kind);
+                const batch = (!detailed && this.distant.get(kind)) || this.covers.get(kind);
                 if (!detailed && !kind.startsWith('wild') && kind !== 'rock') continue;
                 const room = batch.instanceMatrix.count - batch.count, n = Math.min(room, list.length / 16);
                 batch.instanceMatrix.array.set(n * 16 === list.length ? list : list.subarray(0, n * 16), batch.count * 16);
@@ -371,7 +360,7 @@ export class Landscape {
         water.instanceCount = waters;
         this.waterMesh.visible = waters > 0;
         land.attributes.corner.needsUpdate = water.attributes.corner.needsUpdate = true;
-        for (const batch of this.covers.values()) {
+        for (const set of [this.covers, this.distant]) for (const batch of set.values()) {
             batch.visible = batch.count > 0;
             batch.instanceMatrix.clearUpdateRanges();
             batch.instanceMatrix.addUpdateRange(0, batch.count * 16);

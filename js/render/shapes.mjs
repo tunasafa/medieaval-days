@@ -8,6 +8,8 @@ const euler = new THREE.Euler(), quaternion = new THREE.Quaternion(), step = new
 
 // Collects textured primitives into one geometry. Texture coordinates are in
 // world units, measured along each face, so masonry and planks never stretch.
+const PADS = new Set([LAYER.dirt, LAYER.gravel, LAYER.cobble, LAYER.turf]);
+
 export class Form {
     constructor(seed = 1) {
         this.position = [];
@@ -15,11 +17,23 @@ export class Form {
         this.uv = [];
         this.color = [];
         this.make = [];
+        this.rim = [];                  // place on a face and the face's size, for worn edges
+        this.edges = null;
+        this.worn = true;
+        this.parts = 0;
         this.matrix = new THREE.Matrix4();
         this.flip = false;
         this.state = { r: 1, g: 1, b: 1, layer: LAYER.plain, glow: 0, team: 0, bone: 0, jitter: 0 };
         this.seed = seed;
         this.vents = [];
+        this.guests = [];
+    }
+
+    // A living thing, plant or engine that stands here but is drawn from its own model.
+    guest(kind, x, y, z, { ry = 0, s = 1 } = {}) {
+        const p = new THREE.Vector3(x, y, z).applyMatrix4(this.matrix), e = this.matrix.elements;
+        this.guests.push({ kind, x: p.x, y: p.y, z: p.z, ry: ry + Math.atan2(-e[2], e[0]), s: s * Math.hypot(e[0], e[1], e[2]) });
+        return this;
     }
 
     // Where the renderer lets out smoke or fire.
@@ -44,7 +58,7 @@ export class Form {
     use(hex, surface = 'plain', { glow = 0, team = 0, jitter = 0.05 } = {}) {
         colour.set(hex);
         const j = 1 + (this.random() - 0.5) * 2 * jitter;
-        Object.assign(this.state, { r: colour.r * j, g: colour.g * j, b: colour.b * j, layer: LAYER[surface], glow: glow * 255, team: team * 255 });
+        Object.assign(this.state, { r: colour.r * j, g: colour.g * j, b: colour.b * j, layer: LAYER[surface] ?? LAYER.plain, glow: glow * 255, team: team * 255 });
         return this;
     }
 
@@ -68,6 +82,7 @@ export class Form {
         this.uv.push(u, v);
         this.color.push(r, g, b);
         this.make.push(layer, glow, team, bone);
+        if (this.edges) this.rim.push(...this.edges[this.corner[this.corners++ % 3]]); else this.rim.push(0, 0, 0, 0);
     }
 
     // Corner triples are [x, y, z]. Normals and texture coordinates are optional.
@@ -88,6 +103,17 @@ export class Form {
         return this;
     }
 
+    // A face whose outer edges catch the light and wear first.
+    face(a, b, c, d) {
+        if (!this.worn) return this.quad(a, b, c, d);
+        const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), k = this.matrix.getMaxScaleOnAxis() * 16, w = Math.min(65000, Math.max(far(a, b), far(d, c)) * k), h = Math.min(65000, Math.max(far(a, d), far(b, c)) * k);
+        this.edges = [[0, 0, w, h], [w, 0, w, h], [w, h, w, h], [0, h, w, h]];
+        this.corners = 0; this.corner = this.flip ? [0, 2, 1] : [0, 1, 2]; this.tri(a, b, c);
+        this.corners = 0; this.corner = this.flip ? [0, 3, 2] : [0, 2, 3]; this.tri(a, c, d);
+        this.edges = null;
+        return this;
+    }
+
     quad(a, b, c, d, double = false) {
         this.tri(a, b, c).tri(a, c, d);
         if (double) this.tri(a, c, b).tri(a, d, c);
@@ -96,11 +122,15 @@ export class Form {
 
     // Centre x and z, base y.
     box(x, y, z, w, h, d, { taper = 1, taperZ = taper, dx = 0, dz = 0, bottom = false } = {}) {
-        const a = w / 2, b = d / 2, p = a * taper, q = b * taperZ, t = y + h;
+        // Neighbouring boxes often share a plane. A hair of difference keeps one of
+        // them in front, so they never flicker against each other.
+        const hair = this.parts++ % 7 * 0.045, a = w / 2 + hair, b = d / 2 + hair, p = w / 2 * taper + hair, q = d / 2 * taperZ + hair, t = y + h + hair;
         const low = [[x - a, y, z + b], [x + a, y, z + b], [x + a, y, z - b], [x - a, y, z - b]];
         const top = [[x - p + dx, t, z + q + dz], [x + p + dx, t, z + q + dz], [x + p + dx, t, z - q + dz], [x - p + dx, t, z - q + dz]];
-        for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(low[i], low[j], top[j], top[i]); }
-        if (p > 0.01 && q > 0.01) this.quad(top[0], top[1], top[2], top[3]);
+        // A yard's worn surface breaks up at its edge (see shading.mjs), so it has no sides to leave standing.
+        const pad = y + h < 4.5 && Math.min(w, d) > 40 && PADS.has(this.state.layer);
+        if (!pad) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.face(low[i], low[j], top[j], top[i]); }
+        if (w * taper > 0.01 && d * taperZ > 0.01) this.face(top[0], top[1], top[2], top[3]);
         if (bottom) this.quad(low[3], low[2], low[1], low[0]);
         return this;
     }
@@ -143,7 +173,7 @@ export class Form {
 
     // Ellipsoid. `lump` pushes the surface in and out for rock and foliage.
     ball(x, y, z, r, { sx = 1, sy = 1, sz = 1, seg = 10, rings = Math.max(4, seg * 0.6 | 0), lump = 0, half = false, flat = false } = {}) {
-        const salt = this.random() * 100;
+        const salt = this.random() * 100, free = flat || lump;       // rough lumps take their grain from each side, not wound round the poles
         const point = (i, j) => {
             const phi = (half ? 0.5 : 1) * Math.PI * j / rings, theta = Math.PI * 2 * (i % seg) / seg;
             const nx = Math.sin(phi) * Math.cos(theta), ny = Math.cos(phi), nz = Math.sin(phi) * Math.sin(theta);
@@ -153,8 +183,8 @@ export class Form {
         for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
             const a = point(i, j), b = point(i + 1, j), c = point(i + 1, j + 1), d = point(i, j + 1);
             if (i === seg - 1) { b.uv[0] = c.uv[0] = Math.PI * 2 * r * Math.max(sx, sz); }
-            if (j) this.tri(a.p, b.p, c.p, !flat && [a.n, b.n, c.n], [a.uv, b.uv, c.uv]);
-            if (half || j < rings - 1) this.tri(a.p, c.p, d.p, !flat && [a.n, c.n, d.n], [a.uv, c.uv, d.uv]);
+            if (j) this.tri(a.p, b.p, c.p, !flat && [a.n, b.n, c.n], free ? null : [a.uv, b.uv, c.uv]);
+            if (half || j < rings - 1) this.tri(a.p, c.p, d.p, !flat && [a.n, c.n, d.n], free ? null : [a.uv, c.uv, d.uv]);
         }
         return this;
     }
@@ -198,7 +228,7 @@ export class Form {
             this.tri(front[0], front[i], front[i + 1]);
             this.tri(back[0], back[i + 1], back[i]);
         }
-        for (let i = 0; i < outline.length; i++) { const j = (i + 1) % outline.length; this.quad(front[j], front[i], back[i], back[j]); }
+        for (let i = 0; i < outline.length; i++) { const j = (i + 1) % outline.length; this.face(front[j], front[i], back[i], back[j]); }
         return this;
     }
 
@@ -256,7 +286,10 @@ export class Form {
         for (let side = 0; side < 4; side++) for (let j = 0; j < rows; j++) for (let i = 0; i < columns; i++) {
             const s0 = -1 + 2 * i / columns, s1 = -1 + 2 * (i + 1) / columns, t0 = j / rows, t1 = (j + 1) / rows;
             const p = [point(side, t0, s0), point(side, t0, s1), point(side, t1, s1), point(side, t1, s0)];
-            this.quad(...p);
+            // Tiles run straight down the slope, not along the bent grid.
+            const along = q => side % 2 ? q[2] : q[0], run = (q, t) => t * Math.hypot(h, side % 2 ? a : b) * 1.08 + side * 37;
+            const sign = side === 0 || side === 3 ? 1 : -1, uv = [[sign * along(p[0]), run(p[0], t0)], [sign * along(p[1]), run(p[1], t0)], [sign * along(p[2]), run(p[2], t1)], [sign * along(p[3]), run(p[3], t1)]];
+            this.tri(p[0], p[1], p[2], null, [uv[0], uv[1], uv[2]]).tri(p[0], p[2], p[3], null, [uv[0], uv[2], uv[3]]);
             if (j === 0) { const q = p.slice(0, 2).map(([px, py, pz]) => [px, py - thick, pz]); this.quad(q[0], q[1], p[1], p[0]); }
         }
         const under = [0, 1, 2, 3].map(side => point(side, 0, -1)).map(([px, , pz]) => [px, y - thick, pz]);
@@ -283,6 +316,31 @@ export class Form {
 
     get triangles() { return this.position.length / 9; }
 
+    // Two faces in one plane flicker as the camera moves, because the depth buffer
+    // cannot tell which is in front. Drop exact twins and lift every later face a hair
+    // above the one it covers.
+    settle(lift = 0.14) {
+        const P = this.position, n = P.length / 9, planes = new Map(), level = new Uint8Array(n), drop = new Uint8Array(n), faces = new Array(n), twins = new Map();
+        for (let t = 0; t < n; t++) {
+            const o = t * 9; A.fromArray(P, o); B.fromArray(P, o + 3); C.fromArray(P, o + 6); N.subVectors(B, A).cross(E.subVectors(C, A)).normalize();
+            const d = N.dot(A), up = Math.abs(N.y) > 0.8, flat = up ? [[A.x, A.z], [B.x, B.z], [C.x, C.z]] : Math.abs(N.x) > Math.abs(N.z) ? [[A.z, A.y], [B.z, B.y], [C.z, C.y]] : [[A.x, A.y], [B.x, B.y], [C.x, C.y]];
+            const face = faces[t] = { n: [N.x, N.y, N.z], d, flat, x0: Math.min(flat[0][0], flat[1][0], flat[2][0]), x1: Math.max(flat[0][0], flat[1][0], flat[2][0]), y0: Math.min(flat[0][1], flat[1][1], flat[2][1]), y1: Math.max(flat[0][1], flat[1][1], flat[2][1]) };
+            const turn = Math.round(N.x * 40) + ',' + Math.round(N.y * 40) + ',' + Math.round(N.z * 40) + ',', twin = turn + [A, B, C].map(p => Math.round(p.x * 12) + ' ' + Math.round(p.y * 12) + ' ' + Math.round(p.z * 12)).sort().join();
+            if (twins.has(twin)) drop[twins.get(twin)] = 1;
+            twins.set(twin, t);
+            const slab = Math.round(d * 4);
+            for (const near of [slab - 1, slab, slab + 1]) for (const other of planes.get(turn + near) || []) {
+                const f = faces[other]; if (drop[other] || Math.abs(f.d - d) > 0.06 || f.x1 < face.x0 + 0.3 || f.x0 > face.x1 - 0.3 || f.y1 < face.y0 + 0.3 || f.y0 > face.y1 - 0.3) continue;
+                if (level[other] >= level[t] && overlaps(f.flat, flat)) level[t] = Math.min(5, level[other] + 1);
+            }
+            const key = turn + slab; if (!planes.has(key)) planes.set(key, []); planes.get(key).push(t);
+        }
+        const keep = [];
+        for (let t = 0; t < n; t++) { if (drop[t]) continue; keep.push(t); const up = level[t] * lift; if (up) for (let i = 0; i < 9; i++) P[t * 9 + i] += faces[t].n[i % 3] * up; }
+        if (keep.length < n) for (const [name, size] of [['position', 9], ['normal', 9], ['uv', 6], ['color', 9], ['make', 12], ['rim', 12]]) { const from = this[name], to = new Array(keep.length * size); keep.forEach((t, k) => { for (let i = 0; i < size; i++) to[k * size + i] = from[t * size + i]; }); this[name] = to; }
+        return this;
+    }
+
     // `ground` darkens the lowest courses, where walls meet wet soil.
     finish({ ground = 0 } = {}) {
         const geometry = new THREE.BufferGeometry(), n = this.position.length / 3;
@@ -296,10 +354,20 @@ export class Form {
         geometry.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
         geometry.setAttribute('color', new THREE.BufferAttribute(shade, 3, true));
         geometry.setAttribute('make', new THREE.BufferAttribute(new Uint8Array(this.make), 4));
+        geometry.setAttribute('rim', new THREE.BufferAttribute(new Uint16Array(this.rim), 4));
         geometry.computeBoundingBox();
         geometry.computeBoundingSphere();
         return geometry;
     }
+}
+
+// Do two flat triangles share more than an edge?
+function overlaps(a, b) {
+    for (const [p, q] of [[a, b], [b, a]]) for (let i = 0; i < 3; i++) {
+        const [x0, y0] = p[i], [x1, y1] = p[(i + 1) % 3], [x2, y2] = p[(i + 2) % 3], l = Math.hypot(x1 - x0, y1 - y0) || 1, nx = (y0 - y1) / l, ny = (x1 - x0) / l, side = Math.sign((x2 - x0) * nx + (y2 - y0) * ny) || 1;
+        if (Math.max(...q.map(([x, y]) => ((x - x0) * nx + (y - y0) * ny) * side)) < 0.25) return false;
+    }
+    return true;
 }
 
 const mixed = (a, b, t) => a + (b - a) * t;

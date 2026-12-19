@@ -1,9 +1,12 @@
 import * as THREE from '../vendor/three/three.module.min.js';
 import { shared, prepareShading, modelMaterial, skyEnvironment } from './render/shading.mjs';
 import { Landscape, WEATHER } from './render/terrain.mjs';
+import { Occlusion } from './render/occlusion.mjs';
+import { surfacesReady, LAYER } from './render/surfaces.mjs';
 import { natureModel, plantFor, plantHeight } from './render/nature.mjs';
 import { Effects } from './render/effects.mjs';
-import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
+import { Wakes } from './render/wakes.mjs';
+import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 32000);
@@ -14,15 +17,16 @@ const dummy = new THREE.Object3D();
 const shear = new THREE.Matrix4();
 const projected = new THREE.Vector3();
 const normal = new THREE.Vector3();
-const colour = new THREE.Color();
+const colour = new THREE.Color(), normalHue = new THREE.Color();
 const batches = new Map();
 const viewSettings = GAME_CONFIG.battlefieldView;
 const radians = THREE.MathUtils.degToRad;
 const restingYaw = radians(viewSettings.heading), restingPitch = radians(viewSettings.elevation);
 const minPitch = radians(viewSettings.minElevation), maxPitch = radians(viewSettings.maxElevation);
 let yaw = restingYaw, pitch = restingPitch;
+let occlusion = null;
 let renderer = null, permanentlyUnavailable = false;
-let landscape = null, effects = null, sun = null, sunDirection = new THREE.Vector3();
+let landscape = null, effects = null, wakes = null, sun = null, sunDirection = new THREE.Vector3();
 let solidMaterial, siteMaterial, plantMaterial, ghostMaterial, rings;
 let ghost = null, wallGhost = null;
 let overlaySize = '', lastCamera = [], visionVersion = -1, visionMoving = false, visionGoal, visibilityPixels;
@@ -59,6 +63,8 @@ function activate(inputCanvas) {
 
     setTimeout(() => window.dispatchEvent(new Event('battlefield-ready')));
     prepareShading(renderer);
+    occlusion = new Occlusion();
+    surfacesReady().then(refreshPortraits, () => {});
     solidMaterial = modelMaterial();
     siteMaterial = modelMaterial({ cut: true });
     plantMaterial = modelMaterial({ plant: true });
@@ -78,6 +84,7 @@ function activate(inputCanvas) {
     shared.worldVision.value.minFilter = shared.worldVision.value.magFilter = THREE.LinearFilter;
     effects = new Effects(scene);
     effects.takeOver(ParticleSystem);
+    wakes = new Wakes(scene);
     rings = ringBatch();
     raiseLandscape();
     if (typeof drawUIIcons === 'function') setTimeout(() => { drawUIIcons(); if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding); }, 0);
@@ -90,13 +97,16 @@ function raiseLandscape() {
     if (landscape) scene.remove(landscape.group);
     const weather = WEATHER[Terrain.data.climate];
     scene.background = shared.mist.value.set(weather.mist);
-    scene.environment = skyEnvironment(renderer, { zenith: weather.zenith, horizon: weather.horizon, ground: weather.earth });
-    scene.environmentIntensity = weather.ambient;
-    renderer.toneMappingExposure = weather.exposure;
+    // Shade is lit by the whole sky, clouds included, so it stays softer than pure blue.
+    scene.environment = skyEnvironment(renderer, { zenith: colour.set(weather.zenith).lerp(normalHue.set(weather.horizon), 0.55).getHex(), horizon: weather.horizon, ground: weather.earth });
+    scene.environmentIntensity = weather.ambient * 1.15;
+    renderer.toneMappingExposure = weather.exposure * 0.95;
     sun.color.set(weather.sun);
     sun.intensity = weather.power;
     sunDirection.set(-0.42, weather.height, 0.72).normalize();
     shared.cloudShade.value = weather.cloud;
+    effects.settle(Terrain.data.climate, weather);
+    wakes.clear();
     Terrain.settleBuildings();
     landscape = new Landscape(scene, Terrain.data, plantMaterial);
     landscape.waterUniforms.sunDirection.value.copy(sunDirection);
@@ -230,7 +240,8 @@ function batchFor(key, geometry, material, capacity = 64) {
 
 function createBatch(source, material, capacity) {
     const geometry = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'uv', 'color', 'make']) geometry.setAttribute(name, source.attributes[name]);
+    for (const name of ['position', 'normal', 'uv', 'color', 'make', 'rim', 'skin']) if (source.attributes[name]) geometry.setAttribute(name, source.attributes[name]);
+    if (source.index) geometry.setIndex(source.index);
     geometry.boundingBox = source.boundingBox;
     geometry.boundingSphere = source.boundingSphere;
     const batch = new THREE.InstancedMesh(geometry, material, capacity);
@@ -269,7 +280,7 @@ function teamTone(entity) {
 }
 
 function drawScenery(now) {
-    const climate = Terrain.data.climate;
+    const climate = Terrain.data.climate, wide = (gameState.zoomLevel || 1) * resolution < 0.5;
     for (const object of gameState.worldObjects) {
         const x = object.x + object.width / 2, z = object.y + object.height / 2;
         if (!onScreen(x, z, object.width) || !FogOfWar.isExplored(x, z)) continue;
@@ -285,7 +296,7 @@ function drawScenery(now) {
         if (object.type === 'resource' && !(object.amount > 0) && !felled) continue;
         const plant = plantFor(object.spriteName, climate), tall = plantHeight[plant];
         const seed = (object.id * 0.6180339) % 1, scale = (tall ? object.height * (object.type === 'decoration' ? 0.85 : 1.15) / tall * (tall < 40 ? 0.36 : 1) : object.width / 104) * (0.88 + seed * 0.24);
-        const batch = batchFor('nature:' + plant, () => natureModel(plant, climate), plantMaterial, 256);
+        const batch = batchFor((wide ? 'nature:far:' : 'nature:') + plant, () => natureModel(plant, climate, wide), plantMaterial, 256);
         dummy.position.set(x, Terrain.elevation(x, z) - 1, z);
         if (felled && felled.angle) {
             const heading = felled.heading ?? (felled.sign || 1) * Math.PI / 2;
@@ -320,16 +331,61 @@ function fireSpots(building, geometry, height) {
         probe.geometry = geometry;
         probe.matrixWorld.identity();
         const caster = new THREE.Raycaster(), spots = [], from = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0);
-        for (let i = 0; i < 26; i++) {
-            const a = i * 2.4, r = Math.sqrt((i + 0.5) / 26) * 0.42;
+        for (let i = 0; i < 70; i++) {
+            const a = i * 2.4, r = Math.sqrt((i + 0.5) / 70) * 0.45;
             caster.set(from.set(Math.cos(a) * r * building.width, height + 60, Math.sin(a) * r * building.height), down);
             const hit = caster.intersectObject(probe, false)[0];
-            if (hit && hit.point.y > 20) spots.push(hit.point.toArray());
+            if (hit && hit.point.y > 18) spots.push(hit.point.toArray());
         }
+        // Start high up, then always take the place furthest from all fires so far.
         spots.sort((a, b) => b[1] - a[1]);
-        burning.set(geometry, spots.length ? spots.slice(0, 9).sort((a, b) => (a[0] * 7 + a[2]) % 13 - (b[0] * 7 + b[2]) % 13) : [[0, height * 0.7, 0]]);
+        const chosen = spots.splice(0, 1), most = Math.round(Math.min(15, 6 + building.width / 70));
+        while (spots.length && chosen.length < most) { const far = spots.map(p => Math.min(...chosen.map(q => Math.hypot(p[0] - q[0], p[2] - q[2])))), k = far.indexOf(Math.max(...far)); chosen.push(...spots.splice(k, 1)); }
+        burning.set(geometry, chosen.length ? chosen : [[0, height * 0.7, 0]]);
     }
     return burning.get(geometry);
+}
+
+// Damage comes in stages: threads of smoke, small fires that spread and grow, then a blaze that sheds masonry.
+function drawDamage(building, x, y, z, height, wear, wall, people, delta) {
+    const spots = fireSpots(building, wall ? null : batches.get(`building:${people}:${building.type}:${building.width}:${building.height}`)?.geometry, height), base = wall ? 15 : 20 + Math.min(building.width, 700) * 0.04;
+    spots.forEach(([fx, fy, fz], i) => {
+        const begin = (wall ? 0.5 : 0.3) + 0.5 * i / spots.length, burning = Math.min(1, (wear - begin) / 0.2), seed = building.id * 1.7 + i * 5.3;
+        if (burning > 0.05) effects.blaze(x + fx, y + fy - 2, z + fz, base * (0.35 + 0.65 * burning) * (0.75 + 0.45 * (seed * 0.618 % 1)), seed, delta);
+        else if (i < 3 && wear > 0.16 + i * 0.05) for (let n = effects.often(1.7, delta); n--;) effects.smoke(x + fx, y + fy, z + fz, { size: wall ? 8 : 13, dark: 0.22, speed: 26, life: 4, alpha: 0.34 });
+    });
+    if (wear > 0.62 && !wall) for (let n = effects.often((wear - 0.5) * 3, delta); n--;) { const [fx, fy, fz] = spots[Math.floor(Math.random() * spots.length)]; effects.debris(x + fx, y + fy * 0.8, z + fz, { count: 2, speed: 45, size: 5, dusty: true, colour: 0x8f8676 }); }
+}
+
+// A stone copy of a figure in its resting pose, for plinths.
+const statues = new Map();
+function statueOf(type, people) {
+    const key = people + type, figure = figureModel(type, people);
+    if (!statues.has(key) && figure.geometry) {
+        const shape = figure.posed(), n = shape.attributes.position.count, pale = new THREE.Color({ 'night-court': 0x9a97a4, 'iron-host': 0x8f8a80 }[people] || 0xa89f8c), tint = new Float32Array(n * 3), make = new Uint8Array(n * 4);
+        for (let i = 0; i < n; i++) { pale.toArray(tint, i * 3); make[i * 4] = LAYER.plaster; make[i * 4 + 3] = 255; }
+        shape.setAttribute('color', new THREE.BufferAttribute(tint, 3)); shape.setAttribute('make', new THREE.BufferAttribute(make, 4)); shape.setAttribute('rim', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
+        statues.set(key, shape);
+    }
+    return statues.get(key);
+}
+
+function drawGuests(building, people, x, y, z, tone, wear, now) {
+    const climate = Terrain.data.climate, zoom = (gameState.zoomLevel || 1) * resolution;
+    buildingGuests(building, people).forEach((guest, i) => {
+        const [kind, name] = guest.kind.split(':'), place = () => setPlace(x + guest.x, y + guest.y, z + guest.z, guest.ry, guest.s);
+        if (kind === 'plant') {
+            if (name.startsWith('crop') && zoom < 0.3) return;
+            const far = zoom < 0.5 && !name.startsWith('crop'); put(batchFor((far ? 'nature:far:' : 'nature:') + name, () => natureModel(name, climate, far), plantMaterial, 256), place());
+        } else if (kind === 'statue') {
+            const shape = statueOf(name, people); if (shape) put(batchFor(`statue:${people}:${name}`, () => shape, solidMaterial, 16), place(), tone, wear);
+        } else {
+            const figure = figureModel(name, people); if (!figure.geometry || (wear > 0.55 && name !== 'engine' && name !== 'dummy')) return;       // the animals bolt when it burns
+            const far = zoom < 0.62, batch = batchFor(`figure:${people}:${name}${far ? ':far' : ''}`, () => far ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+            const [start, frames, seconds] = figure.rows.idle, phase = (now / 1000 / seconds + i * 0.37 + building.id * 0.13) % 1; dummy.position.set(x + guest.x, y + guest.y, z + guest.z); dummy.rotation.set(0, guest.ry, 0); dummy.scale.setScalar(guest.s * (figure.scale || 1)); dummy.updateMatrix();
+            put(batch, dummy.matrix, tone, 0, start + phase * frames, start + phase * frames, 1, 0);
+        }
+    });
 }
 
 function drawBuilding(building, now, delta) {
@@ -359,6 +415,7 @@ function drawBuilding(building, now, delta) {
         const batch = batchFor((done < 1 ? 'site:' : '') + key, () => buildingModel(building, people), done < 1 ? siteMaterial : solidMaterial, 16);
         height = batch.geometry.boundingBox.max.y;
         put(batch, setPlace(x, y, z), tone, wear, height * (0.05 + done * 0.97));
+        if (done === 1) drawGuests(building, people, x, y, z, tone, wear, now);
         if (done < 1) {
             const tall = Math.min(height, building.type === 'town-center' ? 170 : 96);
             put(batchFor(`scaffold:${building.width}:${building.height}:${Math.round(tall)}`, () => scaffoldModel(building.width, building.height, tall), siteMaterial, 8), setPlace(x, y, z), tone, 0, 30 + tall * Math.min(1, done * 1.35));
@@ -369,22 +426,20 @@ function drawBuilding(building, now, delta) {
             landscape.wear(building);
         }
     }
-    const visible = FogOfWar.isVisible(x, z), research = getActiveResearchForBuilding(building);
-    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible });
+    const visible = FogOfWar.isVisible(x, z), research = getActiveResearchForBuilding(building), before = standing.get(building.id);
+    if (visible && before?.visible && !wall) {
+        if (before.done < 1 && done === 1) effects.finish(x, y, z, building.width, building.height);
+        if (before.studied > 88 && !research) effects.triumph(x, y, z, Math.min(building.width, building.height), height);
+    }
+    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible, done, wear, studied: research ? getResearchProgressPct(research) : 0 });
     if (visible) {
         const busy = research || building.trainingQueue?.length;
-        for (const [vx, vy, vz, kind, rate] of done === 1 && !wall ? buildingVents(building, people) : []) {
-            if (Math.random() > delta * rate * (kind === 'smoke' && busy ? 2.2 : 1)) continue;
-            if (kind === 'smoke') effects.smoke(x + vx, y + vy, z + vz, { size: 11, dark: building.type === 'blacksmith' ? 0.16 : 0.62, alpha: 0.3 });
-            else effects.flame(x + vx, y + vy, z + vz, kind === 'torch' ? 8 : 15);
+        for (const [i, [vx, vy, vz, kind, rate]] of (done === 1 && !wall ? buildingVents(building, people) : []).entries()) {
+            if (kind !== 'smoke') effects.blaze(x + vx, y + vy - 3, z + vz, kind === 'torch' ? 5 : 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
+            else for (let n = effects.often(rate * (busy ? 1.6 : 0.8), delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });
         }
-        if (done < 1 && Math.random() < delta * 2.4 && getConstructionWorkers(building).length) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 13 });
-        if (wear > 0.4 && Math.random() < delta * wear * 44) {
-            const spots = fireSpots(building, wall ? null : batches.get(`building:${people}:${building.type}:${building.width}:${building.height}`)?.geometry, height);
-            const [fx, fy, fz] = spots[Math.floor(Math.random() * Math.ceil(spots.length * Math.min(1, wear * 1.1)))], size = wall ? 20 : 44;
-            effects.flame(x + fx, y + fy + size * 0.2, z + fz, size);
-            if (Math.random() < 0.3) effects.smoke(x + fx, y + fy + size, z + fz, { size: size * 0.7, dark: 0.07, speed: 46, life: 4.2, alpha: 0.62 });
-        }
+        if (done < 1 && getConstructionWorkers(building).length) for (let n = effects.often(2.4, delta); n--;) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 12 });
+        if (wear > 0.16) drawDamage(building, x, y, z, height, wear, wall, people, delta);
     }
     if (building.isSelected && !wall) ring(x, z, building.width * 1.04, building.height * 1.04, 0xe9f5b4, 1);
     if (building.isSelected || (wall && isWallRunSelected(building)) || building.underConstruction || building.health < building.maxHealth || research) {
@@ -417,7 +472,7 @@ function settleLosses(now) {
     if (corpses.length > 90) corpses.splice(0, corpses.length - 90);
 }
 
-function drawRemains(now) {
+function drawRemains(now, delta) {
     for (let i = remains.length - 1; i >= 0; i--) {
         const r = remains[i], age = (now - r.at) / 1000, wall = r.building.wallFootprint;
         if (age > 30) { remains.splice(i, 1); continue; }
@@ -434,7 +489,8 @@ function drawRemains(now) {
         }
         const w = wall ? wall.length : r.building.width * 0.72, d = wall ? wall.depth * 1.7 : r.building.height * 0.66, fade = Math.min(1, age / 1.2) - Math.max(0, (age - 24) / 6);
         put(batchFor(`rubble:${r.people}:${Math.round(w)}:${Math.round(d)}`, () => rubbleModel(w, d, r.people), solidMaterial, 8), setPlace(r.x, r.y - (1 - fade) * 22, r.z, angle), r.tone, 0.7);
-        if (age < 14 && Math.random() < 0.07) effects.smoke(r.x + (Math.random() - 0.5) * w * 0.6, r.y + 14, r.z + (Math.random() - 0.5) * d * 0.6, { size: 20, dark: 0.16, life: 4, alpha: 0.3 });
+        if (age > 1 && age < 13) for (let k = 0; k < (wall ? 1 : 4); k++) { const a = k * 2.4 + r.spin * 9, burn = Math.min(1, (age - 1) * 2, (13 - age) / 5) * (1 - k * 0.14); effects.blaze(r.x + Math.cos(a) * w * 0.26, r.y + 9, r.z + Math.sin(a) * d * 0.26, (wall ? 12 : 22) * burn, r.building.id + k * 3.1, delta, { glow: 0.8 }); }
+        else if (age < 22) for (let n = effects.often(1.4, delta); n--;) effects.smoke(r.x + (Math.random() - 0.5) * w * 0.6, r.y + 12, r.z + (Math.random() - 0.5) * d * 0.6, { size: 17, dark: 0.16, life: 4.5, alpha: 0.32 });
     }
 }
 
@@ -442,7 +498,9 @@ function drawUnits(now, delta) {
     let hoverDistance = 26 ** 2;
     const draw = (performer, unit, dead) => {
         const people = performer.people, figure = figureModel(unit.type, people);
-        const batch = batchFor(`figure:${people}:${unit.type}`, () => figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+        if (!figure.geometry) return figure.height * (figure.scale || 1);
+        const distant = gameState.zoomLevel * resolution < 0.62;
+        const batch = batchFor(`figure:${people}:${unit.type}${distant ? ':far' : ''}`, () => distant ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
         const { x, y, z, heading } = performer;
         dummy.position.set(x, y - (dead ? Math.max(0, dead - 7) * 4 : 0), z);
         dummy.rotation.set(performer.tiltX, heading, performer.tiltZ, 'YXZ');
@@ -462,6 +520,8 @@ function drawUnits(now, delta) {
         performer.visible = shown;
         performer.step(now, delta, x, z, shown ? effects : null);
         if (!shown) continue;
+        const vessel = figureModel(unit.type, performer.people);
+        if (vessel.vessel) wakes.sail(unit.id, x, z, performer.heading, performer.speed, vessel.length, vessel.beam, effects, delta);
         const height = draw(performer, unit, 0), { y } = performer;
         const radius = Math.max(19, figureModel(unit.type, performer.people).radius || 19);
         if (unit.isSelected) ring(x, z, radius * 2.5, radius * 2.5, 0xe2f7a0);
@@ -493,7 +553,7 @@ function drawEntities(now, delta) {
     }
     drawUnits(now, delta);
     settleLosses(now);
-    drawRemains(now);
+    drawRemains(now, delta);
     for (const building of getAllBuildings()) {
         if (!building.isSelected || !building.rallyPoint) continue;
         ring(building.rallyPoint.x, building.rallyPoint.y, 40, 40, 0xffd76a);
@@ -623,6 +683,7 @@ function tuneResolution(now, elapsed) {
     const best = Math.min(GAME_CONFIG.canvas.pixelRatio || 1, 1.75), was = resolution;
     if (frameCost > 25) resolution = Math.max(0.7, resolution - 0.2);
     else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
+    if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
     if (frameCost > 34 && sun.shadow.mapSize.x > 2048) {
         sun.shadow.mapSize.setScalar(2048);
         sun.shadow.map?.dispose();
@@ -668,7 +729,11 @@ function render(inputCanvas, ctx, now) {
     drawEntities(now, delta);
     drawGhost();
     effects.projectiles(onScreen, p => isHumanFaction(p.fromPlayer) && getModifiersForPlayer(p.fromPlayer).projectileFire);
+    effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
+    if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
     effects.update(now / 1000, delta);
+    wakes.update(delta);
+    occlusion.render(renderer, scene, camera);
     renderer.render(scene, camera);
     drawOverlay(ctx);
     return true;
@@ -777,6 +842,7 @@ function groundViewRadius() {
 
 // Render one model on its own, for the command panel.
 const studio = { scene: null, portraits: new Map() };
+const refreshPortraits = () => { studio.portraits.clear(); if (typeof drawUIIcons === 'function') drawUIIcons(); };
 function portrait(kind, type, owner, size = 144) {
     if (!renderer) return null;
     const people = getCivilizationId(owner), hex = getFactionColor(owner), key = [kind, type, people, hex, size].join();
@@ -793,6 +859,7 @@ function portrait(kind, type, owner, size = 144) {
         studio.clear.needsUpdate = true;
     }
     const config = getBuildingConfig(type), figure = kind === 'unit' ? figureModel(type, people) : null;
+    if (figure && !figure.geometry) { figure.ready.then(refreshPortraits, () => {}); return null; }
     const source = figure ? figure.geometry : type === 'cityWall' ? wallModel(160, 40, 0, people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
     const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
     put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
@@ -803,7 +870,8 @@ function portrait(kind, type, owner, size = 144) {
     studio.camera.updateProjectionMatrix();
     studio.camera.position.set(Math.sin(0.72) * Math.cos(lift) * 1500, Math.sin(lift) * 1500 + tall * 0.45, Math.cos(0.72) * Math.cos(lift) * 1500);
     studio.camera.lookAt(0, tall * 0.45, 0);
-    const vision = shared.worldVision.value, cloud = shared.cloudShade.value;
+    const vision = shared.worldVision.value, cloud = shared.cloudShade.value, shade = shared.occlusionFrame.value.z;
+    shared.occlusionFrame.value.z = 0;
     shared.worldVision.value = studio.clear;
     shared.cloudShade.value = 0;
     shared.worldRadius.value = 1e6;
@@ -821,6 +889,7 @@ function portrait(kind, type, owner, size = 144) {
     renderer.toneMappingExposure = exposure;
     shared.worldVision.value = vision;
     shared.cloudShade.value = cloud;
+    shared.occlusionFrame.value.z = shade;
     shared.worldRadius.value = GAME_CONFIG.world.radius;
     studio.scene.remove(mesh);
     const canvas = document.createElement('canvas');

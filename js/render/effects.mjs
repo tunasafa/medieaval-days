@@ -2,79 +2,172 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { Form } from './shapes.mjs';
 import { shared, visionPars, modelMaterial } from './shading.mjs';
 
-// Pooled particles, flying debris and projectiles. Everything is instanced:
-// soft sprites in one draw call, debris in another, one per projectile shape.
+// Fire, smoke, dust, spray, sparks, flying debris, shots and the marks they leave.
+// Fire and explosions play film strips of a simulated gas, smoke is a set of clouds
+// lit by the sun (scripts/bake-effects.mjs). All sprites share one draw call.
 
-const SPRITES = 3600, CHIPS = 420;
-const PUFF = 0, FLAME = 1, SPARK = 2, RING = 3, DROP = 4, MOTE = 5;
+const SPRITES = 4600, CHIPS = 460, MARKS = 220, STUCK = 180;
+const PUFF = 0, FIRE = 1, BURST = 2, SPARK = 3, DROP = 4, GLOW = 5, MOTE = 6, STREAK = 7;
+const SCORCH = 0, CRATER = 1, FOAM = 2, RIPPLE = 3, HALO = 4;
+// Dust has the colour of the soil it comes from.
+const SOIL = { temperate: 0xa8936d, canyon: 0xc58e5e, alpine: 0xdde5ee, coast: 0xcbb98c, desert: 0xdcc08c, moor: 0x8d8068 };
+const { sin, cos, PI, min, max, random: chance, hypot, exp, floor } = Math;
+const random = (a, b) => a + chance() * (b - a), smooth = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// ------------------------------------------------------------- film strips
+const strips = [['fire', 0, 0], ['burst-heat', 0, 1], ['burst-smoke', 0, 2], ['puff-thick', 1, 0], ['puff-light', 1, 1]];
+const films = { value: null };
+async function loadFilms() {
+    const size = 1024, data = new Uint8Array(size * size * 8), sheet = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); sheet.canvas.width = sheet.canvas.height = size;
+    const pictures = await Promise.all(strips.map(([name]) => fetch(new URL(`../../assets/effects/${name}.webp`, import.meta.url)).then(r => r.ok ? r.blob() : Promise.reject(new Error(name))).then(createImageBitmap)));
+    pictures.forEach((picture, i) => { sheet.drawImage(picture, 0, 0, size, size); picture.close(); const from = sheet.getImageData(0, 0, size, size).data, [, layer, channel] = strips[i]; for (let k = 0; k < from.length; k += 4) data[layer * size * size * 4 + k + channel] = from[k]; });
+    const texture = new THREE.DataArrayTexture(data, size, size, 2);
+    Object.assign(texture, { format: THREE.RGBAFormat, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+    films.value = texture;
+}
+if (globalThis.document && location.protocol !== 'file:') loadFilms().catch(error => console.warn('Effect films did not load', error));
 
 const vertexShader = /* glsl */`
-    attribute vec4 spot; attribute vec4 look; attribute vec4 paint;
-    varying vec2 vUvs; varying vec4 vPaint; varying float vKind; varying float vSeed; varying vec3 vPlace;
+    attribute vec4 spot, look, paint, aim;
+    varying vec2 vUvs; varying vec4 vPaint, vLook, vAim; varying vec3 vPlace;
     void main() {
-        vUvs = position.xy * 2.0; vPaint = paint; vKind = look.x; vSeed = look.y; vPlace = spot.xyz;
-        float c = cos(look.z), s = sin(look.z);
-        vec3 p = spot.xyz;
-        if (look.x == 3.0) { p += vec3(position.x, 0.0, position.y) * spot.w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); return; }
-        vec2 q = mat2(c, s, -s, c) * (position.xy * vec2(look.w, 1.0)) * spot.w;
-        vec4 view = viewMatrix * vec4(p, 1.0);
-        view.xy += q; view.z += spot.w * 0.35;
+        vUvs = position.xy * 2.0; vPaint = paint; vLook = look; vAim = aim; vPlace = spot.xyz;
+        vec4 view = viewMatrix * vec4(spot.xyz, 1.0);
+        if (look.x > 2.5 && look.x < 4.5 || look.x > 6.5) {
+            // Drawn out along its flight
+            vec4 tail = viewMatrix * vec4(spot.xyz - aim.xyz, 1.0);
+            vec2 along = view.xy - tail.xy; float l = length(along); along = l > 0.001 ? along / l : vec2(0.0, 1.0);
+            view = mix(tail, view, position.y + 0.5);
+            view.xy += (along * position.y + vec2(-along.y, along.x) * position.x) * spot.w; view.z += 4.0;
+        } else {
+            float c = cos(look.z), s = sin(look.z);
+            vec2 at = position.xy; if (look.x > 0.5 && look.x < 1.5) at.y += 0.4;       // a fire stands on its foot
+            view.xy += mat2(c, s, -s, c) * (at * vec2(look.w, 1.0)) * spot.w; view.z += spot.w * 0.3;
+        }
         gl_Position = projectionMatrix * view;
     }`;
 const fragmentShader = /* glsl */`
-    varying vec2 vUvs; varying vec4 vPaint; varying float vKind; varying float vSeed; varying vec3 vPlace;
+    precision highp sampler2DArray;
+    varying vec2 vUvs; varying vec4 vPaint, vLook, vAim; varying vec3 vPlace;
+    uniform sampler2DArray films; uniform sampler2D depthMap; uniform vec3 occlusionFrame, sunTone, shadeTone;
+    ${visionPars}
+    vec2 cell(vec2 at, float i, float n) { return (vec2(mod(i, n), floor(i / n)) + vec2(at.x, 1.0 - at.y)) / n; }
+    vec3 flameTone(float h) {
+        vec3 c = mix(vec3(0.42, 0.03, 0.005), vec3(1.0, 0.2, 0.02), smoothstep(0.06, 0.34, h));
+        c = mix(c, vec3(1.15, 0.55, 0.1), smoothstep(0.3, 0.62, h));
+        return mix(c, vec3(1.3, 1.05, 0.55), smoothstep(0.6, 0.95, h));
+    }
+    void main() {
+        float kind = vLook.x, seed = vLook.y, d = length(vUvs), a = 0.0, cover = 1.0; vec3 colour = vPaint.rgb; vec2 at = vUvs * 0.5 + 0.5; bool bright = true;
+        if (kind < 0.5) {
+            at += (vec2(mistNoise(at * 3.0 + seed * 31.0 + time * 0.35), mistNoise(at * 3.0 - seed * 17.0 - time * 0.3)) - 0.5) * 0.07;
+            vec4 cloud = texture(films, vec3(cell(at, floor(seed * 15.99), 4.0), 1.0));
+            a = smoothstep(vAim.x, vAim.x + 0.62, cloud.r); bright = false;
+            colour *= mix(shadeTone, sunTone, cloud.g);
+            // Fire inside the cloud: yellow folds while it is fresh, then a red glow from below
+            float hot = vAim.y * (0.3 + cloud.r * 0.45) * (0.55 + (1.0 - cloud.g) * 0.75 + mistNoise(vUvs * 2.4 + seed * 40.0) * 0.3);
+            colour = mix(colour, flameTone(clamp(hot, 0.0, 1.0)) * 1.25, smoothstep(0.1, 0.55, hot)) + vec3(1.0, 0.3, 0.05) * min(vAim.y, 0.6) * (0.2 + smoothstep(0.4, -0.7, vUvs.y)) * cloud.r * 0.8;
+        } else if (kind < 1.5) {
+            float frame = mod(time * 27.0 + seed * 64.0, 64.0);
+            float h = mix(texture(films, vec3(cell(at, floor(frame), 8.0), 0.0)).r, texture(films, vec3(cell(at, mod(floor(frame) + 1.0, 64.0), 8.0), 0.0)).r, fract(frame)) * vAim.x;
+            a = smoothstep(0.03, 0.42, h); colour *= flameTone(h * 1.08); cover = 0.62;
+        } else if (kind < 2.5) {
+            float frame = min(vAim.w * 63.0, 62.0), f = floor(frame);
+            vec4 now = mix(texture(films, vec3(cell(at, f, 8.0), 0.0)), texture(films, vec3(cell(at, f + 1.0, 8.0), 0.0)), frame - f);
+            float behind = texture(films, vec3(cell(clamp(at + vec2(-0.035, 0.04), 0.0, 1.0), f, 8.0), 0.0)).b;
+            float lit = clamp(0.55 + (now.b - behind) * 1.6 + vUvs.y * 0.2, 0.0, 1.0), heat = now.g * vAim.x * (0.5 + lit * 0.4 + mistNoise(vUvs * 5.0 + seed * 20.0) * 0.4) * (1.0 - smoothstep(0.12, 0.6, vAim.w) * 0.75);
+            a = max(smoothstep(0.02, 0.5, now.b), smoothstep(0.04, 0.35, heat)); a *= 1.0 - smoothstep(0.7, 1.0, vAim.w);
+            colour = colour * mix(shadeTone, sunTone, lit) + flameTone(heat) * smoothstep(0.03, 0.3, heat) * 1.5; cover = 0.9;
+        } else if (kind < 3.5) { float edge = 1.0 - vUvs.x * vUvs.x; a = edge * edge * smoothstep(-1.0, 0.7, vUvs.y) * smoothstep(1.0, 0.8, vUvs.y); cover = 0.15; }
+        else if (kind < 4.5) { float body = 0.35 + 0.65 * smoothstep(-1.0, 0.6, vUvs.y); a = smoothstep(body, body * 0.35, abs(vUvs.x)) * smoothstep(-1.0, 0.0, vUvs.y) * smoothstep(1.0, 0.75, vUvs.y); bright = false; }
+        else if (kind < 5.5) { a = exp(-d * d * 3.6) - 0.027; cover = 0.0; }
+        else if (kind < 6.5) { a = smoothstep(1.0, 0.25, d); cover = vAim.x; bright = cover < 0.5; }
+        else { a = smoothstep(1.0, 0.1, abs(vUvs.x)) * (vUvs.y * 0.5 + 0.5); bright = false; cover = 0.5; }
+        a *= vPaint.a;
+        if (occlusionFrame.z > 0.0 && (kind < 2.5 || kind > 4.5 && kind < 5.5)) {
+            // Clouds melt into walls and ground instead of being cut by them.
+            float gap = (texture2D(depthMap, gl_FragCoord.xy / occlusionFrame.xy).r - gl_FragCoord.z) * 31999.0;
+            a *= clamp(gap / vAim.z, 0.0, 1.0);
+        }
+        if (a < 0.004) discard;
+        gl_FragColor = vec4(bright ? colour * smoothstep(0.5, 0.7, texture2D(worldVision, vPlace.xz / worldSize).r) : applyVision(colour, vPlace), 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor = vec4(gl_FragColor.rgb * a, a * cover);
+    }`;
+
+// Flat marks on the ground and on the water
+const markVertex = /* glsl */`
+    attribute vec4 mark; varying vec2 vUvs; varying vec4 vMark; varying vec3 vPlace;
+    void main() { vUvs = position.xz * 2.0; vMark = mark; vec4 p = instanceMatrix * vec4(position, 1.0); vPlace = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }`;
+const markFragment = /* glsl */`
+    varying vec2 vUvs; varying vec4 vMark; varying vec3 vPlace; uniform vec3 soil;
     ${visionPars}
     void main() {
-        float d = length(vUvs), a; vec3 colour = vPaint.rgb;
-        if (vKind < 0.5) {
-            float n = mistNoise(vUvs * 2.1 + vSeed * 17.0 + time * 0.25) * 0.62 + mistNoise(vUvs * 4.6 - vSeed * 9.0) * 0.38;
-            a = smoothstep(1.0, 0.12, d + (n - 0.5) * 0.95) * 0.85;
-            colour *= 0.72 + 0.5 * smoothstep(-0.7, 0.8, vUvs.y - vUvs.x * 0.5 + (n - 0.5) * 1.2);
-        } else if (vKind < 1.5) {
-            float n = mistNoise(vec2(vUvs.x * 2.2 + vSeed * 13.0, vUvs.y * 1.7 - time * 3.2)) - 0.5;
-            float body = 1.0 - smoothstep(0.1, 0.85, length(vec2(vUvs.x * (1.25 + vUvs.y * 0.6) + n * 0.6, vUvs.y * 0.82 + 0.12)));
-            a = smoothstep(0.0, 0.5, body); colour = mix(colour, vec3(1.0, 0.66, 0.16) * 1.35, smoothstep(0.35, 1.0, body));
-        } else if (vKind < 2.5) { a = smoothstep(1.0, 0.0, d); colour *= 1.0 + a * 2.0; }
-        else if (vKind < 3.5) { a = smoothstep(0.12, 0.0, abs(d - 0.86)) * 0.9; }
-        else if (vKind < 4.5) { a = smoothstep(1.0, 0.55, d); }
-        else { a = smoothstep(1.0, 0.2, d); }
-        a *= vPaint.a;
-        if (a < 0.006) discard;
-        bool bright = vKind > 0.5 && vKind < 2.5 || vKind > 4.5;
-        vec3 lit = bright ? colour * step(0.5, texture2D(worldVision, vPlace.xz / worldSize).r) : applyVision(colour, vPlace);
-        gl_FragColor = vec4(lit, a);
+        float kind = vMark.x, age = vMark.y, seed = vMark.z * 40.0, d = length(vUvs), a = 0.0, angle = atan(vUvs.y, vUvs.x); vec3 colour = vec3(0.0);
+        float n = mistNoise(vUvs * 3.0 + seed) * 0.6 + mistNoise(vUvs * 8.0 - seed) * 0.4, rays = mistNoise(vec2(angle * 4.0 + seed, d * 1.3)) * 0.6 + mistNoise(vec2(angle * 9.0 - seed, d * 2.0)) * 0.4;
+        if (kind < 0.5) {
+            a = smoothstep(1.0, 0.15, d + (n - 0.5) * 0.7 + (rays - 0.5) * 0.7) * 0.86;
+            colour = mix(vec3(0.016, 0.014, 0.013), vec3(0.06, 0.055, 0.05), smoothstep(0.45, 0.8, n));
+            float ember = smoothstep(0.7, 0.86, mistNoise(vUvs * 34.0 + seed + time * 0.15) * 0.8 + mistNoise(vUvs * 11.0) * 0.2) * smoothstep(0.22, 0.02, age) * smoothstep(0.7, 0.1, d);
+            colour += vec3(1.3, 0.28, 0.03) * ember; a *= 1.0 - smoothstep(0.6, 1.0, age);
+        } else if (kind < 1.5) {
+            float hole = smoothstep(0.42, 0.12, d + (n - 0.5) * 0.25), thrown = smoothstep(1.0, 0.3, d + (rays - 0.5) * 1.1);
+            a = max(hole * 0.8, thrown * 0.6) * (1.0 - smoothstep(0.6, 1.0, age)); colour = soil * mix(0.34 + n * 0.3, 0.1, hole);
+        } else if (kind < 2.5) {
+            float lace = mistNoise(vUvs * 5.0 + seed + time * 0.2) * 0.55 + mistNoise(vUvs * 13.0 - time * 0.25) * 0.45;
+            a = smoothstep(0.36 + age * 0.45, 0.68 + age * 0.42, lace + (1.0 - d) * 0.42) * smoothstep(1.0, 0.7, d) * (1.0 - age) * 0.9; colour = vec3(0.8, 0.87, 0.87);
+        } else if (kind < 3.5) {
+            float ring = 0.0; for (int i = 0; i < 3; i++) { float r = 0.95 - float(i) * 0.2; ring += smoothstep(0.085, 0.0, abs(d + (n - 0.5) * 0.11 - r)) * (1.0 - float(i) * 0.28); }
+            a = ring * smoothstep(0.34, 0.66, mistNoise(vUvs * 9.0 + seed) * 0.6 + n * 0.4) * pow(1.0 - age, 1.6) * 0.42; colour = vec3(0.8, 0.88, 0.88);
+        } else {
+            a = (smoothstep(0.12, 0.0, abs(d - 0.86)) + smoothstep(0.86, 0.2, d) * 0.12) * (1.0 - age); colour = vec3(1.1, 0.78, 0.28);
+        }
+        a *= vMark.w; if (a < 0.006) discard;
+        gl_FragColor = vec4(applyVision(colour, vPlace), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
     }`;
 
-const random = (a, b) => a + Math.random() * (b - a);
-
 export class Effects {
     constructor(scene) {
-        this.scene = scene;
-        this.sprites = [];
-        this.chips = [];
+        Object.assign(this, { scene, sprites: [], still: [], chips: [], marks: [], stuck: [], flying: new Map(), now: 0, soil: new THREE.Color(SOIL.temperate), climate: 'temperate', view: new THREE.Vector3(0, 1, 0) });
+        const world = ['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade'], common = () => Object.fromEntries(world.map(name => [name, shared[name]]));
         const quad = new THREE.InstancedBufferGeometry();
         quad.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
         quad.setIndex([0, 1, 2, 0, 2, 3]);
-        for (const name of ['spot', 'look', 'paint']) quad.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(SPRITES * 4), 4).setUsage(THREE.DynamicDrawUsage));
-        const uniforms = Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade'].map(name => [name, shared[name]]));
-        this.mesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        for (const name of ['spot', 'look', 'paint', 'aim']) quad.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(SPRITES * 4), 4).setUsage(THREE.DynamicDrawUsage));
+        // Premultiplied colour lets glowing and solid sprites mix in one batch.
+        this.mesh = new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms: { ...common(), films, depthMap: shared.depthMap, occlusionFrame: shared.occlusionFrame, sunTone: { value: new THREE.Color(1.2, 1.14, 1.02) }, shadeTone: { value: new THREE.Color(0.4, 0.44, 0.52) } },
+            vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
         this.mesh.frustumCulled = false;
         this.mesh.renderOrder = 5;
         scene.add(this.mesh);
 
+        const flat = new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2);
+        flat.setAttribute('mark', new THREE.InstancedBufferAttribute(new Float32Array(MARKS * 4), 4).setUsage(THREE.DynamicDrawUsage));
+        this.markMesh = new THREE.InstancedMesh(flat, new THREE.ShaderMaterial({ uniforms: { ...common(), soil: { value: this.soil } }, vertexShader: markVertex, fragmentShader: markFragment, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -40 }), MARKS);
+        Object.assign(this.markMesh, { count: 0, frustumCulled: false, renderOrder: 2.4 });
+        scene.add(this.markMesh);
+
         this.solid = modelMaterial();
-        const chip = new Form(3);
-        chip.use(0xffffff, 'plain').ball(0, 0, 0, 0.62, { seg: 5, rings: 3, lump: 0.25, flat: true });
-        this.chipMesh = this.batch(chip.finish(), CHIPS);
-        this.chipMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CHIPS * 3), 3);
+        // Broken masonry and splintered beams
+        const lump = new Form(3); lump.use(0xffffff, 'rock').ball(0, 0, 0, 0.62, { seg: 6, rings: 4, lump: 0.3, flat: true });
+        const splinter = new Form(4); splinter.use(0xffffff, 'planks').box(0, -0.17, 0, 1.3, 0.34, 0.42, { taper: 0.7 });
+        this.chipMeshes = [lump, splinter].map(form => { const mesh = this.batch(form.finish(), CHIPS); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CHIPS * 3), 3); return mesh; });
         this.shots = {};
         for (const kind of ['arrow', 'bolt', 'ballista_bolt', 'javelin', 'catapult_stone', 'pitch_pot', 'naval_bomb']) this.shots[kind] = this.batch(shotModel(kind), 420);
         this.dummy = new THREE.Object3D();
         this.ahead = new THREE.Vector3(0, 0, 1);
         this.direction = new THREE.Vector3();
         this.colour = new THREE.Color();
+    }
+
+    // Light and dust of the map that is being played
+    settle(climate, weather) {
+        Object.assign(this, { climate, marks: [], stuck: [], sprites: [], chips: [] }); this.soil.set(SOIL[climate] || SOIL.temperate);
+        const sun = this.colour.set(weather.sun), { sunTone, shadeTone } = this.mesh.material.uniforms; sunTone.value.setRGB(sun.r, sun.g, sun.b).multiplyScalar(0.55 + weather.power * 0.2);
+        const sky = this.colour.set(weather.sky); shadeTone.value.setRGB(sky.r, sky.g, sky.b).multiplyScalar(0.44 + weather.ambient * 0.1);
     }
 
     batch(geometry, capacity) {
@@ -89,162 +182,270 @@ export class Effects {
         return mesh;
     }
 
-    sprite(kind, x, y, z, options) {
-        if (this.sprites.length >= SPRITES) this.sprites.splice(0, 60);
-        const { vx = 0, vy = 0, vz = 0, life = 1, size = 10, grow = 0, colour = 0xffffff, alpha = 1, gravity = 0, drag = 0.6, spin = 0, wide = 1, fadeIn = 0.1, boost = 1 } = options;
-        this.colour.set(colour);
-        this.sprites.push({ kind, x, y, z, vx, vy, vz, life, age: 0, size, grow, r: this.colour.r * boost, g: this.colour.g * boost, b: this.colour.b * boost, alpha, gravity, drag,
-            angle: kind === FLAME || kind === RING ? 0 : random(0, 6.28), spin, wide, fadeIn, seed: Math.random() });
+    // ------------------------------------------------------------- building blocks
+    make(kind, x, y, z, { vx = 0, vy = 0, vz = 0, life = 1, size = 10, grow = 0, colour = 0xffffff, alpha = 1, gravity = 0, drag = 0.6, spin = 0, wide = 1, fadeIn = 0.1, boost = 1, erode = 0, glow = 0, trail = 0, angle = null, seed = chance(), wind = 0, floor = false }) {
+        const c = colour.isColor ? colour : this.colour.set(colour);
+        return { kind, x, y, z, vx, vy, vz, life, age: 0, size, grow, r: c.r * boost, g: c.g * boost, b: c.b * boost, alpha, gravity, drag, angle: angle ?? (kind === PUFF ? random(-0.5, 0.5) : 0), spin, wide, fadeIn, erode, glow, trail, seed, wind, floor, k: 0 };
     }
+    sprite(kind, x, y, z, options) { if (this.sprites.length >= SPRITES - 600) this.sprites.splice(0, 80); this.sprites.push(this.make(kind, x, y, z, options)); }
+    // Shown for this frame only: the caller asks again for as long as it lasts.
+    hold(kind, x, y, z, options) { if (this.still.length < 600) this.still.push(this.make(kind, x, y, z, { ...options, fadeIn: 0 })); }
+    often(perSecond, delta) { const n = perSecond * delta; return floor(n) + (chance() < n % 1 ? 1 : 0); }
 
     chip(x, y, z, options) {
         if (this.chips.length >= CHIPS) this.chips.shift();
-        const { vx = 0, vy = 0, vz = 0, life = 2.2, size = 4, colour = 0x9a9080, stretch = 1 } = options;
+        const { vx = 0, vy = 0, vz = 0, life = 2.2, size = 4, colour = 0x9a9080, stretch = 1, wood = false, dusty = false } = options;
         this.colour.set(colour);
-        this.chips.push({ x, y, z, vx, vy, vz, life, age: 0, size, stretch, r: this.colour.r, g: this.colour.g, b: this.colour.b, ax: random(0, 6), ay: random(0, 6), sx: random(-9, 9), sy: random(-9, 9) });
+        this.chips.push({ x, y, z, vx, vy, vz, life, age: 0, size, stretch, wood, dusty, r: this.colour.r, g: this.colour.g, b: this.colour.b, ax: random(0, 6), ay: random(0, 6), sx: random(-9, 9), sy: random(-9, 9) });
+    }
+
+    mark(kind, x, z, size, { life = 20, strength = 1, grow = 0, y = null, angle = random(0, 6.28) } = {}) {
+        if (this.marks.length >= MARKS) this.marks.shift();
+        this.marks.push({ kind, x, z, y, size, grow, life, strength, age: 0, seed: chance(), angle });
     }
 
     ground(x, z) { return Terrain.elevation(x, z); }
+    wet(x, z) { return !!Terrain.data.shore && Terrain.sample(Terrain.data.shore, x, z) < -6; }
 
-    smoke(x, y, z, { size = 13, dark = 0.5, speed = 22, life = 3.4, alpha = 0.34 } = {}) {
-        const tone = new THREE.Color(dark, dark * 0.97, dark * 0.93);
-        this.sprite(PUFF, x, y, z, { vx: 9 + random(-4, 4), vy: speed * random(0.8, 1.25), vz: 4 + random(-4, 4), life: life * random(0.8, 1.2), size: size * random(0.7, 1.1), grow: size * 0.85,
-            colour: tone, alpha, drag: 0.15, spin: random(-0.4, 0.4), fadeIn: 0.18 });
+    // ------------------------------------------------------------- smoke, fire, dust
+    smoke(x, y, z, { size = 13, dark = 0.5, speed = 22, life = 3.4, alpha = 0.4, glow = 0, warm = 0.04 } = {}) {
+        const tone = new THREE.Color(dark * (1 + warm), dark, dark * (1 - warm));
+        this.sprite(PUFF, x, y, z, { vx: random(-4, 4), vy: speed * random(0.8, 1.25), vz: random(-4, 4), life: life * random(0.8, 1.25), size: size * random(1.1, 1.6), grow: size * 2.6, colour: tone, alpha: min(1, alpha * 1.5), drag: 0.12, spin: random(-0.16, 0.16), fadeIn: 0.16, erode: 0.62, glow, wind: 15 });
     }
 
-    flame(x, y, z, size = 16) {
-        this.sprite(FLAME, x + random(-0.2, 0.2) * size, y, z + random(-0.2, 0.2) * size, { vy: size * random(1.1, 1.9), life: random(0.4, 0.75), size: size * random(0.7, 1.2), grow: -size * 0.7, colour: 0xf2480c, alpha: 0.95, boost: 1.15, wide: 0.75 });
-        if (Math.random() < 0.3) this.ember(x, y + size * 0.4, z);
+    // A fire that keeps burning: call it every frame with the same seed.
+    blaze(x, y, z, size, seed, delta, { smoke = true, glow = 1 } = {}) {
+        const s = seed * 7.31 % 1, flicker = 0.86 + 0.14 * sin(this.now * 11 + seed * 9) * sin(this.now * 7.3 + seed * 5);
+        this.hold(FIRE, x, y, z, { size: size * 2.5, wide: 0.92, erode: 1.05, seed: s, alpha: 1 });
+        if (size > 10) this.hold(FIRE, x + (s - 0.5) * size * 0.9, y - size * 0.06, z + (0.5 - seed * 3.17 % 1) * size * 0.9, { size: size * 1.7, wide: 1.1, erode: 0.95, seed: (s + 0.43) % 1 });
+        this.hold(GLOW, x, y + size * 0.3, z, { size: size * 4.6 * flicker, colour: 0xff6a1c, alpha: 0.3 * glow });
+        for (let i = this.often(size * 0.1, delta); i--;) this.ember(x + random(-0.3, 0.3) * size, y + size * 0.5, z + random(-0.3, 0.3) * size);
+        if (smoke) for (let i = this.often(2.4 + size * 0.05, delta); i--;) this.smoke(x + random(-0.35, 0.35) * size, y + size * 0.9, z + random(-0.35, 0.35) * size, { size: size * random(0.5, 0.85), dark: 0.05, speed: 40 + size * 0.5, life: 3.4, alpha: 0.4, glow: 0.4 });
     }
 
-    ember(x, y, z) {
-        this.sprite(MOTE, x, y, z, { vx: random(-14, 22), vy: random(24, 60), vz: random(-14, 18), life: random(0.7, 1.5), size: random(1.6, 2.8), colour: 0xffa040, boost: 3, drag: 0.5 });
-    }
+    // One lick of flame, for burning arrows and pots in flight
+    flame(x, y, z, size = 16) { this.sprite(FIRE, x, y, z, { vy: size * 0.5, life: random(0.22, 0.4), size: size * 2.1, grow: -size * 1.1, erode: 1, wide: 0.9, fadeIn: 0.05 }); if (chance() < 0.25) this.ember(x, y, z); }
 
-    dust(x, z, { count = 4, size = 10, colour = 0xb7a27c, spread = 12, alpha = 0.4, lift = 12, life = 1 } = {}) {
+    ember(x, y, z) { this.sprite(SPARK, x, y, z, { vx: random(-12, 26), vy: random(30, 84), vz: random(-14, 16), life: random(0.7, 1.7), size: random(1.1, 2), colour: 0xff8a2c, boost: 2.4, drag: 0.5, trail: 0.05, wind: 18 }); }
+
+    dust(x, z, { count = 4, size = 10, colour = this.soil, spread = 12, alpha = 0.4, lift = 12, life = 1 } = {}) {
         const y = this.ground(x, z);
-        for (let i = 0; i < count; i++) this.sprite(PUFF, x + random(-spread, spread), y + 3, z + random(-spread, spread), { vx: random(-spread, spread) * 1.4, vy: random(0.4, 1.2) * lift, vz: random(-spread, spread) * 1.4,
-            life: life * random(0.7, 1.4), size: size * random(0.7, 1.2), grow: size * 1.1 / life, colour, alpha, drag: 1.6, spin: random(-0.6, 0.6) });
+        for (let i = 0; i < count; i++) this.sprite(PUFF, x + random(-spread, spread), y + size * 0.25, z + random(-spread, spread), { vx: random(-spread, spread) * 1.4, vy: random(0.4, 1.2) * lift, vz: random(-spread, spread) * 1.4, life: life * random(0.8, 1.5), size: size * random(1, 1.6), grow: size * 1.7, colour, alpha: min(1, alpha * 1.5), drag: 1.6, spin: random(-0.3, 0.3), erode: 0.66, wind: 9 });
     }
 
-    sparks(x, y, z, { count = 7, colour = 0xffd27a, speed = 90 } = {}) {
-        for (let i = 0; i < count; i++) this.sprite(SPARK, x, y, z, { vx: random(-speed, speed), vy: random(0.1, 1) * speed, vz: random(-speed, speed), life: random(0.16, 0.4), size: random(2.4, 4.6), colour, boost: 3, gravity: 260, drag: 1 });
-        this.sprite(SPARK, x, y, z, { life: 0.12, size: 17, colour, boost: 1.6, alpha: 0.8 });
+    // A wall of dust rolling out over the ground
+    billow(x, z, radius, { count = 18, size = 26, colour = this.soil, speed = 120, alpha = 0.8, life = 1.7, late = 0.06 } = {}) {
+        for (let i = 0; i < count; i++) { const a = (i + chance()) / count * 2 * PI, px = x + cos(a) * radius, pz = z + sin(a) * radius, s = speed * random(0.7, 1.25); this.sprite(PUFF, px, this.ground(px, pz) + size * 0.3, pz, { vx: cos(a) * s, vy: random(4, 18), vz: sin(a) * s, life: life * random(0.8, 1.3), size: size * random(0.9, 1.5), grow: size * 2.2, colour, alpha, drag: 2.6, spin: random(-0.3, 0.3), erode: 0.66, fadeIn: late, wind: 8 }); }
     }
 
-    debris(x, y, z, { count = 8, colour = 0x9a9080, speed = 100, size = 4, spread = 8, stretch = 1 } = {}) {
-        for (let i = 0; i < count; i++) this.chip(x + random(-spread, spread), y + random(0, spread), z + random(-spread, spread), { vx: random(-speed, speed), vy: random(0.4, 1.5) * speed, vz: random(-speed, speed),
-            size: size * random(0.5, 1.4), colour, stretch: random(1, stretch), life: random(1.4, 2.6) });
+    sparks(x, y, z, { count = 7, colour = 0xffc36a, speed = 100, flash = 15 } = {}) {
+        for (let i = 0; i < count; i++) this.sprite(SPARK, x, y, z, { vx: random(-speed, speed), vy: random(0.1, 1.1) * speed, vz: random(-speed, speed), life: random(0.18, 0.46), size: random(1, 1.9), colour, boost: 3, gravity: 300, drag: 1, trail: 0.045, fadeIn: 0.01 });
+        if (flash) this.sprite(GLOW, x, y, z, { life: 0.11, size: flash * 1.8, colour, boost: 1.2, alpha: 0.9, fadeIn: 0.01 });
     }
 
+    debris(x, y, z, { count = 8, colour = 0x9a9080, speed = 100, size = 4, spread = 8, stretch = 1, wood = stretch > 1.3, dusty = false } = {}) {
+        for (let i = 0; i < count; i++) this.chip(x + random(-spread, spread), y + random(0, spread), z + random(-spread, spread), { vx: random(-speed, speed), vy: random(0.4, 1.5) * speed, vz: random(-speed, speed), size: size * random(0.5, 1.4), colour, wood, dusty, stretch: random(1, stretch), life: random(1.4, 2.6) });
+    }
+
+    drops(x, y, z, { count = 8, speed = 60, up = 90, colour = 0xdfeeee, size = 2, alpha = 0.85, dx = 0, dz = 0 } = {}) {
+        for (let i = 0; i < count; i++) { const a = random(0, 6.28), s = random(0.2, 1) * speed; this.sprite(DROP, x, y, z, { vx: cos(a) * s + dx, vy: random(0.4, 1.1) * up, vz: sin(a) * s + dz, life: random(0.4, 0.9), size: size * random(0.6, 1.3), colour, alpha, gravity: 320, drag: 0.2, trail: 0.05, fadeIn: 0.02, floor: true }); }
+    }
+
+    // ------------------------------------------------------------- water
     splash(x, z, size = 1) {
-        for (let i = 0; i < 16 * size; i++) { const a = random(0, 6.28), s = random(20, 75) * size; this.sprite(DROP, x, 2, z, { vx: Math.cos(a) * s, vy: random(60, 170) * size, vz: Math.sin(a) * s, life: random(0.5, 1), size: random(2.5, 5.5), colour: 0xdff2f4, alpha: 0.9, gravity: 280, drag: 0.2 }); }
-        for (let i = 0; i < 5 * size; i++) this.sprite(PUFF, x + random(-8, 8), 6, z + random(-8, 8), { vy: random(20, 60), life: random(0.5, 0.9), size: 18 * size, grow: 26, colour: 0xe8f4f4, alpha: 0.5 });
-        for (let i = 0; i < 2; i++) this.ripple(x, z, 26 + i * 20, 70 * size);
+        this.drops(x, 2, z, { count: 34 * size, speed: 78 * size, up: 190 * size, size: 1.9 * size });
+        for (let i = 0; i < 7 * size; i++) this.sprite(PUFF, x + random(-7, 7) * size, 4, z + random(-7, 7) * size, { vx: random(-16, 16), vy: random(40, 120) * size, vz: random(-16, 16), gravity: 150, life: random(0.6, 1), size: 15 * size, grow: 34 * size, colour: 0xe6f1f2, alpha: 0.85, erode: 0.7, drag: 0.8 });
+        this.mark(FOAM, x, z, 60 * size, { life: 2.8, grow: 60 * size, y: 1.7 });
+        this.ripple(x, z, 40 * size, 170 * size, 0.9);
     }
+    ripple(x, z, size = 20, grow = 60, alpha = 0.6) { this.mark(RIPPLE, x, z, size * 1.4, { life: 2, grow, strength: alpha * 1.3, y: 1.7 }); }
 
-    ripple(x, z, size = 20, grow = 40, alpha = 0.6) { this.sprite(RING, x, 1.8, z, { life: 1.5, size, grow, colour: 0xeaf6f6, alpha, fadeIn: 0.05 }); }
+    // ------------------------------------------------------------- blows and blasts
+    strikePuff(x, y, z, colour, size) { for (let i = 0; i < 3; i++) this.sprite(PUFF, x + random(-3, 3), y, z + random(-3, 3), { vx: random(-18, 18), vy: random(4, 22), vz: random(-18, 18), life: random(0.5, 0.9), size, grow: size * 1.8, colour, alpha: 0.6, drag: 2, erode: 0.66 }); }
 
     boulder(x, z) {
+        if (this.wet(x, z)) return this.splash(x, z, 1.2);
         const y = this.ground(x, z);
-        if (Terrain.data.shore && Terrain.sample(Terrain.data.shore, x, z) < -10) return this.splash(x, z, 1.1);
-        this.dust(x, z, { count: 12, size: 24, spread: 22, lift: 34, alpha: 0.6 });
-        this.debris(x, y + 4, z, { count: 12, speed: 120, size: 5, colour: 0x8a7a62 });
-        this.sprite(RING, x, y + 3, z, { life: 0.5, size: 20, grow: 170, colour: 0xd8c39a, alpha: 0.5 });
+        this.billow(x, z, 12, { count: 12, size: 17, speed: 105, alpha: 0.75, life: 1.3 });
+        for (let i = 0; i < 7; i++) this.sprite(PUFF, x + random(-8, 8), y + 6, z + random(-8, 8), { vx: random(-24, 24), vy: random(60, 150), vz: random(-24, 24), gravity: 90, life: random(0.8, 1.4), size: 18, grow: 40, colour: this.soil, alpha: 0.9, erode: 0.68, drag: 1.4 });
+        this.debris(x, y + 4, z, { count: 15, speed: 130, size: 4.6, colour: this.soil.getHex(), dusty: true });
+        this.mark(CRATER, x, z, 74, { life: 26 });
     }
 
-    fireburst(x, z) {
-        const y = this.ground(x, z);
-        for (let i = 0; i < 16; i++) { const a = random(0, 6.28), r = random(0, 46); this.flame(x + Math.cos(a) * r, y + 8, z + Math.sin(a) * r, random(20, 38)); }
-        for (let i = 0; i < 12; i++) this.ember(x + random(-30, 30), y + 10, z + random(-30, 30));
-        for (let i = 0; i < 6; i++) this.smoke(x + random(-26, 26), y + 24, z + random(-26, 26), { size: 26, dark: 0.12, speed: 40, alpha: 0.5 });
-        this.fires = (this.fires || []).filter(fire => fire.until > this.now);
-        this.fires.push({ x, z, until: this.now + 5 });
+    // Fire, a cloud of smoke, glowing bits, a burnt patch
+    explosion(x, y, z, size = 1, { pool = false, scorch = true, dirt = 1 } = {}) {
+        this.sprite(BURST, x, y + 20 * size, z, { life: 0.95, size: 128 * size, colour: 0x2e2925, erode: 1.25, fadeIn: 0.01, angle: random(-0.5, 0.5), wide: random(0.95, 1.2), vy: 22 });
+        for (let i = 0; i < 13 * size + 3; i++) { const a = i * 2.4 + random(0, 1), out = random(0.3, 1), up = 1 - out * 0.6; this.sprite(PUFF, x + cos(a) * 14 * out * size, y + (8 + up * 22) * size, z + sin(a) * 14 * out * size, { vx: cos(a) * 150 * out * size, vy: (45 + 130 * up * random(0.6, 1)) * size, vz: sin(a) * 150 * out * size, life: random(1.3, 2.5), size: random(30, 46) * size, grow: 62 * size, colour: 0x2b2724, alpha: 0.95, glow: random(1.1, 1.9), erode: 0.64, drag: 3.2, fadeIn: 0.02, spin: random(-0.4, 0.4), wind: 10 }); }
+        this.sprite(GLOW, x, y + 14, z, { life: 0.34, size: 280 * size, colour: 0xff9a3c, alpha: 0.75, fadeIn: 0.01 });
+        this.sparks(x, y + 12, z, { count: 18 * size, speed: 210 * size, flash: 0 }); for (let i = 0; i < 9 * size; i++) this.ember(x + random(-22, 22), y + 14, z + random(-22, 22));
+        for (let i = 0; i < 4 * size; i++) this.smoke(x + random(-20, 20) * size, y + 26 * size, z + random(-20, 20) * size, { size: 24 * size, dark: 0.07, speed: 36, life: 4.2, alpha: 0.5, glow: 1 });
+        if (dirt) { this.billow(x, z, 14 * size, { count: 13, size: 15 * size, speed: 170 * size, alpha: 0.6, life: 1.2, late: 0.35 }); this.debris(x, y + 6, z, { count: 12 * size, speed: 160 * size, size: 4, colour: this.soil.getHex(), dusty: true }); }
+        if (scorch) this.mark(SCORCH, x, z, 128 * size, { life: 34 });
+        if (pool) { this.fires = (this.fires || []).filter(fire => fire.until > this.now); this.fires.push({ x, z, from: this.now, until: this.now + 5, seed: chance() * 50, size }); }
+    }
+    fireburst(x, z) { this.explosion(x, this.ground(x, z), z, 0.92, { pool: true }); }
+
+    // Powder smoke in front of a ship's bombard
+    muzzle(x, y, z, dx, dz) {
+        this.sprite(BURST, x + dx * 12, y, z + dz * 12, { life: 0.8, size: 58, colour: 0xb9b4a8, erode: 1.1, fadeIn: 0.01, angle: random(-1, 1), vx: dx * 60, vz: dz * 60, drag: 3 });
+        this.sprite(GLOW, x + dx * 14, y, z + dz * 14, { life: 0.16, size: 110, colour: 0xffa040, fadeIn: 0.01 });
+        for (let i = 0; i < 9; i++) { const s = random(30, 150); this.sprite(PUFF, x + dx * 10, y, z + dz * 10, { vx: dx * s + random(-16, 16), vy: random(2, 20), vz: dz * s + random(-16, 16), life: random(1.1, 2.1), size: random(12, 20), grow: 40, colour: 0xcfcac0, alpha: 0.75, drag: 2.4, erode: 0.66, wind: 12 }); }
+        this.sparks(x + dx * 14, y, z + dz * 14, { count: 8, speed: 90, flash: 0 });
     }
 
     collapse(x, y, z, w, d, h, colour, wood) {
-        for (let i = 0; i < 60; i++) this.dust(x + random(-w, w) * 0.55, z + random(-d, d) * 0.55, { count: 1, size: 62, spread: 26, lift: 46, alpha: 0.85, life: 2.1, colour: i % 3 ? 0xcfc3aa : 0xa8987c });
-        for (let i = 0; i < 44; i++) this.debris(x + random(-w, w) * 0.4, y + random(0.1, 0.9) * h, z + random(-d, d) * 0.4, { count: 1, speed: 80, size: 8, stretch: 2.6, colour: i % 3 ? colour : wood });
-        for (let i = 0; i < 10; i++) this.smoke(x + random(-w, w) * 0.35, y + 20, z + random(-d, d) * 0.35, { size: 46, dark: 0.16, speed: 38, life: 5, alpha: 0.6 });
+        const size = min(1.5, max(0.45, hypot(w, d) / 320));
+        for (let i = 0; i < 46 * size + 10; i++) { const px = x + random(-0.5, 0.5) * w, pz = z + random(-0.5, 0.5) * d; this.sprite(PUFF, px, y + random(0.05, 0.7) * h, pz, { vx: (px - x) * random(0.3, 1.1), vy: random(-10, 40), vz: (pz - z) * random(0.3, 1.1), life: random(1.8, 3.4), size: 54 * size + 14, grow: 110 * size, colour: i % 3 ? 0xa99c84 : 0x7d715c, alpha: 0.78, erode: 0.6, drag: 1.1, spin: random(-0.2, 0.2), wind: 14 }); }
+        for (let ring = 0; ring < 2; ring++) this.billow(x, z, max(w, d) * 0.36, { count: 22 * size + 8, size: 44 * size, speed: 190 * size - ring * 70, alpha: 0.72, life: 2.4, colour: new THREE.Color(0xa79a80) });
+        for (let i = 0; i < 64 * size + 10; i++) { const timber = i % 3 === 0; this.debris(x + random(-0.45, 0.45) * w, y + random(0.1, 0.95) * h, z + random(-0.45, 0.45) * d, { count: 1, speed: 105, size: timber ? 12 : 8, stretch: timber ? 2.4 : 1, wood: timber, dusty: !timber, colour: timber ? wood : colour }); }
+        for (let i = 0; i < 10 * size; i++) this.smoke(x + random(-0.35, 0.35) * w, y + 24, z + random(-0.35, 0.35) * d, { size: 40 * size, dark: 0.1, speed: 38, life: 5.5, alpha: 0.6 });
+        this.mark(SCORCH, x, z, max(w, d) * 1.5, { life: 40, strength: 0.75 });
     }
 
+    // ------------------------------------------------------------- good news
+    finish(x, y, z, w, d) {
+        this.billow(x, z, hypot(w, d) * 0.32, { count: 20, size: 18, speed: 70, alpha: 0.55, life: 1.3 });
+        for (let i = 0; i < 34; i++) this.sprite(MOTE, x + random(-0.5, 0.5) * w, y + random(4, 70), z + random(-0.5, 0.5) * d, { vx: random(-8, 8), vy: random(22, 64), vz: random(-8, 8), life: random(0.9, 1.9), size: random(1.8, 3.4), colour: 0xffd88a, boost: 1.7, drag: 0.8 });
+        this.mark(HALO, x, z, max(w, d) * 0.9, { life: 1.1, grow: max(w, d) * 0.7, strength: 0.8 });
+    }
+    triumph(x, y, z, w, h) {
+        for (let i = 0; i < 3; i++) this.sprite(GLOW, x, y + h * (0.3 + i * 0.25), z, { life: 1.5 + i * 0.2, size: w * 1.5, colour: 0xffcf70, alpha: 0.5, fadeIn: 0.2, vy: 12 });
+        for (let i = 0; i < 60; i++) { const a = random(0, 6.28), r = w * random(0.3, 0.6); this.sprite(SPARK, x + cos(a) * r, y + random(0, h * 0.5), z + sin(a) * r, { vy: random(50, 130), life: random(0.9, 1.9), size: random(1.4, 2.4), colour: 0xffdf95, boost: 2, trail: 0.12, drag: 0.5 }); }
+        this.mark(HALO, x, z, w * 0.8, { life: 1.6, grow: w });
+    }
+
+    // Leaves shaken loose by the axe, or thrown up when the tree comes down
+    leaves(x, y, z, { count = 4, spread = 24, colour = 0x6f8a3c, speed = 18 } = {}) {
+        for (let i = 0; i < count; i++) this.chip(x + random(-spread, spread), y + random(-0.4, 0.4) * spread, z + random(-spread, spread), { vx: random(-speed, speed), vy: random(-4, speed), vz: random(-speed, speed), size: random(1.4, 2.6), colour, stretch: 1.3, wood: true, life: random(1.6, 3) });
+    }
+
+    // Snow, blown sand, drifting mist or pollen over the part of the map in view
+    weather(x, z, reach, delta) {
+        const near = min(reach, 1500), at = () => [x + random(-near, near), z + random(-near, near)], area = min(1, (near / 900) ** 2);
+        if (this.climate === 'alpine') for (let i = this.often(95 * area, delta); i--;) { const [px, pz] = at(); this.sprite(MOTE, px, this.ground(px, pz) + random(120, 260), pz, { vx: random(6, 30), vy: random(-56, -34), vz: random(0, 16), life: random(2.6, 4.4), size: random(2, 4.4), colour: 0xf4f8fc, alpha: 0.85, erode: 1, drag: 0, fadeIn: 0.1, floor: true }); }
+        else if (this.climate === 'desert' || this.climate === 'canyon') for (let i = this.often((this.climate === 'desert' ? 5 : 2.4) * area, delta); i--;) { const [px, pz] = at(); if (!this.wet(px, pz)) this.sprite(PUFF, px, this.ground(px, pz) + 10, pz, { vx: random(60, 110), vy: random(0, 5), vz: random(18, 40), life: random(2.4, 4), size: random(34, 64), grow: 90, wide: 2.2, colour: this.soil, alpha: 0.2, erode: 0.5, drag: 0.05, fadeIn: 0.3 }); }
+        else if (this.climate === 'moor') for (let i = this.often(1.6 * area, delta); i--;) { const [px, pz] = at(); this.sprite(PUFF, px, this.ground(px, pz) + 14, pz, { vx: random(6, 16), vz: random(2, 7), life: random(7, 11), size: random(130, 210), grow: 70, wide: 1.9, colour: 0xb4bfc0, alpha: 0.16, erode: 0.4, drag: 0, fadeIn: 0.35 }); }
+        else for (let i = this.often(5 * area, delta); i--;) { const [px, pz] = at(); if (!this.wet(px, pz)) this.sprite(MOTE, px, this.ground(px, pz) + random(10, 70), pz, { vx: random(4, 18), vy: random(-3, 6), vz: random(-5, 9), life: random(3, 6), size: random(1.1, 2), colour: 0xfff3c4, alpha: 0.6, erode: 0.7, drag: 0, fadeIn: 0.3 }); }
+    }
+
+    // ------------------------------------------------------------- every frame
     update(now, deltaSeconds) {
         this.now = now;
         if (this.fires) for (const fire of this.fires) {
             if (fire.until < now) continue;
-            for (let i = 0; i < 2; i++) if (Math.random() < deltaSeconds * 34) {
-                const a = random(0, 6.28), r = random(0, 58), px = fire.x + Math.cos(a) * r, pz = fire.z + Math.sin(a) * r;
-                this.flame(px, this.ground(px, pz) + 5, pz, random(11, 22));
-            }
+            const strength = min(1, (now - fire.from) * 3, (fire.until - now) / 1.6);
+            for (let i = 0; i < 6; i++) { const a = i * 2.4 + fire.seed, r = 13 * Math.sqrt(i) * fire.size * 1.4, px = fire.x + cos(a) * r, pz = fire.z + sin(a) * r; this.blaze(px, this.ground(px, pz) + 1, pz, (17 - i * 1.3) * strength * fire.size, fire.seed + i, deltaSeconds, { smoke: i < 2, glow: 0.5 }); }
         }
-        const { spot, look, paint } = this.mesh.geometry.attributes;
-        let count = 0;
-        for (let i = this.sprites.length - 1; i >= 0; i--) {
-            const p = this.sprites[i];
-            p.age += deltaSeconds;
-            if (p.age >= p.life) { this.sprites[i] = this.sprites[this.sprites.length - 1]; this.sprites.pop(); continue; }
-            const slow = Math.exp(-p.drag * deltaSeconds);
-            p.vx *= slow; p.vz *= slow; p.vy = (p.vy - p.gravity * deltaSeconds) * (p.gravity ? 1 : slow);
-            p.x += p.vx * deltaSeconds; p.y += p.vy * deltaSeconds; p.z += p.vz * deltaSeconds;
-            p.angle += p.spin * deltaSeconds;
-        }
+        const { spot, look, paint, aim } = this.mesh.geometry.attributes, { view } = this, wind = shared.wind.value;
+        let kept = 0;
         for (const p of this.sprites) {
-            const t = p.age / p.life, fade = Math.min(1, t / p.fadeIn) * (1 - t * t);
-            spot.setXYZW(count, p.x, p.y, p.z, Math.max(0.1, p.size + p.grow * t) * (p.kind === RING ? 2 : 1));
-            look.setXYZW(count, p.kind, p.seed, p.angle, p.wide);
-            paint.setXYZW(count++, p.r, p.g, p.b, p.alpha * fade);
+            p.age += deltaSeconds;
+            if (p.age >= p.life) continue;
+            this.sprites[kept++] = p;
+            const slow = exp(-p.drag * deltaSeconds);
+            p.vx *= slow; p.vz *= slow; p.vy = (p.vy - p.gravity * deltaSeconds) * (p.gravity ? 1 : slow);
+            p.x += (p.vx + wind.x * p.wind) * deltaSeconds; p.y += p.vy * deltaSeconds; p.z += (p.vz + wind.y * p.wind) * deltaSeconds;
+            p.angle += p.spin * deltaSeconds;
+            if (p.floor && p.vy < 0 && p.y < this.ground(p.x, p.z)) p.age = p.life;
+            p.k = p.x * view.x + p.y * view.y + p.z * view.z;
         }
+        this.sprites.length = kept;
+        this.sprites.sort((a, b) => a.k - b.k);          // far ones first; hardly changes from frame to frame
+        for (const p of this.still) p.k = p.x * view.x + p.y * view.y + p.z * view.z;
+        this.still.sort((a, b) => a.k - b.k);
+        let count = 0, i = 0, j = 0;
+        const { sprites, still } = this;
+        while ((i < sprites.length || j < still.length) && count < SPRITES) {
+            const held = i >= sprites.length || j < still.length && still[j].k < sprites[i].k, p = held ? still[j++] : sprites[i++];
+            const t = held ? 0 : p.age / p.life, fade = (p.fadeIn ? min(1, t / p.fadeIn) : 1) * (p.kind === PUFF ? 1 - t ** 3 : p.kind === BURST ? 1 : 1 - t * t), size = max(0.1, p.size + p.grow * (p.kind === PUFF ? 1 - (1 - t) ** 2 : t));
+            spot.setXYZW(count, p.x, p.y, p.z, size);
+            look.setXYZW(count, p.kind, p.seed, p.angle, p.wide);
+            paint.setXYZW(count, p.r, p.g, p.b, p.alpha * fade);
+            if (p.trail) aim.setXYZW(count++, p.vx * p.trail, p.vy * p.trail, p.vz * p.trail, t); else aim.setXYZW(count++, p.kind === PUFF ? p.erode * smooth(0.1, 1, t) : p.erode, p.glow * max(0, 1 - t * 2.6) ** 1.4, max(4, size * 0.35), t);
+        }
+        this.still.length = 0;
         this.mesh.geometry.instanceCount = count;
-        this.mesh.visible = count > 0;
-        for (const attribute of [spot, look, paint]) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, count * 4); attribute.needsUpdate = true; }
+        this.mesh.visible = count > 0 && !!films.value;
+        for (const attribute of [spot, look, paint, aim]) { attribute.clearUpdateRanges(); attribute.addUpdateRange(0, count * 4); attribute.needsUpdate = true; }
+        this.drawMarks(deltaSeconds);
+        this.drawChips(deltaSeconds);
+    }
 
-        const { dummy, chipMesh } = this;
-        let chips = 0;
-        for (let i = this.chips.length - 1; i >= 0; i--) {
-            const c = this.chips[i];
-            c.age += deltaSeconds;
-            if (c.age >= c.life) { this.chips.splice(i, 1); continue; }
+    drawMarks(delta) {
+        const { markMesh, dummy } = this, { mark } = markMesh.geometry.attributes; let count = 0;
+        this.marks = this.marks.filter(m => (m.age += delta) < m.life);
+        for (const m of this.marks) {
+            const t = m.age / m.life, e = 14, size = m.size + m.grow * (1 - (1 - t) ** 2);
+            dummy.position.set(m.x, m.y ?? this.ground(m.x, m.z) + 1, m.z);
+            dummy.quaternion.identity(); if (m.y === null) dummy.quaternion.setFromUnitVectors(dummy.up, this.direction.set(this.ground(m.x - e, m.z) - this.ground(m.x + e, m.z), 2 * e, this.ground(m.x, m.z - e) - this.ground(m.x, m.z + e)).normalize());
+            dummy.rotateY(m.angle); dummy.scale.set(size, 1, size); dummy.updateMatrix(); markMesh.setMatrixAt(count, dummy.matrix); mark.setXYZW(count++, m.kind, t, m.seed, m.strength);
+        }
+        markMesh.count = count; markMesh.visible = count > 0; markMesh.instanceMatrix.needsUpdate = mark.needsUpdate = true;
+    }
+
+    drawChips(deltaSeconds) {
+        const { dummy, chipMeshes } = this, counts = [0, 0];
+        this.chips = this.chips.filter(c => (c.age += deltaSeconds) < c.life);
+        for (const c of this.chips) {
             c.vy -= 420 * deltaSeconds;
             c.x += c.vx * deltaSeconds; c.y += c.vy * deltaSeconds; c.z += c.vz * deltaSeconds;
             const floor = this.ground(c.x, c.z) + c.size * 0.3;
-            if (c.y < floor) { c.y = floor; c.vy = Math.abs(c.vy) * 0.3; c.vx *= 0.5; c.vz *= 0.5; c.sx *= 0.4; c.sy *= 0.4; }
+            if (c.y < floor) {
+                if (c.dusty && c.vy < -90 && c.size > 5) this.dust(c.x, c.z, { count: 1, size: c.size * 1.1, spread: 3, alpha: 0.5 });
+                c.y = floor; c.vy = Math.abs(c.vy) * 0.3; c.vx *= 0.5; c.vz *= 0.5; c.sx *= 0.4; c.sy *= 0.4;
+            }
             c.ax += c.sx * deltaSeconds; c.ay += c.sy * deltaSeconds;
             dummy.position.set(c.x, c.y, c.z);
             dummy.rotation.set(c.ax, c.ay, 0);
-            const shrink = Math.min(1, (c.life - c.age) * 3);
+            const shrink = min(1, (c.life - c.age) * 3), mesh = chipMeshes[+c.wood], i = counts[+c.wood]++;
             dummy.scale.set(c.size * c.stretch * shrink, c.size * shrink, c.size * shrink);
             dummy.updateMatrix();
-            chipMesh.setMatrixAt(chips, dummy.matrix);
-            chipMesh.instanceColor.setXYZ(chips++, c.r, c.g, c.b);
+            mesh.setMatrixAt(i, dummy.matrix);
+            mesh.instanceColor.setXYZ(i, c.r, c.g, c.b);
         }
-        chipMesh.count = chips;
-        chipMesh.visible = chips > 0;
-        chipMesh.instanceMatrix.needsUpdate = chipMesh.instanceColor.needsUpdate = true;
+        chipMeshes.forEach((mesh, i) => { mesh.count = counts[i]; mesh.visible = counts[i] > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; });
     }
 
     projectiles(onScreen, fiery) {
+        const { dummy, flying } = this, present = new Set();
         for (const mesh of Object.values(this.shots)) mesh.count = 0;
         ProjectileSystem.forEachActive(p => {
             if (!onScreen(p.x, p.y) || !FogOfWar.isVisible(p.x, p.y)) return;
             const mesh = this.shots[p.type];
             if (!mesh || mesh.count >= 420) return;
-            const t = p.totalDist ? Math.min(1, p.traveled / p.totalDist) : 0;
+            const t = p.totalDist ? min(1, p.traveled / p.totalDist) : 0;
             const base = p.totalDist ? Terrain.elevation(p.startX, p.startY) * (1 - t) + Terrain.elevation(p.targetX, p.targetY) * t : Terrain.elevation(p.x, p.y);
-            const y = base + p.height, climb = p.seenHeight === undefined ? 0 : y - p.seenHeight, { dummy } = this;
-            const moved = p.seenX === undefined ? 0 : Math.hypot(p.x - p.seenX, p.y - p.seenY);
+            const y = base + p.height, climb = p.seenHeight === undefined ? 0 : y - p.seenHeight;
+            const moved = p.seenX === undefined ? 0 : hypot(p.x - p.seenX, p.y - p.seenY), slim = p.type !== 'catapult_stone' && p.type !== 'pitch_pot' && p.type !== 'naval_bomb';
+            if (p.seenX === undefined) {
+                if (p.type === 'naval_bomb') this.muzzle(p.x, y + 4, p.y, cos(p.angle), sin(p.angle));
+                else if (!slim) this.dust(p.x, p.y, { count: 4, size: 12, spread: 14, alpha: 0.45 });
+            }
             if (moved > 0.5) p.climb = climb / moved;
             if (moved > 0.5 || p.seenX === undefined) { p.seenHeight = y; p.seenX = p.x; p.seenY = p.y; }
             dummy.position.set(p.x, y, p.y);
-            this.direction.set(Math.cos(p.angle), p.climb || 0, Math.sin(p.angle)).normalize();
+            this.direction.set(cos(p.angle), p.climb || 0, sin(p.angle)).normalize();
             dummy.quaternion.setFromUnitVectors(this.ahead, this.direction);
+            if (slim) { present.add(p); flying.set(p, { type: p.type, x: p.targetX ?? p.x, z: p.targetY ?? p.y, angle: p.angle, building: !!p.target?.width }); }
+            const { x: dx, y: dy, z: dz } = this.direction, length = slim ? p.type === 'ballista_bolt' ? 90 : 62 : 0;
+            if (slim && !this.water) { this.hold(STREAK, p.x, y, p.y, { size: p.type === 'ballista_bolt' ? 3.4 : 1.7, colour: 0xf3ead6, alpha: 0.34, trail: 1, vx: dx * length, vy: dy * length, vz: dz * length }); }
             if (p.config.arcHeight) dummy.rotateX((p.traveled || 0) * 0.03);
             dummy.scale.setScalar(1);
             dummy.updateMatrix();
             mesh.setMatrixAt(mesh.count++, dummy.matrix);
-            if (p.type === 'pitch_pot') { this.flame(p.x, y, p.y, 11); if (Math.random() < 0.6) this.smoke(p.x, y, p.y, { size: 8, dark: 0.12, speed: 8, life: 1, alpha: 0.4 }); }
-            else if (p.type === 'naval_bomb' || p.type === 'catapult_stone') { if (Math.random() < 0.6) this.smoke(p.x, y, p.y, { size: 6, dark: 0.6, speed: 3, life: 0.8, alpha: 0.28 }); }
-            else if ((p.type === 'arrow' || p.type === 'bolt') && fiery(p)) this.flame(p.x, y, p.y, 6);
+            if (p.type === 'pitch_pot') { this.hold(FIRE, p.x, y - 3, p.y, { size: 34, erode: 1, seed: (p.startX * 0.37) % 1 }); this.hold(GLOW, p.x, y, p.y, { size: 64, colour: 0xff7a24, alpha: 0.5 }); this.smoke(p.x, y, p.y, { size: 6, dark: 0.06, speed: 6, life: 1.4, alpha: 0.5, glow: 0.4 }); if (chance() < 0.4) this.ember(p.x, y, p.y); }
+            else if (p.type === 'naval_bomb') { this.smoke(p.x, y, p.y, { size: 4.6, dark: 0.55, speed: 3, life: 1.1, alpha: 0.4 }); if (chance() < 0.5) this.ember(p.x, y, p.y); }
+            else if (p.type === 'catapult_stone') { if (chance() < 0.5) this.smoke(p.x, y, p.y, { size: 4, dark: 0.5, speed: 2, life: 0.8, alpha: 0.22 }); }
+            else if ((p.type === 'arrow' || p.type === 'bolt') && fiery(p)) { this.hold(FIRE, p.x, y - 2, p.y, { size: 17, erode: 1, seed: (p.startX * 0.37) % 1 }); this.hold(GLOW, p.x, y, p.y, { size: 30, colour: 0xff7a24, alpha: 0.45 }); }
         });
+        // Spent arrows stay in the ground for a while.
+        for (const [p, shot] of flying) if (!present.has(p)) { flying.delete(p); if (!shot.building && chance() < 0.55 && !this.wet(shot.x, shot.z)) { if (this.stuck.length >= STUCK) this.stuck.shift(); this.stuck.push({ ...shot, x: shot.x + random(-15, 15), z: shot.z + random(-15, 15), lean: random(0.6, 1.15), until: this.now + random(7, 12) }); } }
+        this.stuck = this.stuck.filter(shot => shot.until > this.now);
+        for (const shot of this.stuck) {
+            const mesh = this.shots[shot.type]; if (mesh.count >= 420 || !onScreen(shot.x, shot.z)) continue;
+            this.direction.set(cos(shot.angle) * cos(shot.lean), -sin(shot.lean), sin(shot.angle) * cos(shot.lean)); dummy.quaternion.setFromUnitVectors(this.ahead, this.direction);
+            dummy.position.set(shot.x, this.ground(shot.x, shot.z) + 6 - max(0, 1 - (shot.until - this.now)) * 16, shot.z); dummy.scale.setScalar(1); dummy.updateMatrix(); mesh.setMatrixAt(mesh.count++, dummy.matrix);
+        }
         for (const mesh of Object.values(this.shots)) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; }
     }
 
@@ -252,18 +453,18 @@ export class Effects {
     takeOver(system) {
         const high = (x, z) => this.ground(x, z) + 28;
         Object.assign(system, {
-            emitHitSpark: (x, z) => this.sparks(x, high(x, z), z),
-            emitBlood: (x, z) => { this.sparks(x, high(x, z), z, { count: 3 }); this.dust(x, z, { count: 2, size: 7 }); },
-            emitDust: (x, z) => this.dust(x, z, { count: 7, size: 14, spread: 18 }),
+            emitHitSpark: (x, z) => { this.sparks(x + random(-6, 6), high(x, z), z + random(-6, 6), { count: 6 }); if (chance() < 0.5) this.drops(x, high(x, z), z, { count: 3, speed: 34, up: 46, colour: 0x7a1712, size: 1.3, alpha: 0.8 }); },
+            emitBlood: (x, z) => { this.drops(x, high(x, z) - 4, z, { count: 8, speed: 44, up: 62, colour: 0x7a1712, size: 1.6, alpha: 0.85 }); this.dust(x, z, { count: 3, size: 8 }); },
+            emitDust: (x, z) => this.dust(x, z, { count: 8, size: 15, spread: 20, alpha: 0.5 }),
             emitBuildingRubble: () => {},
             emitGatherSparkle: (x, z, type) => this.debris(x, high(x, z), z, { count: 3, speed: 46, size: 1.9, stretch: 2,
                 colour: { wood: 0xb98a55, stone: 0xa9a498, gold: 0xf0c040, food: 0x86a848 }[type] || 0xb98a55 }),
-            emitArrowImpact: (x, z) => this.dust(x, z, { count: 2, size: 5, spread: 3, alpha: 0.5 }),
+            emitArrowImpact: (x, z) => this.wet(x, z) ? (this.drops(x, 2, z, { count: 4, speed: 18, up: 60, size: 1.4 }), this.ripple(x, z, 8, 30, 0.6)) : this.dust(x, z, { count: 2, size: 4.5, spread: 3, alpha: 0.5 }),
             emitSiegeImpact: (x, z) => this.boulder(x, z),
-            emitMasonryChips: (x, z) => { this.debris(x, high(x, z), z, { count: 6, speed: 80, size: 3.6 }); this.dust(x, z, { count: 2, size: 11, spread: 8 }); },
-            emitFireburst: (x, z) => this.fireburst(x, z),
-            emitNavalImpact: (x, z) => Terrain.sample(Terrain.data.shore, x, z) < 0 ? this.splash(x, z, 1.4) : (this.boulder(x, z), this.fireburst(x, z)),
-            emitUnitTrainEffect: (x, z) => this.dust(x, z, { count: 8, size: 12, spread: 16, alpha: 0.5 })
+            emitMasonryChips: (x, z) => { const y = high(x, z); this.debris(x, y, z, { count: 6, speed: 85, size: 3.4, dusty: true }); this.strikePuff(x, y, z, 0xc3b79e, 10); },
+            emitFireburst: (x, z) => this.wet(x, z) ? (this.splash(x, z, 1), this.explosion(x, 4, z, 0.6, { scorch: false, dirt: 0 })) : this.fireburst(x, z),
+            emitNavalImpact: (x, z) => this.wet(x, z) ? (this.splash(x, z, 1.8), this.explosion(x, 4, z, 0.55, { scorch: false, dirt: 0 })) : this.explosion(x, this.ground(x, z), z, 1.15),
+            emitUnitTrainEffect: (x, z) => { this.dust(x, z, { count: 7, size: 11, spread: 16, alpha: 0.4 }); this.mark(HALO, x, z, 34, { life: 0.8, grow: 40, strength: 0.7 }); }
         });
     }
 }
@@ -279,8 +480,8 @@ function shotModel(kind) {
     if (kind === 'bolt') shaft(17, 0.8, 5, 0xa83c34);
     if (kind === 'ballista_bolt') shaft(46, 1.5, 12, 0xa83c34);
     if (kind === 'javelin') shaft(38, 0.8, 8, null);
-    if (kind === 'catapult_stone') f.use(0x8d8778, 'rock').ball(0, 0, 0, 8.5, { seg: 7, rings: 5, lump: 0.16, flat: true });
-    if (kind === 'pitch_pot') { f.use(0x4a3428, 'plain').ball(0, 0, 0, 7, { seg: 8 }).use(0xff8030, 'plain', { glow: 1 }).cyl(0, 6, 0, 2.6, 3, { seg: 6 }); }
-    if (kind === 'naval_bomb') f.use(0x2d2a28, 'metal').ball(0, 0, 0, 6, { seg: 9 }).use(0xffa040, 'plain', { glow: 1 }).cyl(0, 5, 0, 1.2, 4, { seg: 5 });
+    if (kind === 'catapult_stone') f.use(0x8d8778, 'rock').ball(0, 0, 0, 8.5, { seg: 12, rings: 8, lump: 0.16 });
+    if (kind === 'pitch_pot') { f.use(0x4a3428, 'plain').lathe(0, -7, 0, [[2.5, 0], [6, 3], [7, 7], [5.4, 11], [3, 13], [3.6, 14.5]], { seg: 12 }).use(0x2a1d16, 'cloth').cyl(0, 6, 0, 2.8, 4, { seg: 8 }); }
+    if (kind === 'naval_bomb') f.use(0x2d2a28, 'metal').ball(0, 0, 0, 6, { seg: 14 }).use(0xffa040, 'plain', { glow: 1 }).cyl(0, 5, 0, 1.2, 4, { seg: 6 });
     return f.finish();
 }

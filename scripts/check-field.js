@@ -58,13 +58,16 @@ function roster(ships) {
 
 function fleet(ships) {
     clearField();
-    let sea = null;
-    for (let x = 1200; x < 14800; x += 200) for (let y = 1200; y < 14800; y += 200) {
-        const open = [[0, 0], [550, 0], [-550, 0], [0, 450], [0, -450], [400, 350], [-400, -350], [400, -350], [-400, 350]].every(([i, j]) => isPointInWater(x + i, y + j));
-        if (open && (!sea || Math.hypot(x - home.x, y - home.y) < Math.hypot(sea.x - home.x, sea.y - home.y))) sea = { x, y };
-    }
-    owners.forEach((owner, i) => ships.forEach((type, j) => unitAt(type, owner, sea.x + (i - 2) * 200, sea.y + (j - 1.5) * 190)));
-    look(sea.x, sea.y, 1);
+    // Twenty berths, a ship's length apart, where the water is widest.
+    const { width, height } = GAME_CONFIG.world, deep = (x, y) => [[0, 0], [110, 0], [-110, 0], [0, 110], [0, -110]].every(([i, j]) => isPointInWater(x + i, y + j)), waters = [], berths = [];
+    for (let x = 600; x < width - 600; x += 60) for (let y = 600; y < height - 600; y += 60) if (deep(x, y)) waters.push({ x, y });
+    const away = from => (a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y);
+    const room = spot => waters.filter(w => Math.abs(w.x - spot.x) < 700 && Math.abs(w.y - spot.y) < 500).length;
+    const harbour = waters.filter((_, i) => i % 9 === 0).map(spot => ({ ...spot, room: room(spot) })).sort((a, b) => b.room - a.room)[0];
+    for (const spot of waters.sort(away(harbour))) if (berths.length < owners.length * ships.length && berths.every(b => Math.hypot(b.x - spot.x, b.y - spot.y) > 170)) berths.push(spot);
+    owners.forEach((owner, i) => ships.forEach((type, j) => { const { x, y } = berths[i * ships.length + j]; unitAt(type, owner, x, y); }));
+    const middle = axis => berths.reduce((sum, b) => sum + b[axis], 0) / berths.length;
+    look(middle('x'), middle('y'), .5);
     return settle();
 }
 

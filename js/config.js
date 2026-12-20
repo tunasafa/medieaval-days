@@ -11,7 +11,7 @@ const GAME_CONFIG = {
         inspectionZoom: 1.55
     },
     minimap: { width: 200, height: 200 },
-    world: { width: 16000, height: 12288, numPlayers: 3, enemyCount: 2 },
+    world: { width: 20000, height: 15360, numPlayers: 3, enemyCount: 2 },
     multiplayer: {
         signalUrl: 'wss://medieaval-days-signal.onrender.com'
     },
@@ -30,7 +30,7 @@ const GAME_CONFIG = {
     },
     pathfinding: {
         cellSize: 32,
-        maxSearchCells: 260000,                 // every cell of the largest map
+        maxSearchCells: 320000,                 // every cell of the largest map
         cacheClusterCells: 8,
         cacheMaxEntries: 300,
         shorelineHardClearanceCells: 3,
@@ -76,18 +76,18 @@ const GAME_CONFIG = {
     // slows to `tired`. Those with an attack turn on whoever wounds them.
     // `wary` is how close people may come, `herd` how many keep together.
     wildlife: {
-        deer: { name: 'Red deer', plural: 'Red deer', health: 30, food: 220, walk: 0.5, run: 2.1, tired: 1.3, wind: 6, wary: 190, herd: [4, 6], count: 24, radius: 20 },
-        boar: { name: 'Wild boar', plural: 'Wild boar', health: 48, food: 260, walk: 0.45, run: 1.75, tired: 1.25, wind: 6, wary: 110, herd: [1, 3], count: 13, radius: 18, attack: 4 },
-        bison: { name: 'Bison', plural: 'Bison', health: 120, food: 620, walk: 0.4, run: 1.65, tired: 1.2, wind: 7, wary: 130, herd: [4, 7], count: 20, radius: 28, attack: 9 },
-        bighorn: { name: 'Bighorn sheep', plural: 'Bighorn sheep', health: 36, food: 200, walk: 0.45, run: 1.95, tired: 1.3, wind: 6, wary: 180, herd: [3, 5], count: 18, radius: 18 },
-        reindeer: { name: 'Reindeer', plural: 'Reindeer', health: 38, food: 260, walk: 0.5, run: 1.9, tired: 1.3, wind: 7, wary: 170, herd: [5, 8], count: 26, radius: 20 },
-        snowBear: { name: 'Snow bear', plural: 'Snow bears', health: 130, food: 480, walk: 0.5, run: 1.7, tired: 1.2, wind: 6, wary: 0, herd: [1, 1], count: 8, radius: 27, attack: 12 },
-        tortoise: { name: 'Giant tortoise', plural: 'Giant tortoises', health: 80, food: 240, walk: 0.16, run: 0.3, tired: 0.2, wind: 8, wary: 60, herd: [1, 3], count: 14, radius: 18, armor: 2 },
-        peafowl: { name: 'Peafowl', plural: 'Peafowl', health: 14, food: 90, walk: 0.35, run: 1.75, tired: 1.2, wind: 4, wary: 130, herd: [3, 6], count: 24, radius: 13 },
-        gazelle: { name: 'Gazelle', plural: 'Gazelles', health: 24, food: 150, walk: 0.5, run: 2.45, tired: 1.65, wind: 8, wary: 210, herd: [5, 8], count: 28, radius: 16 },
-        ostrich: { name: 'Ostrich', plural: 'Ostriches', health: 42, food: 260, walk: 0.5, run: 2.6, tired: 1.7, wind: 9, wary: 190, herd: [2, 4], count: 14, radius: 18 },
-        moose: { name: 'Moose', plural: 'Moose', health: 100, food: 520, walk: 0.45, run: 1.85, tired: 1.3, wind: 6, wary: 140, herd: [1, 2], count: 13, radius: 26, attack: 9 },
-        aurochs: { name: 'Aurochs', plural: 'Aurochs', health: 125, food: 600, walk: 0.4, run: 1.5, tired: 1.15, wind: 6, wary: 100, herd: [3, 5], count: 16, radius: 27, attack: 10 }
+        deer: { name: 'Red deer', plural: 'Red deer', health: 30, food: 220, walk: 0.5, run: 2.1, tired: 1.3, wind: 6, wary: 190, herd: [4, 6], count: 36, radius: 20 },
+        boar: { name: 'Wild boar', plural: 'Wild boar', health: 48, food: 260, walk: 0.45, run: 1.75, tired: 1.25, wind: 6, wary: 110, herd: [1, 3], count: 20, radius: 18, attack: 4 },
+        bison: { name: 'Bison', plural: 'Bison', health: 120, food: 620, walk: 0.4, run: 1.65, tired: 1.2, wind: 7, wary: 130, herd: [4, 7], count: 30, radius: 28, attack: 9 },
+        bighorn: { name: 'Bighorn sheep', plural: 'Bighorn sheep', health: 36, food: 200, walk: 0.45, run: 1.95, tired: 1.3, wind: 6, wary: 180, herd: [3, 5], count: 27, radius: 18 },
+        reindeer: { name: 'Reindeer', plural: 'Reindeer', health: 38, food: 260, walk: 0.5, run: 1.9, tired: 1.3, wind: 7, wary: 170, herd: [5, 8], count: 39, radius: 20 },
+        snowBear: { name: 'Snow bear', plural: 'Snow bears', health: 130, food: 480, walk: 0.5, run: 1.7, tired: 1.2, wind: 6, wary: 0, herd: [1, 1], count: 12, radius: 27, attack: 12 },
+        tortoise: { name: 'Giant tortoise', plural: 'Giant tortoises', health: 80, food: 240, walk: 0.16, run: 0.3, tired: 0.2, wind: 8, wary: 60, herd: [1, 3], count: 21, radius: 18, armor: 2 },
+        peafowl: { name: 'Peafowl', plural: 'Peafowl', health: 14, food: 90, walk: 0.35, run: 1.75, tired: 1.2, wind: 4, wary: 130, herd: [3, 6], count: 36, radius: 13 },
+        gazelle: { name: 'Gazelle', plural: 'Gazelles', health: 24, food: 150, walk: 0.5, run: 2.45, tired: 1.65, wind: 8, wary: 210, herd: [5, 8], count: 42, radius: 16 },
+        ostrich: { name: 'Ostrich', plural: 'Ostriches', health: 42, food: 260, walk: 0.5, run: 2.6, tired: 1.7, wind: 9, wary: 190, herd: [2, 4], count: 21, radius: 18 },
+        moose: { name: 'Moose', plural: 'Moose', health: 100, food: 520, walk: 0.45, run: 1.85, tired: 1.3, wind: 6, wary: 140, herd: [1, 2], count: 20, radius: 26, attack: 9 },
+        aurochs: { name: 'Aurochs', plural: 'Aurochs', health: 125, food: 600, walk: 0.4, run: 1.5, tired: 1.15, wind: 6, wary: 100, herd: [3, 5], count: 24, radius: 27, attack: 10 }
     },
     defaultMap: 'river-valley',
     climates: {
@@ -390,7 +390,7 @@ function edgeDistance(x, y) {
     return Math.min(x, y, width - x, height - y);
 }
 
-// Where the towns start, as shares of the way from the middle to a frame 1,300 inside the
+// Where the towns start, as shares of the way from the middle to a frame 1,700 inside the
 // edge. Neighbours are about equally far apart, whatever the number of kingdoms.
 const TOWN_SITES = {
     2: [[1, 0], [-1, 0]],
@@ -399,6 +399,6 @@ const TOWN_SITES = {
     5: [[1, 0], [0.2, 1], [-1, 0.75], [-1, -0.75], [0.2, -1]]
 };
 function townSites(count) {
-    const { width, height } = GAME_CONFIG.world, inset = Math.min(1300, width * 0.1);
+    const { width, height } = GAME_CONFIG.world, inset = Math.min(1700, width * 0.1);
     return TOWN_SITES[Math.max(2, Math.min(5, count))].map(([u, v]) => ({ x: width / 2 + u * (width / 2 - inset), y: height / 2 + v * (height / 2 - inset) }));
 }

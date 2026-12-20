@@ -188,6 +188,15 @@ class WaterField {
         this.detailAmplitude = 18;
         this.detailScale = 260;
         this.bankNoiseFalloff = 180;
+        // Real coastlines. With `coast` set, the outline is drawn by broken noise of several
+        // sizes ([size, strength] each) on ground that `warps` has bent. Isles rise out of the
+        // water, bays cut back into the isles, and `rim` keeps open sea along the edge.
+        this.coast = null;
+        this.warps = [];
+        this.isles = [];
+        this.bays = [];
+        this.sea = false;
+        this.rim = 0;
         // Cached bounding box of all water, in world units, inflated for warp.
         this._bounds = null;
     }
@@ -199,6 +208,18 @@ class WaterField {
     addRiver(controlPoints) {
         const poly = splinePolyline(controlPoints, 14);
         this.bodies.push({ kind: 'river', poly });
+        this._bounds = null;
+        return this;
+    }
+
+    /**
+     * Add a stroke: a line of points with radii, like one pull of a wide brush. Lakes with
+     * arms, isles with headlands and bays are all made of a few joined strokes.
+     * @param {'river'|'lake'|'isle'|'bay'} kind - What the stroke paints
+     * @param {Array<{x:number,y:number,r:number}>} poly - Points close together, with radii
+     */
+    addStroke(kind, poly) {
+        (kind === 'isle' ? this.isles : kind === 'bay' ? this.bays : this.bodies).push({ kind, poly });
         this._bounds = null;
         return this;
     }
@@ -242,26 +263,40 @@ class WaterField {
      * Signed distance of a single primitive, before noise warping.
      * @returns {number} Negative inside, positive outside, in world units
      */
-    _bodySdf(body, x, y) {
-        if (body.kind === 'lake') {
-            return this._ellipseSdf(body, x, y);
-        }
-        // River: distance to the polyline minus the locally-interpolated radius.
-        // Inlined and free of allocations: a map samples this millions of times.
-        const poly = body.poly;
-        let best = Infinity;
-        for (let i = 1, a = poly[0]; i < poly.length; i++) {
-            const b = poly[i];
-            const vx = b.x - a.x, vy = b.y - a.y, wx = x - a.x, wy = y - a.y;
-            const length = vx * vx + vy * vy;
-            let t = length > 0 ? (wx * vx + wy * vy) / length : 0;
-            t = t < 0 ? 0 : t > 1 ? 1 : t;
-            const dx = wx - t * vx, dy = wy - t * vy;
-            const d = Math.sqrt(dx * dx + dy * dy) - (a.r + (b.r - a.r) * t);
-            if (d < best) best = d;
-            a = b;
+    _bodySdf(body, x, y, limit = Infinity) {
+        if (!body.poly) return this._ellipseSdf(body, x, y);
+        // Distance to the polyline minus the locally-interpolated radius. Free of
+        // allocations, and stretches that lie too far off to matter are never measured:
+        // a map samples this millions of times.
+        const poly = body.poly, parts = body.parts ||= this._partsOf(poly);
+        let best = limit;
+        for (let n = 0; n < parts.length; n++) {
+            const part = parts[n];
+            const ox = Math.max(part.x0 - x, 0, x - part.x1), oy = Math.max(part.y0 - y, 0, y - part.y1);
+            const least = best + part.r;
+            if (least <= 0 || ox * ox + oy * oy >= least * least) continue;
+            for (let i = part.from + 1, a = poly[part.from]; i <= part.to; i++) {
+                const b = poly[i];
+                const vx = b.x - a.x, vy = b.y - a.y, wx = x - a.x, wy = y - a.y;
+                const length = vx * vx + vy * vy;
+                let t = length > 0 ? (wx * vx + wy * vy) / length : 0;
+                t = t < 0 ? 0 : t > 1 ? 1 : t;
+                const dx = wx - t * vx, dy = wy - t * vy;
+                const d = Math.sqrt(dx * dx + dy * dy) - (a.r + (b.r - a.r) * t);
+                if (d < best) best = d;
+                a = b;
+            }
         }
         return best;
+    }
+
+    _partsOf(poly) {
+        const parts = [], last = poly.length - 1;
+        for (let from = 0; from < last || !from; from += 8) {
+            const to = Math.min(last, from + 8), some = poly.slice(from, to + 1), xs = some.map(p => p.x), ys = some.map(p => p.y);
+            parts.push({ from, to, x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), r: Math.max(...some.map(p => p.r)) });
+        }
+        return parts;
     }
 
     /**
@@ -281,6 +316,7 @@ class WaterField {
      * @returns {number} Negative inside water, positive on land
      */
     sdf(x, y) {
+        if (this.coast) return this._coastSdf(x, y);
         if (this.bodies.length === 0) return Infinity;
 
         const wx = this.warpNoise.fbm(x, y, 2, this.warpScale);
@@ -304,6 +340,68 @@ class WaterField {
         return d;
     }
 
+    _warped(x, y) {
+        let wx = 0, wy = 0;
+        for (const [size, strength] of this.warps) {
+            wx += this.warpNoise.at(x / size + size, y / size) * strength * 1.5;
+            wy += this.warpNoise.at(x / size - 57.3, y / size + 31.7 + size) * strength * 1.5;
+        }
+        return [wx, wy];
+    }
+
+    // Distances count only near a shore, so nothing further off than `start` is looked at.
+    // Each tile of the map knows which shapes come that close to it.
+    _union(shapes, x, y, start, blend) {
+        const tile = 800, index = shapes.index ||= new Map(), tx = Math.floor(x / tile), ty = Math.floor(y / tile), key = ty * 4096 + tx;
+        let near = index.get(key);
+        if (!near) {
+            const reach = start + blend;
+            near = shapes.filter(shape => (shape.parts ||= this._partsOf(shape.poly)).some(p =>
+                p.x0 - p.r - reach < (tx + 1) * tile && p.x1 + p.r + reach > tx * tile && p.y0 - p.r - reach < (ty + 1) * tile && p.y1 + p.r + reach > ty * tile));
+            index.set(key, near);
+        }
+        let d = start;
+        for (const shape of near) {
+            const other = this._bodySdf(shape, x, y, d + blend);
+            if (other < d + blend) d = this._smoothMin(d, other, blend);
+        }
+        return d;
+    }
+
+    _coastSdf(x, y) {
+        const far = 560, [wx, wy] = this._warped(x, y), sx = x + wx, sy = y + wy;
+        let d = -far, rough = 1;
+        if (!this.sea) {
+            this.streams ||= this.bodies.filter(body => body.kind === 'river');
+            this.pools ||= this.bodies.filter(body => body.kind !== 'river');
+            const stream = this._union(this.streams, sx, sy, far, 170), pool = this._union(this.pools, sx, sy, far, 170);
+            d = this._smoothMin(stream, pool, 170);
+            // Still water has the more ragged shore; a current smooths its banks.
+            rough = 1 + 1.3 * Math.max(0, Math.min(1, (stream - pool) / 300));
+        }
+        if (this.isles.length) d = Math.max(d, -this._union(this.isles, sx, sy, far, this.sea ? 260 : 60));
+        if (this.bays.length) d = this._smoothMin(d, this._union(this.bays, sx, sy, far, 130), 130);
+        if (this.rim) d = Math.min(d, Math.min(x, y, this.worldWidth - x, this.worldHeight - y) - this.rim + (wx + wy) * 0.5);
+        // The ground under a town bends along with the rest, only less.
+        for (const cut of this.landCuts) if (Math.abs(x - cut.x) < cut.rx + 400 && Math.abs(y - cut.y) < cut.ry + 400) d = Math.max(d, -this._ellipseSdf(cut, x + wx * 0.45, y + wy * 0.45));
+        if (d > 500 || d < -500) return d;
+        for (const [size, strength] of this.coast) d += this.noise.at(x / size + size, y / size) * strength * 1.5 * rough;
+        return d;
+    }
+
+    /**
+     * Whether the water nearest to a point flows or stands. Bridges rely on it.
+     */
+    kindAt(x, y) {
+        const [wx, wy] = this.coast ? this._warped(x, y) : [0, 0];
+        let best = Infinity, kind = 'lake';
+        for (const body of this.bodies) {
+            const d = this._bodySdf(body, x + wx, y + wy);
+            if (d < best) { best = d; kind = body.kind === 'river' ? 'river' : 'lake'; }
+        }
+        return kind;
+    }
+
     /**
      * Whether a world point is inside water according to the field.
      * Note: gameplay reads the rasterized tilemap mask, not this directly, so
@@ -319,10 +417,11 @@ class WaterField {
      * @returns {{x0:number,y0:number,x1:number,y1:number}}
      */
     bounds() {
+        if (this.coast) return { x0: 0, y0: 0, x1: this.worldWidth, y1: this.worldHeight };
         if (this._bounds) return this._bounds;
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const b of this.bodies) {
-            if (b.kind === 'lake') {
+            if (!b.poly) {
                 const reach = b.angle ? Math.max(b.rx, b.ry) : 0;
                 x0 = Math.min(x0, b.x - (reach || b.rx)); x1 = Math.max(x1, b.x + (reach || b.rx));
                 y0 = Math.min(y0, b.y - (reach || b.ry)); y1 = Math.max(y1, b.y + (reach || b.ry));

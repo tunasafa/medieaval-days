@@ -42,6 +42,9 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- rivers meander and braid, lakes have bays, arms and islets, and the isles have headlands, coves and reefs; no more round or oval water on any map
+- water lies in real basins now: shoals, eroded banks, wet edges, shadows and reflections of cliffs, and surf only on the open sea
+- all six maps are about 56% larger (20000 by 15360), with more resources and animals to match
 - new castle-wall menus and battle screen carved from stone, oak and iron, with a wider view of the battlefield
 - order buttons filled with the building or soldier they stand for, a training line where a click cancels and refunds, halt, fall back and select orders for soldiers, and a panel that shows who does what
 - new lettering, the start menu beside the castle, and a portrait of each people's best-known face when you choose a kingdom

@@ -166,10 +166,10 @@ function addStartingResources() {
 // Randomly scatter resources across the map with sprite variety per category
 function scatterResourcesAcrossWorld(options = {}) {
     const {
-        foodCount = 192,
-        woodCount = 324,
-        stoneCount = 96,
-        goldCount = 96,
+        foodCount = 288,
+        woodCount = 486,
+        stoneCount = 144,
+        goldCount = 144,
         minSpacing = 24
     } = options;
 

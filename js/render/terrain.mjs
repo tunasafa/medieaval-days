@@ -202,7 +202,7 @@ export class Landscape {
                 groundTone = vec3(0.0); groundRelief = vec4(0.5, 0.5, 0.95, 1.0); groundHeight = 0.0;
                 float steep = smoothstep(0.46, 0.8, slope + fine * 0.16);
                 float ofC = smoothstep(0.52, 0.72, third + fine * 0.12) * 0.92, ofB = smoothstep(0.46, 0.66, broad + fine * 0.14), ofWood = smoothstep(0.58, 0.9, mask.g + fine * 0.24) * 0.9;
-                float ofPeak = smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)), ofShore = 1.0 - smoothstep(26.0, 92.0, shoreline + fine * 44.0);
+                float ofPeak = smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)), damp = smoothstep(0.28, 0.74, mistNoise(at / 360.0 + 12.0) * 0.65 + mistNoise(at / 130.0 - 7.0) * 0.35), ofShore = 1.0 - smoothstep(0.0, 1.0, (shoreline + fine * 40.0 - mix(damp * 150.0 - 62.0, damp * 70.0 - 8.0, sunken)) / mix(30.0 + damp * 100.0, 56.0, sunken));
                 // Covers that a later one hides completely are never read.
                 float shoreOn = step(0.86, ofShore), peakOn = max(shoreOn, step(0.86, ofPeak)), woodOn = max(peakOn, step(0.86, ofWood)), bOn = max(woodOn, step(0.86, ofB)), cOn = max(bOn, step(0.86, ofC));
                 if (steep < 0.97) {
@@ -252,11 +252,13 @@ export class Landscape {
                     groundRelief = mix(groundRelief, relief, steep);
                 }
                 // Wet banks, then the bed sinking out of sight.
-                float wet = 1.0 - smoothstep(4.0, 30.0, shoreline + fine * 12.0);
-                groundTone *= mix(1.0, 0.62, wet);
+                float wet = 1.0 - smoothstep(1.0, 9.0 + sunken * 5.0, vPlace.y + fine * 3.0);
+                // The edge of a cut bank is bare earth.
+                groundTone = mix(groundTone, mix(pathTint, rockTint, 0.4) * (0.42 + 0.4 * mistNoise(vec2(vPlace.y / 3.0, 2.0) + at / 40.0)), smoothstep(0.34, 0.52, slope + speck * 0.12) * (1.0 - smoothstep(40.0, 90.0, shoreline)) * (1.0 - steep) * 0.8);
+                groundTone *= mix(1.0, 0.5, wet);
                 if (vPlace.y < 0.0) {
                     float caustic = pow(1.0 - abs(mistNoise(at / 24.0 + time * 0.35) + mistNoise(at / 17.0 - time * 0.28) - 1.0), 7.0);
-                    groundTone = mix(groundTone, bedColour * (0.75 + fine * 0.5), 0.6) * (1.0 + caustic * 0.9 * smoothstep(-46.0, -4.0, vPlace.y));
+                    groundTone = mix(groundTone, bedColour * (0.8 + fine * 0.7 + speck * 0.35), smoothstep(0.0, -14.0, vPlace.y) * 0.72) * (1.0 + caustic * 0.5 * smoothstep(-46.0, -4.0, vPlace.y));
                 }
                 groundNormal = normalize(N + vec3(groundRelief.x * 2.0 - 1.0, 0.0, -(groundRelief.y * 2.0 - 1.0)) * mix(0.95, 1.35, steep));
                 diffuseColor.rgb = groundTone;`)
@@ -278,7 +280,7 @@ export class Landscape {
         const uniforms = { landMap: { value: this.landTexture },
             shallow: { value: srgb(weather.shallow) }, deep: { value: srgb(weather.deep) }, sky: { value: srgb(weather.horizon) }, zenith: { value: srgb(weather.zenith) },
             sunColour: { value: srgb(weather.sun) }, sunDirection: { value: new THREE.Vector3(0, 1, 0) }, viewDirection: { value: new THREE.Vector3(0, 1, 0) },
-            swell: { value: this.ground.sea ? 1 : 0.4 } };
+            bankTone: { value: srgb(this.look.shore[1]).lerp(srgb(this.look.rock[1]), 0.4).multiplyScalar(0.34) }, swell: { value: this.ground.sea ? 1 : 0.22 } };
         this.waterUniforms = uniforms;
         const material = waterMaterial(uniforms);
         this.waterMesh = new THREE.Mesh(this.patch(8, 420), material);

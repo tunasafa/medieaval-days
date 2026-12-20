@@ -186,9 +186,10 @@ function settleVillage(town) {
         ['craftery', 0.2, 990], ['university', -2.3, 840], ['house', 2.2, 780], ['house', 2.65, 820], ['house', -1.12, 1040], ['house', 1.12, 1040],
         ['defenseTower', -0.28, 920]];
     for (const [type, turn, reach] of plots) {
-        for (let attempt = 0; attempt < 14; attempt++) {
+        for (let attempt = 0; attempt < 40; attempt++) {
             const angle = inward + turn + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.11;
-            const x = centre.x + Math.cos(angle) * (reach + attempt * 12), y = centre.y + Math.sin(angle) * (reach + attempt * 12);
+            const away = reach + (attempt < 14 ? attempt * 12 : attempt % 5 * 46 - 60);            // a cramped isle: any gap round the keep will do
+            const x = centre.x + Math.cos(angle) * away, y = centre.y + Math.sin(angle) * away;
             if (!canPlaceBuilding(type, x, y)) continue;
             const { width, height } = getBuildingConfig(type), { maxHealth } = getBuildingConfig(type);
             const building = { id: generateId(), type, player: town.player, faction: town.player, factionName: getFactionName(town),

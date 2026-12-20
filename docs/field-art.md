@@ -107,7 +107,7 @@ The kingdom cards of the New game screen are photographs of the battlefield's ow
 
 The wall at the bottom is flat and 176 pixels high, set by `--console`. On narrow windows its order buttons show a picture and a price, and the name moves to the tooltip. A new technology gets its icon in `UPGRADE_ICONS` in `js/ui.js`.
 
-The world is a rectangle of 16000 by 12288 units. `edgeDistance(x, y)` in `js/config.js` tells how far a point lies inside its border, and `townSites(count)` where the towns stand. The minimap has the same shape.
+The world is a rectangle of 20000 by 15360 units. `edgeDistance(x, y)` in `js/config.js` tells how far a point lies inside its border, and `townSites(count)` where the towns stand. The minimap has the same shape.
 
 ## Solid objects and running cost
 
@@ -115,3 +115,11 @@ The world is a rectangle of 16000 by 12288 units. `edgeDistance(x, y)` in `js/co
 - Every resource shows how much is left in four stages (`resourceStage` in `js/resources.js`, `LEFT` in `js/render/nature.mjs`). Rocks and ore also take up less ground. Spent ones disappear, trees fall, and the workers go on to the next one nearby. A tree holds 300–500 wood.
 - Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels (`PIXEL_BUDGET` in `js/battlefield-3d.mjs`).
 - Figures have a fine and a light shape. The fine one is only for close views of small groups.
+
+## Water and coasts
+
+Each recipe in `js/terrain.js` draws its water with a few strokes: `river`, `lake`, `isle` and `bay` take points as shares of the map, each with a half width in world units. A lake is a main stroke with arms, never an ellipse. The order of the seeds mirrors the drawing, so every map has four faces. `warps` bends the ground under the strokes and `coast` breaks up the shoreline, both as `[size, strength]` pairs.
+
+`measureShore` then replaces the distances with true ones, so banks, reeds and surf keep an even width however ragged the coast is. Banks alternate between low beaches and cut edges, and the bed between shoals and deep water. Still water has no foam; only maps with `sea: true` have surf, reefs and whitecaps.
+
+After changing a recipe, check every seed with two to five towns: all towns must reach each other, and `npm test` compares the water in the picture with the water in the rules.

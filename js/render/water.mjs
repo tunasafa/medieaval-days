@@ -60,12 +60,13 @@ export function waterMaterial(own) {
                 p.y = 0.4 + sin(p.x * 0.021 + time * 1.1) * sin(p.z * 0.017 - time * 0.8) * 1.6 * swell;
                 vPlace = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
         fragmentShader: `precision highp sampler2DArray;
-            varying vec3 vPlace; uniform vec3 shallow, deep, sky, zenith, sunColour, sunDirection, viewDirection; uniform float swell; uniform sampler2DArray waves; uniform sampler2D landMap;
+            varying vec3 vPlace; uniform vec3 shallow, deep, sky, zenith, sunColour, sunDirection, viewDirection; uniform float swell; uniform vec3 bankTone; uniform sampler2DArray waves; uniform sampler2D landMap;
             ${visionPars}
             vec4 sea(vec2 at, float tile, float speed, float late) {
                 float f = fract(time * speed / ${SECONDS.toFixed(1)} + late) * ${FRAMES}.0, a = floor(f);
                 return (mix(texture(waves, vec3(at / tile, a)), texture(waves, vec3(at / tile, mod(a + 1.0, ${FRAMES}.0))), f - a) - 0.5) * 6.375;
             }
+            float ground(vec2 at) { return texture2D(landMap, (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows})).r; }
             void main() {
                 vec2 at = vPlace.xz;
                 vec4 land = texture2D(landMap, (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows}));
@@ -79,18 +80,31 @@ export function waterMaterial(own) {
                 vec2 slope = (broad.xy * (0.035 + 0.115 * swell) + back * small.xy * (0.06 + 0.06 * swell) + turn * long_.xy * 0.075 * swell) * (0.5 + gust * 0.75) * (0.45 + 0.55 * calm);
                 float high = broad.z * 0.6 + long_.z * 0.5 * swell + small.z * 0.2;
                 vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
-                float sink = 1.0 - exp(-max(depth, 0.0) / 26.0);
-                vec3 body = mix(shallow, deep, smoothstep(0.08, 1.0, sink)); body += shallow * (0.05 + 0.1 * swell) * max(high, 0.0) * sink;       // light shines through the crests
+                float sink = 1.0 - exp(-max(depth, 0.0) / (30.0 + 10.0 * swell));
+                vec3 body = mix(shallow * mix(0.5, 0.9, swell), deep, smoothstep(0.08, 0.95, sink)); body += shallow * (0.04 + 0.045 * swell) * max(high, 0.0) * sink;       // light shines through the crests
                 float facing = max(dot(n, viewDirection), 0.0), mirror = 0.025 + 0.975 * pow(1.0 - facing, 5.0);
                 vec3 reflected = reflect(-viewDirection, n);
                 float cloud = mistNoise(at / 900.0 + reflected.xz * 1.6 + time * 0.012);
                 vec3 skyTone = mix(sky, zenith, clamp(reflected.y * 1.25 - 0.15, 0.0, 1.0)) * (0.8 + cloud * 0.45);
                 float light = 0.58 + 0.62 * max(dot(n, sunDirection), 0.0);
                 vec3 colour = mix(body * light, skyTone, clamp(mirror * 1.35 + 0.02, 0.0, 0.6));
+                // What stands on the far bank is mirrored in the water before it, and high ground
+                // between here and the sun throws its shadow over it. Both walk over the heights.
+                float jitterAt = mistNoise(at * 0.9) * 0.5 + 0.75, stands = 0.0, shade = 0.0, away = 9.0 * jitterAt;
+                vec3 ray = normalize(reflect(-viewDirection, normalize(vec3(-slope.x * 0.55, 1.0, -slope.y * 0.55))));
+                vec2 sunward = sunDirection.xz / max(sunDirection.y, 0.2);
+                for (int i = 0; i < 6; i++) {
+                    vec2 spot = at + ray.xz / max(ray.y, 0.2) * away;
+                    stands = max(stands, smoothstep(0.0, 5.0 + away * 0.16, ground(spot) - away));
+                    shade = max(shade, smoothstep(0.0, 8.0 + away * 0.1, ground(at + sunward * away) - away));
+                    away *= 1.95;
+                }
+                colour = mix(colour, bankTone * (0.75 + 0.3 * cloud), stands * mix(0.72, 0.3, swell) * smoothstep(0.0, 6.0, depth));
+                colour *= 1.0 - shade * 0.34;
                 // Sun on the water: a soft sheen and hard sparks that come and go
                 vec3 halfway = normalize(sunDirection + viewDirection), steep = normalize(vec3(-slope.x * 1.5 - small.x * 0.05, 1.0, -slope.y * 1.5 - small.y * 0.05));
                 float shine = max(dot(n, halfway), 0.0), spark = max(dot(steep, halfway), 0.0);
-                colour += sunColour * (pow(shine, 70.0) * 0.1 + pow(spark, 520.0) * 2.6 * (0.35 + gust));
+                colour += sunColour * (pow(shine, 70.0) * 0.1 + pow(spark, 520.0) * 2.6 * (0.35 + gust)) * (1.0 - shade) * (1.0 - stands * 0.7);
                 // Caustics dance over the bed where it is shallow
                 float net = mistNoise(at / 8.5 + slope * 5.0 + time * 0.35) , web = mistNoise(at.yx / 7.3 - slope.yx * 5.0 - time * 0.3);
                 colour += sunColour * pow(1.0 - abs(net - web), 9.0) * 0.16 * exp(-max(depth, 0.0) / 13.0) * smoothstep(0.5, 4.0, depth);
@@ -98,11 +112,13 @@ export function waterMaterial(own) {
                 float lace = mistNoise(at / 6.2 + slope * 3.0 + time * 0.12) * 0.5 + mistNoise(at / 2.6 - time * 0.15) * 0.3 + mistNoise(at / 15.0 - time * 0.08) * 0.2;
                 float surge = shoreline / (30.0 + swell * 16.0) + time * (0.1 + swell * 0.05) + mistNoise(at / 85.0) * 1.7, line = fract(surge), near = smoothstep(66.0 + swell * 46.0, 4.0, shoreline);
                 float surf = smoothstep(0.0, 0.1, line) * smoothstep(0.62, 0.1, line) * near * (0.5 + swell * 0.5), brim = smoothstep(9.0 + swell * 5.0, 0.0, shoreline);
-                float edge = smoothstep(0.56, 0.86, lace * 0.72 + surf * 0.6 + brim * 0.5 - 0.06) * max(near, brim);
-                float cap = smoothstep(2.3, 3.6, -broad.w + long_.z * 0.5 + gust * 0.9) * smoothstep(0.42, 0.72, lace + 0.08) * smoothstep(0.6, 1.0, swell) * smoothstep(90.0, 300.0, shoreline);
+                // Only the sea breaks on its shore. Still water just laps at it, here and there.
+                float open = smoothstep(0.55, 0.95, swell), laps = smoothstep(5.0, 0.0, shoreline) * smoothstep(0.5, 0.72, mistNoise(at / 60.0 + 4.0)) * 0.3;
+                float edge = smoothstep(0.56, 0.86, lace * 0.72 + surf * 0.6 + brim * 0.5 - 0.06) * max(near, brim) * open * smoothstep(0.2, 0.55, mistNoise(at / 210.0 + 9.0) + 0.12) + laps * lace * (1.0 - open);
+                float cap = smoothstep(2.9, 4.2, -broad.w + long_.z * 0.5 + gust * 0.9) * smoothstep(0.42, 0.72, lace + 0.08) * smoothstep(0.6, 1.0, swell) * smoothstep(90.0, 300.0, shoreline);
                 float foam = clamp(edge * (0.62 + swell * 0.3) + cap * 0.8, 0.0, 0.94);
                 colour = mix(colour, vec3(0.86, 0.91, 0.9) * (0.82 + lace * 0.3), foam);
-                float alpha = clamp(max(smoothstep(-0.5, 5.0, depth) * mix(0.42, 0.97, sink), foam * smoothstep(-0.5, 1.6, depth)), 0.0, 1.0);
+                float alpha = clamp(max(smoothstep(-0.5, 4.0, depth) * mix(0.2, 0.975, pow(sink, 0.8)), foam * smoothstep(-0.5, 1.6, depth)), 0.0, 1.0);
                 colour = applyVision(colour, vPlace);
                 alpha = mix(1.0, alpha, smoothstep(0.02, 0.4, texture2D(worldVision, at / worldSize).r));
                 gl_FragColor = vec4(colour, alpha);

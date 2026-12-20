@@ -127,7 +127,7 @@ function createWorldObjects() {
     addNeutralBridges();
     addStartingResources();
     scatterResourcesAcrossWorld();
-    scatterDecorationsAcrossWorld({ count: 420, positionFor: Terrain.decorationPosition });
+    scatterDecorationsAcrossWorld({ count: 630, positionFor: Terrain.decorationPosition });
 }
 
 // Roads cross rivers on stone bridges that nobody owns.

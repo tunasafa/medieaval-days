@@ -189,7 +189,7 @@ class Tilemap {
             for (let x = 0; x < this.width; x++) this.waterKinds[y][x] = null;
         }
 
-        if (!field || field.bodies.length === 0) {
+        if (!field || !field.bodies.length && !field.sea) {
             this._applyBridgeTerrainOverrides();
             this._refreshWaterState();
             this._buildDepthField();
@@ -231,8 +231,6 @@ class Tilemap {
                 if (field.sdf(wx + q3, wy + q3) < 0) inside++;
                 if (inside < 2) continue; // majority rule
 
-                const cxw = wx + ts / 2, cyw = wy + ts / 2;
-
                 const hitsBuilding = blockers.some(r =>
                     wx + ts > r.x1 && wx < r.x2 && wy + ts > r.y1 && wy < r.y2);
                 if (hitsBuilding) continue;
@@ -242,7 +240,7 @@ class Tilemap {
                 if (hitsUnit) continue;
 
                 this.tiles[ty][tx] = TILE_TYPES.WATER;
-                this.waterKinds[ty][tx] = this._classifyKind(field, cxw, cyw);
+                this.waterKinds[ty][tx] = field.kindAt(wx + ts / 2, wy + ts / 2);
                 this.hasWater = true;
             }
         }
@@ -252,20 +250,6 @@ class Tilemap {
         this._buildDepthField();
         this._rebuildContours();
         this.version++;
-    }
-
-    /**
-     * Decide whether a point belongs to a river or a lake by asking which
-     * primitive is nearest. Bridges rely on this distinction.
-     */
-    _classifyKind(field, x, y) {
-        let bestKind = 'lake';
-        let bestD = Infinity;
-        for (const body of field.bodies) {
-            const d = field._bodySdf(body, x, y);
-            if (d < bestD) { bestD = d; bestKind = body.kind === 'river' ? 'river' : 'lake'; }
-        }
-        return bestKind;
     }
 
     /**

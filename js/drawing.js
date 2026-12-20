@@ -1280,6 +1280,7 @@ function drawBuildings(ctx) {
             }
             ctx.globalAlpha = 1;
         }
+        if (building.lift?.end === 'low' && typeof KingdomArt !== 'undefined') KingdomArt.drawLine(ctx, building);
         const drawn = building.wallFootprint || typeof KingdomArt !== 'undefined' && KingdomArt.drawBuilding(ctx, building.type, building.player,
             building.width, building.height, building.underConstruction ? 0.55 : 1);
         const renderAssetName = drawn ? null : getBuildingRenderAssetName(building.type);

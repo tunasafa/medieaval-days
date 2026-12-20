@@ -359,7 +359,10 @@ export class Performer {
         this.health = unit.health; this.hurt = now - this.hit < 3500;
         const target = state === 'attacking' ? unit.target || unit.targetPoint : state === 'gathering' || state === 'fishing' ? unit.targetResource : state === 'building' && unit.buildTargetId ? findBuildingById(unit.buildTargetId) : null;
         if (!moving && target) this.aim = Math.atan2(target.x + (target.width || 0) / 2 - x, target.y + (target.height || 0) / 2 - z);
-        if (this.aim !== undefined) this.heading = turnTo(this.heading, this.aim, delta * (figure.vessel ? 3 : figure.wheeled ? 4.5 : figure.tilt ? 7 : 12));
+        if ((figure.wild || figure.vessel) && unit.heading !== undefined) this.aim = PI / 2 - unit.heading;          // animals and ships know where they are facing
+        const faced = this.heading;
+        if (this.aim !== undefined) this.heading = turnTo(this.heading, this.aim, delta * (figure.vessel ? 3 : figure.wheeled ? 4.5 : figure.wild ? 16 : figure.tilt ? 7 : 12));
+        this.turned = Math.abs(turnTo(0, this.heading - faced, 9));
         const height = figure.vessel ? 0 : this.line ? this.line.h : Terrain.elevation(x, z), rise = height - this.y; this.y = height; this.outX = this.outZ = 0;
         if (this.line) this.aim = this.line.heading;
         if (unit.way === 'climb' && figure.rows.climb) this.climb(delta, x, z, figure); else if (!figure.tilt && this.tiltX) this.tiltX *= max(0, 1 - delta * 9);
@@ -374,7 +377,7 @@ export class Performer {
         if (unit.way === 'climb' && figure.rows.climb) {
             this.play('climb', figure); this.phase += Math.hypot(moved, rise) / 34;
             if (effects && Math.floor(this.phase * 2) !== Math.floor(last * 2)) effects.debris(x + this.outX, height + 14, z + this.outZ, { count: 1, size: 1.8, speed: 16, spread: 6, colour: 0x9a8f7e, dusty: true });       // a hold crumbles
-        } else if (figure.wild) this.roam(now, delta, figure, effects, moving, moved);
+        } else if (figure.wild) this.roam(now, delta, figure, effects, (this.speed > (this.afoot ? 2 : 4) && moved < 120) || this.turned > delta * 0.25, moved);
         else if (moving) {
             const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); this.hauling = !!(laden && this.meat); this.play(this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
             this.phase += moved / ((laden && figure.carryStride || figure.stride) * (figure.scale || 1)); this.travel(now, delta, figure, effects);
@@ -413,7 +416,10 @@ export class Performer {
     // Game: grazes, looks about, walks and runs. The gait follows the speed over ground.
     roam(now, delta, figure, effects, moving, moved) {
         const { unit } = this, { state } = unit, hen = figure.females && unit.id % 3 !== 0, name = clip => hen && figure.rows['f.' + clip] ? 'f.' + clip : clip;
+        this.afoot = moving;
         if (moving) {
+            // Turning on the spot takes steps too.
+            moved = max(moved, this.turned * figure.radius * 0.6);
             const size = figure.scale || 1, run = this.speed > (this.clip.endsWith('run') ? 74 : 92); this.play(name(run ? 'run' : 'walk'), figure);
             this.phase += moved / ((run ? figure.runStride : figure.stride) * size); if (run) this.travel(now, delta, figure, effects);
             return;

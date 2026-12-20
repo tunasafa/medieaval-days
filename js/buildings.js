@@ -321,7 +321,8 @@ function updateConstructionWorker(building, worker, index) {
         return true;
     }
 
-    if (worker.state !== 'moving' || !worker.path || worker.path.length === 0 ||
+    // On the way already: js/units.js finds another route by itself if this one is closed.
+    if (worker.state !== 'moving' ||
         Math.hypot((worker.requestedTargetX || worker.targetX || workSpot.x) - workSpot.x,
             (worker.requestedTargetY || worker.targetY || workSpot.y) - workSpot.y) > 8) {
         setUnitDestination(worker, workSpot.x, workSpot.y);

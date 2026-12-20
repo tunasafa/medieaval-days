@@ -1557,7 +1557,7 @@ function findPath(startX, startY, endX, endY, unitOrType = 'villager', goNear = 
     return clonePath(path);
 }
 
-// Helper function to get the next waypoint for a unit
+// May someone leave out the corner they are heading for?
 function canAdvanceWaypoint(unit, path) {
     const next = path[1];
     if (next?.leg) return Math.hypot(unit.x - next.leg.x, unit.y - next.leg.y) < LEG_REACH;
@@ -1565,34 +1565,12 @@ function canAdvanceWaypoint(unit, path) {
         pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, next.x, next.y, unit);
 }
 
-function getNextWaypoint(unit) {
-    if (!unit.path || unit.path.length === 0) return null;
-
-    // Check if we're close enough to the current waypoint
-    const currentWaypoint = unit.path[0];
-    if (currentWaypoint.leg) return currentWaypoint;
-    const distance = Math.hypot(unit.x - currentWaypoint.x, unit.y - currentWaypoint.y);
-
-    // Right on the corner: stand exactly on it, where the rest of the route was measured from.
-    const onCorner = pathfindingGrid?.useGroundPlans && distance <= 3;
-    if (onCorner && distance > 0 && !GAME_CONFIG.units[unit.type]?.vessel &&
-        validateTerrainMovement(unit, currentWaypoint.x, currentWaypoint.y)) {
-        unit.x = currentWaypoint.x;
-        unit.y = currentWaypoint.y;
-    }
-    if (onCorner || distance < 14 && canAdvanceWaypoint(unit, unit.path)) {
-        // Remove reached waypoint and get next one
-        unit.path.shift();
-        return unit.path.length > 0 ? unit.path[0] : null;
-    }
-
-    return currentWaypoint;
-}
-
 // Function to set unit destination with pathfinding
 function setUnitDestination(unit, targetX, targetY) {
     if (unit.state === 'garrisoned' || unit.state === 'embarked') return false;
     unit.garrisonTargetId = null;
+    unit.__watch = unit.__plan = null;          // a fresh order: js/walking.js
+    unit.__arrivedShort = false;
     const unitConfig = GAME_CONFIG.units[unit.type];
     const isVessel = !!unitConfig?.vessel;
     const targetInWater = isPointInWater(targetX, targetY);
@@ -1629,9 +1607,7 @@ function setUnitDestination(unit, targetX, targetY) {
         unit.targetX = targetX;
         unit.targetY = targetY;
         unit.pathfindingFailed = false;
-        unit._stuckCount = 0;
-        unit._moveProg = null;
-        return true;
+                return true;
     }
 
     const path = findPath(unit.x, unit.y, targetX, targetY, unit, true);
@@ -1645,9 +1621,7 @@ function setUnitDestination(unit, targetX, targetY) {
         unit.targetX = safeEnd.x;
         unit.targetY = safeEnd.y;
         unit.pathfindingFailed = false;
-        unit._stuckCount = 0;
-        unit._moveProg = null;
-        return true;
+                return true;
     }
 
     // Pathfinding failed. Do NOT fall back to free-form direct movement — that is
@@ -1668,9 +1642,7 @@ function setUnitDestination(unit, targetX, targetY) {
             unit.targetX = safeEnd.x;
             unit.targetY = safeEnd.y;
             unit.pathfindingFailed = false;
-            unit._stuckCount = 0;
-            unit._moveProg = null;
-            return true;
+                            return true;
         }
     }
 
@@ -1681,8 +1653,6 @@ function setUnitDestination(unit, targetX, targetY) {
     unit.targetX = targetX;
     unit.targetY = targetY;
     unit.pathfindingFailed = true;
-    unit._stuckCount = 0;
-    unit._moveProg = null;
     return false;
 }
 

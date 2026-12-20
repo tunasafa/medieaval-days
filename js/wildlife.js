@@ -103,7 +103,12 @@ const Wildlife = (() => {
 
     // ---- Moving -------------------------------------------------------------
 
-    // Step along a heading and bend around whatever is in the way.
+    // How far an animal turns in one step: light game whirls round, a tortoise takes its time.
+    const TURN = { tortoise: [0.016, 0.022], bison: [0.035, 0.07], aurochs: [0.035, 0.07], snowBear: [0.04, 0.08], moose: [0.04, 0.08], boar: [0.06, 0.13], peafowl: [0.09, 0.18] };
+    const bend = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
+
+    // Make for a direction, round whatever is in the way. An animal only ever goes where its
+    // head points: it turns on its feet first, sets off slowly and slows down for a sharp bend.
     function step(animal, angle, speed) {
         if (!(animal.probe-- > 0)) {
             animal.probe = PROBE_STEPS;
@@ -119,10 +124,13 @@ const Wildlife = (() => {
             animal.way = open;
             animal.inside = inside;
         }
-        if (animal.way === null || animal.way === undefined) return false;
-        const x = animal.x + Math.cos(animal.way) * speed, y = animal.y + Math.sin(animal.way) * speed;
-        if (!animal.inside && !canStand(x, y)) { animal.probe = 0; return true; }
-        animal.heading = animal.way;
+        if (animal.way === null || animal.way === undefined) { animal.pace = 0; return false; }
+        const species = speciesOf(animal.type), [calm, quick] = TURN[animal.type] || [0.05, 0.14], off = bend(animal.way - animal.heading), most = speed > species.walk ? quick : calm;
+        animal.heading = bend(animal.heading + Math.max(-most, Math.min(most, off)));
+        const left = Math.abs(bend(animal.way - animal.heading)), wanted = left > 1.2 ? 0 : speed * Math.cos(left);
+        animal.pace = wanted < (animal.pace || 0) ? Math.max(wanted, animal.pace - speed * 0.12) : Math.min(wanted, (animal.pace || 0) + speed * 0.06);
+        const x = animal.x + Math.cos(animal.heading) * animal.pace, y = animal.y + Math.sin(animal.heading) * animal.pace;
+        if (!animal.inside && !canStand(x, y)) { animal.probe = animal.pace = 0; return true; }       // keeps turning where it stands
         animal.x = x;
         animal.y = y;
         const trail = animal.trail ||= [], last = trail.at(-1);
@@ -164,6 +172,7 @@ const Wildlife = (() => {
     }
 
     function rest(animal, ms) {
+        animal.pace = 0;
         animal.state = Math.random() < 0.7 ? 'graze' : 'idle';
         animal.until = clock + ms;
     }
@@ -189,7 +198,7 @@ const Wildlife = (() => {
         for (const unit of getNearbyUnits(animal, watch)) {
             if (!isUnitOnBattlefield(unit) || GAME_CONFIG.units[unit.type]?.vessel) continue;
             const away = gap(unit, animal), hunter = unit.target === animal;
-            if (away < 20 && !animal.foe) nudge(animal, unit);
+            if (away < 20 && !animal.foe) makeWay(animal, unit);
             if (away >= nearest || (!hunter && animal.state !== 'run' && away > species.wary * 0.6)) continue;
             nearest = away;
             threat = unit;
@@ -200,16 +209,18 @@ const Wildlife = (() => {
         if (calm && threat.target === animal) alarmHerd(animal, threat);
     }
 
-    // Nobody stands inside an animal: it sidesteps.
-    function nudge(animal, other) {
-        const angle = Math.atan2(animal.y - other.y, animal.x - other.x) || random(0, 6.28), x = animal.x + Math.cos(angle) * 8, y = animal.y + Math.sin(angle) * 8;
-        if (canStand(x, y)) { animal.x = x; animal.y = y; }
+    // Nobody stands inside an animal: it turns away and takes a few steps.
+    function makeWay(animal, other) {
+        if (animal.state === 'run' || animal.state === 'attacking' || animal.yields > clock) return;
+        const angle = (Math.atan2(animal.y - other.y, animal.x - other.x) || random(0, 6.28)) + random(-0.5, 0.5);
+        animal.yields = clock + 4000;
+        Object.assign(animal, { state: 'walk', probe: 0, goalX: animal.x + Math.cos(angle) * 46, goalY: animal.y + Math.sin(angle) * 46, until: clock + 46 / speciesOf(animal.type).walk / 60 * 1600 + 2000 });
     }
 
     function keepApart(animal, species) {
         for (const other of living()) {
             if (other === animal || Math.abs(other.x - animal.x) > 50 || Math.abs(other.y - animal.y) > 50) continue;
-            if (gap(other, animal) < species.radius * 1.5) { nudge(animal, other); return; }
+            if (gap(other, animal) < species.radius * 1.5) { makeWay(animal, other); return; }
         }
     }
 
@@ -229,7 +240,8 @@ const Wildlife = (() => {
         const away = gap(foe, animal);
         animal.state = 'attacking';
         if (away > REACH) { step(animal, Math.atan2(foe.y - animal.y, foe.x - animal.x), runSpeed(animal, species, seconds)); return; }
-        animal.heading = Math.atan2(foe.y - animal.y, foe.x - animal.x);
+        animal.pace = 0;
+        animal.heading = bend(animal.heading + Math.max(-0.14, Math.min(0.14, bend(Math.atan2(foe.y - animal.y, foe.x - animal.x) - animal.heading))));
         const now = gameState.gameTime || 0;
         if (now - (animal.lastAttack ?? -1e9) < 1500) return;
         animal.lastAttack = now;
@@ -382,9 +394,9 @@ const Wildlife = (() => {
     // ---- Online -------------------------------------------------------------
 
     const snapshot = visible => living().filter(visible).map(animal =>
-        [animal.id, animal.type, Math.round(animal.x), Math.round(animal.y), Math.round(animal.health), STATES.indexOf(animal.state), Math.round(animal.lastAttack || 0)]);
-    const receive = rows => rows.map(([id, type, x, y, health, state, lastAttack]) =>
-        ({ id, type, player: OWNER, x, y, health, maxHealth: speciesOf(type)?.health || health, state: STATES[state] || 'idle', lastAttack }));
+        [animal.id, animal.type, Math.round(animal.x), Math.round(animal.y), Math.round(animal.health), STATES.indexOf(animal.state), Math.round(animal.lastAttack || 0), Math.round(animal.heading * 50)]);
+    const receive = rows => rows.map(([id, type, x, y, health, state, lastAttack, heading]) =>
+        ({ id, type, player: OWNER, x, y, health, maxHealth: speciesOf(type)?.health || health, state: STATES[state] || 'idle', lastAttack, heading: (heading || 0) / 50 }));
 
     return { populate, update, hurt, huntingConfig, track, losesHeart, nextHunt, butcher, at, find, label, nameOf, isAnimal, isCarcass, snapshot, receive, speciesOf,
         herds: () => herds, addHerd: settleHerd };

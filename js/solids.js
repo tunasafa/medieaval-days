@@ -94,6 +94,16 @@ function stepMeetsSolid(x0, y0, x1, y1) {
     return false;
 }
 
+// Woods and boulders are scattered by chance, but may never close a pass or wall off a valley.
+function openPassages() {
+    if (!onAuthoredMap()) return 0;
+    const solids = [...gameState.worldObjects, ...Terrain.thorns()].map(object => ({ object, fixed: !!object.radius, radius: solidRadius(object), x: object.x + object.width / 2, y: object.y + object.height / 2 })).filter(solid => solid.radius);
+    const gone = new Set([...Terrain.shutters(Terrain.data, solids)].map(solid => solid.object));
+    if (gone.size) gameState.worldObjects = gameState.worldObjects.filter(object => !gone.has(object));
+    forgetSolids();
+    return gone.size;
+}
+
 // A felled tree or a shrinking mine opens its ground again.
 function clearSolid(object) {
     forgetSolids();
@@ -115,8 +125,8 @@ function findWorkSpot(unit, resource) {
             const crowd = taken.filter(other => Math.hypot(other.gatherOffset.dx - dx, other.gatherOffset.dy - dy) < 22).length;
             const cost = Math.hypot(x + dx - unit.x, y + dy - unit.y) + crowd * 160 + (ring > radius + SOLID_BODY + 5 ? 12 : 0);
             if (cost >= bestCost || !validateTerrainMovement({ type: unit.type, player: unit.player }, x + dx, y + dy)) continue;
-            // Either the spot itself or the ground just behind it must be on a walkable route.
-            if (![0, 24, 48].some(back => isSpawnPathable(x + dx * (1 + back / ring), y + dy * (1 + back / ring), unit))) continue;
+            // The spot itself must be open ground, or a straight step away from it: js/walking.js.
+            if (placeInFront(unit, x + dx, y + dy) === undefined) continue;
             best = { dx, dy };
             bestCost = cost;
         }

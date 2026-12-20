@@ -536,6 +536,8 @@ const Terrain = (() => {
         field = { key, map, seed, townCount, towns, roads, crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer: findSheer(height, blocked), water, noise,
             sea: !!recipe.sea, settled: new Set(), climate: GAME_CONFIG.maps[map].climate };
         field.thorns = growThorns(field, seed);
+        const inTheWay = shutters(field, field.thorns);
+        if (inTheWay.size) field.thorns = field.thorns.filter(thorn => !inTheWay.has(thorn));
         revision++;
         changes.length = 0;
         return field;
@@ -568,6 +570,59 @@ const Terrain = (() => {
             }
         }
         return thorns;
+    }
+
+    // Which of these solid things ({ x, y, radius }, middle of each) shut off a piece of country?
+    // Spread from the first town over open ground for nothing and over a solid at a price: where
+    // a piece can only be entered at a price, whatever stands on the cheapest way in has to go.
+    // `fixed` ones stay, and the way in goes round them.
+    function shutters(ground, solids) {
+        const total = cells * cells, open = new Uint8Array(total), standing = new Map(), gone = new Set();
+        for (let k = cells; k < total - cells; k++) open[k] = ground.reachable[k] && ![1, -1, cells, -cells].some(d => ground.blocked[k + d]) ? 1 : 0;
+        for (const solid of solids) {
+            const reach = Math.hypot(solid.radius + 13, cell / 2) + 1;      // also when it stands between two free cells
+            for (let j = Math.floor((solid.y - reach) / cell); j <= (solid.y + reach) / cell; j++) for (let i = Math.floor((solid.x - reach) / cell); i <= (solid.x + reach) / cell; i++) {
+                const k = j * cells + i;
+                if (i < 0 || j < 0 || i >= cells || j >= cells || !open[k] || Math.hypot((i + 0.5) * cell - solid.x, (j + 0.5) * cell - solid.y) > reach) continue;
+                if (solid.fixed) { open[k] = 0; standing.delete(k); continue; }
+                if (standing.has(k)) standing.get(k).push(solid); else standing.set(k, [solid]);
+            }
+        }
+        const price = new Uint16Array(total).fill(65535), from = new Int32Array(total).fill(-1), sides = [1, -1, cells, -cells];
+        const start = Math.floor(ground.towns[0].y / cell) * cells + Math.floor(ground.towns[0].x / cell);
+        price[start] = 0;
+        for (let level = [start], paid = 0; level.length; paid++) {
+            const dearer = [];
+            for (let n = 0; n < level.length; n++) {
+                const k = level[n];
+                if (price[k] !== paid) continue;
+                for (const d of sides) {
+                    const next = k + d, cost = paid + (standing.has(next) ? 1 : 0);
+                    if (next < 0 || next >= total || !open[next] || price[next] <= cost) continue;
+                    price[next] = cost;
+                    from[next] = k;
+                    (cost === paid ? level : dearer).push(next);
+                }
+            }
+            level = dearer;
+        }
+        const seen = new Uint8Array(total);
+        for (let k = 0; k < total; k++) {
+            if (seen[k] || !price[k] || price[k] === 65535 || standing.has(k)) continue;
+            const piece = [k];
+            let door = k;
+            seen[k] = 1;
+            for (let n = 0; n < piece.length; n++) for (const d of sides) {
+                const next = piece[n] + d;
+                if (price[piece[n]] < price[door]) door = piece[n];
+                if (next < 0 || next >= total || seen[next] || !open[next] || standing.has(next)) continue;
+                seen[next] = 1;
+                piece.push(next);
+            }
+            if (piece.length < 24) continue;                                 // a nook, not a country
+            for (let step = door; step >= 0; step = from[step]) for (const solid of standing.get(step) || []) gone.add(solid);
+        }
+        return gone;
     }
 
     const thorns = () => active() ? field.thorns : [];
@@ -970,7 +1025,7 @@ const Terrain = (() => {
     }
 
     return { cell, nodes, cells, steepest, climbHeight, recipes, build, active, elevation, cliffWithin, sheerWithin, isCliffCell, cliffDistances, grade, intersectsCliff, isReachable, roadDistance,
-        flatGround, settle, settleBuildings, forest, thorns, thornNear, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, townCenters, sample,
+        flatGround, settle, settleBuildings, forest, thorns, thornNear, shutters, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, townCenters, sample,
         get data() { return field; }, get revision() { return revision; }, get changes() { return changes; } };
 })();
 

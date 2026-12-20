@@ -236,6 +236,7 @@ const KingdomArt = (() => {
     }
 
     function drawBuilding(ctx,type,owner,width,height,opacity=1) {
+        if (type==='lift') return drawStation(ctx,owner,width,height,opacity);
         const i = buildings.indexOf(type==='townCenter'?'town-center':type);
         const atlas = image('field/'+styleFor(owner)+'-buildings');
         if (!atlas) return false;
@@ -252,6 +253,42 @@ const KingdomArt = (() => {
         ctx.drawImage(atlas,i%3*384,i===9?1344:Math.floor(i/3)*384,384,384,(width-size)/2,height-size,size,size);
         ctx.restore();
         return true;
+    }
+
+    // The flat view draws lift stations itself: stone foot, timber frame, rope wheel and a roof in the owner's colour.
+    function drawStation(ctx,owner,width,height,opacity) {
+        const box=(colour,x,y,w,h)=>{ ctx.fillStyle=colour; ctx.fillRect(x,y,w,h); };
+        ctx.save();
+        ctx.globalAlpha *= opacity;
+        ctx.scale(width/100,height/100);
+        ctx.fillStyle='rgba(23,19,14,.32)';
+        ctx.beginPath(); ctx.ellipse(54,90,44,9,0,0,Math.PI*2); ctx.fill();
+        box('#6f6a60',12,74,76,16); box('#8d877a',12,74,76,5);
+        for (const x of [18,44,76]) { box('#4f3420',x,30,7,46); box('#7a5433',x,30,3,46); }
+        box('#5f4128',14,50,72,5);
+        ctx.strokeStyle='#33261a'; ctx.lineWidth=4;
+        ctx.beginPath(); ctx.arc(62,56,13,0,Math.PI*2);
+        for (let a=0;a<4;a++) { const c=Math.cos(a*Math.PI/4)*13, s=Math.sin(a*Math.PI/4)*13; ctx.moveTo(62-c,56-s); ctx.lineTo(62+c,56+s); }
+        ctx.stroke();
+        ctx.fillStyle=getFactionConfig(owner)?.color || '#4f7fc4';
+        ctx.beginPath(); ctx.moveTo(6,34); ctx.lineTo(50,8); ctx.lineTo(94,34); ctx.closePath(); ctx.fill();
+        ctx.fillStyle='rgba(20,14,8,.35)';
+        ctx.beginPath(); ctx.moveTo(50,8); ctx.lineTo(94,34); ctx.lineTo(50,34); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        return true;
+    }
+
+    // The rope or track between two stations, seen from above.
+    function drawLine(ctx,building) {
+        const { low,high }=building.lift, dx=high[0]-low[0], dy=high[1]-low[1], length=Math.hypot(dx,dy)||1;
+        ctx.save();
+        ctx.translate(-building.x,-building.y);
+        ctx.strokeStyle=building.underConstruction?'rgba(51,38,26,.35)':'#33261a';
+        ctx.lineWidth=2.5;
+        ctx.beginPath();
+        for (const side of [-7,7]) { const ox=-dy/length*side, oy=dx/length*side; ctx.moveTo(low[0]+ox,low[1]+oy); ctx.lineTo(high[0]+ox,high[1]+oy); }
+        ctx.stroke();
+        ctx.restore();
     }
 
     function drawWall(ctx,building) {
@@ -286,7 +323,7 @@ const KingdomArt = (() => {
         ctx.drawImage(atlas,...rect,-size/2,-size*anchor-recoil*4,size,size);
         return true;
     }
-    return { image,portrait,drawObject,drawAnimal,drawCarcass,drawPlant,drawTree,drawBuilding,drawWall,drawUnit,styleFor,pose,cell,scenery,treePose,strikeTree,frameRect,types };
+    return { image,portrait,drawObject,drawAnimal,drawCarcass,drawPlant,drawTree,drawBuilding,drawWall,drawLine,drawUnit,styleFor,pose,cell,scenery,treePose,strikeTree,frameRect,types };
 })();
 
 if (typeof module !== 'undefined') module.exports = KingdomArt;

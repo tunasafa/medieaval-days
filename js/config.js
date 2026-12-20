@@ -30,7 +30,7 @@ const GAME_CONFIG = {
     },
     pathfinding: {
         cellSize: 32,
-        maxSearchCells: 140000,
+        maxSearchCells: 260000,                 // every cell of the largest map
         cacheClusterCells: 8,
         cacheMaxEntries: 300,
         shorelineHardClearanceCells: 3,

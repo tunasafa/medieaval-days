@@ -59,7 +59,7 @@ const Multiplayer = (() => {
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
-        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way'];
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -976,6 +976,7 @@ const Multiplayer = (() => {
             maxHealth: getEffectiveUnitConfig(unit).maxHealth,
             state: unit.state,
             way: unit.way || null,
+            heading: GAME_CONFIG.units[unit.type]?.vessel ? Math.round((unit.heading ?? 0) * 50) / 50 : undefined,      // where the bow points
             gatherType: ownUnit ? unit.gatherType || null : null,
             gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,
             targetX: ownUnit && Number.isFinite(unit.targetX) ? Math.round(unit.targetX * 10) / 10 : undefined,
@@ -1200,7 +1201,7 @@ const Multiplayer = (() => {
     function issueMoveCommand(units, targetX, targetY) {
         if (!units.length || !Number.isFinite(targetX) || !Number.isFinite(targetY)) return;
         const offsets = typeof computeFormationOffsets === 'function'
-            ? computeFormationOffsets(units.length, 28)
+            ? computeFormationOffsets(units.length, formationSpacing(units))
             : units.map(() => ({ dx: 0, dy: 0 }));
         units.forEach((unit, idx) => {
             const off = offsets[idx] || { dx: 0, dy: 0 };
@@ -1231,7 +1232,7 @@ const Multiplayer = (() => {
     function issueGatherCommand(units, resource) {
         if (!units.length || !resource || resource.type !== 'resource' || resource.amount <= 0) return;
         const offsets = typeof computeFormationOffsets === 'function'
-            ? computeFormationOffsets(units.length, 28)
+            ? computeFormationOffsets(units.length, formationSpacing(units))
             : units.map(() => ({ dx: 0, dy: 0 }));
         units.forEach((unit, idx) => {
             const off = offsets[idx] || { dx: 0, dy: 0 };

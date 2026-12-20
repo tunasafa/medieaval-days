@@ -707,7 +707,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             showNotification('Gather command issued!');
             return;
         }
-        const offsets = computeFormationOffsets(gameState.selectedUnits.length, 28);
+        const offsets = computeFormationOffsets(gameState.selectedUnits.length, formationSpacing(gameState.selectedUnits));
         gameState.selectedUnits.forEach((unit, idx) => {
             if (unit.type === 'villager') {
                 unit.state = 'gathering';
@@ -783,7 +783,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         });
         return;
     }
-    const offsets = computeFormationOffsets(gameState.selectedUnits.length, 28);
+    const offsets = computeFormationOffsets(gameState.selectedUnits.length, formationSpacing(gameState.selectedUnits));
     gameState.selectedUnits.forEach((unit, idx) => {
         unit.state = 'moving';
         const off = offsets[idx] || { dx: 0, dy: 0 };

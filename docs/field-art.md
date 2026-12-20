@@ -43,11 +43,27 @@ Each building shows its trade: bays and a drill yard for the barracks, butts and
 | Dune Sea | Dunes and sandstone outcrops around an oasis, with cacti | Gazelles, ostriches |
 | Blackwood Moor | Heather hills, dark woods and tarns | Moose, aurochs |
 
-Heights are real. Steep ground blocks walking, building and walls, and every town is connected to every other by land or bridge. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
+Heights are real, and every town is connected to every other by land or bridge. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
+
+## Getting up a height
+
+Nobody hops up a cliff. Troops have three ways up, and the route finder weighs them against each other:
+
+- **Walk round.** Natural slopes are used where they exist. Large heights without one get a narrow mountain trail with bends (`planTrails` in `js/terrain.js`), so a new map with high mountains needs no hand-made ramps.
+- **Climb.** People on foot climb steps of up to `climbHeight` (about twice their own height), hand over hand, in 2–6 seconds (`js/climbing.js`). Riders and engines cannot.
+- **Take a lift.** Each people can research its own invention at the university (`LIFT_KINDS` in `js/lifts.js`). Villagers build a station at the foot and one on top, so they first have to walk or climb to both. Computer rivals climb and use trails, but do not build lifts.
+
+| People | Lift | Carries |
+| --- | --- | --- |
+| Crown Kingdom | Treadwheel Crane | Everyone, also riders and engines |
+| Sun Emirate | Basket Ropeway, the longest | People on foot |
+| Iron Host | Cliff Gallery, a timber stair walked at any time | People on foot and riders |
+| Night Court | Night Gondola, the fastest | People on foot |
+| Warlike Clan | Log Incline | Everyone, also riders and engines |
 
 ## Wild animals
 
-Herds roam the whole map, graze, and run from people (`js/wildlife.js`; numbers in `GAME_CONFIG.wildlife`). Right-click one to hunt it. A hunter has to keep up with it: villagers can run down slow or tired game, but gazelles and ostriches need riders or archers. Bison, snow bears, moose and aurochs fight back and kill a lone villager. The carcass lies where it fell. Villagers cut it up load by load, carry the meat home and leave the bones. New herds wander in later.
+Herds roam the whole map, graze, and run from people (`js/wildlife.js`; numbers in `GAME_CONFIG.wildlife`). Right-click one to hunt it. A hunter has to keep up with it: villagers can run down slow or tired game, but gazelles and ostriches need riders or archers. Bison, snow bears, moose and aurochs fight back and kill a lone villager. The carcass lies where it fell. Villagers cut it up load by load, carry the meat home and leave the bones. New herds wander in later. Animals only move the way they face: they turn first, each kind at its own pace, and then walk.
 
 A new map names its two species in `wildlife: [...]` in `js/config.js`. A new species needs numbers there, a body in `scripts/figures/wild.mjs` (bake with `node scripts/bake-figures.mjs wild <species>`), and movements in `js/render/wild.mjs`.
 
@@ -57,6 +73,9 @@ A new map names its two species in `wildlife: [...]` in `js/config.js`. A new sp
 | --- | --- |
 | `js/terrain.js` | Map recipes, heights, cliffs, water and roads for the simulation |
 | `js/render/terrain.mjs` | Ground, water, ground cover, sun and sky for each climate |
+| `js/walking.js` | Following a route: marching, attacking, gathering and carrying all use it, and it gets people out of tight spots |
+| `js/sailing.js` | Hulls, steering and keeping ships apart |
+| `js/climbing.js`, `js/lifts.js`, `js/render/lifts.mjs` | Climbing, and the five lifts |
 | `js/wildlife.js`, `js/render/wild.mjs` | Herds and hunting; how the animals move, fall and are cut up |
 | `js/render/palaces.mjs` | The five town centers |
 | `js/render/ornament.mjs` | Patterned roofs, thatch, window tracery and carving for the palaces |
@@ -82,7 +101,7 @@ Browsers without WebGL 2, and games opened directly from a file, use a flat Canv
 
 ## Solid objects and running cost
 
-- Trees, rocks, ore and cacti are solid (`js/solids.js`). Cacti grow from the map seed (`growThorns` in `js/terrain.js`) and make way for buildings. Routes go round them, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
+- Trees, rocks, ore and cacti are solid (`js/solids.js`). Cacti grow from the map seed (`growThorns` in `js/terrain.js`) and make way for buildings. Nothing may close off a valley: whatever stands in the only way through is left out (`shutters` in `js/terrain.js`). Routes go round solid things, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
 - Every resource shows how much is left in four stages (`resourceStage` in `js/resources.js`, `LEFT` in `js/render/nature.mjs`). Rocks and ore also take up less ground. Spent ones disappear, trees fall, and the workers go on to the next one nearby. A tree holds 300–500 wood.
 - Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels (`PIXEL_BUDGET` in `js/battlefield-3d.mjs`).
 - Figures have a fine and a light shape. The fine one is only for close views of small groups.

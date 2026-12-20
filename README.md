@@ -91,6 +91,10 @@ Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom a
 
 The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. It needs WebGL 2 and a web server or the LAN launcher. A game opened directly from a file uses a simpler flat view. See [battlefield art](docs/field-art.md) for previews and the code layout.
 
+Troops reach high ground on foot: round by a slope or a mountain trail, or hand over hand where the step is no more than about twice their height. Riders and engines must go round. At the university every civilization can research its own lift, such as the Treadwheel Crane or the Night Gondola. Villagers build its two stations, one at the foot of a cliff and one on top, and have to walk or climb to both.
+
+Ships steer round each other, pass on the right, and lie side by side when sent to the same place.
+
 ## Gathering and hunting
 
 Villagers bring their loads to the town center or to the nearest finished house, whichever is the shorter walk, so a house beside a forest or mine saves time.

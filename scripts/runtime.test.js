@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -369,11 +369,81 @@ test('every map is deterministic, keeps all towns connected and blocks movement 
             cliff: cliff && !validateTerrainMovement(probe, cliff[0], cliff[1]), relief: data.height.some(h => h > 100) };
         gameState.waterField = build();
         result.same = Terrain.data.height.reduce((a, v) => a + v, 0) === sum;
+        result.passable = Terrain.shutters(Terrain.data, Terrain.thorns()).size === 0;          // no row of cacti closes a valley
         return result;
     }))`, context));
     assert.equal(report.length, 6);
-    for (const { map, ...entry } of report) assert.deepEqual(entry, { towns: 2, reachable: true, cliff: true, relief: true, same: true }, map);
+    for (const { map, ...entry } of report) assert.deepEqual(entry, { towns: 2, reachable: true, cliff: true, relief: true, same: true, passable: true }, map);
 });
+test('woods never shut off a valley, marchers do not drive idle soldiers along, and crowds all hand in their loads', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [], resources: { food: 0, wood: 0, stone: 0, gold: 0 } });
+        const { towns } = Terrain.data, [town] = towns, out = {};
+        // A closed ring of trees round open ground
+        const ring = { x: town.x, y: town.y };
+        for (let i = 0; i < 60; i++) gameState.worldObjects.push({ id: i + 1, type: 'resource', resourceType: 'wood', spriteName: 'wood1', amount: 100, fullAmount: 100, width: 126, height: 126,
+            x: ring.x + Math.cos(i * Math.PI / 30) * 340 - 63, y: ring.y + Math.sin(i * Math.PI / 30) * 340 - 63 });
+        const felled = openPassages();
+        out.opened = felled > 0 && felled < 5 && openPassages() === 0;
+        gameState.worldObjects = []; forgetSolids(); initializePathfinding();
+        let ids = 100;
+        const person = (type, x, y, more) => { const unit = { id: ids++, type, player: 'player', x, y, prevX: x, prevY: y, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 }, ...more }; gameState.units.push(unit); return unit; };
+        const run = (seconds, each = () => {}) => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); each(); } };
+        const idle = person('militia', town.x, town.y), marcher = person('militia', town.x - 200, town.y);
+        setUnitDestination(marcher, town.x + 300, town.y);
+        run(10);
+        out.leftAlone = Math.hypot(idle.x - town.x, idle.y - town.y) < 40 && Math.hypot(marcher.x - town.x - 300, marcher.y - town.y) < 4 && marcher.state === 'idle';
+        gameState.units = [];
+        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: town.x - 300, y: town.y - 900, width: 600, height: 600, health: 1000, maxHealth: 1000 }];
+        initializePathfinding();
+        for (let i = 0; i < 12; i++) person('villager', town.x - 60 + i % 4 * 30, town.y + 100 + Math.floor(i / 4) * 30, { state: 'returning', gatheredAmount: 10, gatherType: 'food' });
+        run(20);
+        out.delivered = gameState.resources.food;
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { opened: true, leftAlone: true, delivered: 120 });
+});
+
+test('ships sail bow first, pass each other and gather without their hulls ever touching', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'emerald-isles';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'emerald-isles', seed: Terrain.recipes['emerald-isles'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [] });
+        tilemap = new Tilemap(500, 500, 32); for (let y = 0; y < 500; y++) for (let x = 0; x < 500; x++) if (gameState.waterField.contains(x * 32 + 16, y * 32 + 16)) tilemap.tiles[y][x] = TILE_TYPES.WATER; tilemap.isLoaded = true;
+        initializePathfinding();
+        const probe = { type: 'warship' }, open = (x, y) => [0, 1, 2, 3, 4, 5, 6, 7].every(i => [220, 440].every(r => validateTerrainMovement(probe, x + Math.cos(i * 0.785) * r, y + Math.sin(i * 0.785) * r)));
+        let sea = null;
+        for (let x = 1500; x < 14500 && !sea; x += 150) for (let y = 1500; y < 14500 && !sea; y += 150) if (open(x, y)) sea = { x, y };
+        const around = i => ({ x: sea.x + Math.cos(i * 0.785) * 390, y: sea.y + Math.sin(i * 0.785) * 390 }), types = ['warship', 'transportLarge', 'fishingBoat', 'transportSmall'];
+        const ships = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({ id: i + 1, type: types[i % 4], player: 'player', ...around(i), prevX: 0, prevY: 0, health: 100, state: 'idle', anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } }));
+        gameState.units = ships;
+        let least = Infinity, astern = 0;
+        const run = seconds => { for (let t = 0; t < seconds * 60; t++) {
+            const was = ships.map(ship => [ship.x, ship.y]);
+            gameState.gameTime += 1000 / 60; updateUnits(1000 / 60);
+            ships.forEach((ship, i) => { if ((ship.x - was[i][0]) * Math.cos(ship.heading) + (ship.y - was[i][1]) * Math.sin(ship.heading) < -0.3) astern++; });
+            if (t % 4 === 0) ships.forEach((a, i) => ships.slice(i + 1).forEach(b => least = Math.min(least, waterBetween(hullOf(a), hullOf(b)))));
+        } };
+        ships.forEach((ship, i) => { const to = around(i + 4); setUnitDestination(ship, to.x, to.y); });
+        run(45);
+        const across = ships.filter((ship, i) => Math.hypot(ship.x - around(i + 4).x, ship.y - around(i + 4).y) < 60).length;
+        ships.forEach(ship => setUnitDestination(ship, sea.x, sea.y));
+        run(45);
+        return JSON.stringify({ across, astern, apart: least > 0, least, together: ships.filter(ship => Math.hypot(ship.x - sea.x, ship.y - sea.y) < 380).length });
+    })()`, context));
+    assert.deepEqual({ ...result, least: 0 }, { across: 8, astern: 0, apart: true, least: 0, together: 8 }, JSON.stringify(result));
+});
+
 test('River Valley routes through the castle gate and uses exact points around its walls', () => {
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js'
@@ -931,7 +1001,12 @@ test('every map has two kinds of game that can be hunted, butchered and left as 
         const all = gameState.wildlife, herds = new Set(all.map(a => a.type)).size, near = all.filter(a => Math.hypot(a.x - 8000, a.y - 8000) < 500).length;
         const before = all.map(a => [a.x, a.y]);
         const run = seconds => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); Wildlife.update(1000 / 60); } };
-        run(40);
+        let backwards = 0;
+        for (let i = 0; i < 40 * 60; i++) {
+            const was = all.map(a => [a.x, a.y]);
+            run(1 / 60);
+            all.forEach((a, n) => { if ((a.x - was[n][0]) * Math.cos(a.heading) + (a.y - was[n][1]) * Math.sin(a.heading) < -0.01) backwards++; });
+        }
         const roaming = all.filter((a, i) => Math.hypot(a.x - before[i][0], a.y - before[i][1]) > 30).length / all.length;
         // Three villagers beside one deer
         gameState.wildlife = gameState.wildlife.filter(a => a.type === 'deer').slice(0, 1);
@@ -942,9 +1017,9 @@ test('every map has two kinds of game that can be hunted, butchered and left as 
         const carcass = gameState.worldObjects.find(Wildlife.isCarcass), full = carcass?.fullAmount;
         for (let i = 0; i < 240 && carcass && (carcass.amount > 0 || gameState.units.some(u => u.gatheredAmount > 0)); i++) run(1);
         return JSON.stringify({ two: maps.every(map => map.wildlife.length === 2), differ: new Set(kinds).size === kinds.length, known: kinds.every(kind => GAME_CONFIG.wildlife[kind]),
-            herds, near, roams: roaming > 0.5, caught: !gameState.wildlife.length, species: carcass?.species, eaten: gameState.resources.food === full, bones: gameState.worldObjects.includes(carcass) && carcass.amount === 0 });
+            herds, near, backwards, roams: roaming > 0.5, caught: !gameState.wildlife.length, species: carcass?.species, eaten: gameState.resources.food === full, bones: gameState.worldObjects.includes(carcass) && carcass.amount === 0 });
     })()`, context));
-    assert.deepEqual(result, { two: true, differ: true, known: true, herds: 2, near: 0, roams: true, caught: true, species: 'deer', eaten: true, bones: true });
+    assert.deepEqual(result, { two: true, differ: true, known: true, herds: 2, near: 0, backwards: 0, roams: true, caught: true, species: 'deer', eaten: true, bones: true });
 });
 
 test('the LAN server hands out every kind of file the game loads', () => {

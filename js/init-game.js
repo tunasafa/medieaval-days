@@ -45,6 +45,7 @@ async function initGame() {
     if (typeof enforceLandForWorldObjects === 'function') {
         enforceLandForWorldObjects();
     }
+    openPassages();
     initializePathfinding(); // Initialize the pathfinding system
     if (typeof FogOfWar !== 'undefined') {
         FogOfWar.init(GAME_CONFIG.world.width, GAME_CONFIG.world.height, {

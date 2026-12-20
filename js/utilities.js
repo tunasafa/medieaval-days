@@ -702,6 +702,9 @@ function getDropOffPointOutside(unit, building, margin = EDGE_CLEARANCE) {
     return { x: clamp(unit.x, building.x, building.x + building.width), y: building.y + building.height + margin };
 }
 
+// Hulls need room to swing: a fleet takes up wider berths than a troop of soldiers.
+const formationSpacing = units => units.some(unit => GAME_CONFIG.units[unit.type]?.vessel) ? 128 : 28;
+
 function computeFormationOffsets(count, spacing = 24) {
     const offsets = [];
     const goldenAngle = 2.399963229728653;

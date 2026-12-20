@@ -258,9 +258,8 @@ function findSaferNavigationDirection(unit, maxCells = 6) {
 // Sideways only: walkers pass each other without ever being pushed back along their route,
 // so crowds cannot jam. Two who meet head on both keep to their right.
 function stepAside(unit) {
-    if (GAME_CONFIG.units[unit.type]?.vessel) return;
     updateUnitSpatialIndexEntry(unit);
-    const goal = unit.path[0], gx = goal.x - unit.x, gy = goal.y - unit.y, length = Math.hypot(gx, gy);
+    const goal = unit[ROUTES[unit.state]][0], gx = goal.x - unit.x, gy = goal.y - unit.y, length = Math.hypot(gx, gy);
     if (length < 1) return;
     const rightX = -gy / length, rightY = gx / length, desired = getUnitSeparationDistance(unit) * 0.95;
     let push = 0;
@@ -283,7 +282,8 @@ function stepAside(unit) {
 function applyUnitSeparation(unit) {
     if (unit.state === 'building') return;
     // On a longer route, step round the others instead of spreading out from them.
-    if (unit.state === 'moving' && unit.path && unit.path.length > 1) { stepAside(unit); return; }
+    if (GAME_CONFIG.units[unit.type]?.vessel) return;                   // ships steer clear by themselves: js/sailing.js
+    if (isUnderWay(unit)) { stepAside(unit); return; }
     updateUnitSpatialIndexEntry(unit);
     const desired = getUnitSeparationDistance(unit);
     const desiredSq = desired * desired;
@@ -297,9 +297,17 @@ function applyUnitSeparation(unit) {
         const distSq = dx * dx + dy * dy;
         if (distSq < desiredSq) {
             const dist = Math.sqrt(distSq);
-            const direction = dist > 0
+            let direction = dist > 0
                 ? { x: dx / dist, y: dy / dist }
                 : getDeterministicSeparationDirection(unit, other);
+            // Out of the path of somebody passing, to the side: not driven along in front of them.
+            if (isUnderWay(other)) {
+                const next = other[ROUTES[other.state]][0], gx = next.x - other.x, gy = next.y - other.y, length = Math.hypot(gx, gy);
+                if (length > 1) {
+                    const aside = Math.sign(dx * -gy + dy * gx) || 1;
+                    direction = { x: -gy / length * aside, y: gx / length * aside };
+                }
+            }
             const overlap = desired - dist;
             pushX += direction.x * overlap;
             pushY += direction.y * overlap;
@@ -339,7 +347,7 @@ function resolveUnitCrowding() {
     const units = allUnits
         .filter(unit => isUnitOnBattlefield(unit) &&
             unit.state !== 'building' && !unit.leg && Number.isFinite(unit.x) && Number.isFinite(unit.y) &&
-            (unit.state !== 'moving' || !unit.path || unit.path.length <= 1));
+            !GAME_CONFIG.units[unit.type]?.vessel && !isUnderWay(unit));
     if (units.length < 2) return;
 
     units.forEach((unit, index) => { unit.__crowdOrder = index; unit.__shove = CROWD_SHOVE; });
@@ -608,9 +616,6 @@ function planResourceDelivery(unit, building) {
         unit.returnPathFailed = false;
         unit.returnPathFailCount = 0;
         unit.returnPathRetryDelay = 0;
-        unit._returnStuckTime = 0;
-        unit._returnLastX = unit.x;
-        unit._returnLastY = unit.y;
         return false;
     }
     unit.dropOffX = best.point.x;
@@ -621,9 +626,6 @@ function planResourceDelivery(unit, building) {
     unit.returnPathFailed = false;
     unit.returnPathFailCount = 0;
     unit.returnPathRetryDelay = 0;
-    unit._returnStuckTime = 0;
-    unit._returnLastX = unit.x;
-    unit._returnLastY = unit.y;
     return true;
 }
 
@@ -660,24 +662,40 @@ function getDeliveryBuilding(unit) {
     return acceptsDeliveries(chosen, unit.player) ? chosen : planNearestDelivery(unit);
 }
 
-function monitorResourceDeliveryProgress(unit, building, deltaTime) {
-    const moved = Math.hypot(unit.x - (unit._returnLastX ?? unit.x), unit.y - (unit._returnLastY ?? unit.y));
-    unit._returnLastX = unit.x;
-    unit._returnLastY = unit.y;
-    if (moved > 0.25) {
-        unit._returnStuckTime = 0;
-        return;
+// Carry out an order to go somewhere.
+function march(unit, config, deltaTime) {
+    const goal = { x: unit.targetX, y: unit.targetY }, left = Math.hypot(goal.x - unit.x, goal.y - unit.y);
+    const arrive = () => {
+        unit.state = 'idle';
+        unit.targetX = unit.targetY = unit.requestedTargetX = unit.requestedTargetY = undefined;
+        unit.path = unit.__watch = unit.__plan = null;
+        if (!config.vessel) { unit._dirX = unit._dirY = 0; spreadIdleUnits(unit); }
+    };
+    const crowded = config.vessel ? left < 400 && berthTaken(unit, goal.x, goal.y)
+        : left < getUnitSeparationDistance(unit) && hasUnitNearTarget(unit, goal.x, goal.y);
+    if (crowded) return arrive();
+    if (!unit.path?.length) {
+        if (left <= 2 || (config.vessel && left < 12)) {
+            if (!config.vessel && validateTerrainMovement(unit, goal.x, goal.y)) { unit.x = goal.x; unit.y = goal.y; }      // the last short step
+            return arrive();
+        }
+        if (left <= 4 || (left < 60 && mayWalkStraight(unit, goal))) stepTowards(unit, goal.x, goal.y, config.speed);
+        // The route ended where this unit can get to. If the goal lies up a cliff or over water, this is as near as one can come.
+        else if (unit.__arrivedShort && left < 260) return arrive();
+        else keepRoute(unit, 'path', goal, deltaTime, { goNear: true });
+    } else {
+        followRoute(unit, 'path', config);
+        unit.__arrivedShort = !unit.path?.length;
     }
-
-    unit._returnStuckTime = (unit._returnStuckTime || 0) + deltaTime;
-    if (unit._returnStuckTime < 1200) return;
-    unit._returnStuckTime = 0;
-    unit.returnPathTimer = 3001;
-    unit.returnPathFailed = false;
-    unit.returnPathFailCount = 0;
-    if (building && planResourceDelivery(unit, building)) return;
-    if (typeof nudgeUnitTowardOpenGround === 'function') nudgeUnitTowardOpenGround(unit);
+    if (unit.leg) return;
+    watchProgress(unit, 'path', goal, config, deltaTime, strikes => {
+        // Near enough, and the place is full.
+        if (strikes >= (left < 120 ? 3 : left < 320 ? 7 : 14)) { arrive(); return true; }
+        return false;
+    });
 }
+
+const mayWalkStraight = (unit, to) => !pathfindingGrid?.useGroundPlans || !!pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, to.x, to.y, unit);
 
 function updateUnits(deltaTime) {
     updateResourceRates();
@@ -701,6 +719,7 @@ function updateUnits(deltaTime) {
         updateUnitSpatialIndexEntry(unit);
     });
     resolveUnitCrowding();
+    driftApart();
     if (typeof updateConstructionSites === 'function') {
         updateConstructionSites(deltaTime);
     }
@@ -802,302 +821,7 @@ function updateUnit(unit, deltaTime) {
         }
     }
     if (unit.state === 'moving') {
-        if (unit.targetX !== undefined && unit.targetY !== undefined) {
-            // Check if we have a path and use pathfinding
-            if (unit.path && unit.path.length > 0) {
-                if (takeLeg(unit, unit.path)) return;
-                const waypoint = getNextWaypoint(unit);
-                if (waypoint) {
-                    let dx = waypoint.x - unit.x;
-                    let dy = waypoint.y - unit.y;
-                    let distance = Math.hypot(dx, dy);
-                    // LOS-skip: if we can see farther ahead, pop current waypoint(s)
-                    if (!pathfindingGrid?.useGroundPlans && unit.path.length > 1) {
-                        const index = Math.min(2, unit.path.length - 1);
-                        const far = unit.path[index];
-                        if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
-                            unit.path.splice(0, index);
-                            dx = far.x - unit.x;
-                            dy = far.y - unit.y;
-                            distance = Math.hypot(dx, dy);
-                        }
-                    }
-
-                    if (distance > 2) {
-                        const moveSpeed = config.speed;
-                        // Smooth steering especially for vessels
-                        if (!!GAME_CONFIG.units[unit.type]?.vessel) {
-                            const prevDirX = unit._dirX ?? 0;
-                            const prevDirY = unit._dirY ?? 0;
-                            const dirX = dx / distance;
-                            const dirY = dy / distance;
-                            const blend = 0.15; // lower = smoother turns
-                            const sdx = prevDirX * (1 - blend) + dirX * blend;
-                            const sdy = prevDirY * (1 - blend) + dirY * blend;
-                            const sm = Math.hypot(sdx, sdy) || 1;
-                            dx = sdx / sm * distance;
-                            dy = sdy / sm * distance;
-                            unit._dirX = sdx / sm;
-                            unit._dirY = sdy / sm;
-                        }
-                        const dirX = dx / distance;
-                        const dirY = dy / distance;
-                        const newX = unit.x + dirX * moveSpeed;
-                        const newY = unit.y + dirY * moveSpeed;
-
-                        // STRICT TERRAIN VALIDATION - prevent any illegal movement
-                        const isValidMove = canTakeNavigationStep(unit, newX, newY);
-
-                        // Allow passing through units: ignore unit collisions here, only block on terrain/buildings/water
-                        if (isValidMove && !isPositionOccupied(newX, newY, unit, 8, true)) {
-                            unit.x = newX;
-                            unit.y = newY;
-                            applyUnitSeparation(unit); // keep spacing while moving
-                        } else {
-                            // Try slight variations if main path is blocked by a unit (but still validate terrain)
-                            // Wide turns let a soldier slide right round a trunk or a wall corner.
-                            const alternativeAngles = onAuthoredMap() ? [-0.2, 0.2, -0.4, 0.4, -0.7, 0.7, -1.1, 1.1, -1.5, 1.5] : [-0.2, 0.2, -0.4, 0.4];
-                            let moved = false;
-
-                            for (const angleOffset of alternativeAngles) {
-                                const adjustedAngle = Math.atan2(dy, dx) + angleOffset;
-                                const altX = unit.x + Math.cos(adjustedAngle) * moveSpeed;
-                                const altY = unit.y + Math.sin(adjustedAngle) * moveSpeed;
-
-                                // Always validate terrain first; ignore unit collisions to allow passing
-                                if (canTakeNavigationStep(unit, altX, altY) && !isPositionOccupied(altX, altY, unit, 8, true)) {
-                                    unit.x = altX;
-                                    unit.y = altY;
-                                    moved = true;
-                                    applyUnitSeparation(unit);
-                                    break;
-                                }
-                            }
-
-                            // Axis-aligned corner slide: try x-only then y-only step
-                            if (!moved) {
-                                const sx = unit.x + dirX * moveSpeed;
-                                const sy = unit.y;
-                                if (canTakeNavigationStep(unit, sx, sy) && !isPositionOccupied(sx, sy, unit, 8, true)) {
-                                    unit.x = sx; moved = true; applyUnitSeparation(unit);
-                                } else {
-                                    const sy2 = unit.y + dirY * moveSpeed;
-                                    const sx2 = unit.x;
-                                    if (canTakeNavigationStep(unit, sx2, sy2) && !isPositionOccupied(sx2, sy2, unit, 8, true)) {
-                                        unit.y = sy2; moved = true; applyUnitSeparation(unit);
-                                    }
-                                }
-                            }
-
-                            // If still blocked, try to recalculate path
-                            if (!moved) {
-                                unit.pathRecalculateTimer = (unit.pathRecalculateTimer || 0) + deltaTime;
-                                if (unit.pathRecalculateTimer > 2000) { // Recalculate every 2 seconds if stuck
-                                    setUnitDestination(unit, unit.targetX, unit.targetY);
-                                    unit.pathRecalculateTimer = 0;
-                                }
-                                // Avoid micro-sliding into buildings: only nudge if terrain allows
-                                const sx = unit.x + (dx / distance) * (moveSpeed * 0.1);
-                                const sy = unit.y + (dy / distance) * (moveSpeed * 0.1);
-                                if (canTakeNavigationStep(unit, sx, sy)) {
-                                    unit.x = sx;
-                                    unit.y = sy;
-                                    applyUnitSeparation(unit);
-                                }
-                            }
-                        }
-                    }
-                    // Progress-based stuck detection with escalating recovery
-                    const progNow = Date.now();
-                    if (!unit._moveProg) unit._moveProg = { t: progNow, x: unit.x, y: unit.y };
-                    if (!unit._stuckCount) unit._stuckCount = 0;
-                    const dprog = Math.hypot(unit.x - unit._moveProg.x, unit.y - unit._moveProg.y);
-                    if (progNow - unit._moveProg.t > 1200) {
-                        if (dprog < 4) {
-                            unit._stuckCount++;
-                            if (unit._stuckCount <= 2) {
-                                // Normal recalc
-                                setUnitDestination(unit, unit.targetX, unit.targetY);
-                            } else if (unit._stuckCount === 3) {
-                                // Try offset destinations
-                                const offsets = [32, -32];
-                                let unstuck = false;
-                                for (const ox of offsets) {
-                                    for (const oy of offsets) {
-                                        if (setUnitDestination(unit, unit.targetX + ox, unit.targetY + oy)) {
-                                            unstuck = true;
-                                            break;
-                                        }
-                                    }
-                                    if (unstuck) break;
-                                }
-                                if (!unstuck) setUnitDestination(unit, unit.targetX, unit.targetY);
-                            } else {
-                                const retryX = unit.requestedTargetX ?? unit.targetX;
-                                const retryY = unit.requestedTargetY ?? unit.targetY;
-                                if (!nudgeUnitTowardOpenGround(unit) && !relocateUnitToPathableGround(unit)) {
-                                    unit.path = null;
-                                    unit.pathfindingFailed = true;
-                                    unit.pathRetryTimer = 800;
-                                }
-                                if (Number.isFinite(retryX) && Number.isFinite(retryY)) {
-                                    setUnitDestination(unit, retryX, retryY);
-                                }
-                                unit._stuckCount = Math.min(unit._stuckCount, 2);
-                            }
-                        } else {
-                            // Making progress — reset stuck counter
-                            unit._stuckCount = 0;
-                        }
-                        unit._moveProg = { t: progNow, x: unit.x, y: unit.y };
-                    }
-                } else {
-                    // Reached destination
-                    if (unit._repathAfterEscape) {
-                        const retry = unit._repathAfterEscape;
-                        unit._repathAfterEscape = null;
-                        unit.path = null;
-                        unit.pathfindingFailed = false;
-                        setUnitDestination(unit, retry.x, retry.y);
-                        return;
-                    }
-                    // The route ends where the unit can get to. If the goal is a few steps on, walk
-                    // them; if it lies up a cliff or over water, this is as near as one can come.
-                    const rest = Math.hypot(unit.targetX - unit.x, unit.targetY - unit.y);
-                    if (rest > 3 && rest < 48 && pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, unit.targetX, unit.targetY, unit)) {
-                        unit.path = null;
-                        return;
-                    }
-                    unit.state = 'idle';
-                    unit._dirX = 0; unit._dirY = 0;
-                    unit.targetX = undefined;
-                    unit.targetY = undefined;
-                    unit.requestedTargetX = undefined;
-                    unit.requestedTargetY = undefined;
-                    unit.path = null;
-                    spreadIdleUnits(unit); // Spread out if too close to other idle units
-                }
-            } else {
-                // Fallback to original movement system if no path or pathfinding failed
-                if (unit.pathfindingFailed) {
-                    nudgeUnitTowardOpenGround(unit);
-                    unit.pathRetryTimer = (unit.pathRetryTimer || 0) + deltaTime;
-                    if (unit.pathRetryTimer > 700) {
-                        unit.pathRetryTimer = 0;
-                        unit.pathfindingFailed = false;
-                        setUnitDestination(unit,
-                            unit.requestedTargetX ?? unit.targetX,
-                            unit.requestedTargetY ?? unit.targetY);
-                    }
-                    return;
-                }
-                let dx = unit.targetX - unit.x;
-                let dy = unit.targetY - unit.y;
-                const distance = Math.sqrt(dx * dx + dy * dy);
-
-                // A group can have several units assigned to the same grid cell.
-                // Once another unit has claimed the target area, let this unit
-                // settle at the nearest legal free point instead of orbiting it.
-                const crowdedArrival = hasUnitNearTarget(unit, unit.targetX, unit.targetY);
-                const arrivalDistance = crowdedArrival
-                    ? getUnitSeparationDistance(unit)
-                    : 2;
-                if (distance > arrivalDistance) {
-                    const moveSpeed = config.speed;
-                    // Smooth steering for vessels
-                    if (!!GAME_CONFIG.units[unit.type]?.vessel) {
-                        const prevDirX = unit._dirX ?? 0;
-                        const prevDirY = unit._dirY ?? 0;
-                        const dirX = dx / distance;
-                        const dirY = dy / distance;
-                        const blend = 0.15;
-                        const sdx = prevDirX * (1 - blend) + dirX * blend;
-                        const sdy = prevDirY * (1 - blend) + dirY * blend;
-                        const sm = Math.hypot(sdx, sdy) || 1;
-                        dx = sdx / sm * distance;
-                        dy = sdy / sm * distance;
-                        unit._dirX = sdx / sm;
-                        unit._dirY = sdy / sm;
-                    }
-                    const newX = unit.x + (dx / distance) * moveSpeed;
-                    const newY = unit.y + (dy / distance) * moveSpeed;
-
-                    // STRICT TERRAIN VALIDATION - prevent illegal movement through water/no-go zones
-                    if (canTakeNavigationStep(unit, newX, newY) && !isPositionOccupied(newX, newY, unit, 8, true)) {
-                        unit.x = newX;
-                        unit.y = newY;
-                        applyUnitSeparation(unit);
-                    } else {
-                        // Try alternative angles (always validate terrain first)
-                        const alternativeAngles = [-0.3, 0.3, -0.6, 0.6, -0.9, 0.9];
-                        let moved = false;
-
-                        for (const angleOffset of alternativeAngles) {
-                            const adjustedAngle = Math.atan2(dy, dx) + angleOffset;
-                            const altX = unit.x + Math.cos(adjustedAngle) * moveSpeed;
-                            const altY = unit.y + Math.sin(adjustedAngle) * moveSpeed;
-
-                            if (canTakeNavigationStep(unit, altX, altY) && !isPositionOccupied(altX, altY, unit, 8, true)) {
-                                unit.x = altX;
-                                unit.y = altY;
-                                moved = true;
-                                applyUnitSeparation(unit);
-                                break;
-                            }
-                        }
-
-                        if (!moved) {
-                            // If still stuck, try pathfinding
-                            if (!unit.pathfindingFailed) {
-                                setUnitDestination(unit, unit.targetX, unit.targetY);
-                            } else {
-                                // Ultimate fallback - minimal movement (respect terrain)
-                                const fx = unit.x + (dx / distance) * (moveSpeed * 0.2);
-                                const fy = unit.y + (dy / distance) * (moveSpeed * 0.2);
-                                if (canTakeNavigationStep(unit, fx, fy)) {
-                                    unit.x = fx;
-                                    unit.y = fy;
-                                    applyUnitSeparation(unit);
-                                } else if (!nudgeUnitTowardOpenGround(unit)) {
-                                    // Genuinely walled in and unable to shuffle:
-                                    // retry the full path periodically instead of
-                                    // burning CPU on a hopeless direct step.
-                                    unit.pathRetryTimer = (unit.pathRetryTimer || 0) + deltaTime;
-                                    if (unit.pathRetryTimer > 1000) {
-                                        unit.pathRetryTimer = 0;
-                                        unit.pathfindingFailed = false;
-                                        setUnitDestination(unit,
-                                            unit.requestedTargetX ?? unit.targetX,
-                                            unit.requestedTargetY ?? unit.targetY);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    // Reached destination
-                    if (unit._repathAfterEscape) {
-                        const retry = unit._repathAfterEscape;
-                        unit._repathAfterEscape = null;
-                        unit.path = null;
-                        unit.pathfindingFailed = false;
-                        setUnitDestination(unit, retry.x, retry.y);
-                        return;
-                    }
-                    if (distance <= 2 && validateTerrainMovement(unit, unit.targetX, unit.targetY)) {      // the last short step
-                        unit.x = unit.targetX;
-                        unit.y = unit.targetY;
-                    }
-                    unit.state = 'idle';
-                    unit._dirX = 0; unit._dirY = 0;
-                    unit.targetX = undefined;
-                    unit.targetY = undefined;
-                    unit.requestedTargetX = undefined;
-                    unit.requestedTargetY = undefined;
-                    unit.path = null;
-                }
-            }
-        }
+        if (unit.targetX !== undefined && unit.targetY !== undefined) march(unit, config, deltaTime);
     } else if (unit.state === 'attacking') {
         const target = unit.target;
         const bombardPoint = unit.bombardPoint;
@@ -1130,10 +854,13 @@ function updateUnit(unit, deltaTime) {
             // Use pathfinding for approaching targets when attacking
             unit.attackPathTimer = (unit.attackPathTimer || 0) + deltaTime;
             // Game turns and doubles back: with open ground between them, run straight at it.
-            const runsAt = hunting && distance < 320 && pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, tx, ty, unit);
+            // In front of a wall everyone takes the stretch before them, not all the same spot.
+            const foot = groundPlan && !config.vessel && !blockedShot && distance < config.attackRange + 90 ? Math.min(distance, Math.max(getTerrainClearanceRadius(unit) + 2, config.attackRange - 6)) / distance : 0;
+            const runsAt = foot ? pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, tx - dx * foot, ty - dy * foot, unit)
+                : hunting && distance < 320 && pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, tx, ty, unit);
             if (runsAt) unit.attackPath = null;
             const needsAttackPath = !runsAt && (!unit.attackPath || unit.attackPath.length === 0);
-            const attackRetryDelay = hunting ? 600 : unit.attackPathFailed ? (unit.attackPathRetryDelay || 4500) : 0;
+            const attackRetryDelay = hunting ? 600 : unit.attackPathFailed ? (unit.attackPathRetryDelay || 1500) : 0;
             const targetMoved = unit.attackPathGoal && getCombatDistance(unit.attackPathGoal, attackPoint) > 48;
             if ((needsAttackPath && unit.attackPathTimer >= attackRetryDelay) ||
                 (!needsAttackPath && !runsAt && unit.attackPathTimer > (targetMoved ? 800 : 3000))) {
@@ -1145,105 +872,29 @@ function updateUnit(unit, deltaTime) {
                     const firingPosition = { x: unit.x + dx * approachFraction, y: unit.y + dy * approachFraction };
                     if (validateTerrainMovement(unit, firingPosition.x, firingPosition.y)) approach = firingPosition;
                 }
-                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit, hunting);
+                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit, hunting || unit.attackPathFailCount > 0);
+                unit.attackGoal = { x: approach.x, y: approach.y };
                 unit.attackPath = nextPath?.slice(1);
                 unit.attackPathGoal = { x: tx, y: ty };
                 unit.attackPathTimer = 0;
                 unit.attackPathFailed = !unit.attackPath?.length;
                 if (unit.attackPathFailed) {
                     unit.attackPathFailCount = (unit.attackPathFailCount || 0) + 1;
-                    unit.attackPathRetryDelay = hunting ? 700 : Math.min(15000, 3500 + unit.attackPathFailCount * 2200) + Math.random() * 1200;
+                    unit.attackPathRetryDelay = hunting ? 700 : Math.min(4000, 500 + unit.attackPathFailCount * 600) + Math.random() * 400;
                 } else {
                     unit.attackPathFailCount = 0;
                     unit.attackPathRetryDelay = 0;
                 }
             }
 
-            while (unit.attackPath?.length > 1 &&
-                getCombatDistance(unit, unit.attackPath[0]) < 18 && canAdvanceWaypoint(unit, unit.attackPath)) {
-                unit.attackPath.shift();
-            }
-            if (unit.attackPath?.length > 1 && !pathfindingGrid?.useGroundPlans) {
-                const index = Math.min(2, unit.attackPath.length - 1);
-                const far = unit.attackPath[index];
-                if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) unit.attackPath.splice(0, index);
-            }
-            if (takeLeg(unit, unit.attackPath)) return;
-            if (unit.attackPath?.length) {
-                const waypoint = unit.attackPath[0];
-                const waypointDx = waypoint.x - unit.x;
-                const waypointDy = waypoint.y - unit.y;
-                const waypointDistance = Math.hypot(waypointDx, waypointDy);
-
-                if (waypointDistance > 2) {
-                    const dirX = waypointDx / waypointDistance;
-                    const dirY = waypointDy / waypointDistance;
-                    const tentativeX = unit.x + dirX * config.speed;
-                    const tentativeY = unit.y + dirY * config.speed;
-
-                    // Add terrain validation for attacking units
-                    const isValidMove = canTakeNavigationStep(unit, tentativeX, tentativeY);
-
-                    if (isValidMove && !isPositionOccupied(tentativeX, tentativeY, unit, 12, true)) {
-                        unit.x = tentativeX;
-                        unit.y = tentativeY;
-                    } else {
-                        // Try slight angle variations for immediate obstacles
-                        const alternativeAngles = [-0.3, 0.3, -0.6, 0.6];
-                        let moved = false;
-
-                        for (const angleOffset of alternativeAngles) {
-                            const adjustedAngle = Math.atan2(waypointDy, waypointDx) + angleOffset;
-                            const altX = unit.x + Math.cos(adjustedAngle) * config.speed;
-                            const altY = unit.y + Math.sin(adjustedAngle) * config.speed;
-
-                            const isValidAltMove = canTakeNavigationStep(unit, altX, altY);
-
-                            if (isValidAltMove && !isPositionOccupied(altX, altY, unit, 12, true)) {
-                                unit.x = altX;
-                                unit.y = altY;
-                                moved = true;
-                                break;
-                            }
-                        }
-
-                        if (!moved) {
-                            // Axis slide
-                            const sx = unit.x + dirX * config.speed;
-                            if (canTakeNavigationStep(unit, sx, unit.y) && !isPositionOccupied(sx, unit.y, unit, 12, true)) {
-                                unit.x = sx; moved = true;
-                            } else {
-                                const sy = unit.y + dirY * config.speed;
-                                if (canTakeNavigationStep(unit, unit.x, sy) && !isPositionOccupied(unit.x, sy, unit, 12, true)) {
-                                    unit.y = sy; moved = true;
-                                }
-                            }
-                        }
-                        if (!moved) {
-                            // Force recalculate path if completely stuck
-                            unit.attackPath = null;
-                            unit.attackPathTimer = 0;
-                            unit.attackPathFailed = true;
-                            unit.attackPathRetryDelay = 750 + Math.random() * 750;
-                        }
-                    }
-                } else {
-                    unit.attackPath.shift();
-                }
-            } else {
-                // Fallback to direct movement if pathfinding fails
+            const attackGoal = unit.attackPathGoal && unit.attackGoal || attackPoint;
+            if (!followRoute(unit, 'attackPath', config)) {
+                // No way there: straight at it, or after the freshest track of a fleeing animal.
                 const aim = hunting && !runsAt ? Wildlife.track(unit) : attackPoint;
-                const aimDistance = aim === attackPoint ? distance : Math.hypot(aim.x - unit.x, aim.y - unit.y) || 1;
-                const tentativeX = unit.x + (aim.x - unit.x) / aimDistance * config.speed;
-                const tentativeY = unit.y + (aim.y - unit.y) / aimDistance * config.speed;
-
-                const isValidMove = canTakeNavigationStep(unit, tentativeX, tentativeY);
-
-                if (isValidMove && !isPositionOccupied(tentativeX, tentativeY, unit, 12, true)) {
-                    unit.x = tentativeX;
-                    unit.y = tentativeY;
-                }
+                stepTowards(unit, aim.x, aim.y, config.speed);
             }
+            if (unit.leg) return;
+            if (!hunting) watchProgress(unit, 'attackPath', attackGoal, config, deltaTime);
             if (post || bombardPoint) {
                 const moved = Math.hypot(unit.x - startX, unit.y - startY) > 0.2;
                 unit.attackStallMs = moved ? 0 : (unit.attackStallMs || 0) + deltaTime;
@@ -1298,154 +949,11 @@ function updateUnit(unit, deltaTime) {
         if (distance <= 7 || (nearby && unit.workWait > 900)) unit.atWork = true;
         else if (!nearby) unit.atWork = false;
         if (onAuthoredMap() ? !unit.atWork : distance > 20) {
-            // Use pathfinding for approaching resources
-            unit.gatherPathTimer = (unit.gatherPathTimer || 0) + deltaTime;
-            // The last steps beside a trunk or boulder are too tight for the grid: walk them straight.
-            const straight = distance < 80 && pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, targetX, targetY, unit);
-            if (straight) unit.gatherPath = null;
-            const needsGatherPath = !straight && (!unit.gatherPath || unit.gatherPath.length === 0);
-            const gatherRetryDelay = unit.gatherPathFailed ? (unit.gatherPathRetryDelay || 1800) : 0;
-            if (!straight && ((needsGatherPath && unit.gatherPathTimer >= gatherRetryDelay) ||
-                (!needsGatherPath && unit.gatherPathTimer > 2000))) {
-                const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit);
-                unit.gatherPath = nextPath;
-                unit.gatherPathTimer = 0;
-                unit.gatherPathFailed = !(nextPath && nextPath.length > 0);
-                if (unit.gatherPathFailed) {
-                    unit.gatherPathFailCount = (unit.gatherPathFailCount || 0) + 1;
-                    unit.gatherPathRetryDelay = Math.min(7000, 1500 + unit.gatherPathFailCount * 900) + Math.random() * 500;
-                    if (unit.gatherPathFailCount >= 3 && onAuthoredMap()) {
-                        leaveResource(unit);
-                        return;
-                    }
-                } else {
-                    unit.gatherPathFailCount = 0;
-                    unit.gatherPathRetryDelay = 0;
-                }
-            }
-
-            if (takeLeg(unit, unit.gatherPath)) return;
-            if (unit.gatherPath && unit.gatherPath.length > 0) {
-                const waypoint = unit.gatherPath[0];
-                const waypointDx = waypoint.x - unit.x;
-                const waypointDy = waypoint.y - unit.y;
-                const waypointDistance = Math.hypot(waypointDx, waypointDy);
-
-                if (waypointDistance < 16 && canAdvanceWaypoint(unit, unit.gatherPath)) {
-                    unit.gatherPath.shift();
-                }
-
-                if (waypointDistance > 2) {
-                    // LOS skip for gather path
-                    if (!pathfindingGrid?.useGroundPlans && unit.gatherPath.length > 1) {
-                        const far = unit.gatherPath[Math.min(2, unit.gatherPath.length - 1)];
-                        if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
-                            unit.gatherPath.shift();
-                        }
-                    }
-                    let ddx = waypointDx, ddy = waypointDy, dd = waypointDistance;
-                    if (!!GAME_CONFIG.units[unit.type]?.vessel) {
-                        const prevDirX = unit._dirX ?? 0;
-                        const prevDirY = unit._dirY ?? 0;
-                        const dirX = ddx / dd;
-                        const dirY = ddy / dd;
-                        const blend = 0.15;
-                        const sdx = prevDirX * (1 - blend) + dirX * blend;
-                        const sdy = prevDirY * (1 - blend) + dirY * blend;
-                        const sm = Math.hypot(sdx, sdy) || 1;
-                        ddx = sdx / sm * dd;
-                        ddy = sdy / sm * dd;
-                        unit._dirX = sdx / sm;
-                        unit._dirY = sdy / sm;
-                    }
-                    const dirX = ddx / dd, dirY = ddy / dd;
-                    const newX = unit.x + dirX * config.speed;
-                    const newY = unit.y + dirY * config.speed;
-
-                    const isValidMove = canTakeNavigationStep(unit, newX, newY);
-
-                    if (isValidMove && !isPositionOccupied(newX, newY, unit, 8, true)) {
-                        unit.x = newX;
-                        unit.y = newY;
-                    } else {
-                        const alternativeAngles = [-0.4, 0.4, -0.8, 0.8];
-                        let moved = false;
-
-                        for (const angleOffset of alternativeAngles) {
-                            const adjustedAngle = Math.atan2(waypointDy, waypointDx) + angleOffset;
-                            const altX = unit.x + Math.cos(adjustedAngle) * config.speed;
-                            const altY = unit.y + Math.sin(adjustedAngle) * config.speed;
-
-                            const isValidAltMove = canTakeNavigationStep(unit, altX, altY);
-
-                            if (isValidAltMove && !isPositionOccupied(altX, altY, unit, 8, true)) {
-                                unit.x = altX;
-                                unit.y = altY;
-                                moved = true;
-                                break;
-                            }
-                        }
-
-                        if (!moved) {
-                            // Axis slide to get around corners
-                            const sx = unit.x + dirX * config.speed;
-                            if (canTakeNavigationStep(unit, sx, unit.y) && !isPositionOccupied(sx, unit.y, unit, 8, true)) {
-                                unit.x = sx; moved = true;
-                            } else {
-                                const sy = unit.y + dirY * config.speed;
-                                if (canTakeNavigationStep(unit, unit.x, sy) && !isPositionOccupied(unit.x, sy, unit, 8, true)) {
-                                    unit.y = sy; moved = true;
-                                }
-                            }
-                        }
-                        if (!moved) {
-                            unit.gatherPath = null; // Recalculate path
-                            unit.gatherPathTimer = 0;
-                            unit.gatherPathFailed = true;
-                            unit.gatherPathRetryDelay = 750 + Math.random() * 750;
-                        }
-                    }
-                }
-            } else {
-                // Fallback to direct movement
-                const newX = unit.x + (dx / distance) * config.speed;
-                const newY = unit.y + (dy / distance) * config.speed;
-
-                const isValidMove = canTakeNavigationStep(unit, newX, newY);
-
-                if (isValidMove && !isPositionOccupied(newX, newY, unit, 8, true)) {
-                    unit.x = newX;
-                    unit.y = newY;
-                } else {
-                    const alternativeAngles = [-0.5, 0.5, -1, 1];
-                    let moved = false;
-
-                    for (const angleOffset of alternativeAngles) {
-                        const adjustedAngle = Math.atan2(dy, dx) + angleOffset;
-                        const altX = unit.x + Math.cos(adjustedAngle) * config.speed;
-                        const altY = unit.y + Math.sin(adjustedAngle) * config.speed;
-
-                        const isValidAltMove = canTakeNavigationStep(unit, altX, altY);
-
-                        if (isValidAltMove && !isPositionOccupied(altX, altY, unit, 8, true)) {
-                            unit.x = altX;
-                            unit.y = altY;
-                            moved = true;
-                            break;
-                        }
-                    }
-
-                    if (!moved) {
-                        // Respect terrain when nudging to avoid stalling
-                        const gx = unit.x + (dx / distance) * (config.speed * 0.3);
-                        const gy = unit.y + (dy / distance) * (config.speed * 0.3);
-                        if (canTakeNavigationStep(unit, gx, gy)) {
-                            unit.x = gx;
-                            unit.y = gy;
-                        }
-                    }
-                }
-            }
+            const goal = { x: targetX, y: targetY };
+            keepRoute(unit, 'gatherPath', goal, deltaTime);
+            if (!followRoute(unit, 'gatherPath', config)) stepTowards(unit, targetX, targetY, config.speed);
+            // Walled in, or no place left beside it: try the next one of its kind.
+            if (!unit.leg && onAuthoredMap()) watchProgress(unit, 'gatherPath', goal, config, deltaTime, strikes => strikes > 4 && (leaveResource(unit), true));
         } else {
             const gathered = Math.min((unit.gatheredAmount || 0) + deltaTime / 1000 * config.gatherRate * getGatherMultiplier(unit, unit.gatherType),
                 unit.targetResource.amount, carryCapacity);
@@ -1498,14 +1006,8 @@ function updateUnit(unit, deltaTime) {
             unit.dropOffY = undefined;
             unit.dropSide = undefined;
             unit.returnPlanBuildingId = undefined;
-            unit._returnStuckTime = 0;
-            unit._returnLastX = undefined;
-            unit._returnLastY = undefined;
+            unit.__doorMs = 0;
             unit.returnPath = null;
-            unit.returnPathTimer = 0;
-            unit.returnPathFailed = false;
-            unit.returnPathFailCount = 0;
-            unit.returnPathRetryDelay = 0;
             unit.state = 'idle';
             spreadIdleUnits(unit);
             const nearbyResource = findNearestResource(unit, lastGatherType || 'food');
@@ -1530,121 +1032,20 @@ function updateUnit(unit, deltaTime) {
             targetX = unit.x;
             targetY = unit.y;
         }
-        monitorResourceDeliveryProgress(unit, home, deltaTime);
         const dx = targetX - unit.x;
         const dy = targetY - unit.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
 
         // Consider delivery successful when within a generous radius of the nearest edge
-        const depositRadius = 16; // pixels, a bit more generous
+        // Others may be standing on the doorstep: a load is also handed over from the second row.
+        unit.__doorMs = distance < 70 ? (unit.__doorMs || 0) + deltaTime : 0;
+        const depositRadius = unit.__doorMs > 800 ? 70 : 16;
         if (distance > depositRadius) {
-            // Try to use a path when available (recompute periodically)
-            unit.returnPathTimer = (unit.returnPathTimer || 0) + deltaTime;
-            const needsReturnPath = !unit.returnPath || unit.returnPath.length === 0;
-            const returnRetryDelay = unit.returnPathFailed ? (unit.returnPathRetryDelay || 1800) : 0;
-            if ((needsReturnPath && unit.returnPathTimer >= returnRetryDelay) ||
-                (!needsReturnPath && unit.returnPathTimer > 2000)) {
-                const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit);
-                unit.returnPath = nextPath;
-                unit.returnPathTimer = 0;
-                unit.returnPathFailed = !(nextPath && nextPath.length > 0);
-                if (unit.returnPathFailed) {
-                    unit.returnPathFailCount = (unit.returnPathFailCount || 0) + 1;
-                    unit.returnPathRetryDelay = Math.min(7000, 1500 + unit.returnPathFailCount * 900) + Math.random() * 500;
-                } else {
-                    unit.returnPathFailCount = 0;
-                    unit.returnPathRetryDelay = 0;
-                }
-            }
-
-            if (takeLeg(unit, unit.returnPath)) return;
-            if (unit.returnPath && unit.returnPath.length > 0) {
-                const waypoint = unit.returnPath[0];
-                const wx = waypoint.x - unit.x;
-                const wy = waypoint.y - unit.y;
-                const wd = Math.hypot(wx, wy);
-                if (wd < 16 && canAdvanceWaypoint(unit, unit.returnPath)) {
-                    unit.returnPath.shift();
-                }
-                if (wd > 2) {
-                    // LOS skip for return path
-                    if (!pathfindingGrid?.useGroundPlans && unit.returnPath.length > 1) {
-                        const far = unit.returnPath[Math.min(2, unit.returnPath.length - 1)];
-                        if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) {
-                            unit.returnPath.shift();
-                        }
-                    }
-                    const dirX = wx / wd, dirY = wy / wd;
-                    const nx = unit.x + dirX * config.speed;
-                    const ny = unit.y + dirY * config.speed;
-                    const ok = canTakeNavigationStep(unit, nx, ny);
-                    if (ok && !isPositionOccupied(nx, ny, unit, 8, true)) {
-                        unit.x = nx; unit.y = ny;
-                    } else {
-                        // slight alternatives
-                        const alternatives = [-0.4, 0.4];
-                        let moved = false;
-                        for (const off of alternatives) {
-                            const ang = Math.atan2(wy, wx) + off;
-                            const ax = unit.x + Math.cos(ang) * config.speed;
-                            const ay = unit.y + Math.sin(ang) * config.speed;
-                            if (canTakeNavigationStep(unit, ax, ay) && !isPositionOccupied(ax, ay, unit, 8, true)) {
-                                unit.x = ax; unit.y = ay; moved = true; break;
-                            }
-                        }
-                        if (!moved) {
-                            // axis slide
-                            const sx = unit.x + dirX * config.speed;
-                            if (canTakeNavigationStep(unit, sx, unit.y) && !isPositionOccupied(sx, unit.y, unit, 8, true)) {
-                                unit.x = sx; moved = true;
-                            } else {
-                                const sy = unit.y + dirY * config.speed;
-                                if (canTakeNavigationStep(unit, unit.x, sy) && !isPositionOccupied(unit.x, sy, unit, 8, true)) {
-                                    unit.y = sy; moved = true;
-                                }
-                            }
-                        }
-                        if (!moved) {
-                            unit.returnPath = null;
-                            unit.returnPathTimer = 0;
-                            unit.returnPathFailed = true;
-                            unit.returnPathRetryDelay = 750 + Math.random() * 750;
-                        }
-                    }
-                }
-            } else {
-                // Fallback direct step towards nearest edge
-                const newX = unit.x + (dx / distance) * config.speed;
-                const newY = unit.y + (dy / distance) * config.speed;
-                const isValidMove = canTakeNavigationStep(unit, newX, newY);
-                if (isValidMove && !isPositionOccupied(newX, newY, unit, 8, true)) {
-                    unit.x = newX;
-                    unit.y = newY;
-                } else {
-                    const alternativeAngles = [-0.5, 0.5];
-                    let moved = false;
-                    for (const angleOffset of alternativeAngles) {
-                        const adjustedAngle = Math.atan2(dy, dx) + angleOffset;
-                        const altX = unit.x + Math.cos(adjustedAngle) * config.speed;
-                        const altY = unit.y + Math.sin(adjustedAngle) * config.speed;
-                        const isValidAltMove = canTakeNavigationStep(unit, altX, altY);
-                        if (isValidAltMove && !isPositionOccupied(altX, altY, unit, 8, true)) {
-                            unit.x = altX;
-                            unit.y = altY;
-                            moved = true;
-                            break;
-                        }
-                    }
-                    if (!moved) {
-                        const rx = unit.x + (dx / distance) * (config.speed * 0.3);
-                        const ry = unit.y + (dy / distance) * (config.speed * 0.3);
-                        if (canTakeNavigationStep(unit, rx, ry)) {
-                            unit.x = rx;
-                            unit.y = ry;
-                        }
-                    }
-                }
-            }
+            const goal = { x: targetX, y: targetY };
+            keepRoute(unit, 'returnPath', goal, deltaTime);
+            if (!followRoute(unit, 'returnPath', config)) stepTowards(unit, targetX, targetY, config.speed);
+            // If this doorstep cannot be reached, ask for another one.
+            if (!unit.leg) watchProgress(unit, 'returnPath', goal, config, deltaTime, strikes => strikes % 4 === 0 && (unit.returnPlanBuildingId = undefined, unit.dropOffX = unit.dropOffY = undefined, !!planNearestDelivery(unit)));
         } else {
             // Deposit resources
             if (unit.gatheredAmount > 0 && unit.gatherType) {
@@ -1662,14 +1063,8 @@ function updateUnit(unit, deltaTime) {
             unit.dropOffY = undefined;
             unit.dropSide = undefined;
             unit.returnPlanBuildingId = undefined;
-            unit._returnStuckTime = 0;
-            unit._returnLastX = undefined;
-            unit._returnLastY = undefined;
+            unit.__doorMs = 0;
             unit.returnPath = null;
-            unit.returnPathTimer = 0;
-            unit.returnPathFailed = false;
-            unit.returnPathFailCount = 0;
-            unit.returnPathRetryDelay = 0;
             // Resume the SAME resource if it still has amount; else become idle
             const resumeRes = unit.returnResource;
             unit.returnResource = null;
@@ -1853,6 +1248,7 @@ function isValidSpawnPosition(x, y, unitType, buildingCenter) {
     // which made every vessel spawn check fail.
     const dummyUnit = { type: unitType };
     if (isPositionOccupied(x, y, dummyUnit, 15)) return false;
+    if (isVessel && !hasBerth(unitType, x, y)) return false;
 
     // Respect obstacles/no-go via movement validator
     if (!validateTerrainMovement(dummyUnit, x, y)) return false;
@@ -1930,7 +1326,7 @@ function findWaterSpawnPoint(building, unitType = 'transportLarge') {
             // reports every water tile as occupied, so this BFS could never return
             // a water cell and ships ended up spawned on land, unable to move.
             if (!isPositionOccupied(wp.x, wp.y, probe, 15) &&
-                validateTerrainMovement(probe, wp.x, wp.y) &&
+                validateTerrainMovement(probe, wp.x, wp.y) && hasBerth(unitType, wp.x, wp.y) &&
                 isSpawnPathable(wp.x, wp.y, unitType)) {
                 return wp;
             }

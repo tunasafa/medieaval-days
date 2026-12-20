@@ -183,6 +183,7 @@ async function main() {
             await verifyAudio(host,guest,expectedLineup);
             await verifyDefenseTowers(host, guest);
             await verifyWalls(host, guest);
+            await verifyLift(host, guest);
         } else {
             for (const client of clients) {
                 assert.equal(await evaluate(client,
@@ -397,6 +398,35 @@ async function waitFor(client, expression, attempts = 120) {
         await delay(100);
     }
     assert.fail(`Timed out waiting for ${expression}`);
+}
+
+// The guest orders its people's lift at a cliff; the host lays out both stations and the guest sees them.
+async function verifyLift(host, guest) {
+    const site = await evaluate(host, `(() => {
+        const people = LIFT_KINDS[getCivilizationId('player2')], workers = getUnitsForPlayer('player2').filter(unit => unit.type === 'villager'), [worker] = workers;
+        getUpgradeStateForPlayer('player2').upgrades.researched.push(people.id);
+        Object.assign(getResourcesForPlayer('player2'), { food: 2000, wood: 2000, stone: 2000, gold: 2000 });
+        const explored = FogOfWar.getOwnerState;
+        for (let reach = 300; reach < 5200; reach += 60) for (let i = 0; i < 24; i++) {
+            const x = worker.x + Math.cos(i * 0.2618) * reach, y = worker.y + Math.sin(i * 0.2618) * reach, plan = Lifts.plan('player2', x, y);
+            if (plan.reason || !workers.length) continue;
+            const ends = [plan.low, plan.high].map(([px, py]) => findPath(worker.x, worker.y, px, py, worker, true)?.at(-1));
+            if (ends.some((end, n) => !end || Math.hypot(end.x - [plan.low, plan.high][n][0], end.y - [plan.low, plan.high][n][1]) > 60)) continue;
+            FogOfWar.getOwnerState = () => 2;                                  // this test is about the order, not the scouting
+            window.restoreScouting = () => { FogOfWar.getOwnerState = explored; };
+            return { x, y, ids: workers.map(unit => unit.id) };
+        }
+        return null;
+    })()`);
+    assert(site, 'there is a cliff for the guest to build a lift at');
+    await evaluate(guest, `Multiplayer.sendCommand({ action: 'BUILD', buildingType: 'lift', x: ${site.x}, y: ${site.y}, workerIds: ${JSON.stringify(site.ids)} })`);
+    await waitFor(host, `getBuildingsForPlayer('player2').filter(building => building.lift).length === 2`);
+    await waitFor(guest, `getBuildingsForPlayer('player2').filter(building => building.lift).length === 2`);
+    await evaluate(host, `getBuildingsForPlayer('player2').filter(building => building.lift).forEach(station => station.construction && (station.construction.timeRemaining = 0)); restoreScouting()`);
+    await waitFor(guest, `getBuildingsForPlayer('player2').some(building => building.lift && Lifts.isReady(building.lift))`);
+    assert.equal(await evaluate(guest, `getBuildingsForPlayer('player2').find(building => building.lift).lift.owner`), 'player2');
+    await evaluate(host, `handleBuildingDestruction(getBuildingsForPlayer('player2').find(building => building.lift))`);
+    await waitFor(guest, `!getBuildingsForPlayer('player2').some(building => building.lift)`);
 }
 
 async function verifyWalls(host, guest) {

@@ -22,10 +22,10 @@
         <div class="menu-gate">
             <h1 class="menu-title"><img src="assets/ui/title.webp" alt="Medieval Days"></h1>
             <div class="menu-actions">
-                <button id="btn-menu-start" class="plank go">Solo game</button>
-                <button id="btn-menu-mp" class="plank">Online multiplayer</button>
-                <button id="btn-menu-lan" class="plank">LAN multiplayer</button>
-                <button id="btn-menu-settings" class="plank">Settings</button>
+                <button id="btn-menu-start" class="plank go"><i class="goods sword"></i><span>Solo game</span></button>
+                <button id="btn-menu-mp" class="plank"><i class="goods compass"></i><span>Online multiplayer</span></button>
+                <button id="btn-menu-lan" class="plank"><i class="goods people"></i><span>LAN multiplayer</span></button>
+                <button id="btn-menu-settings" class="plank"><i class="goods settings"></i><span>Settings</span></button>
             </div>
         </div>
     </div>
@@ -91,61 +91,62 @@
                 <div id="general-units" style="display: block;">
                     <div class="command-grid building-list">
                         <button class="building command-tile" data-type="house" type="button"><kbd class="command-key">Z</kbd>
-                            <canvas class="building-icon house" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon house" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">House</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="barracks" type="button"><kbd class="command-key">X</kbd>
-                            <canvas class="building-icon barracks" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon barracks" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Barracks</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="archeryRange" type="button"><kbd class="command-key">C</kbd>
-                            <canvas class="building-icon archeryRange" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon archeryRange" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Archery Range</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="stable" type="button"><kbd class="command-key">G</kbd>
-                            <canvas class="building-icon stable" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon stable" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Stable</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="craftery" type="button"><kbd class="command-key">V</kbd>
-                            <canvas class="building-icon craftery" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon craftery" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Craftery</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="blacksmith" type="button"><kbd class="command-key">B</kbd>
-                            <canvas class="building-icon blacksmith" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon blacksmith" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Blacksmith</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="university" type="button"><kbd class="command-key">N</kbd>
-                            <canvas class="building-icon university" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon university" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">University</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="navy" type="button"><kbd class="command-key">M</kbd>
-                            <canvas class="building-icon navy" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon navy" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Navy</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="defenseTower" type="button" id="defense-tower-tile" hidden>
-                            <canvas class="building-icon defenseTower" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon defenseTower" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Defense Tower</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="cityWall" type="button" id="city-wall-tile" hidden>
-                            <canvas class="building-icon cityWall" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon cityWall" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">City Wall</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="lift" type="button" id="lift-tile" hidden>
-                            <canvas class="building-icon lift" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="tile-scene"><canvas class="building-icon lift" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Lift</span>
                             <span class="command-cost"></span>
                         </button>
                     </div>
+                    <div class="command-grid" id="army-orders" hidden></div>
                 </div>
             </section>
             <section class="well realm-well" aria-label="Your realm">
@@ -166,7 +167,7 @@
         <div class="panel tech-tree-panel">
             <div class="modal-header">
                 <h2>Tech tree</h2>
-                <button class="modal-close" id="tech-tree-close" aria-label="Close tech tree">×</button>
+                <button class="modal-close" id="tech-tree-close" aria-label="Close tech tree"><i class="goods close"></i></button>
             </div>
             <div class="tech-tree-content" id="tech-tree-content"></div>
         </div>
@@ -176,7 +177,7 @@
         <div class="panel settings-panel">
             <div class="modal-header">
                 <h2>Settings</h2>
-                <button class="modal-close" id="settings-close" aria-label="Close settings">×</button>
+                <button class="modal-close" id="settings-close" aria-label="Close settings"><i class="goods close"></i></button>
             </div>
             <label class="settings-row">
                 <span>Scroll at the screen edge</span>
@@ -214,7 +215,7 @@
         <div class="panel mp-panel solo-panel" role="dialog" aria-modal="true" aria-labelledby="solo-title">
             <div class="modal-header">
                 <h2 id="solo-title">New game</h2>
-                <button class="modal-close" id="solo-close" aria-label="Close solo game setup">×</button>
+                <button class="modal-close" id="solo-close" aria-label="Close solo game setup"><i class="goods close"></i></button>
             </div>
             <form id="solo-form">
                 <fieldset>
@@ -249,7 +250,7 @@
         <div class="panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="mp-title">
             <div class="modal-header">
                 <h2 id="mp-title">Online multiplayer</h2>
-                <button class="modal-close" id="mp-close" aria-label="Close multiplayer">×</button>
+                <button class="modal-close" id="mp-close" aria-label="Close multiplayer"><i class="goods close"></i></button>
             </div>
             <div id="lan-connect" class="mp-options" hidden>
                 <section class="mp-section">

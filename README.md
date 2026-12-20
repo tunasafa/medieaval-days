@@ -43,6 +43,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 latest changes:
 
 - new castle-wall menus and battle screen carved from stone, oak and iron, with a wider view of the battlefield
+- order buttons filled with the building or soldier they stand for, a training line where a click cancels and refunds, halt, fall back and select orders for soldiers, and a panel that shows who does what
+- new lettering, the start menu beside the castle, and a portrait of each people's best-known face when you choose a kingdom
 - the world, the minimap and the map previews are rectangular now
 - rebuilt the battlefield in 3D with a distinct architecture, army, fleet and set of inventions for each civilization
 - added six maps with real heights, cliffs, rivers, lakes and bridges: River Valley, Red Canyon, Frost Peaks, Emerald Isles, Dune Sea and Blackwood Moor

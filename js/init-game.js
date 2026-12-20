@@ -74,28 +74,29 @@ async function drawUIIcons() {
     if (idle) idle.src = getUnitPortraitSrc('villager');
     // A figure's portrait can arrive after its card was drawn.
     document.querySelectorAll('#building-unit-list .unit img').forEach(picture => {
-        picture.src = getUnitPortraitSrc(picture.parentElement.dataset.type);
+        picture.src = getUnitPortraitSrc(picture.closest('.unit').dataset.type);
         picture.style.visibility = '';
     });
     updateSelectionInfo();
 
     // Building cards use the same faction art as the placed structures.
-    const iconSize = 48;
+    layOutOrders();
+    const player = getLocalPlayerId(), flatSize = 72;
     for (const type of ['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall', 'lift']) {
         const icon = document.querySelector(`.building-icon.${type}`);
         if (!icon) continue;
-        icon.width = icon.height = Math.round(iconSize * dpr);
-        const ctx = icon.getContext('2d');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        const player = getLocalPlayerId();
-        ctx.clearRect(0, 0, iconSize, iconSize);
-        const model = typeof Battlefield3D !== 'undefined' && Battlefield3D.portrait('building', type, player);
+        const ctx = icon.getContext('2d'), model = typeof Battlefield3D !== 'undefined' && Battlefield3D.portrait('building', type, player);
         if (model) {
-            ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(model, 0, 0, iconSize, iconSize);
-        } else if (typeof KingdomArt === 'undefined' || !KingdomArt.drawBuilding(ctx, type, player, iconSize, iconSize)) {
+            icon.width = model.width;
+            icon.height = model.height;
+            ctx.drawImage(model, 0, 0);
+            continue;
+        }
+        icon.width = icon.height = Math.round(flatSize * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (typeof KingdomArt === 'undefined' || !KingdomArt.drawBuilding(ctx, type, player, flatSize, flatSize)) {
             const name = getBuildingAssetName({ player }, getBuildingRenderAssetName(type));
-            drawAssetFitted(ctx, 'buildings', name, 0, 0, iconSize, iconSize);
+            drawAssetFitted(ctx, 'buildings', name, 0, 0, flatSize, flatSize);
         }
     }
 }

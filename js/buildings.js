@@ -403,7 +403,14 @@ function startPlacingBuilding(type) {
     }
     if (type !== 'bridge') {
         const settings = getConstructionSettings();
-        const workers = getSelectedBuilderUnits(owner).slice(0, settings.maxWorkers);
+        let workers = getSelectedBuilderUnits(owner).slice(0, settings.maxWorkers);
+        // With nobody selected, the idle worker nearest to the middle of the screen takes the job.
+        if (!workers.length && !gameState.selectedUnits.length) {
+            const { camera, zoomLevel } = gameState, middle = { x: camera.x + GAME_CONFIG.canvas.width / zoomLevel / 2, y: camera.y + GAME_CONFIG.canvas.height / zoomLevel / 2 };
+            workers = getUnitsForPlayer(owner).filter(unit => unit.type === 'villager' && unit.state === 'idle' && unit.health > 0)
+                .sort((a, b) => getDistance(a, middle) - getDistance(b, middle)).slice(0, settings.minWorkers);
+            if (workers.length) selectUnits(workers);
+        }
         if (workers.length < settings.minWorkers) {
             showNotification(`Select ${settings.minWorkers}-${settings.maxWorkers} villager(s) to build ${displayName(type)}.`);
             return;
@@ -831,7 +838,7 @@ function showBuildingActions(building) {
         tile.innerHTML = `
             ${QUICK_TRAIN_KEYS[index] ? `<kbd class="command-key">${QUICK_TRAIN_KEYS[index]}</kbd>` : ''}
             <span class="queue-pill" style="display:${queued ? 'inline-flex' : 'none'};">${queued}</span>
-            ${bridge ? '<i class="goods wood"></i>' : `<img src="${getUnitPortraitSrc(unitType)}" alt="">`}
+            <span class="tile-scene">${bridge ? '<i class="goods wood"></i>' : `<img src="${getUnitPortraitSrc(unitType)}" alt="">`}</span>
             <span class="command-name">${bridge ? 'Bridge' : unitName(unitType)}</span>
             <span class="command-cost">${locked ? UNIT_AGES[unitType] : costMarkup(unitConfig.cost)}</span>
             ${bridge ? '' : `<span class="progress-bar"><span class="progress-fill" style="width: ${progress}%;"></span></span>`}
@@ -851,6 +858,8 @@ function showBuildingActions(building) {
     if (typeof renderResearchActions === 'function') {
         renderResearchActions(building, unitList);
     }
+    if (GAME_CONFIG.production[building.type]) renderTrainingQueue(building, unitList);
+    layOutOrders(unitList);
 }
 
 function handleBuildingDestruction(building) {

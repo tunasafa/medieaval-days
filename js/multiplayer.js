@@ -1360,6 +1360,15 @@ const Multiplayer = (() => {
                 break;
             }
 
+            case 'CANCEL_TRAIN': {
+                cancelTraining(getOwnedCommandBuilding(command.buildingId, owner), command.index, command.unitType);
+                break;
+            }
+
+            case 'STOP':
+                haltUnits(getOwnedCommandUnits(command.unitIds, owner));
+                break;
+
             case 'RESEARCH': {
                 const building = getOwnedCommandBuilding(command.buildingId, owner);
                 if (building && typeof command.upgradeId === 'string' && Object.hasOwn(GAME_UPGRADES, command.upgradeId)) {

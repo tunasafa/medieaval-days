@@ -1011,7 +1011,7 @@ function groundView() {
 const studio = { scene: null, portraits: new Map() };
 const refreshPortraits = () => { studio.portraits.clear(); if (typeof drawUIIcons === 'function') drawUIIcons(); };
 // Photograph one mesh against nothing. The camera looks down by `lift` and sees `half` either way.
-function photograph(mesh, half, tall, lift, size) {
+function photograph(mesh, half, tall, lift, size, middle = tall * 0.45) {
     if (!studio.scene) {
         studio.scene = new THREE.Scene();
         studio.scene.environment = skyEnvironment(renderer, { zenith: 0x8fb0d0, horizon: 0xfaf2e0, ground: 0x8a7a60 });
@@ -1023,11 +1023,12 @@ function photograph(mesh, half, tall, lift, size) {
         studio.clear = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
         studio.clear.needsUpdate = true;
     }
+    studio.target.setSize(size * 2, size * 2);
     studio.scene.add(mesh);
     Object.assign(studio.camera, { left: -half, right: half, top: half, bottom: -half });
     studio.camera.updateProjectionMatrix();
-    studio.camera.position.set(Math.sin(0.72) * Math.cos(lift) * 1500, Math.sin(lift) * 1500 + tall * 0.45, Math.cos(0.72) * Math.cos(lift) * 1500);
-    studio.camera.lookAt(0, tall * 0.45, 0);
+    studio.camera.position.set(Math.sin(0.72) * Math.cos(lift) * 1500, Math.sin(lift) * 1500 + middle, Math.cos(0.72) * Math.cos(lift) * 1500);
+    studio.camera.lookAt(0, middle, 0);
     const vision = shared.worldVision.value, cloud = shared.cloudShade.value, shade = shared.occlusionFrame.value.z;
     shared.occlusionFrame.value.z = 0;
     shared.worldVision.value = studio.clear;
@@ -1063,31 +1064,48 @@ function photograph(mesh, half, tall, lift, size) {
     return canvas;
 }
 
-function portrait(kind, type, owner, size = 144) {
+// Cut the empty margins off, so that a card can be filled with its subject.
+function trimmed(canvas) {
+    const { width, height } = canvas, { data } = canvas.getContext('2d').getImageData(0, 0, width, height);
+    let left = width, top = height, right = 0, bottom = 0;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] > 40) {
+        left = Math.min(left, x); right = Math.max(right, x); top = Math.min(top, y); bottom = y;
+    }
+    if (right <= left) return canvas;
+    const cut = document.createElement('canvas');
+    cut.width = right - left + 1;
+    cut.height = bottom - top + 1;
+    cut.getContext('2d').drawImage(canvas, -left, -top);
+    return cut;
+}
+
+function portrait(kind, type, owner, size = 200) {
     if (!renderer) return null;
     const people = getCivilizationId(owner), hex = getFactionColor(owner), key = [kind, type, people, hex, size].join();
     if (studio.portraits.has(key)) return studio.portraits.get(key);
     const config = getBuildingConfig(type), figure = kind === 'unit' ? figureModel(type, people) : null;
     if (figure && !figure.geometry) { figure.ready.then(refreshPortraits, () => {}); return null; }
-    const source = figure ? figure.geometry : type === 'cityWall' ? wallModel(160, 40, 0, people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
+    const source = figure ? figure.geometry : type === 'cityWall' || getWallOpening({ type }) ? wallModel(160, 40, getWallOpening({ type }), people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
     const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
     put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
     const box = source.boundingBox, tall = figure ? figure.height : box.max.y, wide = figure ? Math.max(figure.height, (figure.radius || 18) * 2.3) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
     const lift = figure ? 0.3 : 0.62, half = figure ? wide * 0.63 : Math.max((wide + tall * 0.5) * 0.49, tall * 0.43 + wide * 0.46);
-    const canvas = photograph(mesh, half, tall, lift, size);
+    const canvas = trimmed(photograph(mesh, half, tall, lift, size));
     studio.portraits.set(key, canvas);
     return canvas;
 }
 
 // Game and desert plants for the flat view's sheet (scripts/bake-field-wild.js). `span` is the width of
 // the picture in world units, `foot` how far below its middle the ground lies, as a share of that width.
-async function still(type, { row = 'idle', at = 0, turn = 2.1, climate = null } = {}) {
-    const figure = climate ? null : await figureModel(type, 'wild-' + type).ready, source = climate ? (type in plantHeight ? natureModel : coverModel)(type, climate) : figure.geometry, scale = figure?.scale || 1;
+// `people` photographs one of their figures or buildings instead, `zoom` and `middle` (in heights) frame it.
+async function still(type, { row = 'idle', at = 0, turn = 2.1, climate = null, people = null, colour: team = 0xffffff, size = 144, zoom = 1, middle = 0.45, lift = 0.5 } = {}) {
+    const house = people && getBuildingConfig(type);
+    const figure = climate || house ? null : await figureModel(type, people || 'wild-' + type).ready, source = house ? buildingModel({ type, x: 0, y: 0, width: house.width, height: house.height }, people) : climate ? (type in plantHeight ? natureModel : coverModel)(type, climate) : figure.geometry, scale = figure?.scale || 1;
     if (!source.boundingBox) source.computeBoundingBox();
-    const box = source.boundingBox, mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : plantMaterial, 1), [start, frames] = figure ? figure.rows[row] : [0, 1];
-    put(mesh, setPlace(0, 0, 0, turn), white, 0, figure ? start + Math.min(0.9999, at) * frames : 0, 0, 1);
-    const tall = figure ? figure.height : box.max.y, half = figure ? Math.max(figure.height * (type === 'peafowl' ? 1.1 : 0.85), figure.radius * 1.75) : Math.max(box.max.x, -box.min.x, tall * 0.62) * 1.06, lift = 0.5;
-    return { canvas: photograph(mesh, half, tall, lift, 144), span: half * 2 * scale, foot: tall * 0.45 * Math.cos(lift) / (half * 2) };
+    const box = source.boundingBox, mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : house ? solidMaterial : plantMaterial, 1), [start, frames] = figure ? figure.rows[row] : [0, 1];
+    put(mesh, setPlace(0, 0, 0, turn), people ? colour.set(team) : white, 0, figure ? start + Math.min(0.9999, at) * frames : 0, 0, 1);
+    const tall = figure ? figure.height : box.max.y, half = (figure ? Math.max(figure.height * (type === 'peafowl' ? 1.1 : 0.85), figure.radius * 1.75) : Math.max(box.max.x, -box.min.x, tall * 0.62) * 1.06) / zoom;
+    return { canvas: photograph(mesh, half, tall, lift, size, tall * middle), span: half * 2 * scale, foot: tall * 0.45 * Math.cos(lift) / (half * 2) };
 }
 
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },

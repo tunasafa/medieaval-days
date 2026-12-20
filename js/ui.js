@@ -102,6 +102,7 @@ function updateUI(force = false) {
         price.classList.toggle('short', resources[price.dataset.good] < Number(price.dataset.amount)));
     updateAgeProgress(resources);
     updateSelectionHealth();
+    updateRealmSummary();
 }
 
 function updateTrainingQueueUI(force = false) {
@@ -150,7 +151,50 @@ function updateTrainingQueueUI(force = false) {
             }
         }
     });
+    updateTrainingLine(b);
     updateResearchQueueUI();
+}
+
+// Orders stand as tall cards in one row when there is room for that, and in two rows otherwise.
+function layOutOrders(list = document.querySelector('.building-list')) {
+    const count = list.querySelectorAll('.command-tile:not([hidden])').length;
+    const room = list.closest('.command-well').clientWidth - 32 - (list.querySelector('.training') ? 140 : 0);
+    const cards = count <= 6 || room / count >= 92;
+    list.classList.toggle('cards', cards);
+    list.style.setProperty('--columns', cards ? count : Math.ceil(count / 2));
+}
+
+function renderTrainingQueue(building, list) {
+    const panel = document.createElement('div');
+    panel.className = 'training';
+    panel.innerHTML = '<p class="training-note"></p><div class="training-line"></div>';
+    list.append(panel);
+    updateTrainingLine(building);
+}
+
+// Everyone in line, in order. A click takes one out and returns the price.
+function updateTrainingLine(building) {
+    const panel = document.querySelector('#building-unit-list .training');
+    if (!panel) return;
+    const queue = building.trainingQueue || [], population = getPopulationForPlayer(building.player);
+    const note = !queue.length ? 'Nobody in training. Right-click the ground to choose where new units gather.' :
+        population.current >= population.max ? 'Waiting for room. Build more houses.' : 'In training. Click to cancel.';
+    const label = panel.firstElementChild, line = panel.lastElementChild, key = queue.map(item => item.type).join();
+    if (label.textContent !== note) label.textContent = note;
+    if (line.dataset.shown !== key) {
+        line.dataset.shown = key;
+        line.replaceChildren(...queue.map((item, index) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'training-unit';
+            button.title = button.ariaLabel = `Cancel ${unitName(item.type)}`;
+            button.innerHTML = `<img src="${getUnitPortraitSrc(item.type)}" alt="">${index ? '' : '<span class="progress-bar"><span class="progress-fill"></span></span>'}`;
+            button.addEventListener('click', () => cancelTrainingAt(building, index, item.type));
+            return button;
+        }));
+    }
+    const fill = line.querySelector('.progress-fill');
+    if (fill) fill.style.width = `${Math.max(0, Math.min(100, (1 - queue[0].timeRemaining / queue[0].totalTime) * 100))}%`;
 }
 
 function tooltipHTML({ name, note = '', cost = null, stats = [] }) {
@@ -225,8 +269,99 @@ function selectionCard(entity, name, portrait, stats) {
         </div>`;
 }
 
-// The bar follows the fight without rebuilding the card.
+// ---- With nobody selected the panel shows who does what. A click selects them.
+const REALM_JOBS = [['food', 'food', 'Gathering food'], ['wood', 'wood', 'Cutting wood'], ['stone', 'stone', 'Cutting stone'], ['gold', 'gold', 'Mining gold'], ['building', 'hammer', 'Building'], ['army', 'sword', 'Army']];
+
+function jobOf(unit) {
+    if (!isUnitOnBattlefield(unit)) return null;
+    if (unit.type !== 'villager') return GAME_CONFIG.units[unit.type]?.attack > 0 ? 'army' : null;
+    if (unit.state === 'idle') return 'idle';
+    if (unit.buildTargetId || unit.state === 'building') return 'building';
+    return unit.gatherType || unit.targetResource?.resourceType || (unit.target?.player === 'wild' ? 'food' : null);
+}
+
+function realmSummary() {
+    return `<div class="selection-text realm-summary">
+        <strong class="selection-name">${getFactionName({ player: getLocalPlayerId() })}</strong>
+        <div class="jobs">${REALM_JOBS.map(([job, icon, label]) => `<button type="button" data-job="${job}" title="${label}"><i class="goods ${icon}"></i><span>0</span></button>`).join('')}</div>
+        <p>Drag over your people to give orders.</p>
+    </div>`;
+}
+
+function updateRealmSummary() {
+    const jobs = document.querySelector('.jobs');
+    if (!jobs) return;
+    const name = jobs.previousElementSibling, realm = getFactionName({ player: getLocalPlayerId() });
+    if (name.textContent !== realm) name.textContent = realm;
+    const counts = {};
+    for (const unit of getUnitsForPlayer(getLocalPlayerId())) { const job = jobOf(unit); counts[job] = (counts[job] || 0) + 1; }
+    for (const button of jobs.children) {
+        const count = counts[button.dataset.job] || 0, label = button.lastElementChild;
+        if (label.textContent !== String(count)) label.textContent = count;
+        button.disabled = !count;
+    }
+}
+
+function selectUnits(units) {
+    gameState.selectedUnits.forEach(unit => unit.isSelected = false);
+    getAllBuildings().forEach(building => building.isSelected = false);
+    gameState.selectedBuilding = null;
+    gameState.selectedUnits = units;
+    units.forEach(unit => unit.isSelected = true);
+    document.getElementById('building-actions').style.display = 'none';
+    document.getElementById('general-units').style.display = 'block';
+    updateSelectionInfo();
+    if (typeof SFX !== 'undefined' && units.length) SFX.unitSelected();
+}
+
+// ---- Soldiers and ships cannot build, so their orders take the place of the building cards.
+const armyNow = () => getUnitsForPlayer(getLocalPlayerId()).filter(unit => jobOf(unit) === 'army');
+function updateArmyOrders() {
+    const box = document.getElementById('army-orders'), units = gameState.selectedUnits;
+    if (!box) return;
+    const troops = units.length > 0 && !units.some(unit => unit.type === 'villager') && units.every(isLocalPlayerEntity);
+    document.querySelector('.building-list').hidden = troops;
+    box.hidden = !troops;
+    if (!troops) return;
+    const types = [...new Set(units.map(unit => unit.type))], key = types.join();
+    if (box.dataset.shown === key) return;
+    box.dataset.shown = key;
+    const palace = () => getBuildingsForPlayer(getLocalPlayerId()).find(building => building.type === 'town-center');
+    const sameKind = () => getUnitsForPlayer(getLocalPlayerId()).filter(unit => isUnitOnBattlefield(unit) && types.includes(unit.type));
+    const orders = [
+        ['Halt', 'Drop the order and stand', '<i class="goods shield"></i>', 'The selected units drop what they are doing and stand where they are.', () => {
+            if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'STOP', unitIds: gameState.selectedUnits.map(unit => unit.id) });
+            else haltUnits(gameState.selectedUnits);
+        }],
+        palace() && !types.every(type => GAME_CONFIG.units[type]?.vessel) && ['Fall back', 'March to the palace', `<img src="${getModelPortraitSrc('building', 'town-center')}" alt="">`, 'The selected units march back to the front of your palace.', () => {
+            const home = palace();
+            if (home) marchTo(home.x + home.width / 2, home.y + home.height + 140);
+        }],
+        [types.length > 1 ? 'All of these' : `Every ${unitName(types[0])}`, 'Select across the map', `<img src="${getUnitPortraitSrc(types[0])}" alt="">`, 'Selects all your units of the same kind, wherever they are.', () => selectUnits(sameKind())],
+        ['Whole army', 'Select every fighter', '<i class="goods horn"></i>', 'Selects every soldier, siege engine and warship you have.', () => selectUnits(armyNow())]
+    ].filter(Boolean);
+    box.replaceChildren(...orders.map(([name, line, picture, note, act]) => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'command-tile order';
+        tile.innerHTML = `<span class="tile-scene">${picture}</span><span class="command-name">${name}</span><span class="command-cost">${line}</span>`;
+        tile.querySelectorAll('img').forEach(image => { image.onerror = () => { image.style.display = 'none'; }; });
+        tile.addEventListener('click', act);
+        attachGameTooltip(tile, () => tooltipHTML({ name, note }));
+        return tile;
+    }));
+    layOutOrders(box);
+}
+
+// The bars follow the fight without rebuilding the cards.
 function updateSelectionHealth() {
+    document.querySelectorAll('.selection-unit-card').forEach(card => {
+        const units = gameState.selectedUnits.filter(unit => unit.type === card.dataset.type);
+        const share = units.reduce((sum, unit) => sum + Math.max(0, unit.health) / selectionMaxHealth(unit), 0) / (units.length || 1);
+        const bar = card.querySelector('.progress-fill');
+        bar.style.width = `${Math.round(share * 100)}%`;
+        bar.classList.toggle('hurt', share < 0.5);
+    });
     const label = document.getElementById('selected-health');
     const entity = gameState.selectedBuilding || gameState.selectedUnits[0];
     if (!label || !entity) return;
@@ -250,7 +385,12 @@ function updateSelectionInfo() {
             research && GAME_UPGRADES[research.id] && ['Research', `${GAME_UPGRADES[research.id].name}, ${Math.floor(getResearchProgressPct(research))}%`]
         ]);
     } else if (gameState.selectedUnits.length === 0) {
-        info.innerHTML = '<p class="nothing">Click or drag over your people to give orders.</p>';
+        if (!info.querySelector('.realm-summary')) {
+            info.innerHTML = realmSummary();
+            info.querySelectorAll('[data-job]').forEach(button => button.addEventListener('click', () =>
+                selectUnits(getUnitsForPlayer(getLocalPlayerId()).filter(unit => jobOf(unit) === button.dataset.job))));
+        }
+        updateRealmSummary();
     } else if (gameState.selectedUnits.length === 1) {
         const unit = gameState.selectedUnits[0];
         const cfg = typeof getEffectiveUnitConfig === 'function'
@@ -290,7 +430,8 @@ function updateSelectionInfo() {
             card.type = 'button';
             card.className = 'selection-unit-card';
             card.setAttribute('aria-label', `Select only the ${units.length} ${unitName(type)}`);
-            card.innerHTML = `<img src="${getUnitPortraitSrc(type)}" alt=""><span>${units.length}</span>`;
+            card.dataset.type = type;
+            card.innerHTML = `<img src="${getUnitPortraitSrc(type)}" alt=""><span class="count">${units.length}</span><span class="progress-bar"><span class="progress-fill"></span></span>`;
             card.addEventListener('click', () => subSelectUnitsByType(type));
             attachGameTooltip(card, () => getUnitTooltipHTML(type));
             grid.appendChild(card);
@@ -298,17 +439,14 @@ function updateSelectionInfo() {
     }
     info.querySelectorAll('img').forEach(image => { image.onerror = () => { image.style.display = 'none'; }; });
     updateSelectionHealth();
+    updateArmyOrders();
 }
+
+globalThis.addEventListener?.('resize', () => document.querySelectorAll('.command-grid').forEach(list => { if (list.children.length) layOutOrders(list); }));
 
 function subSelectUnitsByType(type) {
     const nextSelection = gameState.selectedUnits.filter(unit => unit.type === type);
-    if (nextSelection.length === 0) return;
-    gameState.selectedUnits.forEach(unit => unit.isSelected = false);
-    nextSelection.forEach(unit => unit.isSelected = true);
-    gameState.selectedUnits = nextSelection;
-    gameState.selectedBuilding = null;
-    updateSelectionInfo();
-    if (typeof SFX !== 'undefined') SFX.unitSelected();
+    if (nextSelection.length) selectUnits(nextSelection);
 }
 
 function renderResearchActions(building, container) {
@@ -321,7 +459,7 @@ function renderResearchActions(building, container) {
         card.type = 'button';
         card.dataset.upgradeId = upgradeId;
         card.innerHTML = `
-            ${upgradeIcon(upgradeId)}
+            <span class="tile-scene">${upgradeIcon(upgradeId)}</span>
             <span class="command-name">${upgrade.name}</span>
             <span class="command-cost"></span>
             <span class="progress-bar"><span class="progress-fill research-fill"></span></span>
@@ -683,10 +821,10 @@ function syncMainMenuButtons() {
     const startBtn = document.getElementById('btn-menu-start');
     if (startBtn) {
         if (gameState.ui.gameLoading) {
-            startBtn.textContent = 'Shaping the land...';
+            startBtn.lastElementChild.textContent = 'Shaping the land...';
             startBtn.disabled = true;
         } else {
-            startBtn.textContent = gameState.ui.hasStarted ? 'Resume' : 'Solo game';
+            startBtn.lastElementChild.textContent = gameState.ui.hasStarted ? 'Resume' : 'Solo game';
             startBtn.disabled = false;
         }
     }
@@ -930,16 +1068,8 @@ function selectNextIdleVillager() {
     }
     gameState.ui.idleVillagerIndex = (gameState.ui.idleVillagerIndex + 1) % idle.length;
     const villager = idle[gameState.ui.idleVillagerIndex];
-    gameState.selectedUnits.forEach(unit => unit.isSelected = false);
-    getAllBuildings().forEach(building => building.isSelected = false);
-    gameState.selectedUnits = [villager];
-    villager.isSelected = true;
-    gameState.selectedBuilding = null;
-    document.getElementById('building-actions').style.display = 'none';
-    document.getElementById('general-units').style.display = 'block';
+    selectUnits([villager]);
     centerCameraOn(villager.x, villager.y);
-    updateSelectionInfo();
-    if (typeof SFX !== 'undefined') SFX.unitSelected();
     return true;
 }
 

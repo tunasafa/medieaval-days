@@ -103,6 +103,8 @@ Browsers without WebGL 2, and games opened directly from a file, use a flat Canv
 
 The stone, oak, iron and gold of the interface are carved by code: `scripts/ui-relief.js` turns shapes into heights and lights them, `scripts/ui-pieces.js` holds one entry per picture, and `npm run bake:ui` writes them to `assets/ui`. Add a piece name to bake only that one: `node scripts/bake-ui.js gate`. The frames stretch (`border-image` in `css/style.css`), so one picture serves every window size. Only `menu.webp` and the five `civ-*.webp` pictures are screenshots of the game.
 
+The kingdom cards of the New game screen are photographs of the battlefield's own figures in front of their palace: `node scripts/bake-heroes.js` takes them again after a figure changes. Order buttons use live portraits from `Battlefield3D.portrait`, cut to the edge of the subject. Headings and buttons are set in Almendra and small text in Alegreya, both in `assets/fonts` with their licences.
+
 The wall at the bottom is flat and 176 pixels high, set by `--console`. On narrow windows its order buttons show a picture and a price, and the name moves to the tooltip. A new technology gets its icon in `UPGRADE_ICONS` in `js/ui.js`.
 
 The world is a rectangle of 16000 by 12288 units. `edgeDistance(x, y)` in `js/config.js` tells how far a point lies inside its border, and `townSites(count)` where the towns stand. The minimap has the same shape.

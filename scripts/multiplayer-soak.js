@@ -184,6 +184,7 @@ async function main() {
             await verifyDefenseTowers(host, guest);
             await verifyWalls(host, guest);
             await verifyLift(host, guest);
+            await verifyOrders(host, guest);
         } else {
             for (const client of clients) {
                 assert.equal(await evaluate(client,
@@ -310,6 +311,29 @@ async function main() {
         await Promise.all(exits);
         fs.rmSync(`/tmp/medieval-soak-${process.pid}`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
+}
+
+// A guest cancels a trainee and halts a march; the host refunds and obeys.
+async function verifyOrders(host, guest) {
+    const before = await evaluate(host, `(() => {
+        const town = getBuildingsForPlayer('player2').find(b => b.type === 'town-center'), stock = getResourcesForPlayer('player2');
+        stock.food = 500;
+        getPopulationForPlayer('player2').max = 60;
+        const worker = getUnitsForPlayer('player2').find(unit => unit.type === 'villager' && unit.health > 0);
+        return { town: town.id, worker: worker.id };
+    })()`);
+    await waitFor(guest, `getResourcesForPlayer('player2').food >= 500`);
+    await evaluate(guest, `selectBuilding(findBuildingById(${before.town})); for (let i = 0; i < 2; i++) document.querySelector('.unit[data-type=villager]').click()`);
+    await waitFor(guest, `document.querySelectorAll('.training-unit').length === 2`);
+    const paid = await evaluate(host, `getResourcesForPlayer('player2').food`);
+    await evaluate(guest, `document.querySelectorAll('.training-unit')[1].click()`);
+    await waitFor(guest, `document.querySelectorAll('.training-unit').length === 1`);
+    assert(await evaluate(host, `getResourcesForPlayer('player2').food`) > paid, 'a cancelled trainee is refunded');
+    await evaluate(guest, `selectUnits([findUnitById(${before.worker})]); const unit = gameState.selectedUnits[0]; marchTo(unit.x + 500, unit.y)`);
+    await waitFor(host, `findUnitById(${before.worker}).state === 'moving'`);
+    await evaluate(guest, `Multiplayer.sendCommand({ action: 'STOP', unitIds: [${before.worker}] })`);
+    await waitFor(host, `findUnitById(${before.worker}).state === 'idle'`);
+    await evaluate(guest, `selectUnits([])`);
 }
 
 async function verifyDefenseTowers(host, guest) {
@@ -490,13 +514,13 @@ async function verifyWalls(host, guest) {
     assert.equal(stock.wood, site.stock.wood - site.cost.wood);
     assert.equal(stock.stone, site.stock.stone - site.cost.stone);
     await evaluate(guest, `selectBuilding(findBuildingById(${sections[0]}));
-        document.querySelector('.wall-actions button').click()`);
+        document.querySelector('#building-unit-list .order').click()`);
     assert.equal(await evaluate(guest, `isWallRunSelected(findBuildingById(${sections[1]}))`), true);
     await waitFor(guest, `findBuildingById(${sections[0]})?.type === 'smallGate' &&
-        [...document.querySelectorAll('.wall-actions button')].some(button => button.textContent === 'Lock gate')`);
-    await evaluate(guest, `[...document.querySelectorAll('.wall-actions button')].find(button => button.textContent === 'Lock gate').click()`);
+        [...document.querySelectorAll('#building-unit-list .order')].some(button => button.textContent.startsWith('Lock gate'))`);
+    await evaluate(guest, `[...document.querySelectorAll('#building-unit-list .order')].find(button => button.textContent.startsWith('Lock gate')).click()`);
     await waitFor(guest, `findBuildingById(${sections[0]})?.gateLocked === true`);
-    await evaluate(guest, `[...document.querySelectorAll('.wall-actions button')].find(button => button.textContent === 'Unlock gate').click()`);
+    await evaluate(guest, `[...document.querySelectorAll('#building-unit-list .order')].find(button => button.textContent.startsWith('Unlock gate')).click()`);
     await waitFor(guest, `findBuildingById(${sections[0]})?.gateLocked === false`);
     await waitForWallConstruction(host, guest, sections[1], site.ids);
     assert.equal(await evaluate(host, `(() => {

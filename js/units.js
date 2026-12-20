@@ -1459,7 +1459,8 @@ function trainUnit(type, producingBuilding = null) {
     b.trainingQueue.push({
         type,
         timeRemaining: trainingTime,
-        totalTime: trainingTime
+        totalTime: trainingTime,
+        cost: unitConfig.cost
     });
     const qLen = b.trainingQueue.length;
     showNotification(`Queued ${unitName(type, owner)} at ${buildingName(b.type, owner)} (${qLen} in line)`);
@@ -1481,6 +1482,31 @@ function trainUnitFromBuilding(type, building) {
         return;
     }
     trainUnit(type, building);
+}
+
+// Take one unit out of the line and hand its price back.
+function cancelTraining(building, index, type) {
+    const item = building?.trainingQueue?.[index];
+    if (!item || item.type !== type) return;
+    building.trainingQueue.splice(index, 1);
+    const resources = getResourcesForPlayer(building.player);
+    for (const [good, amount] of Object.entries(item.cost || {})) resources[good] = (resources[good] || 0) + amount;
+}
+
+function cancelTrainingAt(building, index, type) {
+    if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'CANCEL_TRAIN', buildingId: building.id, index, unitType: type });
+    else cancelTraining(building, index, type);
+    updateTrainingQueueUI(true);
+}
+
+// Drop the present order. Nobody can stop half-way up a cliff or in a lift.
+function haltUnits(units) {
+    for (const unit of units) {
+        if (unit.way || !isUnitOnBattlefield(unit)) continue;
+        releaseUnitFromConstruction(unit, 'idle');
+        unit.target = unit.targetResource = unit.autoDefensePost = null;
+        setUnitDestination(unit, unit.x, unit.y);
+    }
 }
 
 // NEW EMBARK FUNCTION: Simple distance-based embark when units are near transport

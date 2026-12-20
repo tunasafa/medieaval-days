@@ -85,7 +85,7 @@ PIECES.gate = () => {
     r.add(shield(360, 552, 0.98), { mat: 'gold', lift: 8, bevel: 5, flat: 6 }).add(shield(360, 552, 0.84), { mat: 'crimson', lift: -2, bevel: 4, flat: 12 });
     return r.add(path('M328 570V530L343 547 360 520 377 547 392 530V570ZM328 576H392V584H328Z'), { mat: 'gold', lift: 6, bevel: 4 }).add(dots([[328, 527], [360, 516], [392, 527]], 4.5), { mat: 'gold', lift: 6, bevel: 4 }).render({ ambient: 0.36 });
 };
-PIECES.title = () => new Relief(420, 160).add(words('Medieval', 210, 70, '72px Metamorphous'), { mat: 'gold', lift: 6, bevel: 4.5 }).add(words('Days', 210, 142, '72px Metamorphous'), { mat: 'gold', lift: 6, bevel: 4.5 }).render({ ambient: 0.6, shadow: 0.4, wear: 0.6 });
+PIECES.title = () => new Relief(420, 160).add(words('Medieval', 210, 74, '700 96px Almendra'), { mat: 'gold', lift: 6, bevel: 4.5 }).add(words('Days', 210, 146, '700 88px Almendra'), { mat: 'gold', lift: 6, bevel: 4.5 }).render({ ambient: 0.6, shadow: 0.4, wear: 0.6 });
 
 // ---- Goods and tools
 const icon = (draw, light = 0.58) => () => { const r = new Relief(64, 64, 1.75); draw(r); return r.render({ ambient: light, shadow: 0.8 }); };
@@ -102,6 +102,7 @@ PIECES.music = tool(x => { path('M24 48V12L54 6V42', 6)(x); x.beginPath(); x.ell
 PIECES.full = tool(x => { for (let i = 0; i < 4; i++) { x.beginPath(); moved(path('M-24-8V-24H-8', 7), 32, 32, i * TAU / 4)(x); } });
 PIECES.left = tool(x => { path('M16 40A20 20 0 1 0 18 20', 7)(x); x.beginPath(); poly([6, 22], [28, 8], [28, 32])(x); });
 PIECES.right = tool(moved(x => { path('M16 40A20 20 0 1 0 18 20', 7)(x); x.beginPath(); poly([6, 22], [28, 8], [28, 32])(x); }, 64, 0, 0, -1, 1));
+PIECES.close = tool(x => { for (const t of [1, -1]) { x.beginPath(); moved(box(-27, -5, 54, 10, 3), 32, 32, t * Math.PI / 4)(x); } });
 PIECES.compass = tool(x => { path('M32 2L39 25 62 32 39 39 32 62 25 39 2 32 25 25Z')(x); });
 
 // ---- Research

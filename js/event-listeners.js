@@ -5,6 +5,7 @@ function setupEventListeners() {
     if (towerTile) towerTile.hidden = !hasFortifications();
     const wallTile = document.getElementById('city-wall-tile');
     if (wallTile) wallTile.hidden = !hasFortifications();
+    layOutOrders();
     setInterval(Lifts.updateTile, 500);
     let mouseDown = false;
     let orbitStart = null;
@@ -767,6 +768,10 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             }
         }
     }
+    marchTo(x, y);
+}
+
+function marchTo(x, y) {
     if (typeof SFX !== 'undefined') SFX.speak('move');
     // Multiplayer client: send MOVE command to host
     if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {

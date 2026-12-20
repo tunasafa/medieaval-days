@@ -240,36 +240,30 @@ function configureWallGate(building, owner, { upgrade, locked } = {}) {
 
 function showWallActions(building, container) {
     if (!isLocalPlayerEntity(building)) return;
-    const controls = document.createElement('div');
-    controls.className = 'orders-note';
-    const addButton = (label, options) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'plank';
-        button.innerHTML = label;
-        button.addEventListener('click', () => {
+    const addOrder = (name, line, picture, note, options) => {
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = 'command-tile order';
+        tile.innerHTML = `<span class="tile-scene">${picture}</span><span class="command-name">${name}</span><span class="command-cost">${line}</span>`;
+        tile.addEventListener('click', () => {
             if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'WALL_GATE', buildingId: building.id, ...options });
             else configureWallGate(building, getLocalPlayerId(), options);
         });
-        controls.append(button);
+        attachGameTooltip(tile, () => tooltipHTML({ name, note }));
+        container.append(tile);
     };
-    const addGateButton = (label, upgrade) => {
-        addButton(`${label} ${costMarkup(WALL_GATE_COSTS[upgrade])}`, { upgrade });
+    const addGate = (name, upgrade, note) => {
+        const picture = getModelPortraitSrc('building', upgrade);
+        addOrder(name, costMarkup(WALL_GATE_COSTS[upgrade]), picture ? `<img src="${picture}" alt="">` : '<i class="goods tower"></i>', note, { upgrade });
     };
-    if (building.type === 'cityWall') {
-        addGateButton('Small gate', 'smallGate');
-        addGateButton('Large gate', 'largeGate');
-    } else if (building.type === 'smallGate') {
-        addGateButton('Large gate', 'largeGate');
-    }
+    if (building.type === 'cityWall') addGate('Small gate', 'smallGate', 'Lets your workers and foot soldiers through.');
+    if (building.type !== 'largeGate') addGate('Large gate', 'largeGate', 'Lets all your land units through, riders and engines too.');
     if (getWallOpening(building)) {
-        const status = document.createElement('p');
-        status.textContent = building.gateLocked ? 'Locked to all units' :
-            building.type === 'smallGate' ? 'Admits friendly infantry and workers' : 'Admits all friendly land units';
-        controls.prepend(status);
-        addButton(building.gateLocked ? 'Unlock gate' : 'Lock gate', { locked: !building.gateLocked });
+        const locked = building.gateLocked;
+        addOrder(locked ? 'Unlock gate' : 'Lock gate', locked ? 'Nobody can pass now' : building.type === 'smallGate' ? 'Open to people on foot' : 'Open to all your units',
+            '<i class="goods shield"></i>', locked ? 'Opens the gate for your own people again.' : 'Shuts the gate for everyone, your own people too.', { locked: !locked });
     }
-    container.append(controls);
+    layOutOrders(container);
 }
 
 function updateWallPreviewHint(message) {

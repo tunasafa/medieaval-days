@@ -199,6 +199,27 @@ function loadCombatSimulation() {
     return context;
 }
 
+test('solo games show the land in half shadow without giving away rivals or game; network games start black', () => {
+    const canvas = () => ({ getContext: () => new Proxy({}, { get: () => () => {}, set: () => true }) });
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/fog-of-war.js'], {
+        performance: { now: () => 1000 }, document: { createElement: canvas }
+    });
+    const look = landKnown => JSON.parse(vm.runInContext(`(() => {
+        const at = extra => ({ x: 3000, y: 3000, width: 60, height: 60, health: 50, ...extra });
+        gameState.units = [{ id: 1, type: 'villager', player: 'player', x: 500, y: 500, health: 25, state: 'idle' }];
+        FogOfWar.init(4000, 4000, { landKnown: ${landKnown} });
+        FogOfWar.update();
+        const known = object => FogOfWar.isLandmarkKnown(object);
+        return JSON.stringify({ tree: known(at({ type: 'resource' })), crossing: known(at({ type: 'bridge', player: 'neutral' })),
+            rivalBridge: known(at({ type: 'bridge', player: 'enemy-1' })), carcass: known(at({ type: 'resource', species: 'deer' })),
+            rivalTown: canPlayerSeeEntity(at({ type: 'town-center', player: 'enemy-1' }), false), animal: canPlayerSeeEntity({ x: 3000, y: 3000, player: 'wild' }),
+            explored: FogOfWar.isExplored(3000, 3000), near: FogOfWar.isVisible(500, 500) });
+    })()`, context));
+    const hidden = { rivalBridge: false, carcass: false, rivalTown: false, animal: false, explored: false, near: true };
+    assert.deepEqual(look(true), { tree: true, crossing: true, ...hidden });
+    assert.deepEqual(look(false), { tree: false, crossing: false, ...hidden });
+});
+
 test('idle troops prioritize a city attacker, pursue, switch targets and walk back to their post', () => {
     const context = loadCombatSimulation();
     const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {

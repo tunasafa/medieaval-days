@@ -191,9 +191,10 @@ function aimSun() {
 function updateVision(delta) {
     const revision = FogOfWar.getRevision(), { width, height } = shared.worldVision.value.image;
     if (visionVersion !== revision) {
+        const mapped = FogOfWar.isLandMapped();
         for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
             const state = FogOfWar.getState(x * 64 + 32, y * 64 + 32);
-            visionGoal[y * width + x] = state === 2 ? 255 : state === 1 ? 122 : 0;
+            visionGoal[y * width + x] = state === 2 ? 255 : state === 1 || mapped ? 122 : 0;
         }
         if (visionVersion === -1) visibilityPixels.set(visionGoal);
         visionVersion = revision;
@@ -296,7 +297,7 @@ function drawScenery(now) {
     const climate = Terrain.data.climate, wide = (gameState.zoomLevel || 1) * resolution < 0.5;
     for (const object of gameState.worldObjects) {
         const x = object.x + object.width / 2, z = object.y + object.height / 2;
-        if (!onScreen(x, z, object.width) || !FogOfWar.isExplored(x, z)) continue;
+        if (!onScreen(x, z, object.width) || !FogOfWar.isLandmarkKnown(object)) continue;
         if (object.type === 'bridge') {
             const vertical = object.orientation === 'vertical', length = vertical ? object.height : object.width, width = vertical ? object.width : object.height;
             const people = object.player && object.player !== 'neutral' ? getCivilizationId(object.player) : 'stone';
@@ -877,7 +878,7 @@ function entityAt(x, y) {
     for (const object of gameState.worldObjects) {
         if (object.type !== 'resource' || !(object.amount > 0)) continue;
         const ox = object.x + object.width / 2, oz = object.y + object.height / 2;
-        if (!onScreen(ox, oz) || !FogOfWar.isExplored(ox, oz)) continue;
+        if (!onScreen(ox, oz) || !FogOfWar.isLandmarkKnown(object)) continue;
         const ground = Terrain.elevation(ox, oz), tall = object.species ? 16 : plantHeight[plantFor(object.spriteName, Terrain.data.climate)] ? object.height * 0.85 : object.height * 0.32;
         if (near(project(ox, oz, ground + 8), project(ox, oz, ground + tall), Math.max(9, object.width * 0.3 * zoom))) offer(object, depth(ox, ground + 10, oz));
     }

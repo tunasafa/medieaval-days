@@ -47,7 +47,9 @@ async function initGame() {
     }
     initializePathfinding(); // Initialize the pathfinding system
     if (typeof FogOfWar !== 'undefined') {
-        FogOfWar.init(GAME_CONFIG.world.width, GAME_CONFIG.world.height);
+        FogOfWar.init(GAME_CONFIG.world.width, GAME_CONFIG.world.height, {
+            landKnown: typeof Multiplayer === 'undefined' || !Multiplayer.isMultiplayer
+        });
     }
     Wildlife.populate();
     setupEventListeners();

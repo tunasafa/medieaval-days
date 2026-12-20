@@ -296,6 +296,7 @@ async function main() {
         const finalCount = await evaluate(host, 'networkStats.snapshots+networkStats.direct');
         await delay(1200);
         assert.equal(await evaluate(host, 'networkStats.snapshots+networkStats.direct'), finalCount, 'snapshot timer stops after the final state is acknowledged');
+        for (const page of [host, guest]) assert.equal(await evaluate(page, 'FogOfWar.isLandMapped()'), false, 'land stays black in a network game');
         assert.deepEqual(errors, [], 'no browser exceptions');
         assert.deepEqual(externalRequests, [], 'LAN runs without requests outside the game server');
         console.log(JSON.stringify({ passed:true, lan, relayOnly, duration, setup, lag, errors }));

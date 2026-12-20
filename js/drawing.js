@@ -463,6 +463,7 @@ function drawWorldObjects(ctx) {
         const drawY = obj.y - gameState.camera.y;
         if (drawX + obj.width < 0 || drawX > viewW ||
             drawY + obj.height < 0 || drawY > viewH) return;
+        if (typeof FogOfWar !== 'undefined' && !FogOfWar.isLandmarkKnown(obj)) return;
 
         if (obj.species) {
             if (typeof KingdomArt !== 'undefined') KingdomArt.drawCarcass(ctx, obj, drawX + obj.width / 2, drawY + obj.height / 2);

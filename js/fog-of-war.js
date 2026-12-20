@@ -16,6 +16,7 @@ const FogOfWar = (function () {
     let revision = 0;
     let lastGridUpdateAt = 0;
     let visionSources = [];
+    let mapped = false;         // the land itself is known from the start
     const simulationVision = new Map();
 
     const SIGHT_RANGES = { villager: 7, militia: 6, warrior: 6, axeman: 6, archer: 9, crossbowman: 9, catapult: 7, ballista: 8, cavalry: 9, elite: 8, vehicle: 9, fishingBoat: 6, transportLarge: 6, warship: 11 };
@@ -30,7 +31,9 @@ const FogOfWar = (function () {
     const GRID_UPDATE_MIN_MS = 110;
     const STAMP_VARIANTS = 8;
 
-    function init(mapWidth, mapHeight) {
+    // `landKnown` shows all the land in half shadow. What stands or moves on it still has to be discovered.
+    function init(mapWidth, mapHeight, { landKnown = false } = {}) {
+        mapped = landKnown;
         worldWidth = mapWidth;
         worldHeight = mapHeight;
         cols = Math.ceil(worldWidth / cellSize); rows = Math.ceil(worldHeight / cellSize);
@@ -46,7 +49,12 @@ const FogOfWar = (function () {
         lastGridUpdateAt = 0;
         visionSources = [];
         simulationVision.clear();
+        exploredWorldCanvas = null;
         ensureExploredWorldCanvas();
+        if (mapped) {
+            exploredWorldCtx.fillStyle = '#fff';
+            exploredWorldCtx.fillRect(0, 0, exploredWorldCanvas.width, exploredWorldCanvas.height);
+        }
     }
 
     function ensureFogCanvas(viewWidth, viewHeight) {
@@ -199,6 +207,13 @@ const FogOfWar = (function () {
         if (!grid || !enabled) return STATE_VISIBLE;
         const c = Math.floor(worldX / cellSize), r = Math.floor(worldY / cellSize);
         return (c >= 0 && r >= 0 && c < cols && r < rows) ? grid[r][c] : STATE_UNEXPLORED;
+    }
+
+    // Land, trees and ore show on mapped ground. Anything players made or killed has to be found first.
+    function isLandmarkKnown(object) {
+        const x = object.x + object.width / 2, y = object.y + object.height / 2;
+        if (getState(x, y) >= STATE_EXPLORED) return true;
+        return mapped && !object.species && !(object.type === 'bridge' && object.player !== 'neutral' && object.player !== getLocalPlayerId());
     }
 
     // Authoritative visibility stays independent of the local fog display toggle.
@@ -363,6 +378,6 @@ const FogOfWar = (function () {
         revision++;
     }
 
-    return { init, update, draw, getState, getOwnerState, getRevision: () => revision, setEnabled, isEnabled: () => enabled,
+    return { init, update, draw, getState, getOwnerState, getRevision: () => revision, setEnabled, isEnabled: () => enabled, isLandmarkKnown, isLandMapped: () => mapped,
         isVisible: (x, y) => getState(x, y) === STATE_VISIBLE, isExplored: (x, y) => getState(x, y) >= STATE_EXPLORED };
 })();

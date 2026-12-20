@@ -42,6 +42,7 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- lifelike portraits of the five leaders on the kingdom cards, and a minimap frame that always fits its map
 - rivers meander and braid, lakes have bays, arms and islets, and the isles have headlands, coves and reefs; no more round or oval water on any map
 - water lies in real basins now: shoals, eroded banks, wet edges, shadows and reflections of cliffs, and surf only on the open sea
 - all six maps are about 56% larger (20000 by 15360), with more resources and animals to match

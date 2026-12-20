@@ -16,6 +16,7 @@
     --stone: url("../assets/ui/stone.webp") 0 0 / 600px 180px;
     --oak: url("../assets/ui/oak.webp") 0 0 / 360px 180px;
     --console: 186px;
+    --map: calc((var(--console) - 45px) * 320 / 246 + 18px);       /* the frame follows the shape of the map */
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -108,7 +109,7 @@ body.menu-open .game-container { visibility: hidden; }
 /* ---- Console: one low wall, flat on top */
 .console {
     position: relative; z-index: 6; flex: none; display: grid; height: var(--console); padding: 19px 12px 8px; gap: 8px;
-    grid-template: minmax(0, 1fr) / auto 42px minmax(236px, 300px) minmax(0, 1fr) 206px;
+    grid-template: minmax(0, 1fr) / var(--map) 42px minmax(236px, 300px) minmax(0, 1fr) 206px;
     background: url("../assets/ui/cornice.webp") 0 0 / 63px 15px repeat-x, linear-gradient(rgba(20, 13, 8, 0.5), transparent 32px), var(--stone);
     box-shadow: 0 -6px 14px rgba(10, 6, 3, 0.45);
 }
@@ -117,7 +118,7 @@ body.menu-open .game-container { visibility: hidden; }
 .well > * { position: relative; }
 .map-well { padding: 9px; }
 .map-well::before { z-index: 1; border-image-width: 17px; }
-#minimapCanvas { display: block; height: 100%; aspect-ratio: 320 / 246; background: #141a12; cursor: pointer; touch-action: none; }
+#minimapCanvas { display: block; width: 100%; height: 100%; background: #141a12; cursor: pointer; touch-action: none; }
 
 .tool { position: relative; display: grid; min-width: 0; min-height: 0; place-items: center; border: 6px solid transparent; border-image: url("../assets/ui/slot.webp") 22 fill / 9px; }
 .tool .goods { width: 20px; height: 20px; }
@@ -285,7 +286,7 @@ legend, .mp-label, .panel h3 { color: var(--gold); font: 700 21px/1.3 var(--disp
 .picture-options label { position: relative; display: block; cursor: pointer; background: var(--night); box-shadow: 0 0 0 1px #000, 0 0 0 3px #4a4c50; }
 .picture-options input, .enemy-options input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .picture-options img, .picture-options canvas { display: block; width: 100%; aspect-ratio: 396 / 252; object-fit: cover; filter: brightness(0.72); }
-.civ-options img { height: clamp(92px, calc(100dvh - 618px), 216px); aspect-ratio: auto; object-position: 50% 28%; }
+.civ-options img { height: clamp(92px, calc(100dvh - 618px), 216px); aspect-ratio: auto; object-position: 50% 38%; filter: brightness(0.86); }
 .map-options canvas { aspect-ratio: 192 / 147; }
 .picture-options span { display: block; overflow: hidden; padding: 4px 6px 5px; color: #d9c8a4; font: 700 18px/1.15 var(--display); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 .picture-options label:hover :is(img, canvas), .picture-options label:has(:checked) :is(img, canvas) { filter: none; }
@@ -349,7 +350,7 @@ small { color: var(--dim); font-size: 14px; }
 
 /* ---- Smaller windows */
 @media (max-width: 1360px) {
-    .console { grid-template-columns: auto 42px minmax(190px, 220px) minmax(0, 1fr) 190px; }
+    .console { grid-template-columns: var(--map) 42px minmax(190px, 220px) minmax(0, 1fr) 190px; }
     .selection-well .niche { display: none; }
     .selection-text { padding: 2px 0 0 8px; }
     .realm-summary p { display: none; }
@@ -357,17 +358,19 @@ small { color: var(--dim); font-size: 14px; }
 @media (max-height: 700px) and (min-width: 821px) {
     :root { --console: 160px; }
     .resource { line-height: 24px; }
+    .command-grid:not(.cards) .command-key ~ .command-name { padding-left: 13px; }
     #btn-age-up { height: 36px; }
     .realm-tools { height: 30px; }
     .map-options canvas { aspect-ratio: 192 / 112; }
 }
 @media (max-width: 820px) {
     .main-menu { justify-content: center; padding-right: 0; }
-    .console { height: auto; padding: 18px 8px 8px; gap: 6px; grid-template: "map tools realm" 128px "pick pick pick" auto "orders orders orders" 136px / auto 38px minmax(0, 1fr); }
+    .console { height: auto; padding: 18px 8px 8px; gap: 6px; grid-template: "map tools realm" 128px "pick pick pick" auto "orders orders orders" 136px / 161px 38px minmax(0, 1fr); }
     .map-tools { grid-area: tools; }
     .realm-well { grid-area: realm; padding: 13px 14px; }
     .selection-well { grid-area: pick; min-height: 92px; }
     .command-well { grid-area: orders; }
+    .command-grid:not(.cards) .command-key ~ .command-name { padding-left: 13px; }
     .selection-text dl { display: flex; flex-wrap: wrap; gap: 0 14px; }
     .selection-text dl div { gap: 5px; }
     .goods-bar { width: 100%; padding-inline: 0; justify-content: space-between; }
@@ -388,9 +391,10 @@ small { color: var(--dim); font-size: 14px; }
 }
 @media (max-width: 420px) {
     .realm-line { font-size: 16px; }
+    .picture-options span { padding-inline: 1px; font-size: 13px; }
     #btn-age-up { font-size: 15px; }
-    .map-well { width: 144px; align-self: center; }
-    #minimapCanvas { width: 100%; height: auto; }
+    .map-well { width: 144px; align-self: center; justify-self: center; }
+    #minimapCanvas { height: auto; aspect-ratio: 320 / 246; }
 }
 @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }

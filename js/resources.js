@@ -50,6 +50,35 @@ function findNearestResource(unit, resourceType, except = []) {
      return closest;
 }
 
+// How far a resource is used up, in steps the eye can follow: 0 untouched to 3 nearly gone.
+function resourceStage(object) {
+    const share = object.amount / (object.fullAmount || object.amount);
+    return object.type !== 'resource' || !(share < 0.85) ? 0 : share > 0.58 ? 1 : share > 0.3 ? 2 : 3;
+}
+
+// Take a load away. The rock gets smaller, and its workers step closer.
+function takeFromResource(resource, load) {
+    const before = resourceStage(resource);
+    resource.amount = Math.max(0, resource.amount - load);
+    if (resource.amount > 0 && resourceStage(resource) === before) return;
+    if (!SOLID_SHARE[resource.spriteName] || (resource.amount > 0 && !solidWears(resource))) return;
+    clearSolid(resource);
+    for (const unit of getAllUnits()) if (unit.workSpotOf === resource.id) unit.workSpotOf = null;
+}
+
+// Once a tree or mine is spent, its workers go on to the next one near it.
+const NEXT_RESOURCE_RANGE = 1400;
+function moveToNextResource(unit, spent, type) {
+    const from = { x: spent.x + spent.width / 2, y: spent.y + spent.height / 2 }, next = findNearestResource(from, type);
+    Object.assign(unit, { workSpotOf: null, gatherOffset: null, gatherPath: null, gatherPathTimer: 0, gatherPathFailed: false, gatherPathFailCount: 0, gatherPathRetryDelay: 0, atWork: false });
+    if (!next || getDistance(from, { x: next.x + next.width / 2, y: next.y + next.height / 2 }) > NEXT_RESOURCE_RANGE) {
+        Object.assign(unit, { state: 'idle', targetResource: null });
+        return false;
+    }
+    Object.assign(unit, { state: 'gathering', targetResource: next, gatherType: type });
+    return true;
+}
+
 // These dimensions define the draw area, while placementWidth/placementHeight
 // provide a compact interaction footprint for transparent 256px art. Using
 // one fixed 30-50px box made the newer resources look incorrectly small.
@@ -62,10 +91,10 @@ const RESOURCE_VARIANTS = {
         { spriteName: 'food5', variant: 'mushroom-patch', width: 108, height: 96, amountRange: [800, 1600] }
     ],
     wood: [
-        { spriteName: 'wood1', variant: 'broadleaf-tree', width: 126, height: 126, amountRange: [1400, 2500] },
-        { spriteName: 'wood2', variant: 'pine-tree', width: 96, height: 150, amountRange: [1300, 2300] },
-        { spriteName: 'wood3', variant: 'autumn-tree', width: 126, height: 126, amountRange: [1400, 2500] },
-        { spriteName: 'wood4', variant: 'broadleaf-tree', width: 126, height: 126, amountRange: [1400, 2500] }
+        { spriteName: 'wood1', variant: 'broadleaf-tree', width: 126, height: 126, amountRange: [300, 500] },
+        { spriteName: 'wood2', variant: 'pine-tree', width: 96, height: 150, amountRange: [300, 450] },
+        { spriteName: 'wood3', variant: 'autumn-tree', width: 126, height: 126, amountRange: [300, 500] },
+        { spriteName: 'wood4', variant: 'broadleaf-tree', width: 126, height: 126, amountRange: [300, 500] }
     ],
     stone: [
         { spriteName: 'stone1', variant: 'large-stone-outcrop', width: 132, height: 126, amountRange: [1300, 2400] },
@@ -115,7 +144,7 @@ function createResourceNode(resourceType, variant, x, y, amount) {
     const placement = getWorldObjectPlacementRect({ type: 'resource', width, height, x, y });
     return {
         id: generateId(), type: 'resource', resourceType, resourceVariant: variant.variant,
-        amount, width, height, placementWidth: placement.width, placementHeight: placement.height,
+        amount, fullAmount: amount, width, height, placementWidth: placement.width, placementHeight: placement.height,
         x, y, color: '#696969', spriteName
     };
 }

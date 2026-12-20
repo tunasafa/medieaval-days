@@ -49,6 +49,15 @@ export class Form {
         return this;
     }
 
+    // Run `draw`, but keep what it made only if `stays`. The dice roll on either way, so a
+    // half-used heap has its remaining pieces exactly where the full one had them.
+    keep(stays, draw) {
+        const lists = [this.position, this.normal, this.uv, this.color, this.make, this.rim], sizes = lists.map(list => list.length);
+        draw();
+        if (!stays) lists.forEach((list, i) => { list.length = sizes[i]; });
+        return this;
+    }
+
     random() {
         this.seed = (this.seed * 16807 + 11) % 2147483647;
         return this.seed / 2147483647;

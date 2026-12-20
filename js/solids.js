@@ -7,12 +7,16 @@ const SOLID_SHARE = {                   // solid radius as a share of the drawn 
     tree1: ['height', 0.07], tree2: ['height', 0.09], tree3: ['height', 0.07], bush1: ['height', 0.2], bush2: ['height', 0.2], bush3: ['height', 0.2], bush4: ['height', 0.2]
 };
 
+// Rocks, ore and bushes shrink as they are used. A trunk keeps its girth until it falls.
+const SOLID_LEFT = [1, 0.84, 0.68, 0.5];
+const solidWears = object => /^(stone|gold|food1)/.test(object.spriteName || '');
+
 function solidRadius(object) {
     const share = SOLID_SHARE[object.spriteName];
     if (!share || (object.type !== 'resource' && object.type !== 'decoration')) return 0;
     if (object.type === 'resource' && !(object.amount > 0)) return 0;
     // The same spread of sizes the battlefield draws.
-    return object[share[0]] * share[1] * (0.88 + (object.id * 0.6180339) % 1 * 0.24);
+    return object[share[0]] * share[1] * (0.88 + (object.id * 0.6180339) % 1 * 0.24) * (solidWears(object) ? SOLID_LEFT[resourceStage(object)] : 1);
 }
 
 const SOLID_CELL = 128, SOLID_REACH = 64;
@@ -89,8 +93,9 @@ function stepMeetsSolid(x0, y0, x1, y1) {
     return false;
 }
 
-// A felled tree or a spent mine opens its ground again.
+// A felled tree or a shrinking mine opens its ground again.
 function clearSolid(object) {
+    forgetSolids();
     const x = object.x + object.width / 2, y = object.y + object.height / 2, reach = Math.max(object.width, object.height);
     if (typeof reopenPathfindingGround === 'function') reopenPathfindingGround(x - reach, y - reach, x + reach, y + reach);
 }

@@ -1225,6 +1225,11 @@ function updateUnit(unit, deltaTime) {
             }
         }
     } else if (unit.state === 'gathering' && unit.targetResource) {
+        if (!(unit.targetResource.amount > 0)) {
+            unit.gatheredAmount = 0;
+            moveToNextResource(unit, unit.targetResource, unit.gatherType || unit.targetResource.resourceType);
+            return;
+        }
         if (unit.workSpotOf !== unit.targetResource.id && onAuthoredMap() && !takeWorkSpot(unit)) return;
         const targetX = unit.targetResource.x + unit.targetResource.width / 2 + (unit.gatherOffset?.dx || 0);
         const targetY = unit.targetResource.y + unit.targetResource.height / 2 + (unit.gatherOffset?.dy || 0);
@@ -1390,11 +1395,7 @@ function updateUnit(unit, deltaTime) {
             unit.gatheredAmount = gathered;
 
             if (gathered >= unit.targetResource.amount || gathered >= carryCapacity) {
-                unit.targetResource.amount -= unit.gatheredAmount;
-                if (unit.targetResource.amount <= 0) {
-                    unit.targetResource.amount = 0;
-                    clearSolid(unit.targetResource);
-                }
+                takeFromResource(unit.targetResource, unit.gatheredAmount);
                 unit.atWork = false;
                 unit.closedResources = null;
 
@@ -1630,7 +1631,7 @@ function updateUnit(unit, deltaTime) {
                 unit.gatherPathFailed = false;
                 unit.gatherPathFailCount = 0;
                 unit.gatherPathRetryDelay = 0;
-            } else {
+            } else if (!resumeRes || !moveToNextResource(unit, resumeRes, lastGatherType || resumeRes.resourceType)) {
                 unit.state = 'idle';
                 spreadIdleUnits(unit);
             }

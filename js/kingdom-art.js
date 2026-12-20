@@ -138,7 +138,7 @@ const KingdomArt = (() => {
     }
 
     function treePose(obj,now) {
-        if (obj.resourceType !== 'wood') return null;
+        if (obj.resourceType !== 'wood' && obj.spriteName !== 'food3') return null;
         let state = trees.get(obj);
         if (obj.amount > 0) {
             if (!state || state.fall != null) {

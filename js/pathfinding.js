@@ -1174,6 +1174,9 @@ class AStarPathfinder {
                 open.fill(0, y * width + x0, y * width + x1 + 1);
             }
         }
+        // What was closed in may be open now.
+        this._short = null;
+        for (const { edges } of this._fields?.values() || []) for (const links of edges.values()) links.areas = null;
     }
 
     // What the grid allows one kind of traveller, remembered until the grid is rebuilt.

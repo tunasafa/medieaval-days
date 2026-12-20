@@ -767,11 +767,27 @@ test('trees, boulders and ore are solid, workers get a place beside them, and sp
         for (let i = 0; i < 200 && leaveSolid(trapped); i++);
         const out = Math.hypot(trapped.x - 8000, trapped.y - 8000);
         const radius = solidRadius(rock), spot = worker.gatherOffset, other = mate.gatherOffset;
-        rock.amount = 0; clearSolid(rock);
+        // Used up step by step: it shrinks, its workers step closer, and then they go to the next one.
+        rock.fullAmount = 100;
+        const stages = [], radii = [];
+        for (const load of [0, 20, 30, 30]) { takeFromResource(rock, load); stages.push(resourceStage(rock)); radii.push(solidRadius(rock)); }
+        const released = worker.workSpotOf === null;
+        const second = { ...rock, id: 9, amount: 100, x: 8434 };
+        gameState.worldObjects.push(second);
+        takeFromResource(rock, 20);
+        const movedOn = moveToNextResource(worker, rock, 'stone') && worker.targetResource === second;
+        second.x = 12000;
+        const tooFar = moveToNextResource(mate, rock, 'stone') || mate.state !== 'idle';
+        gameState.worldObjects.pop();
+        clearSolid(rock);
+        Object.assign(worker, { state: 'moving', targetResource: null });
         const open = findPath(7600, 8000, 8400, 8000, worker);
-        return { out, middle, field, radius, nearest, reach: Math.hypot(spot.dx, spot.dy), apart: Math.hypot(spot.dx - other.dx, spot.dy - other.dy),
+        return { stages, radii, released, movedOn, tooFar, out, middle, field, radius, nearest, reach: Math.hypot(spot.dx, spot.dy), apart: Math.hypot(spot.dx - other.dx, spot.dy - other.dy),
             opened: validateTerrainMovement(worker, 8000, 8000), straight: open.length };
     })()`, context);
+    assert.equal(result.stages.join(), '0,1,2,3');
+    assert.ok(result.radii.every((radius, i) => !i || radius < result.radii[i - 1]), 'a used rock is a smaller rock');
+    assert.ok(result.released && result.movedOn && !result.tooFar);
     assert.ok(result.out >= result.radius + 12, 'a trapped soldier gets out');
     assert.equal(result.middle, false);
     assert.equal(result.field, true);

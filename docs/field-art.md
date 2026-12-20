@@ -70,5 +70,6 @@ Browsers without WebGL 2, and games opened directly from a file, use a flat Canv
 ## Solid objects and running cost
 
 - Trees, rocks and ore are solid (`js/solids.js`). Routes go round them, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
+- Every resource shows how much is left in four stages (`resourceStage` in `js/resources.js`, `LEFT` in `js/render/nature.mjs`). Rocks and ore also take up less ground. Spent ones disappear, trees fall, and the workers go on to the next one nearby. A tree holds 300–500 wood.
 - Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels (`PIXEL_BUDGET` in `js/battlefield-3d.mjs`).
 - Figures have a fine and a light shape. The fine one is only for close views of small groups.

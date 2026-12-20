@@ -470,7 +470,10 @@ function drawWorldObjects(ctx) {
             ctx.restore();
             return;
         }
-        if (valleyArt && obj.spriteName && KingdomArt.drawObject(ctx, obj.spriteName, drawX, drawY, obj.width, obj.height)) return;
+        // The flat view has one picture of each, so a used-up heap is drawn smaller.
+        const left = [1, 0.86, 0.72, 0.55][resourceStage(obj)];
+        if (valleyArt && obj.spriteName && KingdomArt.drawObject(ctx, obj.spriteName, drawX + obj.width * (1 - left) / 2,
+            drawY + obj.height * (1 - left) * 0.8, obj.width * left, obj.height * left)) return;
 
     if (obj.type === 'resource') {
             ctx.save();

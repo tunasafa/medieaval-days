@@ -280,6 +280,18 @@ function teamTone(entity) {
     return teamTones.get(hex);
 }
 
+// Chips and leaves fly when a resource visibly loses a piece.
+const lastStage = new WeakMap(), CHIPS = { wood: { colour: 0x7c8a4c, stretch: 1.6 }, stone: { colour: 0xa09a8e, dusty: true }, gold: { colour: 0xd9a032, dusty: true }, food: { colour: 0x8f9a4a } };
+function stageOf(object, x, z) {
+    if (object.type !== 'resource') return 0;
+    const stage = object.amount > 0 ? resourceStage(object) : 4, before = lastStage.get(object);
+    if (stage !== before) {
+        lastStage.set(object, stage);
+        if (before !== undefined && stage > before) effects.debris(x, Terrain.elevation(x, z) + (object.resourceType === 'wood' ? 44 : 14), z, { count: stage === 4 ? 16 : 10, speed: 60, size: 3.2, spread: object.width * 0.2, wood: false, ...CHIPS[object.resourceType] });
+    }
+    return Math.min(3, stage);
+}
+
 function drawScenery(now) {
     const climate = Terrain.data.climate, wide = (gameState.zoomLevel || 1) * resolution < 0.5;
     for (const object of gameState.worldObjects) {
@@ -293,18 +305,18 @@ function drawScenery(now) {
             continue;
         }
         if (!object.spriteName || (object.type !== 'decoration' && object.type !== 'resource')) continue;
-        const felled = KingdomArt.treePose(object, now);
+        const felled = KingdomArt.treePose(object, now), stage = stageOf(object, x, z);
         if (object.type === 'resource' && !(object.amount > 0) && !felled) continue;
         const plant = plantFor(object.spriteName, climate), tall = plantHeight[plant];
         const seed = (object.id * 0.6180339) % 1, scale = (tall ? object.height * (object.type === 'decoration' ? 0.85 : 1.15) / tall * (tall < 40 ? 0.36 : 1) : object.width / 104) * (0.88 + seed * 0.24);
-        const batch = batchFor((wide ? 'nature:far:' : 'nature:') + plant, () => natureModel(plant, climate, wide), plantMaterial, 256);
+        const batch = batchFor((wide ? 'nature:far:' : 'nature:') + plant + (stage ? ':' + stage : ''), () => natureModel(plant, climate, wide, stage), plantMaterial, stage ? 16 : 256);
         dummy.position.set(x, Terrain.elevation(x, z) - 1, z);
         if (felled && felled.angle) {
             const heading = felled.heading ?? (felled.sign || 1) * Math.PI / 2;
             dummy.quaternion.setFromAxisAngle(normal.set(Math.cos(heading), 0, -Math.sin(heading)), Math.abs(felled.angle));
             dummy.rotateY(seed * 6.28);
         } else dummy.rotation.set(0, seed * 6.28, 0);
-        dummy.scale.setScalar(scale * (object.type === 'resource' && !tall ? 0.72 + 0.28 * Math.min(1, object.amount / 900) : 1));
+        dummy.scale.setScalar(scale);
         dummy.updateMatrix();
         put(batch, dummy.matrix);
     }

@@ -42,65 +42,78 @@ function clump(f, picture, hex, c, r, { crown, size, cards = 12, flat = 0.82, le
     return f;
 }
 
+// What is left of a resource at each stage of its use, from untouched to nearly gone.
+export const LEFT = [1, 0.74, 0.48, 0.24];
+
+// Bare wood where the axes bite, climbing as the tree is cut up.
+const axeCut = (f, left, x, z, r, h) => { if (left < 1) f.use(0xd9b27c, 'logs', { jitter: 0.1 }).cyl(x, h * 0.75, z, r * 1.07, h * (0.5 + (1 - left) * 1.5), { r2: r * 0.98, seg: 9, cap: false }); };
+
 // How trees are drawn. `natural` keeps life-sized sprigs, `storybook` has fuller, rounder crowns.
 export const TREE_STYLE = { leaf: 1.16, puff: 1, cards: 18 };
 
-function broadleaf(seed, picture, tints, { height = 124, spread = 1, bark = 0x7d6a55, fruit = null, far = false, tall = 1 } = {}) {
+function broadleaf(seed, picture, tints, { height = 124, spread = 1, bark = 0x7d6a55, fruit = null, far = false, tall = 1, left = 1 } = {}) {
     const f = new Form(seed), H = height, fork = H * 0.4 * tall, wide = H * 0.33 * spread, crown = [0, H * 0.66, 0], size = [wide * 1.35, H * 0.36], lean = (f.random() - 0.5) * H * 0.07, turn = f.random() * 6;
     limb(f, bark, [[0, -6, 0], [lean * 0.2, fork * 0.3, 0], [lean * 0.7, fork * 0.7, lean * 0.3], [lean, fork * 1.15, lean * 0.4]], H * 0.062, H * 0.036, far ? 5 : 9);
     if (!far) for (let i = 0; i < 5; i++) { const a = i * 1.26 + turn; limb(f, bark, [[cos(a) * H * 0.02, H * 0.085, sin(a) * H * 0.02], [cos(a) * H * 0.065, H * 0.022, sin(a) * H * 0.065], [cos(a) * H * 0.13, -4, sin(a) * H * 0.13]], H * 0.032, H * 0.01, 5); }
     const places = []; for (const [n, y, r, big] of [[5, 0.5, 0.95, 0.15], [4, 0.63, 0.72, 0.17], [4, 0.76, 0.5, 0.15], [2, 0.89, 0.22, 0.135], [1, 0.66, 0, 0.2]]) for (let i = 0; i < n; i++) { const a = turn + i / n * TAU + y * 7 + (f.random() - 0.5) * 0.5, q = wide * r * (0.78 + f.random() * 0.42); places.push([[cos(a) * q + lean, H * (y + (f.random() - 0.5) * 0.1), sin(a) * q + lean * 0.4], H * big * (0.82 + f.random() * 0.4) * sqrt(spread) * TREE_STYLE.puff]); }
-    places.forEach(([c, r], i) => {
+    // The lowest boughs go first. A picked fruit tree loses its fruit long before its leaves.
+    const gone = Math.round(places.length * (1 - left) * (fruit ? 0.5 : 0.92)), fruits = Math.round(4 * (left < 1 ? left - 0.14 : 1));
+    if (!fruit) axeCut(f, left, 0, 0, H * 0.06, H * 0.07);
+    places.forEach(([c, r], i) => f.keep(i >= gone, () => {
         if (i < 11 && !far) limb(f, bark, bent([lean, fork * (0.82 + i % 3 * 0.12), lean * 0.4], [c[0] * 0.86, c[1] - r * 0.3, c[2] * 0.86], -H * 0.012, 3), H * 0.024, H * 0.008, 5);
         clump(f, picture, tints[i % tints.length], c, r, { crown, size, cards: far ? 5 : TREE_STYLE.cards, leaf: TREE_STYLE.leaf * (far ? 1.36 : 1), core: !far });
-        if (fruit && !far) { f.use(fruit, 'plain', { jitter: 0.16 }); for (let k = 0; k < 4; k++) { const a = k * 2.1 + i, e = -0.35 + f.random() * 0.9, s = sqrt(1 - e * e); f.ball(c[0] + cos(a) * s * r * 1.02, c[1] + e * r * 0.9, c[2] + sin(a) * s * r * 1.02, H * 0.022, { seg: 6 }); } }
-    });
+        if (fruit && !far) { f.use(fruit, 'plain', { jitter: 0.16 }); for (let k = 0; k < 4; k++) { const a = k * 2.1 + i, e = -0.35 + f.random() * 0.9, s = sqrt(1 - e * e); f.keep(k < fruits, () => f.ball(c[0] + cos(a) * s * r * 1.02, c[1] + e * r * 0.9, c[2] + sin(a) * s * r * 1.02, H * 0.022, { seg: 6 })); } }
+    }));
     return f.finish();
 }
 
-function conifer(seed, picture, hex, { height = 150, bark = 0x6b5442, far = false, slim = 1 } = {}) {
+function conifer(seed, picture, hex, { height = 150, bark = 0x6b5442, far = false, slim = 1, left = 1 } = {}) {
     const f = new Form(seed), H = height, tiers = far ? 6 : 10; limb(f, bark, [[0, -6, 0], [0, H * 0.3, 0], [0.6, H * 0.94, 0]], H * 0.034, H * 0.006, far ? 5 : 8);
-    for (let i = 0; i < tiers; i++) {
+    axeCut(f, left, 0, 0, H * 0.035, H * 0.055);
+    for (let i = 0; i < tiers; i++) f.keep(i >= Math.round(tiers * (1 - left) * 0.9), () => {
         const t = i / (tiers - 1), y = H * mix(0.13, 0.9, t ** 0.94), long = H * 0.3 * slim * (1 - t * 0.83) * (0.92 + f.random() * 0.16), n = far ? 5 : Math.round(mix(8, 4, t)), turn = f.random() * TAU;
         for (let k = 0; k < n; k++) {
             const a = turn + k / n * TAU + (f.random() - 0.5) * 0.3, rise = mix(-0.16, 0.75, t ** 1.5) + (f.random() - 0.5) * 0.16, away = [cos(a), 0, sin(a)], up = unit([cos(a), rise, sin(a)]), l = long * (0.84 + f.random() * 0.3), kk = mix(0.74, 1.12, t) * (0.9 + f.random() * 0.2), light = p => [p[0] / long * 0.8, 0.62, p[2] / long * 0.8], shade = v => kk * mix(0.34, 1.12, v ** 0.8);
             card(f, picture, hex, [cos(a) * H * 0.012, y, sin(a) * H * 0.012], up, [-away[0] * rise, 1, -away[2] * rise], l * (far ? 1.15 : 0.9), l, { rows: far ? 1 : 2, droop: mix(0.3, 0.06, t), light, shade, flutter: 8, fold: far ? 0 : 0.12 });
             if (!far && k % 2 === 0) { const b = a + 0.35, d = unit([cos(b), rise - 0.42, sin(b)]); card(f, picture, hex, [0, y - long * 0.05, 0], d, [-sin(b) * 0.8, 0.6, cos(b) * 0.8], l * 0.74, l * 0.84, { rows: 1, light, shade: v => shade(v) * 0.76, flutter: 8 }); }
         }
-    }
+    });
     for (const a of [0, 1.05, 2.1]) card(f, picture, hex, [0.6, H * 0.8, 0], [0, 1, 0], [cos(a), 0, sin(a)], H * 0.11, H * 0.23, { light: p => [p[0], 8, p[2]], shade: v => mix(0.7, 1.15, v), flutter: 8 });
     return f.finish();
 }
 
-function palm(seed, { far = false } = {}) {
+function palm(seed, { far = false, left = 1 } = {}) {
     const f = new Form(seed), points = [], lean = 12 + f.random() * 16, n = 9; for (let i = 0; i <= n; i++) { const t = i / n; points.push([lean * t * t, t * 112 - 4, sin(t * 2) * 3]); }
     f.use(0x9a8468, 'logs').curve(points, 7.2, 4, far ? 5 : 9); if (!far) for (let i = 1; i < 16; i++) { const t = i / 16, k = t * n, j = Math.floor(k), p = points[j].map((v, c) => mix(v, points[j + 1][c], k - j)); f.use(i % 2 ? 0x8a7458 : 0xa89272, 'logs').cyl(p[0], p[1], p[2], mix(7.9, 4.7, t), 2.2, { r2: mix(7.2, 4.2, t), seg: 9, cap: false }); }
+    axeCut(f, left, 0.4, 0, 7.6, 9);
     const top = points[n], layers = far ? [[5, 0.5, 0.55, 1], [6, -0.1, 0.75, 0.92]] : [[5, 1.15, 0.5, 0.82], [7, 0.45, 0.72, 1], [7, -0.12, 0.85, 1], [4, -0.8, 0.5, 0.74]];
-    layers.forEach(([count, rise, droop, long], j) => { for (let k = 0; k < count; k++) { const a = k / count * TAU + j * 0.5 + f.random() * 0.4, up = unit([cos(a), rise + (f.random() - 0.5) * 0.2, sin(a)]), l = 62 * long * (0.9 + f.random() * 0.2), dry = j === 3; card(f, dry ? 'straw' : 'palm', dry ? 0xa58a5c : [0x75806a, 0x808a6a, 0x6b7662][k % 3], add(top, up, 2), up, [-cos(a) * rise, 1, -sin(a) * rise], l * (dry ? 0.5 : 0.56), l, { rows: far ? 3 : 5, droop, fold: 0.12, light: p => [(p[0] - top[0]) / 60, 0.75, (p[2] - top[2]) / 60], shade: v => mix(0.7, 1.12, v) * (j === 0 ? 1.1 : j === 1 ? 1 : 0.84), flutter: 14 }); } });
+    layers.forEach(([count, rise, droop, long], j) => { for (let k = 0; k < count; k++) f.keep((k * 3 % count + 0.5) / count < left, () => { const a = k / count * TAU + j * 0.5 + f.random() * 0.4, up = unit([cos(a), rise + (f.random() - 0.5) * 0.2, sin(a)]), l = 62 * long * (0.9 + f.random() * 0.2), dry = j === 3; card(f, dry ? 'straw' : 'palm', dry ? 0xa58a5c : [0x75806a, 0x808a6a, 0x6b7662][k % 3], add(top, up, 2), up, [-cos(a) * rise, 1, -sin(a) * rise], l * (dry ? 0.5 : 0.56), l, { rows: far ? 3 : 5, droop, fold: 0.12, light: p => [(p[0] - top[0]) / 60, 0.75, (p[2] - top[2]) / 60], shade: v => mix(0.7, 1.12, v) * (j === 0 ? 1.1 : j === 1 ? 1 : 0.84), flutter: 14 }); }); });
     f.use(0x6e4526, 'plain'); for (let k = 0; k < 5; k++) f.ball(top[0] + cos(k * 1.3) * 5.4, top[1] - 4 - k % 2 * 3, top[2] + sin(k * 1.3) * 5.4, 4, { seg: 8 });
     return f.finish();
 }
 
-function acacia(seed, { far = false } = {}) {
+function acacia(seed, { far = false, left = 1 } = {}) {
     const f = new Form(seed), bark = 0x8a7054, crown = [0, 84, 0], size = [50, 24], turn = f.random() * 6; limb(f, bark, [[0, -5, 0], [3, 18, 2], [-2, 38, 0]], 6.6, 4.6, far ? 5 : 8);
-    for (let i = 0; i < 8; i++) { const ring = i < 5, a = turn + i * (ring ? TAU / 5 : 2.1) + f.random() * 0.4, r = ring ? 30 + f.random() * 12 : 10 + f.random() * 6, y = ring ? 80 + f.random() * 9 : 91 + f.random() * 5, c = [cos(a) * r, y, sin(a) * r]; if (!far || i < 3) limb(f, bark, bent([-2, 34 + i % 3 * 3, 0], [c[0] * 0.88, y - 4, c[2] * 0.88], 5, 4), 3.4, 1, 5); clump(f, 'olive', [0x8a8870, 0x949274, 0x7d7f66][i % 3], c, ring ? 20 : 17, { crown, size, cards: far ? 5 : 10, flat: 0.42, leaf: far ? 1.9 : 1.45, core: !far, low: -0.35, dark: 0.55 }); }
+    axeCut(f, left, 0.6, 0.4, 6.3, 8);
+    for (let i = 0; i < 8; i++) f.keep(i >= Math.round(8 * (1 - left)), () => { const ring = i < 5, a = turn + i * (ring ? TAU / 5 : 2.1) + f.random() * 0.4, r = ring ? 30 + f.random() * 12 : 10 + f.random() * 6, y = ring ? 80 + f.random() * 9 : 91 + f.random() * 5, c = [cos(a) * r, y, sin(a) * r]; if (!far || i < 3) limb(f, bark, bent([-2, 34 + i % 3 * 3, 0], [c[0] * 0.88, y - 4, c[2] * 0.88], 5, 4), 3.4, 1, 5); clump(f, 'olive', [0x8a8870, 0x949274, 0x7d7f66][i % 3], c, ring ? 20 : 17, { crown, size, cards: far ? 5 : 10, flat: 0.42, leaf: far ? 1.9 : 1.45, core: !far, low: -0.35, dark: 0.55 }); });
     return f.finish();
 }
 
-function deadTree(seed, bark = 0x8c8478, { far = false } = {}) {
-    const f = new Form(seed), grow = (a, length, r, way, depth) => {
+function deadTree(seed, bark = 0x8c8478, { far = false, left = 1 } = {}) {
+    const f = new Form(seed), least = (far ? 2 : 4) * (1 - left) * 1.2, grow = (a, length, r, way, depth) => {
         const n = 3, pts = [a]; let d = way; for (let i = 0; i < n; i++) { d = unit(add(d, [f.random() - 0.5, f.random() * 0.3 - 0.06, f.random() - 0.5], 0.42)); pts.push(add(pts[i], d, length / n)); }
-        limb(f, bark, pts, r, r * 0.55, depth > 2 ? 8 : depth > 1 ? 6 : 4); if (!depth) return;
+        f.keep(depth >= Math.round(least), () => limb(f, bark, pts, r, r * 0.55, depth > 2 ? 8 : depth > 1 ? 6 : 4)); if (!depth) return;
         for (let i = 0; i < (depth > 2 ? 3 : 2); i++) { const at = pts[n - (i % 2)], side = unit(cross(d, [f.random() - 0.5, f.random() - 0.5, f.random() - 0.5])); grow(at, length * (0.58 + f.random() * 0.24), r * 0.52, unit(add(d, side, 0.75 + f.random() * 0.4)), depth - 1); }
     };
+    axeCut(f, left, 0.3, 0, 6.8, 8);
     grow([0, -5, 0], 52, 7, [0.1, 1, 0.05], far ? 2 : 4); for (let i = 0; i < 5; i++) { const a = i * 1.26 + 0.5; limb(f, bark, [[cos(a) * 2.6, 9, sin(a) * 2.6], [cos(a) * 8, 2, sin(a) * 8], [cos(a) * 15, -4, sin(a) * 15]], 3.6, 1, 5); }
     return f.finish();
 }
 
-function bush(seed, picture, tints, { berries = null, flowers = null, size = 1, far = false } = {}) {
+function bush(seed, picture, tints, { berries = null, flowers = null, size = 1, far = false, left = 1 } = {}) {
     const f = new Form(seed), crown = [0, 9 * size, 0], reach = [26 * size, 20 * size];
-    for (let i = 0; i < 7; i++) { const a = i * 2.4, r = i ? 14 * size : 0, s = (i ? 11 : 15) * size * (0.85 + f.random() * 0.3), c = [cos(a) * r, s * 0.66, sin(a) * r]; clump(f, picture, tints[i % tints.length], c, s, { crown, size: reach, cards: far ? 4 : 8, leaf: far ? 2 : 1.6, low: -0.12, core: !far, dark: 0.5 });
-        if (berries || flowers) { f.use(berries || flowers, 'plain', { jitter: 0.18 }); for (let k = 0; k < 6; k++) { const b = k * 2.4 + i, e = 0.15 + f.random() * 0.75, q = sqrt(1 - e * e); f.ball(c[0] + cos(b) * q * s * 1.12, c[1] + e * s * 0.98, c[2] + sin(b) * q * s * 1.12, (berries ? 1.7 : 1.5) * size, { seg: 6, rings: 4 }); } } }
+    for (let i = 0; i < 7; i++) f.keep(i < Math.ceil(7 * (0.2 + left * 0.8)), () => { const a = i * 2.4, r = i ? 14 * size : 0, s = (i ? 11 : 15) * size * (0.85 + f.random() * 0.3), c = [cos(a) * r, s * 0.66, sin(a) * r]; clump(f, picture, tints[i % tints.length], c, s, { crown, size: reach, cards: far ? 4 : 8, leaf: far ? 2 : 1.6, low: -0.12, core: !far, dark: 0.5 });
+        if (berries || flowers) { f.use(berries || flowers, 'plain', { jitter: 0.18 }); for (let k = 0; k < 6; k++) { const b = k * 2.4 + i, e = 0.15 + f.random() * 0.75, q = sqrt(1 - e * e); f.keep(k < Math.round(6 * left), () => f.ball(c[0] + cos(b) * q * s * 1.12, c[1] + e * s * 0.98, c[2] + sin(b) * q * s * 1.12, (berries ? 1.7 : 1.5) * size, { seg: 6, rings: 4 })); } } });
     return f.finish();
 }
 
@@ -118,32 +131,34 @@ export function crag(f, x, y, z, r, hex, { sy = 0.85, cuts = 11, rough = 0.06, d
 // A cluster of metal crystals growing out of the rock
 const crystals = (f, x, y, z, r, hex, n = 5) => { for (let i = 0; i < n; i++) { const a = i * 2.4, e = 0.5 + f.random() * 0.6; f.use(hex, 'metal', { glow: 0.07, jitter: 0.14 }).at(x + cos(a) * r * 0.5, y, z + sin(a) * r * 0.5, () => f.cyl(0, -r * 0.3, 0, r * 0.3, r * (0.9 + f.random() * 0.6), { r2: r * 0.26, seg: 6, smooth: false }).cyl(0, r * (0.6 + 0.3), 0, r * 0.27, r * 0.42, { r2: 0, seg: 6, smooth: false }), { ry: a, rx: 0.2 + e * 0.5 }); } };
 
-function boulders(seed, stone, { ore = null, crystal = null, size = 1, cut = false, top = null } = {}) {
-    const f = new Form(seed); for (let i = 0; i < 9; i++) {
-        const a = i * 2.2 + f.random() * 0.5, r = i ? (20 + f.random() * 18) * size : 0, s = (i ? 10 + f.random() * 10 : 27) * size, x = cos(a) * r, z = sin(a) * r * 0.9; crag(f, x, s * 0.42, z, s, stone, { top, detail: s > 14 ? 2 : 1 });
+function boulders(seed, stone, { ore = null, crystal = null, size = 1, cut = false, top = null, left = 1 } = {}) {
+    // The heap is carried off from the outside in, and the great block in the middle is worn down.
+    const f = new Form(seed), block = 0.34 + left * 0.66; for (let i = 0; i < 9; i++) f.keep(i < Math.round(1 + 8 * left), () => {
+        const a = i * 2.2 + f.random() * 0.5, r = i ? (20 + f.random() * 18) * size : 0, s = (i ? 10 + f.random() * 10 : 27) * size * block, x = cos(a) * r * block, z = sin(a) * r * 0.9 * block; crag(f, x, s * 0.42, z, s, stone, { top, detail: s > 14 ? 2 : 1 });
         if (ore) for (let k = 0; k < (i ? 5 : 13); k++) { const b = a + k * 2.4, e = 0.15 + f.random() * 0.75, q = sqrt(1 - e * e); crag(f, x + cos(b) * q * s * 0.82, s * 0.42 + e * s * 0.7, z + sin(b) * q * s * 0.82, s * (0.08 + f.random() * 0.13), ore, { surface: 'metal', detail: 1, cuts: 9, glow: 0.05 }); }
         if (crystal && i % 2 === 0) crystals(f, x + cos(a) * s * 0.3, s * 0.9, z + sin(a) * s * 0.3, s * 0.36, crystal);
-    }
-    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = (24 + i * 2.1) * size; crag(f, cos(a) * r, 1, sin(a) * r, (2 + f.random() * 3) * size, ore && i % 3 === 0 ? ore : stone, { detail: 0, surface: ore && i % 3 === 0 ? 'metal' : 'rock' }); }
-    if (cut) for (let i = 0; i < 7; i++) f.use(stone, 'ashlar').at(-34 + i % 3 * 15, i > 5 ? 20 : i > 2 ? 10 : 0, 36, () => f.box(0, 0, 0, 13, 9.6, 11), { ry: f.random() * 0.3 }); return f.finish();
+    });
+    for (let i = 0; i < 12; i++) { const a = i * 2.4, r = (24 + i * 2.1) * size * (0.4 + left * 0.6); crag(f, cos(a) * r, 1, sin(a) * r, (2 + f.random() * 3) * size, ore && i % 3 === 0 ? ore : stone, { detail: 0, surface: ore && i % 3 === 0 ? 'metal' : 'rock' }); }
+    if (cut) for (let i = 0; i < Math.round(7 * left); i++) f.use(stone, 'ashlar').at(-34 + i % 3 * 15, i > 5 ? 20 : i > 2 ? 10 : 0, 36 * block, () => f.box(0, 0, 0, 13, 9.6, 11), { ry: f.random() * 0.3 }); return f.finish();
 }
 
 // --------------------------------------------------------------- food on land
 
-function grain(seed) {
-    const f = new Form(seed), light = () => [0.1, 1, 0.2]; for (let row = 0; row < 8; row++) for (let k = 0; k < 5; k++) { const x = (k - 2) * 20 + (row % 2 - 0.5) * 10 + (f.random() - 0.5) * 4, z = (row - 3.5) * 10 + (f.random() - 0.5) * 3, a = (f.random() - 0.5) * 0.8 + (k % 2 ? 0.5 : -0.4), h = 34 + f.random() * 8; card(f, 'wheat', row % 2 ? 0xbdb298 : 0xaca188, [x, -1, z], unit([(f.random() - 0.5) * 0.2, 1, (f.random() - 0.5) * 0.2]), [sin(a), 0, cos(a)], 28, h, { light, shade: t => mix(0.42, 1.12, t), flutter: 4 }); }
+function grain(seed, { left = 1 } = {}) {
+    // Reaped row by row; a short stubble stays behind.
+    const f = new Form(seed), light = () => [0.1, 1, 0.2], reaped = Math.round(8 * (1 - left)); for (let row = 0; row < 8; row++) for (let k = 0; k < 5; k++) { const x = (k - 2) * 20 + (row % 2 - 0.5) * 10 + (f.random() - 0.5) * 4, z = (row - 3.5) * 10 + (f.random() - 0.5) * 3, a = (f.random() - 0.5) * 0.8 + (k % 2 ? 0.5 : -0.4), h = (34 + f.random() * 8) * (row < reaped ? 0.2 : 1); card(f, 'wheat', row % 2 ? 0xbdb298 : 0xaca188, [x, -1, z], unit([(f.random() - 0.5) * 0.2, 1, (f.random() - 0.5) * 0.2]), [sin(a), 0, cos(a)], 28, h, { light, shade: t => mix(0.42, 1.12, t), flutter: 4 }); }
     return f.finish();
 }
-function mushrooms(seed) {
-    const f = new Form(seed); for (let i = 0; i < 19; i++) { const a = i * 2.4, r = 5 + i * 2.4, h = 7 + f.random() * 12, w = 5 + f.random() * 7, x = cos(a) * r, z = sin(a) * r, hex = [0xa83a28, 0xb8713a, 0x8d5a3a][i % 3];
-        f.use(0xe9dfc8, 'plain').lathe(x, -1, z, [[w * 0.4, 0], [w * 0.28, h * 0.4], [w * 0.24, h]], { seg: 8 }).use(0xd9c8a6, 'plain').lathe(x, h - 1.6, z, [[w * 0.2, 0.6], [w * 0.92, 0.2]], { seg: 12 }).use(hex, 'plain').lathe(x, h - 1.6, z, [[w * 0.92, 0], [w, w * 0.16], [w * 0.8, w * 0.46], [w * 0.42, w * 0.66], [0, w * 0.74]], { seg: 14 }); if (i % 3 === 0) { f.use(0xf2e8d4, 'plain'); for (let k = 0; k < 6; k++) { const b = k * 2.4, q = w * (0.3 + k % 3 * 0.2); f.ball(x + cos(b) * q, h - 1.4 + w * 0.72 * sqrt(max(0.1, 1 - (q / w) ** 2)), z + sin(b) * q, w * 0.1, { seg: 5, rings: 3, sy: 0.5 }); } } }
+function mushrooms(seed, { left = 1 } = {}) {
+    const f = new Form(seed); for (let i = 0; i < 19; i++) f.keep(i < Math.round(19 * left), () => { const a = i * 2.4, r = 5 + i * 2.4, h = 7 + f.random() * 12, w = 5 + f.random() * 7, x = cos(a) * r, z = sin(a) * r, hex = [0xa83a28, 0xb8713a, 0x8d5a3a][i % 3];
+        f.use(0xe9dfc8, 'plain').lathe(x, -1, z, [[w * 0.4, 0], [w * 0.28, h * 0.4], [w * 0.24, h]], { seg: 8 }).use(0xd9c8a6, 'plain').lathe(x, h - 1.6, z, [[w * 0.2, 0.6], [w * 0.92, 0.2]], { seg: 12 }).use(hex, 'plain').lathe(x, h - 1.6, z, [[w * 0.92, 0], [w, w * 0.16], [w * 0.8, w * 0.46], [w * 0.42, w * 0.66], [0, w * 0.74]], { seg: 14 }); if (i % 3 === 0) { f.use(0xf2e8d4, 'plain'); for (let k = 0; k < 6; k++) { const b = k * 2.4, q = w * (0.3 + k % 3 * 0.2); f.ball(x + cos(b) * q, h - 1.4 + w * 0.72 * sqrt(max(0.1, 1 - (q / w) ** 2)), z + sin(b) * q, w * 0.1, { seg: 5, rings: 3, sy: 0.5 }); } } });
     for (let i = 0; i < 8; i++) { const a = i * 0.8; card(f, 'grass', 0x6f7560, [cos(a) * 24, -1, sin(a) * 20], [0, 1, 0], [cos(a), 0, sin(a)], 15, 12, { light: () => [0, 1, 0], shade: t => mix(0.5, 1, t) }); } return f.finish();
 }
-function melons(seed) {
-    const f = new Form(seed); for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 4 + i * 3.3, x = cos(a) * r, z = sin(a) * r, s = 6 + f.random() * 4, hex = [0xd9822b, 0xc9752a, 0x7d8f36][i % 3], ribs = 9, seg = 18, rows = 6;
+function melons(seed, { left = 1 } = {}) {
+    const f = new Form(seed); for (let i = 0; i < 12; i++) f.keep(i < Math.round(12 * left), () => { const a = i * 2.4, r = 4 + i * 3.3, x = cos(a) * r, z = sin(a) * r, s = 6 + f.random() * 4, hex = [0xd9822b, 0xc9752a, 0x7d8f36][i % 3], ribs = 9, seg = 18, rows = 6;
         f.use(hex, 'plain', { jitter: 0.12 }); const base = { ...f.state }, p = (u, v) => { const e = (v - 0.5) * PI, q = u * TAU, c = 0.88 + abs(cos(u * PI * ribs)) * 0.14; return [x + cos(q) * cos(e) * s * c, s * 0.62 + sin(e) * s * 0.76 * (1 - 0.14 * max(0, abs(v - 0.5) * 2 - 0.8) * 5), z + sin(q) * cos(e) * s * c]; };
         for (let j = 0; j < rows; j++) for (let k = 0; k < seg; k++) { const u0 = k / seg, u1 = (k + 1) / seg, v0 = j / rows, v1 = (j + 1) / rows, q = [p(u0, v0), p(u0, v1), p(u1, v1), p(u1, v0)], n = q.map(([a1, b1, c1]) => unit([a1 - x, (b1 - s * 0.62) * 1.2, c1 - z])); Object.assign(f.state, { r: base.r * (k % 2 ? 1 : 0.86), g: base.g * (k % 2 ? 1 : 0.86), b: base.b * (k % 2 ? 1 : 0.86) }); f.tri(q[0], q[1], q[2], [n[0], n[1], n[2]]).tri(q[0], q[2], q[3], [n[0], n[2], n[3]]); } f.use(0x5c6a34, 'plain').beam([x, s * 1.3, z], [x + 1.5, s * 1.6, z + 1], 0.9, 0.6, 5);
-        for (const t of [0, 2.1]) card(f, 'beech', 0x6d7360, [x + cos(a + t) * s * 0.6, 1, z + sin(a + t) * s * 0.6], unit([cos(a + t), 0.35, sin(a + t)]), [0, 1, 0], 15, 15, { light: () => [0.1, 1, 0.1], droop: 0.2, rows: 2, shade: v => mix(0.6, 1.1, v) }); } return f.finish();
+        for (const t of [0, 2.1]) card(f, 'beech', 0x6d7360, [x + cos(a + t) * s * 0.6, 1, z + sin(a + t) * s * 0.6], unit([cos(a + t), 0.35, sin(a + t)]), [0, 1, 0], 15, 15, { light: () => [0.1, 1, 0.1], droop: 0.2, rows: 2, shade: v => mix(0.6, 1.1, v) }); }); return f.finish();
 }
 
 const GREEN = { temperate: [0x777a64, 0x84866a, 0x676c58], coast: [0x6c735c, 0x7a8064, 0x5c654e], alpine: [0x5d6a64, 0x6b7870, 0x505d58], canyon: [0x8a7a5c, 0x968464, 0x786c52], desert: [0x8e8264, 0x9c8e6c, 0x7e745a], moor: [0x5f6656, 0x6c7060, 0x50584a] };
@@ -191,19 +206,20 @@ function crop(hex) {
     return f.finish();
 }
 
-export function natureModel(name, climate, far = false) {
+export function natureModel(name, climate, far = false, stage = 0) {
     if (name.startsWith('crop-')) return crop(parseInt(name.slice(5), 16));
     const green = GREEN[climate], stone = STONE[climate], top = MOSS[climate];
+    const left = LEFT[stage];
     const make = {
-        oak: () => broadleaf(7, 'oak', green, { far }), oak2: () => broadleaf(23, 'beech', [green[1], green[0], green[2]], { spread: 1.14, far, bark: 0x8f8578 }),
-        autumn: () => broadleaf(41, 'maple', AUTUMN, { far, bark: 0x75614e }), pine: () => conifer(5, 'fir', FIR[climate], { far }),
-        snowpine: () => conifer(9, 'snowfir', 0xc2ccd4, { far }), snowpine2: () => conifer(17, 'snowfir', 0xb4c0ca, { far, height: 128, slim: 1.1 }),
-        palm: () => palm(3, { far }), palm2: () => palm(19, { far }), acacia: () => acacia(5, { far }), acacia2: () => acacia(29, { far }), dead: () => deadTree(11, undefined, { far }), cypress: () => cypress(3, { far }), cherry: () => cherry(11, { far }),
-        bush0: () => bush(5, 'beech', green, { far }), bush1: () => bush(9, 'olive', [green[1], green[2]], { far, flowers: climate === 'moor' ? 0x9a6bb0 : climate === 'desert' ? 0xd8a13e : 0xe9d9a0 }),
-        food1: () => bush(13, 'olive', green, { berries: 0xb3263a, size: 1.25, far }), food2: () => melons(7), food3: () => broadleaf(61, 'beech', green, { height: 92, spread: 1.15, fruit: 0xc23a2a, far }),
-        food4: () => grain(5), food5: () => mushrooms(7),
-        stone1: () => boulders(5, stone, { size: 1.2, top }), stone2: () => boulders(9, stone, { size: 1.3, cut: true, top }),
-        gold1: () => boulders(13, 0x857c6a, { ore: 0xf2b02e, size: 1.1 }), gold2: () => boulders(21, 0x7a7262, { crystal: 0xf4bc3a, ore: 0xe0a526, size: 1.25 })
+        oak: () => broadleaf(7, 'oak', green, { far, left }), oak2: () => broadleaf(23, 'beech', [green[1], green[0], green[2]], { spread: 1.14, far, left, bark: 0x8f8578 }),
+        autumn: () => broadleaf(41, 'maple', AUTUMN, { far, left, bark: 0x75614e }), pine: () => conifer(5, 'fir', FIR[climate], { far, left }),
+        snowpine: () => conifer(9, 'snowfir', 0xc2ccd4, { far, left }), snowpine2: () => conifer(17, 'snowfir', 0xb4c0ca, { far, left, height: 128, slim: 1.1 }),
+        palm: () => palm(3, { far, left }), palm2: () => palm(19, { far, left }), acacia: () => acacia(5, { far, left }), acacia2: () => acacia(29, { far, left }), dead: () => deadTree(11, undefined, { far, left }), cypress: () => cypress(3, { far }), cherry: () => cherry(11, { far }),
+        bush0: () => bush(5, 'beech', green, { far, left }), bush1: () => bush(9, 'olive', [green[1], green[2]], { far, flowers: climate === 'moor' ? 0x9a6bb0 : climate === 'desert' ? 0xd8a13e : 0xe9d9a0 }),
+        food1: () => bush(13, 'olive', green, { berries: 0xb3263a, size: 1.25, far, left }), food2: () => melons(7, { left }), food3: () => broadleaf(61, 'beech', green, { height: 92, spread: 1.15, fruit: 0xc23a2a, far, left }),
+        food4: () => grain(5, { left }), food5: () => mushrooms(7, { left }),
+        stone1: () => boulders(5, stone, { left, size: 1.2, top }), stone2: () => boulders(9, stone, { left, size: 1.3, cut: true, top }),
+        gold1: () => boulders(13, 0x857c6a, { left, ore: 0xf2b02e, size: 1.1 }), gold2: () => boulders(21, 0x7a7262, { left, crystal: 0xf4bc3a, ore: 0xe0a526, size: 1.25 })
     }[name];
     return make ? make() : boulders(3, stone, { top });
 }

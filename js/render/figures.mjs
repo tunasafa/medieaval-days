@@ -324,7 +324,7 @@ const turnTo = (from, to, amount) => { let gap = (to - from) % TAU; if (gap > PI
 // Turns what the simulation says about a unit into a clip, a phase and a pose.
 export class Performer {
     constructor(unit, people) {
-        Object.assign(this, { unit, people, x: unit.x, z: unit.y, y: 0, heading: ((unit.id * 2.399) % TAU) || 0, tiltX: 0, tiltZ: 0, row: 0, before: 0, blend: 1, phase: (unit.id * 0.37) % 1 || 0, clip: 'idle', walking: false, driftX: 0, driftZ: 0, health: unit.health, hit: -1e9, hurt: false, trail: 0, speed: 0, visible: false, seen: 0, cargo: 0 });
+        Object.assign(this, { unit, people, x: unit.x, z: unit.y, y: 0, heading: ((unit.id * 2.399) % TAU) || 0, tiltX: 0, tiltZ: 0, row: 0, before: 0, blend: 1, phase: (unit.id * 0.37) % 1 || 0, clip: 'idle', walking: false, driftX: 0, driftZ: 0, health: unit.health, hit: -1e9, shown: -1e9, jolt: 0, load: 0, hurt: false, trail: 0, speed: 0, visible: false, seen: 0, cargo: 0 });
     }
 
     play(name, figure, phase = null) {
@@ -340,7 +340,15 @@ export class Performer {
         const ease = min(1, delta * 9); this.driftX += (dx / max(delta, 0.004) - this.driftX) * ease; this.driftZ += (dz / max(delta, 0.004) - this.driftZ) * ease;
         const pull = Math.hypot(this.driftX, this.driftZ), moving = moved < 120 && pull > (this.walking ? 7 : 15); this.walking = moving;
         if (moving) this.aim = Math.atan2(this.driftX, this.driftZ);
-        if (unit.health < this.health) this.hit = now;
+        if (unit.health < this.health) {
+            this.hit = now;
+            // Fire and crowds wound many times a second: show a few of those blows, not all.
+            if (effects && now - this.shown > 170) { this.shown = now; this.jolt = 1; effects.struck(x, (figure.vessel ? 10 : Terrain.elevation(x, z)) + (figure.vessel || figure.wheeled ? 22 : 27), z, !!(figure.vessel || figure.wheeled)); }
+        }
+        this.jolt = max(0, this.jolt - delta * 6);
+        const load = unit.gatheredAmount || 0;
+        if (effects && this.load > 0 && !load && this.delivering) effects.deliver(x, Terrain.elevation(x, z), z, this.goods);
+        this.delivering = state === 'returning'; this.load = load; if (unit.gatherType) this.goods = unit.gatherType;
         this.health = unit.health; this.hurt = now - this.hit < 3500;
         const target = state === 'attacking' ? unit.target || unit.targetPoint : state === 'gathering' || state === 'fishing' ? unit.targetResource : state === 'building' && unit.buildTargetId ? findBuildingById(unit.buildTargetId) : null;
         if (!moving && target) this.aim = Math.atan2(target.x + (target.width || 0) / 2 - x, target.y + (target.height || 0) / 2 - z);
@@ -357,7 +365,7 @@ export class Performer {
             this.phase += moved / ((laden && figure.carryStride || figure.stride) * (figure.scale || 1)); this.travel(now, delta, figure, effects);
         } else if (state === 'attacking') {
             const { reloadMs } = getCivilizationModifiedUnit(unit.type, unit.player), reload = reloadMs || 1000, since = unit.lastAttack == null ? now - (this.began ??= now) : (gameState.gameTime ?? now) - unit.lastAttack;
-            this.play('attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (figure.stomp && this.phase < last - 0.5) impact = 'stomp';
+            this.play('attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';
         } else {
             const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : wood ? 'chop' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : 'idle';
             this.play(name, figure); this.phase += delta / figure.rows[this.clip][2]; if (this.phase >= 1 && STRIKES[this.clip]) impact = this.clip; if (this.clip === 'work' && last < 0.55 && this.phase >= 0.55) effects.ripple(x + cos(this.heading) * 26, z - sin(this.heading) * 26, 8, 26, 0.7);
@@ -371,11 +379,12 @@ export class Performer {
 
     strike(kind, target, now, effects) {
         const px = this.x + sin(this.heading) * 21, pz = this.z + cos(this.heading) * 21, y = this.y;
-        if (kind === 'stomp') { effects.dust(px, pz, { count: 8, size: 18, spread: 20 }); return; }
-        if (kind === 'chop') { effects.debris(px, y + 17, pz, { count: 4, speed: 55, size: 2, stretch: 2.4, colour: 0xcaa06a, spread: 3 }); if (target) { KingdomArt.strikeTree(target, now, this.heading); effects.leaves(target.x + (target.width || 0) / 2, y + 62, target.y + (target.height || 0) / 2, { count: 2 }); } }
-        if (kind === 'mine') { const gold = target?.resourceType === 'gold'; effects.sparks(px, y + 12, pz, { count: 4, speed: 60 }); effects.debris(px, y + 12, pz, { count: 3, speed: 48, size: 2, spread: 3, colour: gold ? 0xf0c040 : 0x9d988c }); }
-        if (kind === 'hammer') { effects.sparks(px, y + 15, pz, { count: 2, speed: 40 }); if (Math.random() < 0.5) effects.dust(px, pz, { count: 1, size: 7, spread: 6 }); }
-        if (kind === 'reap') effects.debris(px, y + 10, pz, { count: 2, speed: 34, size: 1.6, stretch: 2, colour: 0x86a848, spread: 5 });
+        if (kind === 'stomp') { effects.dust(px, pz, { count: 12, size: 20, spread: 24 }); effects.debris(px, y + 4, pz, { count: 6, speed: 90, size: 3.4, dusty: true, colour: effects.soil.getHex() }); return; }
+        if (kind === 'swing') return effects.swing(this.x, y + 24, this.z, this.heading);
+        if (kind === 'chop') { effects.debris(px, y + 17, pz, { count: 9, speed: 72, size: 2.6, stretch: 2.4, colour: 0xcaa06a, spread: 3 }); if (target) { KingdomArt.strikeTree(target, now, this.heading); effects.leaves(target.x + (target.width || 0) / 2, y + 62, target.y + (target.height || 0) / 2, { count: 5 }); } }
+        if (kind === 'mine') { const gold = target?.resourceType === 'gold'; effects.sparks(px, y + 12, pz, { count: 7, speed: 85 }); effects.debris(px, y + 12, pz, { count: 8, speed: 68, size: 2.7, spread: 3, colour: gold ? 0xf0c040 : 0x9d988c }); effects.strikePuff(px, y + 10, pz, 0xb9b0a0, 8); }
+        if (kind === 'hammer') { effects.sparks(px, y + 15, pz, { count: 5, speed: 62 }); effects.debris(px, y + 15, pz, { count: 3, speed: 52, size: 2.2, stretch: 2, colour: 0xb08a58, spread: 3 }); effects.dust(px, pz, { count: 2, size: 8, spread: 7 }); }
+        if (kind === 'reap') effects.debris(px, y + 10, pz, { count: 6, speed: 46, size: 2, stretch: 2, colour: 0x86a848, spread: 6 });
     }
 
     // Dust behind hooves and wheels, and behind boots where the ground is dry or white. Wakes: wakes.mjs.
@@ -393,7 +402,7 @@ export class Performer {
             this.play('die', figure);
             if (figure.vessel) { const k = figure.length / 150; effects.explosion(this.x, 14, this.z, 0.9 * k, { scorch: false, dirt: 0 }); effects.splash(this.x, this.z, 1.6 * k); effects.debris(this.x, 14, this.z, { count: 26 * k, size: 7, stretch: 2.8, colour: 0x7a5836, speed: 120, spread: 30 }); }
             else if (figure.wheeled) { effects.debris(this.x, this.y + 24, this.z, { count: 26, size: 6, stretch: 3, colour: 0x7a5836, speed: 110, spread: 22 }); effects.billow(this.x, this.z, 20, { count: 14, size: 18, speed: 80, alpha: 0.7 }); this.burnt = true; }
-            else effects.dust(this.x, this.z, { count: figure.tilt ? 8 : 3, size: figure.tilt ? 16 : 8 });
+            else effects.felled(this.x, this.y, this.z, this.heading, figure.tilt ? 1.8 : 1);
         }
         this.row = start + min(0.9999, age / seconds) * frames; this.blend = min(1, age / 0.12);
         if (figure.vessel) { this.y = -max(0, age - 1.6) * 13; const now = effects.now; if (now - (this.bubbled || 0) > 0.4 && age < 6) { this.bubbled = now; effects.ripple(this.x + (Math.random() - 0.5) * 50, this.z + (Math.random() - 0.5) * 50, 26, 70, 0.6); effects.drops(this.x, 3, this.z, { count: 4, speed: 26, up: 60 }); } if (age < 4.5) for (const k of [-0.22, 0.12, 0.3]) effects.blaze(this.x + sin(this.heading) * figure.length * k, this.y + 13, this.z + cos(this.heading) * figure.length * k, 15 * min(1, (4.5 - age) / 2), this.unit.id + k * 9, 1 / 60, { glow: 0.8 }); }

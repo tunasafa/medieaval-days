@@ -9,7 +9,7 @@ import { forgetAfterUpload } from './surfaces.mjs';
 
 const SPRITES = 4600, CHIPS = 460, MARKS = 220, STUCK = 180;
 const PUFF = 0, FIRE = 1, BURST = 2, SPARK = 3, DROP = 4, GLOW = 5, MOTE = 6, STREAK = 7;
-const SCORCH = 0, CRATER = 1, FOAM = 2, RIPPLE = 3, HALO = 4;
+const SCORCH = 0, CRATER = 1, FOAM = 2, RIPPLE = 3, HALO = 4, STAIN = 5;
 // Dust has the colour of the soil it comes from.
 const SOIL = { temperate: 0xa8936d, canyon: 0xc58e5e, alpine: 0xdde5ee, coast: 0xcbb98c, desert: 0xdcc08c, moor: 0x8d8068 };
 const { sin, cos, PI, min, max, random: chance, hypot, exp, floor } = Math;
@@ -122,6 +122,8 @@ const markFragment = /* glsl */`
         } else if (kind < 3.5) {
             float ring = 0.0; for (int i = 0; i < 3; i++) { float r = 0.95 - float(i) * 0.2; ring += smoothstep(0.085, 0.0, abs(d + (n - 0.5) * 0.11 - r)) * (1.0 - float(i) * 0.28); }
             a = ring * smoothstep(0.34, 0.66, mistNoise(vUvs * 9.0 + seed) * 0.6 + n * 0.4) * pow(1.0 - age, 1.6) * 0.42; colour = vec3(0.8, 0.88, 0.88);
+        } else if (kind > 4.5) {
+            a = smoothstep(0.75, 0.35, d + (n - 0.5) * 0.8 + (rays - 0.5) * 0.5) * (1.0 - smoothstep(0.5, 1.0, age)) * 0.7; colour = mix(vec3(0.07, 0.008, 0.006), soil * 0.16, 0.45);
         } else {
             a = (smoothstep(0.12, 0.0, abs(d - 0.86)) + smoothstep(0.86, 0.2, d) * 0.12) * (1.0 - age); colour = vec3(1.1, 0.78, 0.28);
         }
@@ -263,6 +265,41 @@ export class Effects {
     ripple(x, z, size = 20, grow = 60, alpha = 0.6) { this.mark(RIPPLE, x, z, size * 1.4, { life: 2, grow, strength: alpha * 1.3, y: 1.7 }); }
 
     // ------------------------------------------------------------- blows and blasts
+    // The bright arc of a blade
+    swing(x, y, z, heading, reach = 24) {
+        for (let i = 0; i < 9; i++) { const a = heading - 1 + i * 0.25; this.sprite(STREAK, x + sin(a) * reach, y + 8 - i * 1.6, z + cos(a) * reach, { life: 0.07 + i * 0.016, size: 4.4, colour: 0xfff6e2, alpha: 0.75, trail: 1, vx: cos(a) * 11, vy: -2, vz: -sin(a) * 11, drag: 0, fadeIn: 0.01 }); }
+    }
+    // Someone is hit: steel rings, dust jumps. Engines and ships lose splinters instead.
+    struck(x, y, z, machine = false) {
+        this.sparks(x, y, z, { count: 9, speed: 130, flash: 13 });
+        if (machine) { this.debris(x, y, z, { count: 6, speed: 85, size: 3, stretch: 2.8, colour: 0x8a6440 }); this.strikePuff(x, y, z, 0xb9a98c, 11); return; }
+        this.drops(x, y, z, { count: 7, speed: 52, up: 64, colour: 0x7a1712, size: 1.6, alpha: 0.85 });
+        this.dust(x, z, { count: 3, size: 7, spread: 8, alpha: 0.5 });
+    }
+    // Someone falls: the weapon breaks, the body raises dust and leaves a dark patch.
+    felled(x, y, z, heading, size = 1) {
+        this.drops(x, y + 22, z, { count: 14, speed: 62, up: 90, colour: 0x7a1712, size: 1.8, alpha: 0.85 });
+        this.debris(x, y + 22, z, { count: 3, speed: 75, size: 3.2, stretch: 3.4, colour: 0x7a5836, spread: 4 }); this.debris(x, y + 24, z, { count: 3, speed: 80, size: 2.2, colour: 0xb8bec6, spread: 4 });
+        this.billow(x, z, 9 * size, { count: 8, size: 10 * size, speed: 55, alpha: 0.6, life: 1 }); this.mark(STAIN, x - sin(heading) * 20 * size, z - cos(heading) * 20 * size, 70 * size, { life: 22 });
+    }
+    // A load handed over: pieces of it jump into the store with a glint.
+    deliver(x, y, z, type) {
+        const colour = { wood: 0xb98a55, stone: 0xb4afa4, gold: 0xf5c542, food: 0x9ab04a }[type] || 0xb98a55;
+        this.debris(x, y + 26, z, { count: 9, speed: 52, size: 3.4, stretch: type === 'wood' ? 3 : 1, colour, spread: 6 });
+        for (let i = 0; i < 12; i++) this.sprite(MOTE, x + random(-12, 12), y + random(14, 34), z + random(-12, 12), { vx: random(-10, 10), vy: random(34, 74), vz: random(-10, 10), life: random(0.5, 1), size: random(1.4, 2.6), colour: type === 'gold' ? 0xffd45a : 0xffe6a8, boost: 1.7, drag: 1 });
+        this.mark(HALO, x, z, 26, { life: 0.6, grow: 34, strength: 0.6 });
+    }
+    // Another course of the building goes up.
+    raise(x, y, z, w, d, high) {
+        this.billow(x, z, hypot(w, d) * 0.3, { count: 14, size: 15, speed: 46, alpha: 0.6, life: 1.2 });
+        for (let i = 0; i < 12; i++) { const side = chance() < 0.5, u = random(-0.45, 0.45), v = chance() < 0.5 ? -0.42 : 0.42; this.debris(x + (side ? u : v) * w, y + high, z + (side ? v : u) * d, { count: 1, speed: 55, size: i % 3 ? 4 : 7, stretch: i % 3 ? 1 : 3, colour: i % 3 ? 0xa9a08e : 0x9a7446 }); }
+    }
+    // While a wreck comes down, every moment breaks more of it loose.
+    crumble(x, y, z, w, d, h, delta, colour, wood) {
+        const size = min(2.2, hypot(w, d) / 420);
+        for (let i = this.often(26 * size, delta); i--;) { const a = random(0, 6.28), px = x + cos(a) * w * 0.46, pz = z + sin(a) * d * 0.46; this.sprite(PUFF, px, y + random(4, 40), pz, { vx: cos(a) * random(60, 170), vy: random(6, 46), vz: sin(a) * random(60, 170), life: random(1.4, 2.6), size: random(26, 44) * size, grow: 80 * size, colour: i % 2 ? 0xb0a48c : 0x8a7d66, alpha: 0.75, erode: 0.62, drag: 1.7, spin: random(-0.3, 0.3), wind: 12 }); }
+        for (let i = this.often(34 * size, delta); i--;) { const timber = chance() < 0.3; this.debris(x + random(-0.4, 0.4) * w, y + random(0.2, 1) * h, z + random(-0.4, 0.4) * d, { count: 1, speed: 80, size: timber ? 13 : 9, stretch: timber ? 2.6 : 1, wood: timber, dusty: !timber, colour: timber ? wood : colour }); }
+    }
     strikePuff(x, y, z, colour, size) { for (let i = 0; i < 3; i++) this.sprite(PUFF, x + random(-3, 3), y, z + random(-3, 3), { vx: random(-18, 18), vy: random(4, 22), vz: random(-18, 18), life: random(0.5, 0.9), size, grow: size * 1.8, colour, alpha: 0.6, drag: 2, erode: 0.66 }); }
 
     boulder(x, z) {
@@ -296,7 +333,7 @@ export class Effects {
     }
 
     collapse(x, y, z, w, d, h, colour, wood) {
-        const size = min(1.5, max(0.45, hypot(w, d) / 320));
+        const size = min(2.2, max(0.45, hypot(w, d) / 320));
         for (let i = 0; i < 46 * size + 10; i++) { const px = x + random(-0.5, 0.5) * w, pz = z + random(-0.5, 0.5) * d; this.sprite(PUFF, px, y + random(0.05, 0.7) * h, pz, { vx: (px - x) * random(0.3, 1.1), vy: random(-10, 40), vz: (pz - z) * random(0.3, 1.1), life: random(1.8, 3.4), size: 54 * size + 14, grow: 110 * size, colour: i % 3 ? 0xa99c84 : 0x7d715c, alpha: 0.78, erode: 0.6, drag: 1.1, spin: random(-0.2, 0.2), wind: 14 }); }
         for (let ring = 0; ring < 2; ring++) this.billow(x, z, max(w, d) * 0.36, { count: 22 * size + 8, size: 44 * size, speed: 190 * size - ring * 70, alpha: 0.72, life: 2.4, colour: new THREE.Color(0xa79a80) });
         for (let i = 0; i < 64 * size + 10; i++) { const timber = i % 3 === 0; this.debris(x + random(-0.45, 0.45) * w, y + random(0.1, 0.95) * h, z + random(-0.45, 0.45) * d, { count: 1, speed: 105, size: timber ? 12 : 8, stretch: timber ? 2.4 : 1, wood: timber, dusty: !timber, colour: timber ? wood : colour }); }
@@ -455,15 +492,14 @@ export class Effects {
     takeOver(system) {
         const high = (x, z) => this.ground(x, z) + 28;
         Object.assign(system, {
-            emitHitSpark: (x, z) => { this.sparks(x + random(-6, 6), high(x, z), z + random(-6, 6), { count: 6 }); if (chance() < 0.5) this.drops(x, high(x, z), z, { count: 3, speed: 34, up: 46, colour: 0x7a1712, size: 1.3, alpha: 0.8 }); },
-            emitBlood: (x, z) => { this.drops(x, high(x, z) - 4, z, { count: 8, speed: 44, up: 62, colour: 0x7a1712, size: 1.6, alpha: 0.85 }); this.dust(x, z, { count: 3, size: 8 }); },
+            emitHitSpark: () => {}, emitBlood: () => {},          // figures.mjs shows blows and deaths, for guests of a match too
             emitDust: (x, z) => this.dust(x, z, { count: 8, size: 15, spread: 20, alpha: 0.5 }),
             emitBuildingRubble: () => {},
             emitGatherSparkle: (x, z, type) => this.debris(x, high(x, z), z, { count: 3, speed: 46, size: 1.9, stretch: 2,
                 colour: { wood: 0xb98a55, stone: 0xa9a498, gold: 0xf0c040, food: 0x86a848 }[type] || 0xb98a55 }),
             emitArrowImpact: (x, z) => this.wet(x, z) ? (this.drops(x, 2, z, { count: 4, speed: 18, up: 60, size: 1.4 }), this.ripple(x, z, 8, 30, 0.6)) : this.dust(x, z, { count: 2, size: 4.5, spread: 3, alpha: 0.5 }),
             emitSiegeImpact: (x, z) => this.boulder(x, z),
-            emitMasonryChips: (x, z) => { const y = high(x, z); this.debris(x, y, z, { count: 6, speed: 85, size: 3.4, dusty: true }); this.strikePuff(x, y, z, 0xc3b79e, 10); },
+            emitMasonryChips: (x, z) => { const y = high(x, z); this.debris(x, y, z, { count: 11, speed: 105, size: 4, dusty: true }); this.sparks(x, y, z, { count: 5, speed: 90, flash: 18 }); this.strikePuff(x, y, z, 0xc3b79e, 15); },
             emitFireburst: (x, z) => this.wet(x, z) ? (this.splash(x, z, 1), this.explosion(x, 4, z, 0.6, { scorch: false, dirt: 0 })) : this.fireburst(x, z),
             emitNavalImpact: (x, z) => this.wet(x, z) ? (this.splash(x, z, 1.8), this.explosion(x, 4, z, 0.55, { scorch: false, dirt: 0 })) : this.explosion(x, this.ground(x, z), z, 1.15),
             emitUnitTrainEffect: (x, z) => { this.dust(x, z, { count: 7, size: 11, spread: 16, alpha: 0.4 }); this.mark(HALO, x, z, 34, { life: 0.8, grow: 40, strength: 0.7 }); }

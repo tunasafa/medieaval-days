@@ -70,8 +70,8 @@ function fleet(ships) {
 
 function district() {
     clearField();
-    for (const [type, dx, dy] of [['town-center', 0, -160], ['university', 620, -330], ['barracks', 640, 40], ['archeryRange', -660, 60], ['stable', -640, -330],
-        ['house', -300, -640], ['house', 0, -660], ['house', 300, -640], ['craftery', 330, 370], ['blacksmith', -330, 370]]) buildingAt(type, 'player', home.x + dx, home.y + dy);
+    for (const [type, dx, dy] of [['town-center', 0, -160], ['university', 780, -330], ['barracks', 780, 40], ['archeryRange', -800, 60], ['stable', -780, -330],
+        ['house', -300, -740], ['house', 0, -760], ['house', 300, -740], ['craftery', 420, 450], ['blacksmith', -420, 450]]) buildingAt(type, 'player', home.x + dx, home.y + dy);
     const gates = { '-2': 'smallGate', 0: 'largeGate' };
     for (let i = -5; i <= 5; i++) {
         const footprint = wallBox(home.x + i * WALL_SPACING, home.y + 640, WALL_SPACING, WALL_DEPTH, 1, 0);

@@ -14,6 +14,8 @@ The 3D battlefield draws everything from code: land, water, plants, buildings, p
 | Night Court | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, fountains, bare trees |
 | Warlike Clan | Log longhouses, thatch and turf, crossed beast-head gables | Stake palisades, totems, standing stones, bear pens |
 
+The town center is a palace, the largest building on the field: a royal chateau, a domed court with a long portal, a five-roofed pagoda hall on stone terraces, a cathedral with cloisters, and a chief's hall under stacked beast-head roofs. All five share one ground plan (`BUILDING_GROUND_PLANS` in `js/utilities.js`), so a change to the layout must be made in both places.
+
 Each building shows its trade: bays and a drill yard for the barracks, butts and a shooting lane for the archery range, stalls and a paddock for the stable, a half-built engine and a crane for the craftery, a forge and chimney for the blacksmith, gardens and instruments for the university, and a slipway for the navy.
 
 ## Armies and fleets
@@ -49,7 +51,8 @@ Heights are real. Steep ground blocks walking, building and walls, and every tow
 | --- | --- |
 | `js/terrain.js` | Map recipes, heights, cliffs, water and roads for the simulation |
 | `js/render/terrain.mjs` | Ground, water, ground cover, sun and sky for each climate |
-| `js/render/architecture.mjs`, `props.mjs` | The five building styles, walls, gates, bridges, scaffolds and rubble |
+| `js/render/palaces.mjs` | The five town centers |
+| `js/render/architecture.mjs`, `props.mjs` | The other buildings in five styles, walls, gates, bridges, scaffolds and rubble |
 | `js/render/figures.mjs`, `bodies.mjs`, `rig.mjs` | Costumes, animals and engines, body parts, and bone animation |
 | `js/render/effects.mjs` | Projectiles, smoke, fire, dust, splashes, debris and collapses |
 | `js/render/surfaces.mjs`, `shading.mjs` | Material textures, lighting, fog of war and team colours |
@@ -58,6 +61,8 @@ Heights are real. Steep ground blocks walking, building and walls, and every tow
 New modules must also be listed in the import map in `index.html`.
 
 ## Performance
+
+Effects belong to actions: blows, deaths, work, deliveries, construction and collapse. Besides weather, clouds, water and torches, nothing moves for decoration. Chimneys and hearths burn only while their building is training or researching.
 
 Objects of one kind share one draw call, and figures are animated on the graphics card. Resolution adapts when frames run long. Six hundred soldiers use the same number of draw calls as sixty.
 

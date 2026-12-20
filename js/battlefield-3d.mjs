@@ -406,12 +406,14 @@ function drawBuilding(building, now, delta) {
     const people = getCivilizationId(building.player), tone = teamTone(building), wall = building.wallFootprint;
     const y = building.type === 'navy' ? dockLevel(building) : Terrain.elevation(x, z), done = building.underConstruction ? getConstructionProgressPct(building) / 100 : 1;
     const wear = done < 1 ? 0 : Math.max(0, 1 - building.health / (building.maxHealth || building.health));
+    const before = standing.get(building.id), shaken = wear > (before?.wear ?? wear) + 1e-4 ? now : before?.shaken ?? -1e9;
+    const jolt = Math.max(0, 1 - (now - shaken) / 260) * 1.5, sway = Math.sin(now * 0.085) * jolt;
     let height;
     if (wall) {
         const opening = getWallOpening(building), angle = -Math.atan2(wall.uy, wall.ux), half = wall.length / 2;
         const rise = (Terrain.elevation(wall.cx + wall.ux * half, wall.cy + wall.uy * half) - Terrain.elevation(wall.cx - wall.ux * half, wall.cy - wall.uy * half)) / wall.length;
         const key = `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${opening}`;
-        const place = setPlace(x, y - 2, z, angle).clone().multiply(shear.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        const place = setPlace(x + sway, y - 2, z, angle).clone().multiply(shear.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
         const batch = batchFor((done < 1 ? 'site:' : '') + key, () => wallModel(wall.length, wall.depth, opening, people), done < 1 ? siteMaterial : solidMaterial, 32);
         height = batch.geometry.boundingBox.max.y;
         put(batch, place, tone, wear, height * (0.12 + done * 0.9));
@@ -427,10 +429,10 @@ function drawBuilding(building, now, delta) {
         const key = `building:${people}:${building.type}:${building.width}:${building.height}`;
         const batch = batchFor((done < 1 ? 'site:' : '') + key, () => buildingModel(building, people), done < 1 ? siteMaterial : solidMaterial, 16);
         height = batch.geometry.boundingBox.max.y;
-        put(batch, setPlace(x, y, z), tone, wear, height * (0.05 + done * 0.97));
+        put(batch, setPlace(x + sway, y, z + sway * 0.6), tone, wear, height * (0.05 + done * 0.97));
         if (done === 1) drawGuests(building, people, x, y, z, tone, wear, now);
         if (done < 1) {
-            const tall = Math.min(height, building.type === 'town-center' ? 170 : 96);
+            const tall = Math.min(height, building.type === 'town-center' ? 260 : 96);
             put(batchFor(`scaffold:${building.width}:${building.height}:${Math.round(tall)}`, () => scaffoldModel(building.width, building.height, tall), siteMaterial, 8), setPlace(x, y, z), tone, 0, 30 + tall * Math.min(1, done * 1.35));
         }
         if (!settledWear.has(building.id)) {
@@ -439,19 +441,22 @@ function drawBuilding(building, now, delta) {
             landscape.wear(building);
         }
     }
-    const visible = FogOfWar.isVisible(x, z), research = getActiveResearchForBuilding(building), before = standing.get(building.id);
+    const visible = FogOfWar.isVisible(x, z), research = getActiveResearchForBuilding(building);
     if (visible && before?.visible && !wall) {
+        if (done < 1 && Math.floor(done * 8) > Math.floor(before.done * 8)) effects.raise(x, y, z, building.width, building.height, height * done * 0.8);
         if (before.done < 1 && done === 1) effects.finish(x, y, z, building.width, building.height);
         if (before.studied > 88 && !research) effects.triumph(x, y, z, Math.min(building.width, building.height), height);
     }
-    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible, done, wear, studied: research ? getResearchProgressPct(research) : 0 });
+    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible, done, wear, shaken, studied: research ? getResearchProgressPct(research) : 0 });
     if (visible) {
         const busy = research || building.trainingQueue?.length;
+        // Torches always burn, chimneys and hearths only while the building works.
         for (const [i, [vx, vy, vz, kind, rate]] of (done === 1 && !wall ? buildingVents(building, people) : []).entries()) {
-            if (kind !== 'smoke') effects.blaze(x + vx, y + vy - 3, z + vz, kind === 'torch' ? 5 : 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
-            else for (let n = effects.often(rate * (busy ? 1.6 : 0.8), delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });
+            if (kind !== 'torch' && !busy) continue;
+            if (kind !== 'smoke') effects.blaze(x + vx, y + vy + (kind === 'torch' ? 2 : -3), z + vz, 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
+            else for (let n = effects.often(rate * 1.6, delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });
         }
-        if (done < 1 && getConstructionWorkers(building).length) for (let n = effects.often(2.4, delta); n--;) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 12 });
+        if (done < 1 && getConstructionWorkers(building).length) for (let n = effects.often(3.5, delta); n--;) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 14 });
         if (wear > 0.16) drawDamage(building, x, y, z, height, wear, wall, people, delta);
     }
     if (building.isSelected && !wall) ring(x, z, building.width * 1.04, building.height * 1.04, 0xe9f5b4, 1);
@@ -470,9 +475,10 @@ function settleLosses(now) {
         const fell = client ? !findBuildingById(id) && FogOfWar.isVisible(x, z) : !(building.health > 0);
         if (!fell || !record.visible) continue;
         effects.collapse(x, y, z, wall ? wall.length * 0.7 : building.width * 0.8, wall ? 40 : building.height * 0.8, height * 0.7, 0x9c9282, 0x6d4b30);
-        remains.push({ building, people, x, y, z, height, at: now, tone: teamTone(building).clone(), spin: Math.random() - 0.5 });
-        gameState.camera.shakeTime = wall ? 180 : 420;
-        gameState.camera.shakeIntensity = wall ? 3 : 7;
+        remains.push({ building, people, x, y, z, height, at: now, fall: building.type === 'town-center' ? 2.8 : 1.5, tone: teamTone(building).clone(), spin: Math.random() - 0.5 });
+        const palace = building.type === 'town-center';
+        gameState.camera.shakeTime = wall ? 180 : palace ? 1500 : 420;
+        gameState.camera.shakeIntensity = wall ? 3 : palace ? 11 : 7;
     }
     for (const [id, performer] of performers) {
         if (performer.seen === now) continue;
@@ -492,8 +498,10 @@ function drawRemains(now, delta) {
         if (!onScreen(r.x, r.z, 200)) continue;
         const key = wall ? `wall:${r.people}:${r.building.type}:${Math.round(wall.length)}:${wall.depth}:${getWallOpening(r.building)}` : `building:${r.people}:${r.building.type}:${r.building.width}:${r.building.height}`;
         const angle = wall ? -Math.atan2(wall.uy, wall.ux) : 0;
-        if (age < 1.5 && batches.has(key)) {
-            const t = age / 1.5, drop = t * t;
+        if (age < r.fall) effects.crumble(r.x, r.y, r.z, wall ? wall.length * 0.8 : r.building.width * 0.85, wall ? 40 : r.building.height * 0.8, r.height * (1 - (age / r.fall) ** 2), delta, 0x9c9282, 0x6d4b30);
+        else if (!r.down) { r.down = true; if (!wall) effects.billow(r.x, r.z, r.building.width * 0.34, { count: 26, size: 20 + r.building.width * 0.03, speed: 150, alpha: 0.7, life: 2 }); }
+        if (age < r.fall && batches.has(key)) {
+            const t = age / r.fall, drop = t * t;
             dummy.position.set(r.x + Math.sin(age * 60) * (1 - t) * 2.4, r.y - drop * r.height * 0.96, r.z);
             dummy.rotation.set(drop * 0.13 * r.spin, angle, drop * 0.2 * r.spin);
             dummy.scale.setScalar(1);
@@ -502,7 +510,7 @@ function drawRemains(now, delta) {
         }
         const w = wall ? wall.length : r.building.width * 0.72, d = wall ? wall.depth * 1.7 : r.building.height * 0.66, fade = Math.min(1, age / 1.2) - Math.max(0, (age - 24) / 6);
         put(batchFor(`rubble:${r.people}:${Math.round(w)}:${Math.round(d)}`, () => rubbleModel(w, d, r.people), solidMaterial, 8), setPlace(r.x, r.y - (1 - fade) * 22, r.z, angle), r.tone, 0.7);
-        if (age > 1 && age < 13) for (let k = 0; k < (wall ? 1 : 4); k++) { const a = k * 2.4 + r.spin * 9, burn = Math.min(1, (age - 1) * 2, (13 - age) / 5) * (1 - k * 0.14); effects.blaze(r.x + Math.cos(a) * w * 0.26, r.y + 9, r.z + Math.sin(a) * d * 0.26, (wall ? 12 : 22) * burn, r.building.id + k * 3.1, delta, { glow: 0.8 }); }
+        if (age > 1 && age < 13) for (let k = 0; k < (wall ? 1 : r.fall > 2 ? 8 : 4); k++) { const a = k * 2.4 + r.spin * 9, burn = Math.min(1, (age - 1) * 2, (13 - age) / 5) * (1 - k * 0.14); effects.blaze(r.x + Math.cos(a) * w * 0.26, r.y + 9, r.z + Math.sin(a) * d * 0.26, (wall ? 12 : 22) * burn, r.building.id + k * 3.1, delta, { glow: 0.8 }); }
         else if (age < 22) for (let n = effects.often(1.4, delta); n--;) effects.smoke(r.x + (Math.random() - 0.5) * w * 0.6, r.y + 12, r.z + (Math.random() - 0.5) * d * 0.6, { size: 17, dark: 0.16, life: 4.5, alpha: 0.32 });
     }
 }
@@ -524,11 +532,11 @@ function drawUnits(now, delta) {
         const batch = batchFor(`figure:${people}:${unit.type}${distant ? ':far' : ''}`, () => distant ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
         const { x, y, z, heading } = performer;
         dummy.position.set(x, y - (dead ? Math.max(0, dead - 7) * 4 : 0), z);
-        dummy.rotation.set(performer.tiltX, heading, performer.tiltZ, 'YXZ');
+        dummy.rotation.set(performer.tiltX - performer.jolt * 0.2, heading, performer.tiltZ, 'YXZ');
         dummy.scale.setScalar(figure.scale || 1);
         dummy.updateMatrix();
         dummy.rotation.order = 'XYZ';
-        put(batch, dummy.matrix, teamTone(unit), 0, performer.row, performer.before, performer.blend, 0);
+        put(batch, dummy.matrix, teamTone(unit), dead ? 0 : performer.jolt ** 2 * 0.2, performer.row, performer.before, performer.blend, 0);
         return figure.height * (figure.scale || 1);
     };
     for (const unit of getAllUnits()) {

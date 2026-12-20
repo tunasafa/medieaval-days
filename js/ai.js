@@ -183,9 +183,9 @@ function settleVillage(town) {
     if (typeof Terrain === 'undefined' || !Terrain.active()) return;
     const centre = getCombatCenter(town);
     const inward = Math.atan2(GAME_CONFIG.world.height / 2 - centre.y, GAME_CONFIG.world.width / 2 - centre.x);
-    const plots = [['barracks', 0.75, 620], ['stable', -0.75, 640], ['archeryRange', 1.5, 600], ['blacksmith', -1.5, 590],
-        ['craftery', 0.2, 760], ['university', -2.3, 600], ['house', 2.2, 560], ['house', 2.65, 600], ['house', -1.12, 820], ['house', 1.12, 820],
-        ['defenseTower', -0.28, 690]];
+    const plots = [['barracks', 0.75, 850], ['stable', -0.75, 870], ['archeryRange', 1.5, 830], ['blacksmith', -1.5, 820],
+        ['craftery', 0.2, 990], ['university', -2.3, 840], ['house', 2.2, 780], ['house', 2.65, 820], ['house', -1.12, 1040], ['house', 1.12, 1040],
+        ['defenseTower', -0.28, 920]];
     for (const [type, turn, reach] of plots) {
         for (let attempt = 0; attempt < 14; attempt++) {
             const angle = inward + turn + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.11;

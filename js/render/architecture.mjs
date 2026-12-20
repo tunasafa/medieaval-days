@@ -1,4 +1,5 @@
 import { crag } from './nature.mjs';
+import { kingdomPalace, emiratePalace, ironPalace, nightPalace, clanPalace } from './palaces.mjs';
 import { Form } from './shapes.mjs';
 import { door, crate, barrel, hay, logPile, rail, yard, paving, banner, pennant, torch, dummy, rack, targetButt, anvil, forge, trough, well, cart, wheel, laundry,
     garden, tree, crane, stall, tent, beast, campfire, boatHull, jetty } from './props.mjs';
@@ -102,30 +103,7 @@ const k = {
 
 const kingdom = {
     palette: KINGDOM,
-    townCenter(f) {
-        paving(f, 0, 20, 440, 250, 0xa79c86, 'cobble');
-        // The keep: a great hall between two stair towers, chapel window on the yard side.
-        k.wall(f, 0, -134, 380, 170, 120);
-        f.use(KINGDOM.stone, 'masonry').battlement(0, 120, -134, 388, 178, { size: 15, h: 15, gap: 13, thick: 8 });
-        k.wall(f, 0, -142, 250, 130, 60, 120);
-        k.roof(f, 0, 180, -142, 250, 130, 88, { dormers: 4, gable: KINGDOM.stone });
-        f.faces(0, -134, 380, 170, (length, side) => { for (let i = 0; i < (side % 2 ? 3 : 8); i++) { const u = (i + 0.5 - (side % 2 ? 1.5 : 4)) * length / (side % 2 ? 3 : 8); if (side || Math.abs(u) > 60) arch(f, u, 52, 0.5, 15, 40, KINGDOM.trim, GLOW); } });
-        // Gatehouse porch
-        k.wall(f, 0, -34, 108, 42, 112);
-        k.roof(f, 0, 112, -42, 72, 60, 48, { turn: true, gable: KINGDOM.stone });
-        door(f, 0, -12, 46, 66, KINGDOM, { arch: 0.4, frame: 7 });
-        f.at(0, 92, -11, () => { f.use(KINGDOM.trim, 'ashlar').at(0, 0, 0, () => f.cyl(0, 0, 0, 17, 3, { seg: 18 }), { rx: Math.PI / 2 }); f.ringOf(8, 0, () => {}); f.use(0x7fb2e0, 'glass', { glow: 0.7 }).at(0, 0, 1.4, () => f.cyl(0, 0, 0, 13, 3, { seg: 16 }), { rx: Math.PI / 2 }); });
-        for (const s of [-1, 1]) { k.tower(f, s * 226, -195, 50, 196); k.tower(f, s * 215, 150, 54, 138, { roof: false }); k.tower(f, s * 67, -32, 17, 150, { flag: false }); banner(f, s * 78, 0, 18, KINGDOM, { h: 78, w: 25, ry: s > 0 ? 0 : Math.PI }); }
-        for (const s of [-1, 1]) {
-            k.wall(f, s * 239, -20, 36, 250, 78); f.use(KINGDOM.stone, 'masonry').battlement(s * 239, 78, -20, 40, 250, { size: 12, h: 12, gap: 12, thick: 6 });
-            k.wall(f, s * 133, 146, 74, 32, 66); f.use(KINGDOM.stone, 'masonry').battlement(s * 133, 66, 146, 74, 36, { size: 11, h: 11, gap: 10, thick: 6 });
-            torch(f, s * 88, 0, 168, 40); f.vent(s * 88, 46, 168, 'torch', 3);
-            f.use(KINGDOM.timber, 'planks').box(s * 210, 40, -20, 20, 4, 210);
-        }
-        well(f, -128, 62, KINGDOM); stall(f, 128, 12, KINGDOM, 58, -0.3); stall(f, 150, 76, KINGDOM, 50, -1.2); cart(f, -150, -6, KINGDOM, 0.5);
-        tree(f, 166, 34, 'round', 0.9); crate(f, 92, 3, 46, 15); barrel(f, 110, 52); barrel(f, 76, 56); hay(f, -186, 78, 14);
-        stack(f, 84, -160, 190, 78, KINGDOM.stone); stack(f, -84, -160, 190, 78, KINGDOM.stone);
-    },
+    townCenter: f => kingdomPalace(f, kit),
     house(f) {
         f.at(-5, 0, -2, () => {
             k.wall(f, 0, 0, 104, 80, 33);
@@ -249,8 +227,8 @@ const e = {
     },
     dome(f, x, y, z, r, { colour = EMIRATE.dome, surface = 'glaze', team = 0.78, drum = 0.45, onion = 1 } = {}) {
         f.use(EMIRATE.trim, 'adobe').cyl(x, y, z, r * 1.04, r * drum, { seg: 18 });
-        f.at(x, y, z, () => f.ringOf(10, r * 1.03, () => f.use(0x3a5560, 'plain').box(0, r * drum * 0.2, 0, 2.6, r * drum * 0.6, r * 0.2)));
-        f.use(colour, surface, { team }).lathe(x, y + r * drum, z, [[r, 0], [r * 1.07 * onion, r * 0.26], [r * 0.98, r * 0.56], [r * 0.7, r * 0.92], [r * 0.34, r * 1.2], [r * 0.1, r * 1.42], [0, r * 1.6]], { seg: 28 }); f.use(EMIRATE.trim, 'adobe').cyl(x, y + r * drum - 1.5, z, r * 1.09, 3, { seg: 24 });
+        if (r > 12) f.at(x, y, z, () => f.ringOf(10, r * 1.03, () => f.use(0x3a5560, 'plain').box(0, r * drum * 0.2, 0, 2.6, r * drum * 0.6, r * 0.2)));
+        f.use(colour, surface, { team }).lathe(x, y + r * drum, z, [[r, 0], [r * 1.07 * onion, r * 0.26], [r * 0.98, r * 0.56], [r * 0.7, r * 0.92], [r * 0.34, r * 1.2], [r * 0.1, r * 1.42], [0, r * 1.6]], { seg: r > 50 ? 28 : r > 18 ? 20 : 12 }); f.use(EMIRATE.trim, 'adobe').cyl(x, y + r * drum - 1.5, z, r * 1.09, 3, { seg: 24 });
         f.use(EMIRATE.gold, 'metal').cyl(x, y + r * (drum + 1.5), z, r * 0.04 + 0.8, r * 0.42 + 4, { seg: 6 }).ball(x, y + r * (drum + 1.66), z, r * 0.07 + 1.4, { seg: 8 }).ball(x, y + r * (drum + 1.92) + 3, z, r * 0.045 + 1, { seg: 7 });
     },
     minaret(f, x, z, r, h, y = 0) {
@@ -275,22 +253,7 @@ const e = {
 
 const emirate = {
     palette: EMIRATE,
-    townCenter(f) {
-        f.use(0xe0c795, 'sandstone').box(0, -5, 30, 440, 8, 280);
-        e.block(f, 0, -134, 420, 196, 78, { windows: 34 });
-        e.block(f, 0, -146, 250, 150, 44, { y: 78, windows: 30 });
-        e.dome(f, 0, 122, -146, 66, { drum: 0.35 });
-        for (const s of [-1, 1]) { e.dome(f, s * 158, 78, -134, 32); e.dome(f, s * 96, 122, -96, 15); e.dome(f, s * 96, 122, -196, 15); e.minaret(f, s * 226, -195, 22, 214); }
-        e.portal(f, 0, -26, 112, 112, 30); e.arcade(f, -134, -16, 130, 54, 4); e.arcade(f, 134, -16, 130, 54, 4);
-        for (const s of [-1, 1]) {
-            e.block(f, s * 239, -6, 36, 280, 48); e.block(f, s * 215, 150, 96, 100, 84, { windows: 32 }); e.dome(f, s * 215, 84, 150, 33);
-            e.block(f, s * 133, 146, 74, 28, 46); banner(f, s * 84, 0, 160, EMIRATE, { h: 74, w: 24, ry: s > 0 ? 0 : Math.PI });
-            tree(f, s * 76, 92, 'palm', 1.35); tree(f, s * 176, 74, 'palm', 1.2); e.awning(f, s * 158, 44, 18, 64, 34);
-            f.use(EMIRATE.trim, 'adobe'); [0xc9502e, 0xe0a83a, 0x3f8f7a].forEach((c, i) => f.use(c, 'cloth').ball(s * 158 - 17 + i * 17, 4, 34, 7, { sy: 0.7, seg: 8 }));
-        }
-        e.pool(f, 0, 62, 62, 116); f.use(EMIRATE.trim, 'sandstone').lathe(0, 6, 62, [[9, 0], [3, 6], [3, 14], [13, 19], [0, 17]], { seg: 10 });
-        beast(f, -120, 72, 'camel', 0.7, 1.1); barrel(f, 112, 70); barrel(f, 124, 62); f.use(0xb56a3c, 'plain').lathe(104, 0, 84, [[5, 0], [9, 9], [4, 18], [6, 21], [0, 20]], { seg: 9 });
-    },
+    townCenter: f => emiratePalace(f, kit),
     house(f) {
         e.block(f, -18, -4, 78, 86, 46); e.block(f, 34, 8, 44, 62, 34); e.block(f, -24, -16, 50, 50, 26, { y: 46 });
         e.dome(f, 34, 34, 2, 17, { colour: 0xeadfc6, team: 0.04, surface: 'adobe' });
@@ -397,23 +360,7 @@ const r = {
 
 const iron = {
     palette: IRON,
-    townCenter(f) {
-        f.use(0x8f8a80, 'ashlar').box(0, -5, 30, 430, 8, 270);
-        // Three-tier fortress on a battered base.
-        f.use(IRON.stone, 'masonry').box(0, -8, -134, 424, 74, 204, { taper: 0.9 });
-        r.pavilion(f, 0, 64, -134, 288, 150, 48, 34, { over: 20, lift: 15, ridge: false }); r.pavilion(f, 0, 128, -134, 206, 106, 42, 30, { over: 26, lift: 16, ridge: false }); r.pavilion(f, 0, 188, -134, 128, 78, 36, 48, { over: 26, lift: 18, team: 0.5 });
-        r.stairs(f, 0, -20, 84, 64); for (let i = 0; i < 6; i++) f.use(0xa7a49c, 'ashlar').box(0, -4, -24 - i * 3, 84, 22 + i * 9, 10);
-        door(f, 0, -60, 50, 44, IRON, { arch: 0.05, y: 64 });
-        for (const s of [-1, 1]) {
-            f.use(IRON.stone, 'masonry').box(s * 226, -8, -195, 106, 76, 104, { taper: 0.82 }); r.pavilion(f, s * 228, 68, -195, 62, 62, 36, 34, { team: 0.45, over: 16 });
-            f.use(IRON.stone, 'masonry').box(s * 215, -8, 150, 112, 64, 116, { taper: 0.84 }); r.pavilion(f, s * 215, 56, 150, 78, 78, 38, 38, { team: 0.45 });
-            f.use(IRON.stone, 'masonry').box(s * 239, -8, -6, 38, 64, 280, { taperZ: 1, taper: 0.8 }).use(IRON.plaster, 'plaster').box(s * 239, 56, -6, 18, 18, 280).use(IRON.roof, 'tile', { team: 0.3 }).gable(s * 239, 74, -6, 20, 11, 284, { turn: true, over: 7, thick: 3 });
-            f.use(IRON.stone, 'masonry').box(s * 133, -8, 146, 76, 52, 34, { taperZ: 0.8, taper: 1 }).use(IRON.plaster, 'plaster').box(s * 133, 44, 146, 76, 16, 16).use(IRON.roof, 'tile', { team: 0.3 }).gable(s * 133, 60, 146, 78, 10, 20, { over: 6, thick: 3 });
-            r.lantern(f, s * 66, 60, 1.5); r.lantern(f, s * 66, 112, 1.5); banner(f, s * 104, 0, 88, IRON, { h: 92, w: 26, ry: s > 0 ? 0 : Math.PI }); tree(f, s * 160, 20, 'plum', 1.3); for (let i = 0; i < 4; i++) r.hung(f, s * (40 + i * 34), 104, -54);
-            f.use(IRON.stone, 'ashlar').box(s * 56, -2, 14, 26, 12, 40).guest('statue:mount', s * 56, 9, 14, { ry: 0, s: 0.92 });
-        }
-        r.archway(f, 0, 152, 150, 88); rack(f, -130, 52, IRON); rack(f, 130, 52, IRON); f.use(0x5c5048, 'metal').lathe(0, 0, 62, [[10, 0], [17, 10], [19, 20], [14, 21], [13, 13]], { seg: 14 }); f.vent(0, 26, 62, 'smoke', 1);
-    },
+    townCenter: f => ironPalace(f, kit),
     house(f) {
         r.plinth(f, -2, -6, 116, 84, 9); r.pavilion(f, -2, 9, -8, 102, 66, 34, 34, { over: 18, lift: 10 }); door(f, -2, 26, 22, 28, IRON, { arch: 0.05, y: 9 }); r.stairs(f, -2, 44, 26, 9); r.hung(f, -24, 34, 34); r.hung(f, 20, 34, 34);
         f.use(IRON.plaster, 'plaster').box(-58, 0, -18, 22, 22, 46); f.use(IRON.roof, 'tile', { team: 0.3 }).gable(-58, 22, -18, 22, 10, 46, { turn: true, over: 5, thick: 3 });
@@ -519,19 +466,7 @@ const n = {
 
 const night = {
     palette: NIGHT,
-    townCenter(f) {
-        f.use(0x585866, 'ashlar').box(0, -5, 30, 440, 8, 280);
-        // Cathedral-palace with flying buttresses and a central spire.
-        n.nave(f, 0, -138, 400, 96, 112, 92, { fly: true, bays: 10, team: 0.22 }); n.nave(f, 0, -92, 92, 156, 128, 98, { turn: true, bays: 4, team: 0.35 });
-        n.spire(f, 0, -138, 58, 226, 150, { flag: true }); for (const s of [-1, 1]) n.spire(f, s * 58, -20, 34, 158, 98);
-        door(f, 0, -12, 40, 72, NIGHT, { arch: 0.5, frame: 8 }); f.use(NIGHT.trim, 'ashlar').at(0, 108, -13, () => f.cyl(0, 0, 0, 23, 4, { seg: 20 }), { rx: Math.PI / 2 }); f.use(NIGHT.glow, 'glass', { glow: 1 }).at(0, 108, -11, () => f.cyl(0, 0, 0, 18.5, 4, { seg: 20 }), { rx: Math.PI / 2 }); for (let i = 0; i < 6; i++) f.use(NIGHT.trim, 'ashlar').at(0, 108, -6, () => f.box(0, -18, 0, 2, 36, 1.4), { rz: i * Math.PI / 6 });
-        for (const s of [-1, 1]) {
-            n.spire(f, s * 226, -195, 60, 152, 112, { flag: true }); n.spire(f, s * 215, 150, 66, 96, 92, { flag: true });
-            f.use(NIGHT.stone, 'ashlar').box(s * 239, -8, -6, 28, 72, 280); for (let i = 0; i < 6; i++) n.pinnacle(f, s * 239, 64, -120 + i * 46, 0.9); for (let i = 0; i < 5; i++) f.at(s * 225, 0, -97 + i * 46, () => arch(f, 0, 12, 0, 18, 40, NIGHT.trim, 0x2a2834, { glow: 0, point: 0.45 }), { ry: -s * Math.PI / 2 });
-            f.use(NIGHT.stone, 'ashlar').box(s * 133, -8, 146, 74, 54, 26); for (let i = 0; i < 3; i++) n.pinnacle(f, s * (106 + i * 27), 46, 146, 0.8); n.statue(f, s * 66, 62, 1.25); n.lamp(f, s * 92, 120, 52); n.lamp(f, s * 120, 18, 52); tree(f, s * 168, 64, 'dead', 1.35); banner(f, s * 96, 0, 170, NIGHT, { h: 88, w: 24, ry: s > 0 ? 0 : Math.PI });
-        }
-        f.use(NIGHT.trim, 'ashlar').lathe(0, 0, 76, [[34, -3], [34, 11], [29, 11], [29, 4]], { seg: 16 }).use(0x3b3560, 'metal', { glow: 0.12 }).cyl(0, 3, 76, 29, 4, { seg: 16 }).use(NIGHT.trim, 'ashlar').lathe(0, 4, 76, [[6, 0], [4, 12], [13, 17], [0, 16]], { seg: 10 }); n.grave(f, 142, 86, 0.1); n.grave(f, 160, 94, -0.12); n.grave(f, 180, 82, 0.06);
-    },
+    townCenter: f => nightPalace(f, kit),
     house(f) {
         n.nave(f, -14, -8, 62, 84, 52, 60, { turn: true, bays: 2, front: true }); n.spire(f, 36, 2, 36, 70, 58); f.use(NIGHT.stone, 'ashlar').box(22, -6, -24, 44, 50, 44); f.use(NIGHT.roof, 'slate', { team: 0.25 }).hip(22, 44, -24, 44, 36, 44, { over: 5 });
         door(f, -14, 35, 18, 34, NIGHT, { arch: 0.5 }); n.lamp(f, -52, 50, 34); tree(f, 64, 52, 'dead', 0.8); for (const [x, z, t] of [[26, 60, 0.1], [42, 64, -0.1], [34, 48, 0.05]]) n.grave(f, x, z, t); stack(f, 24, -44, 44, 58, NIGHT.stone, 'ashlar', 10); garden(f, -60, 20, 24, 44, [0x5a3a6a, 0x3f5233]); yard(f, -84, -8, 84, 74, NIGHT, { gap: 40, at: 0.42 });
@@ -633,19 +568,7 @@ const c = {
 
 const clan = {
     palette: CLAN,
-    townCenter(f) {
-        f.use(0x8a7350, 'dirt').box(0, -5, 30, 450, 7.4, 290);
-        // High hall on an earthwork, ringed by a palisade.
-        f.use(CLAN.turf, 'turf').box(0, -8, -134, 436, 30, 214, { taper: 0.9 }); c.longhouse(f, 0, -134, 350, 130, 56, 104, { y: 20 }); c.longhouse(f, 0, -78, 100, 106, 60, 84, { turn: true, y: 20, smoke: false });
-        for (let i = 0; i < 4; i++) f.use(0x9a8f7c, 'rock').box(0, -4, 6 - i * 7, 66 - i * 3, 9 + i * 5, 10); door(f, 0, -23, 38, 54, CLAN, { arch: 0.2, frame: 6, y: 20 }); c.skull(f, 0, 98, -17, 2.1);
-        for (const s of [-1, 1]) {
-            c.palisade(f, s * 226, -195, 44, 70); c.watch(f, s * 226, -195, 54, 128); c.watch(f, s * 215, 150, 66, 104); f.use(CLAN.stone, 'rubble').box(s * 215, -8, 150, 104, 24, 108, { taper: 0.9 });
-            for (let i = 0; i < 31; i++) { f.use(CLAN.timber, 'logs', { jitter: 0.15 }); const t = 64 + i * 7 % 11; f.cyl(s * 239, -8, -144 + i * 9.1, 5.6, t + 8, { seg: 7, cap: false }).cone(s * 239, t, -144 + i * 9.1, 5.6, 14, { seg: 7 }); } f.use(0x53391f, 'logs').box(s * 231, 40, -6, 6, 6, 280);
-            for (let i = 0; i < 8; i++) { f.use(CLAN.timber, 'logs', { jitter: 0.15 }); const t = 54 + i * 5 % 9; f.cyl(s * (100 + i * 10), -8, 146, 5.6, t + 8, { seg: 7, cap: false }).cone(s * (100 + i * 10), t, 146, 5.6, 13, { seg: 7 }); }
-            c.totem(f, s * 78, 30, 96); banner(f, s * 92, 0, 162, CLAN, { h: 82, w: 26, ry: s > 0 ? 0 : Math.PI }); torch(f, s * 50, 0, 18, 40); f.vent(s * 50, 46, 18, 'torch', 3); c.hides(f, s * 160, 66, s * 0.6);
-        }
-        campfire(f, 0, 88, 27, true); f.vent(0, 10, 88, 'fire', 9); f.vent(0, 40, 88, 'smoke', 3); for (let i = 0; i < 6; i++) f.at(0, 0, 88, () => f.use(0x7d5a38, 'logs').beam([52, 5, -14], [52, 5, 14], 5, 5, 7), { ry: i * 1.047 }); tent(f, -150, 12, CLAN, 1.2, 0.4); tent(f, 160, 8, CLAN, 1.2, -0.4); logPile(f, 130, 84, 46, 0.4); barrel(f, -112, 96); barrel(f, -126, 88);
-    },
+    townCenter: f => clanPalace(f, kit),
     house(f) {
         c.longhouse(f, -8, -10, 100, 68, 28, 60, { roof: CLAN.turf, surface: 'turf', team: 0.1, heads: true, shields: false }); door(f, -8, 25, 19, 25, CLAN, { arch: 0.15 });
         campfire(f, -46, 56, 10, true); f.vent(-46, 8, 56, 'fire', 4); c.hides(f, 44, 54, -0.3); logPile(f, 66, 14, 30, Math.PI / 2, 3); c.skull(f, -8, 56, 29, 0.8); beast(f, 14, 60, 'sheep', 0.6); beast(f, 66, 58, 'sheep', 2.6, 0.9); barrel(f, -70, 24);
@@ -711,6 +634,7 @@ const clan = {
     gate(f, opening) { for (let x = -opening / 2 + 6; x < opening / 2; x += 10.6) f.use(CLAN.timber, 'logs', { jitter: 0.16 }).cyl(x, 0, 0, 5.2, GATE_CLEARANCE - 12, { seg: 7, cap: false }).cone(x, GATE_CLEARANCE - 12, 0, 5.2, 10, { seg: 7 }); f.use(0x53391f, 'logs').box(0, 18, 5, opening - 4, 7, 5).box(0, 58, 5, opening - 4, 7, 5).box(0, 18, -5, opening - 4, 7, 5); f.use(0xffffff, 'planks', { team: 1 }).at(0, 40, 6, () => f.cyl(0, 0, 0, 14, 4, { seg: 14 }), { rx: Math.PI / 2 }); }
 };
 
+const kit = { k, e, r, n, c, KINGDOM, EMIRATE, IRON, NIGHT, CLAN, arch, lattice, stack, GLOW };
 export const peoples = { kingdom, emirate, 'iron-host': iron, 'night-court': night, 'warlike-clan': clan };
 
 // ------------------------------------------------------------------- exports
@@ -728,7 +652,7 @@ function build(key, draw, options) {
 }
 
 const typeOf = type => type === 'town-center' ? 'townCenter' : type;
-const SIZES = { townCenter: [740, 640], house: [180, 156], barracks: [288, 244], archeryRange: [320, 262], stable: [330, 270], craftery: [284, 234], blacksmith: [268, 230], university: [322, 280], navy: [300, 250], defenseTower: [110, 110] };
+const SIZES = { townCenter: [1100, 900], house: [180, 156], barracks: [288, 244], archeryRange: [320, 262], stable: [330, 270], craftery: [284, 234], blacksmith: [268, 230], university: [322, 280], navy: [300, 250], defenseTower: [110, 110] };
 
 export function buildingModel(building, people) {
     const type = typeOf(building.type), [w, h] = SIZES[type] || [building.width, building.height];
@@ -788,7 +712,7 @@ export function scaffoldModel(w, d, h) {
 export function rubbleModel(w, d, people) {
     const p = peoples[people].palette, wooden = people === 'warlike-clan', wall = { kingdom: 'masonry', emirate: 'sandstone', 'iron-host': 'masonry', 'night-court': 'ashlar', 'warlike-clan': 'logs' }[people], block = wooden ? p.timber : p.stone;
     return build(`rubble:${people}:${Math.round(w)}:${Math.round(d)}`, f => {
-        const size = Math.min(1.5, Math.max(0.6, Math.hypot(w, d) / 300)), any = (a, b) => a + f.random() * (b - a), spot = r => { const a = f.random() * 6.28, t = Math.sqrt(f.random()) * r; return [Math.cos(a) * t * w, Math.sin(a) * t * d]; };
+        const size = Math.min(2.2, Math.max(0.6, Math.hypot(w, d) / 300)), any = (a, b) => a + f.random() * (b - a), spot = r => { const a = f.random() * 6.28, t = Math.sqrt(f.random()) * r; return [Math.cos(a) * t * w, Math.sin(a) * t * d]; };
         // Heaps of broken stone and plaster that run into one another and run out into the ground
         const heap = (x, z, rx, rz, h) => { const seed = f.random() * 9, at = (i, j) => { const a = i % 20 / 20 * 6.2832, t = j / 6, rough = 1 + 0.2 * Math.sin(a * 3 + seed) + 0.12 * Math.sin(a * 7 + seed * 3); return [x + Math.cos(a) * rx * t * rough, h * (1 - t * t) ** 1.4 * (1 + 0.22 * Math.sin(a * 5 + j * 2 + seed)) - 3 * t - 0.6, z + Math.sin(a) * rz * t * rough]; }; for (let j = 0; j < 6; j++) for (let i = 0; i < 20; i++) { if (j) f.tri(at(i, j), at(i + 1, j), at(i + 1, j + 1)); f.tri(at(i, j), at(i + 1, j + 1), at(i, j + 1)); } };
         for (let i = 0; i < 9; i++) { const [x, z] = i ? spot(0.36) : [0, 0], r = any(0.16, 0.3) * (i ? 1 : 1.3); f.use(i % 3 ? 0x6a6055 : 0x57493c, 'gravel'); heap(x, z, w * r * 1.15, d * r * 1.25, any(13, 26) * size); }

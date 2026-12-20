@@ -242,8 +242,8 @@ const GAME_CONFIG = {
             health: 2400,
             maxHealth: 2400,
             buildTime: 120,
-            width: 740,
-            height: 640
+            width: 1100,
+            height: 900
         },
         house: {
             cost: { wood: 25 },

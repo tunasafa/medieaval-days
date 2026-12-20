@@ -9,12 +9,15 @@ const EDGE_CLEARANCE = 20;
 // Normalized ground plans shared by the 3D models and the simulation.
 // Each part contains its type, left, top, width and depth within the building plot.
 const BUILDING_GROUND_PLANS = {
+    // A palace: the court lies between the gardens, with a centrepiece to walk around.
     'town-center': [
-        ['keep', 0.21, 0.13, 0.58, 0.32], ['tower', 0.12, 0.11, 0.15, 0.17],
-        ['tower', 0.73, 0.11, 0.15, 0.17], ['wall', 0.15, 0.27, 0.055, 0.44],
-        ['wall', 0.795, 0.27, 0.055, 0.44], ['tower', 0.13, 0.64, 0.16, 0.19],
-        ['tower', 0.71, 0.64, 0.16, 0.19], ['wall', 0.27, 0.70, 0.10, 0.055],
-        ['wall', 0.63, 0.70, 0.10, 0.055]
+        ['keep', 0.2291, 0.0467, 0.5418, 0.34], ['stairs', 0.4055, 0.3867, 0.1891, 0.0644],
+        ['tower', 0.0836, 0.0333, 0.1273, 0.1556], ['wing', 0.0891, 0.1889, 0.1064, 0.5167],
+        ['tower', 0.0864, 0.7056, 0.1227, 0.1456], ['wall', 0.2091, 0.7578, 0.1964, 0.04],
+        ['garden', 0.1955, 0.3867, 0.2045, 0.3711], ['tower', 0.7891, 0.0333, 0.1273, 0.1556],
+        ['wing', 0.8045, 0.1889, 0.1064, 0.5167], ['tower', 0.7909, 0.7056, 0.1227, 0.1456],
+        ['wall', 0.5945, 0.7578, 0.1964, 0.04], ['garden', 0.6, 0.3867, 0.2045, 0.3711],
+        ['fountain', 0.4582, 0.5544, 0.0836, 0.1022]
     ],
     house: [['hall', 0.17, 0.18, 0.67, 0.61]],
     barracks: [['keep', 0.13, 0.17, 0.74, 0.53], ['tower', 0.71, 0.11, 0.17, 0.24]],

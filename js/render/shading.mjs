@@ -265,8 +265,8 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 } else { ${occlusionFragment} }` : occlusionFragment)
             .replace('#include <emissivemap_fragment>', `
                 float glow = vMake.y / 255.0;
-                totalEmissiveRadiance += diffuseColor.rgb * glow * (2.6 + 0.7 * sin(time * 7.0 + vPlace.x * 0.3) * sin(time * 4.3 + vPlace.z * 0.21));
-                ${clips || plant ? '' : 'totalEmissiveRadiance += vec3(1.1, 0.2, 0.02) * embers;'}`)
+                totalEmissiveRadiance += diffuseColor.rgb * glow * 2.6;
+                ${clips || plant ? '' : 'totalEmissiveRadiance += vec3(1.1, 0.2, 0.02) * embers;'}${clips ? 'totalEmissiveRadiance += vec3(1.0, 0.42, 0.26) * vTint.a;      // the blink of a blow' : ''}`)
             .replace('#include <opaque_fragment>', ghost ? 'outgoingLight = mix(outgoingLight, ghostColour, 0.6); diffuseColor.a = 0.62;\n#include <opaque_fragment>' : `
                 outgoingLight = applyVision(outgoingLight, vPlace);
                 #include <opaque_fragment>`);

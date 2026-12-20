@@ -76,7 +76,7 @@ const Terrain = (() => {
     const radius = GAME_CONFIG.world.radius;
     const plain = 26;
     const steepest = 0.66;          // rise over run a unit can still climb
-    const townReach = 640;          // level ground around every starting town
+    const townReach = 820;          // level ground around every starting town
     const roadHalf = 104;
 
     const clamp01 = value => value < 0 ? 0 : value > 1 ? 1 : value;
@@ -369,7 +369,7 @@ const Terrain = (() => {
         water.detailAmplitude = 16;
         water.detailScale = 260;
         recipe.water(water, width, depth, towns, noise);
-        if (!recipe.sea) for (const town of towns) water.addLandCut({ x: town.x, y: town.y, rx: 900, ry: 820 });
+        if (!recipe.sea) for (const town of towns) water.addLandCut({ x: town.x, y: town.y, rx: 1120, ry: 1040 });
         water.kindAt = (x, y) => {
             let best = Infinity, kind = 'lake';
             for (const body of water.bodies) {
@@ -397,7 +397,7 @@ const Terrain = (() => {
         // Level the starting towns at their own average height.
         const levels = towns.map(town => {
             let sum = 0, count = 0;
-            for (let dy = -480; dy <= 480; dy += 96) for (let dx = -480; dx <= 480; dx += 96) {
+            for (let dy = -576; dy <= 576; dy += 96) for (let dx = -576; dx <= 576; dx += 96) {
                 sum += sample(height, town.x + dx, town.y + dy);
                 count++;
             }

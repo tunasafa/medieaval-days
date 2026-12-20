@@ -186,10 +186,6 @@ function scatterResourcesAcrossWorld(options = {}) {
                 Terrain.decorationPosition(width, height);
             const x = Math.floor(grove ? grove.x : Math.random() * (GAME_CONFIG.world.width - width));
             const y = Math.floor(grove ? grove.y : Math.random() * (GAME_CONFIG.world.height - height));
-            // Reject if outside circular map radius
-            const cx = GAME_CONFIG.world.width / 2;
-            const cy = GAME_CONFIG.world.height / 2;
-            if (Math.hypot(x + width / 2 - cx, y + height / 2 - cy) > GAME_CONFIG.world.radius) continue;
             // Reject if any part overlaps water (supports lakes/rivers)
             if (!isRectOnLand(x, y, width, height)) continue;
             // Reject spots no worker can walk to, and the middle of a road
@@ -267,11 +263,6 @@ function scatterDecorationsAcrossWorld(options = {}) {
         const candidate = options.positionFor?.(w, h);
         const x = Math.floor(candidate?.x ?? Math.random() * Math.max(1, GAME_CONFIG.world.width - w));
         const y = Math.floor(candidate?.y ?? Math.random() * Math.max(1, GAME_CONFIG.world.height - h));
-
-        // Reject if outside circular map radius
-        const cx = GAME_CONFIG.world.width / 2;
-        const cy = GAME_CONFIG.world.height / 2;
-        if (Math.hypot(x + w / 2 - cx, y + h / 2 - cy) > GAME_CONFIG.world.radius) continue;
 
         // Avoid water (reject if any sampled point is in water)
         if (!isRectOnLand(x, y, w, h) || !isOpenGround(x + w / 2, y + h / 2)) continue;

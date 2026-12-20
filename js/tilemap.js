@@ -651,24 +651,18 @@ class Tilemap {
     }
 
     _drawVoid(ctx, camera, view) {
-        const cx = GAME_CONFIG.world.width / 2 - camera.x;
-        const cy = GAME_CONFIG.world.height / 2 - camera.y;
-        const r = GAME_CONFIG.world.radius;
-        const farX = Math.max(Math.abs(cx), Math.abs(view.width - cx));
-        const farY = Math.max(Math.abs(cy), Math.abs(view.height - cy));
-        if (farX * farX + farY * farY < (r - 3) ** 2) return;
+        const { width, height } = GAME_CONFIG.world;
+        if (edgeDistance(camera.x, camera.y) >= 3 && edgeDistance(camera.x + view.width, camera.y + view.height) >= 3) return;
 
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, view.width, view.height);
-        ctx.arc(cx, cy, r, 0, Math.PI * 2, true);
+        ctx.rect(-camera.x, -camera.y, width, height);
         ctx.fillStyle = 'rgba(0, 0, 0, 0.85)';
-        ctx.fill();
+        ctx.fill('evenodd');
         ctx.strokeStyle = 'rgba(0, 0, 0, 0.95)';
         ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.strokeRect(-camera.x, -camera.y, width, height);
         ctx.restore();
     }
 

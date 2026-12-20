@@ -27,7 +27,7 @@ function makeCtx(worldObjects = []) {
     for (const f of ['js/config.js', 'js/utilities.js', 'js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/pathfinding.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/units.js'])
         vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
     vm.runInContext(`
-        GAME_CONFIG.world.width=4000; GAME_CONFIG.world.height=4000; GAME_CONFIG.world.radius=2000;
+        GAME_CONFIG.world.width=4000; GAME_CONFIG.world.height=4000;
         globalThis.gameState={resources:{food:9e9,wood:9e9,stone:9e9,gold:9e9},
           population:{current:0,max:500}, units:[], buildings:[], enemyUnits:[],
           enemyBuildings:[], worldObjects:${JSON.stringify(worldObjects)},

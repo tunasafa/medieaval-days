@@ -308,6 +308,7 @@ async function main() {
         browser.kill('SIGTERM');
         server.kill('SIGTERM');
         await Promise.all(exits);
+        fs.rmSync(`/tmp/medieval-soak-${process.pid}`, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
 }
 

@@ -741,6 +741,12 @@ function formatCost(cost) {
         .join(', ');
 }
 
+// Prices as icons with numbers. updateUI() marks the goods that are still missing.
+function costMarkup(cost) {
+    return `<span class="cost">${Object.entries(cost || {}).map(([good, amount]) =>
+        `<span data-good="${good}" data-amount="${amount}"><i class="goods ${good}" role="img" aria-label="${good}"></i>${amount}</span>`).join('') || 'Free'}</span>`;
+}
+
 function rectsOverlap(a, b) {
     return !(a.x + a.width <= b.x || a.x >= b.x + b.width ||
         a.y + a.height <= b.y || a.y >= b.y + b.height);

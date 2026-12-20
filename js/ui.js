@@ -13,6 +13,16 @@ const UNIT_PORTRAITS = {
     warship: 'assets/units/warship/warship_south.gif'
 };
 
+// Carved icons of the technologies, by upgrade. Files are in assets/ui.
+const UPGRADE_ICONS = {
+    iron_weapons: 'sword', watered_steel: 'sword', fletching: 'arrow', ballistics: 'arrow', tower_ammunition: 'tower', masonry: 'stone',
+    climbing_irons: 'rope', chemistry: 'flask', copper_kettle: 'flask', wheelbarrow: 'wheel', stirrups: 'horn', war_drums: 'horn', bell_rope: 'horn', coded_bells: 'horn',
+    survey_chain: 'compass', triangulation: 'compass', timber_grading: 'wood', quarry_sledge: 'stone', log_tongs: 'wood', panniers: 'food',
+    letters_of_credit: 'scroll', relay_schedules: 'scroll', folding_cot: 'herbs', field_medicine: 'herbs', lamellar_plates: 'shield',
+    treadwheel_crane: 'lift', basket_ropeway: 'lift', cliff_gallery: 'lift', night_gondola: 'lift', log_incline: 'lift'
+};
+const upgradeIcon = id => `<i class="goods ${UPGRADE_ICONS[id] || 'hammer'}"></i>`;
+
 let __lastHudUpdateAt = -Infinity;
 let __lastQueueUiUpdateAt = -Infinity;
 const HUD_UPDATE_MS = 180;
@@ -53,24 +63,13 @@ function formatNumber(value, digits = 1) {
     return Number.isInteger(value) ? String(value) : value.toFixed(digits);
 }
 
-function getRadialMapPosition(entity) {
-    if (!entity || !Number.isFinite(entity.x) || !Number.isFinite(entity.y)) return 'Unknown';
-    const centerX = GAME_CONFIG.world.width / 2;
-    const centerY = GAME_CONFIG.world.height / 2;
-    const entityX = entity.x + (entity.width ? entity.width / 2 : 0);
-    const entityY = entity.y + (entity.height ? entity.height / 2 : 0);
-    const distancePct = Math.min(100, (Math.hypot(entityX - centerX, entityY - centerY) / GAME_CONFIG.world.radius) * 100);
-    const bearing = (Math.atan2(entityY - centerY, entityX - centerX) * 180 / Math.PI + 360) % 360;
-    return `${Math.round(distancePct)}% ring / ${Math.round(bearing)} deg`;
-}
-
 function setResourceCounter(resource, value) {
     const el = document.getElementById(`${resource}-count`);
     if (!el) return;
     const next = Math.floor(value);
     const prev = gameState.ui.resourceValues[resource];
     if (prev === next) return;
-    el.textContent = next;
+    el.textContent = next < 100000 ? next : `${Math.floor(next / 1000)}k`;
     if (prev !== undefined && next > prev) {
         el.classList.remove('bounce-text');
         void el.offsetWidth;
@@ -98,10 +97,11 @@ function updateUI(force = false) {
     setResourceCounter('stone', resources.stone);
     setResourceCounter('gold', resources.gold);
     setTextIfChanged('population', `${population.current}/${population.max}`);
-    setTextIfChanged('enemy-units', getAllUnits().filter(unit => isUnitOnBattlefield(unit) && areHostile(owner, unit) &&
-        (!gameState.civilizations || canFactionSeeEntity(owner, unit))).length);
-    setTextIfChanged('enemy-buildings', getAllBuildings().filter(building => areHostile(owner, building) &&
-        (!gameState.civilizations || canFactionSeeEntity(owner, building))).length);
+    document.getElementById('population')?.parentElement?.classList.toggle('short', population.current >= population.max);
+    document.querySelectorAll('[data-good]').forEach(price =>
+        price.classList.toggle('short', resources[price.dataset.good] < Number(price.dataset.amount)));
+    updateAgeProgress(resources);
+    updateSelectionHealth();
 }
 
 function updateTrainingQueueUI(force = false) {
@@ -110,7 +110,6 @@ function updateTrainingQueueUI(force = false) {
     __lastQueueUiUpdateAt = now;
     const b = gameState.selectedBuilding;
     if (!b) return;
-    setTextIfChanged('selected-building-health', getBuildingHealthText(b));
     const list = document.querySelector('#building-unit-list');
     if (!list) return;
     if (b.type === 'defenseTower' && !b.underConstruction) {
@@ -140,7 +139,7 @@ function updateTrainingQueueUI(force = false) {
         const queuedCount = items.length;
         if (pill) {
             pill.style.display = queuedCount > 0 ? 'inline-flex' : 'none';
-            if (queuedCount > 0) pill.textContent = `x${queuedCount}`;
+            if (queuedCount > 0) pill.textContent = queuedCount;
         }
         if (progressFill) {
             if (current && current.type === type) {
@@ -154,45 +153,50 @@ function updateTrainingQueueUI(force = false) {
     updateResearchQueueUI();
 }
 
+function tooltipHTML({ name, note = '', cost = null, stats = [] }) {
+    const rows = stats.filter(row => row && row[1] !== undefined && row[1] !== '');
+    return `<strong>${name}</strong>${cost ? costMarkup(cost) : ''}${note ? `<p>${note}</p>` : ''}
+        ${rows.length ? `<dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}`;
+}
+
 function getUnitTooltipHTML(unitType) {
     const base = GAME_CONFIG.units[unitType] || {};
     const cfg = typeof getEffectiveUnitConfig === 'function'
         ? getEffectiveUnitConfig({ type: unitType, player: getLocalPlayerId() })
         : base;
-    const cost = typeof formatUpgradeCost === 'function' ? formatUpgradeCost(base.cost || {}) : formatCost(base.cost || {});
-    const parts = [
-        `<strong>${unitName(unitType)}</strong>`,
-        cfg.note || '',
-        `HP: ${cfg.maxHealth || cfg.health || 0}`,
-        cfg.armor ? `Armour: ${cfg.armor}` : '',
-        `Attack: ${formatNumber(cfg.attack || 0)}`,
-        `Range: ${formatNumber(cfg.attackRange || 0, 0)}`,
-        `Speed: ${formatNumber(cfg.speed || 0, 2)}`,
-        `Train: ${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(base.buildTime || 0, 'unit') : base.buildTime || 0}s`,
-        `Cost: ${cost || 'Free'}`
-    ];
-    if (unitType === 'villager') parts.push(`Carry: ${getUnitCarryCapacity({ type: unitType, player: getLocalPlayerId() })}`);
-    if (unitType === 'villager') parts.push('Right-click an animal to hunt it, or a carcass to cut it up.');
-    if (base.capacity) parts.push(`Capacity: ${base.capacity}`);
-    if (unitType === 'warship') parts.push('Shift + right-click to bombard a point.');
-    return parts.filter(Boolean).join('<br>');
+    const notes = [cfg.note];
+    if (unitType === 'villager') notes.push('Right-click an animal to hunt it, or a carcass to cut it up.');
+    if (unitType === 'warship') notes.push('Shift + right-click to bombard a point.');
+    return tooltipHTML({
+        name: unitName(unitType), cost: base.cost || {}, note: notes.filter(Boolean).join(' '), stats: [
+            ['Health', cfg.maxHealth || cfg.health || 0],
+            cfg.armor && ['Armour', cfg.armor],
+            ['Attack', formatNumber(cfg.attack || 0)],
+            ['Range', formatNumber(cfg.attackRange || 0, 0)],
+            ['Speed', formatNumber(cfg.speed || 0, 2)],
+            unitType === 'villager' && ['Carries', getUnitCarryCapacity({ type: unitType, player: getLocalPlayerId() })],
+            base.capacity && ['Room for', base.capacity],
+            ['Training', `${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(base.buildTime || 0, 'unit') : base.buildTime || 0} s`]
+        ]
+    });
 }
 
 function getBuildingTooltipHTML(buildingType) {
     const cfg = getBuildingConfig(buildingType) || {};
-    const cost = typeof formatUpgradeCost === 'function' ? formatUpgradeCost(cfg.cost || {}) : formatCost(cfg.cost || {});
     const maxHealth = typeof getEffectiveBuildingMaxHealth === 'function'
         ? getEffectiveBuildingMaxHealth(buildingType, getLocalPlayerId())
         : cfg.maxHealth;
-    return [
-        `<strong>${buildingName(buildingType)}</strong>`,
-        `HP: ${maxHealth || 0}`,
-        buildingType === 'house' ? `Room for ${cfg.population} more people. Workers also bring food, wood, stone and gold here, so build houses close to the work.` : '',
-        buildingType === 'lift' ? `${GAME_UPGRADES[Lifts.kindOf(getLocalPlayerId()).id].desc} Workers must first reach both ends on foot.` : '',
-        cfg.buildTime ? `Build: ${cfg.buildTime}s with 1 villager` : '',
-        cfg.buildTime ? `Workers: ${GAME_CONFIG.construction?.minWorkers || 1}-${GAME_CONFIG.construction?.maxWorkers || 4}` : '',
-        `Cost: ${cost || 'Free'}`
-    ].filter(Boolean).join('<br>');
+    return tooltipHTML({
+        name: buildingName(buildingType), cost: cfg.cost || {},
+        note: buildingType === 'house' ? `Room for ${cfg.population} more people. Workers also bring food, wood, stone and gold here, so build houses close to the work.` :
+            buildingType === 'lift' ? `${GAME_UPGRADES[Lifts.kindOf(getLocalPlayerId()).id].desc} Workers must first reach both ends on foot.` :
+            buildingType === 'cityWall' ? 'The price is for each section. Drag to lay a wall, then add gates.' : '',
+        stats: [
+            ['Health', maxHealth || 0],
+            cfg.buildTime && ['Building', `${cfg.buildTime} s with 1 worker`],
+            cfg.buildTime && ['Workers', `${GAME_CONFIG.construction?.minWorkers || 1} to ${GAME_CONFIG.construction?.maxWorkers || 4}`]
+        ]
+    });
 }
 
 function getBuildingHealthText(building) {
@@ -204,102 +208,73 @@ function getBuildingHealthText(building) {
     return `${Math.ceil(building.health)}/${maxHealth}`;
 }
 
+function selectionMaxHealth(entity) {
+    if (!entity.width) return getEffectiveUnitConfig(entity).maxHealth;
+    return entity.maxHealth || (typeof getEffectiveBuildingMaxHealth === 'function'
+        ? getEffectiveBuildingMaxHealth(entity) : getBuildingConfig(entity.type).maxHealth);
+}
+
+function selectionCard(entity, name, portrait, stats) {
+    return `
+        ${portrait ? `<div class="niche"><img src="${portrait}" alt=""></div>` : ''}
+        <div class="selection-text">
+            <strong class="selection-name">${name}</strong>
+            <span class="faction">${getFactionName(entity)}</span>
+            <div class="health"><i></i><span id="selected-health"></span></div>
+            <dl>${stats.filter(Boolean).map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
+        </div>`;
+}
+
+// The bar follows the fight without rebuilding the card.
+function updateSelectionHealth() {
+    const label = document.getElementById('selected-health');
+    const entity = gameState.selectedBuilding || gameState.selectedUnits[0];
+    if (!label || !entity) return;
+    const max = selectionMaxHealth(entity), share = Math.max(0, Math.min(1, entity.health / max)), text = `${Math.max(0, Math.ceil(entity.health))}/${max}`;
+    if (label.textContent === text) return;
+    label.textContent = text;
+    const bar = label.previousElementSibling;
+    bar.style.width = `${share * 100}%`;
+    bar.className = share > 0.58 ? '' : share > 0.28 ? 'hurt' : 'dying';
+}
+
 function updateSelectionInfo() {
     const info = document.getElementById('selection-info');
 
     if (gameState.selectedBuilding) {
         const building = gameState.selectedBuilding;
-        const activeResearch = typeof getActiveResearchForBuilding === 'function'
-            ? getActiveResearchForBuilding(building)
-            : null;
-        const researchLine = activeResearch && GAME_UPGRADES[activeResearch.id]
-            ? `
-                <div class="selection-stat">
-                    <span>Research</span>
-                    <strong>${GAME_UPGRADES[activeResearch.id].name} ${Math.floor(getResearchProgressPct(activeResearch))}%</strong>
-                </div>
-            `
-            : '';
-        const constructionLine = building.underConstruction
-            ? `
-                <div class="selection-stat">
-                    <span>Construction</span>
-                    <strong>${Math.floor(getConstructionProgressPct(building))}% / ${getConstructionWorkers(building).length}/${GAME_CONFIG.construction?.maxWorkers || 4} workers</strong>
-                </div>
-            `
-            : '';
-        info.innerHTML = `
-            <div class="selected-entity-title">
-                <strong>${buildingName(building.type, building.player)}</strong>
-                <span class="faction-tag">${getFactionName(building)}</span>
-            </div>
-            <div class="selection-stat-grid">
-                <div class="selection-stat">
-                    <span>Health</span>
-                    <strong id="selected-building-health">${getBuildingHealthText(building)}</strong>
-                </div>
-                <div class="selection-stat">
-                    <span>Radial Position</span>
-                    <strong>${getRadialMapPosition(building)}</strong>
-                </div>
-                ${constructionLine}
-                ${researchLine}
-            </div>
-        `;
+        const research = typeof getActiveResearchForBuilding === 'function' ? getActiveResearchForBuilding(building) : null;
+        info.innerHTML = selectionCard(building, buildingName(building.type, building.player), getModelPortraitSrc('building', building.type), [
+            building.underConstruction && ['Built', `${Math.floor(getConstructionProgressPct(building))}%`],
+            building.underConstruction && ['Workers', `${getConstructionWorkers(building).length} of ${GAME_CONFIG.construction?.maxWorkers || 4}`],
+            research && GAME_UPGRADES[research.id] && ['Research', `${GAME_UPGRADES[research.id].name}, ${Math.floor(getResearchProgressPct(research))}%`]
+        ]);
     } else if (gameState.selectedUnits.length === 0) {
-        info.textContent = 'No units or buildings selected';
+        info.innerHTML = '<p class="nothing">Click or drag over your people to give orders.</p>';
     } else if (gameState.selectedUnits.length === 1) {
         const unit = gameState.selectedUnits[0];
         const cfg = typeof getEffectiveUnitConfig === 'function'
             ? getEffectiveUnitConfig(unit)
             : GAME_CONFIG.units[unit.type];
-        info.innerHTML = `
-            <div class="selected-entity-title">
-                <strong>${unitName(unit.type, unit.player)}</strong>
-                <span class="faction-tag">${getFactionName(unit)}</span>
-            </div>
-            <div class="selection-stat-grid">
-                <div class="selection-stat">
-                    <span>Health</span>
-                    <strong>${Math.ceil(unit.health)}/${cfg.maxHealth}</strong>
-                </div>
-                <div class="selection-stat">
-                    <span>Attack</span>
-                    <strong>${formatNumber(cfg.attack || 0)} / ${formatNumber(cfg.attackRange || 0, 0)}</strong>
-                </div>
-                <div class="selection-stat">
-                    <span>Radial Position</span>
-                    <strong>${getRadialMapPosition(unit)}</strong>
-                </div>
-            </div>
-        `;
-        if (isTransport(unit)) {
-            unit.cargo = unit.cargo || [];
-            const cap = cfg.capacity || 0;
-            const used = unit.cargo.length;
-            const btns = document.createElement('div');
-            btns.className = 'transport-actions';
-            btns.innerHTML = `<div class="selection-stat"><span>Cargo</span><strong>${used}/${cap}</strong></div>`;
-
-            if (used > 0) {
-                const disembarkBtn = document.createElement('button');
-                disembarkBtn.textContent = `Disembark ${used} unit(s)`;
-                disembarkBtn.onclick = () => {
-                    if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
-                        Multiplayer.sendCommand({
-                            action: 'DISEMBARK',
-                            transportId: unit.id,
-                            targetX: unit.x,
-                            targetY: unit.y
-                        });
-                    } else {
-                        disembarkCargoNearShore(unit);
-                    }
-                };
-                btns.appendChild(disembarkBtn);
-            }
-
-            info.appendChild(btns);
+        const cargo = unit.cargo?.length || 0;
+        info.innerHTML = selectionCard(unit, unitName(unit.type, unit.player), getUnitPortraitSrc(unit.type), [
+            ['Attack', formatNumber(cfg.attack || 0)],
+            ['Range', formatNumber(cfg.attackRange || 0, 0)],
+            cfg.armor ? ['Armour', cfg.armor] : ['Speed', formatNumber(cfg.speed || 0, 2)],
+            isTransport(unit) && ['Cargo', `${cargo}/${cfg.capacity || 0}`]
+        ]);
+        if (isTransport(unit) && cargo) {
+            const button = document.createElement('button');
+            button.className = 'plank';
+            button.textContent = `Land ${cargo} ${cargo === 1 ? 'unit' : 'units'}`;
+            button.onclick = () => {
+                if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
+                    Multiplayer.sendCommand({ action: 'DISEMBARK', transportId: unit.id, targetX: unit.x, targetY: unit.y });
+                } else {
+                    disembarkCargoNearShore(unit);
+                }
+            };
+            info.querySelector('.selection-text').append(button);
         }
     } else {
         const groups = new Map();
@@ -308,31 +283,21 @@ function updateSelectionInfo() {
             list.push(unit);
             groups.set(unit.type, list);
         });
-        info.innerHTML = `
-            <div class="selected-entity-title">
-                <strong>${gameState.selectedUnits.length} units selected</strong>
-                <span class="faction-tag">formation</span>
-            </div>
-        `;
-        const grid = document.createElement('div');
-        grid.className = 'selection-unit-grid';
+        info.innerHTML = `<div class="selection-text"><strong class="selection-name">${gameState.selectedUnits.length} units</strong><div class="selection-unit-grid"></div></div>`;
+        const grid = info.querySelector('.selection-unit-grid');
         groups.forEach((units, type) => {
             const card = document.createElement('button');
             card.type = 'button';
             card.className = 'selection-unit-card';
-        card.innerHTML = `
-                <img src="${getUnitPortraitSrc(type)}" alt="">
-                <div>${unitName(type)}</div>
-                <div>x${units.length}</div>
-            `;
+            card.setAttribute('aria-label', `Select only the ${units.length} ${unitName(type)}`);
+            card.innerHTML = `<img src="${getUnitPortraitSrc(type)}" alt=""><span>${units.length}</span>`;
             card.addEventListener('click', () => subSelectUnitsByType(type));
             attachGameTooltip(card, () => getUnitTooltipHTML(type));
-            const icon = card.querySelector('img');
-            icon.onerror = () => icon.style.display = 'none';
             grid.appendChild(card);
         });
-        info.appendChild(grid);
     }
+    info.querySelectorAll('img').forEach(image => { image.onerror = () => { image.style.display = 'none'; }; });
+    updateSelectionHealth();
 }
 
 function subSelectUnitsByType(type) {
@@ -351,56 +316,45 @@ function renderResearchActions(building, container) {
     const upgrades = getUpgradesForBuilding(building.type);
     if (upgrades.length === 0) return;
 
-    const group = document.createElement('div');
-    group.className = 'research-group';
-    const heading = document.createElement('div');
-    heading.className = 'research-heading';
-    heading.textContent = 'Research';
-    group.appendChild(heading);
-
     upgrades.forEach(([upgradeId, upgrade]) => {
-        const owner = building.player || getLocalPlayerId();
-        const status = getUpgradeStatus(upgradeId, building);
-        const active = status.active || getActiveResearchForUpgrade(upgradeId, owner);
-        const pct = active ? getResearchProgressPct(active) : 0;
         const card = document.createElement('button');
         card.type = 'button';
-        card.className = `research-card ${status.state}`;
         card.dataset.upgradeId = upgradeId;
-        card.disabled = status.state !== 'available';
-            card.innerHTML = `
-            <div class="research-name">
-                <span>${upgrade.name}</span>
-                <span>${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(upgrade.time, 'research', owner) : upgrade.time}s</span>
-            </div>
-            <div class="research-desc">${upgrade.desc}</div>
-            <div class="research-cost">${formatUpgradeCost(upgrade.cost)}</div>
-            <div class="research-status">${status.label}</div>
-            <div class="research-progress"><div class="research-fill" style="width: ${pct}%;"></div></div>
+        card.innerHTML = `
+            ${upgradeIcon(upgradeId)}
+            <span class="command-name">${upgrade.name}</span>
+            <span class="command-cost"></span>
+            <span class="progress-bar"><span class="progress-fill research-fill"></span></span>
         `;
-        card.addEventListener('click', () => startResearchUpgrade(upgradeId, building));
+        card.addEventListener('click', () => { if (card.getAttribute('aria-disabled') === 'false') startResearchUpgrade(upgradeId, building); });
         attachGameTooltip(card, () => getUpgradeTooltipHTML(upgradeId, building));
-        group.appendChild(card);
+        container.appendChild(card);
+        paintResearchCard(card, building);
     });
-    container.appendChild(group);
+}
+
+// Short words for the tile; the tooltip has the whole reason.
+function paintResearchCard(card, building) {
+    const upgradeId = card.dataset.upgradeId, owner = building.player || getLocalPlayerId();
+    const status = getUpgradeStatus(upgradeId, building);
+    const active = status.active || getActiveResearchForUpgrade(upgradeId, owner);
+    const pct = active ? getResearchProgressPct(active) : 0;
+    const open = status.state === 'available' || status.state === 'unaffordable';
+    card.className = `research-card command-tile ${status.state}${open || active ? '' : ' disabled'}`;
+    card.setAttribute('aria-disabled', String(!open));
+    const key = active ? Math.floor(pct) : status.state;
+    card.querySelector('.research-fill').style.width = `${pct}%`;
+    if (card.dataset.shown === String(key)) return;
+    card.dataset.shown = key;
+    card.querySelector('.command-cost').innerHTML = active ? `${Math.floor(pct)}%` :
+        open ? costMarkup(GAME_UPGRADES[upgradeId].cost) : status.state === 'researched' ? 'Known' : status.label.replace('Requires ', '');
 }
 
 function updateResearchQueueUI() {
     const list = document.querySelector('#building-unit-list');
     const building = gameState.selectedBuilding;
     if (!list || !building || typeof getUpgradeStatus !== 'function') return;
-    list.querySelectorAll('.research-card').forEach(card => {
-        const upgradeId = card.dataset.upgradeId;
-        const owner = building.player || getLocalPlayerId();
-        const status = getUpgradeStatus(upgradeId, building);
-        const active = status.active || getActiveResearchForUpgrade(upgradeId, owner);
-        const fill = card.querySelector('.research-fill');
-        const label = card.querySelector('.research-status');
-        card.className = `research-card ${status.state}`;
-        card.disabled = status.state !== 'available';
-        if (label) label.textContent = status.label;
-        if (fill) fill.style.width = `${active ? getResearchProgressPct(active) : 0}%`;
-    });
+    list.querySelectorAll('.research-card').forEach(card => paintResearchCard(card, building));
 }
 
 function getUpgradeTooltipHTML(upgradeId, building = null) {
@@ -408,58 +362,43 @@ function getUpgradeTooltipHTML(upgradeId, building = null) {
     if (!upgrade) return '';
     const owner = building?.player || getLocalPlayerId();
     const status = getUpgradeStatus(upgradeId, building);
-    return [
-        `<strong>${upgrade.name}</strong>`,
-        upgrade.desc,
-        `Cost: ${formatUpgradeCost(upgrade.cost)}`,
-        `Time: ${upgrade.time}s`,
-        typeof formatProductionSeconds === 'function' ? `Current Time: ${formatProductionSeconds(upgrade.time, 'research', owner)}s` : '',
-        `At: ${buildingName(upgrade.researchedAt, owner)}`,
-        status.label
-    ].filter(Boolean).join('<br>');
+    return tooltipHTML({
+        name: upgrade.name, cost: upgrade.cost, note: upgrade.desc, stats: [
+            ['Time', `${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(upgrade.time, 'research', owner) : upgrade.time} s`],
+            ['At', buildingName(upgrade.researchedAt, owner)],
+            ['Status', status.label]
+        ]
+    });
 }
 
 function renderTechTreeModal() {
     const root = document.getElementById('tech-tree-content');
     if (!root || typeof getUpgradeEntries !== 'function') return;
     const columns = [
-        { key: 'dark', name: 'Dark Age' },
         { key: 'feudal', name: 'Feudal Age' },
         { key: 'castle', name: 'Castle Age' }
     ];
-    root.innerHTML = '';
-    columns.forEach(column => {
-        const col = document.createElement('div');
-        col.className = 'tech-age-column';
-        col.innerHTML = `<div class="tech-age-title">${column.name}</div>`;
-        if (column.key === 'dark') {
-            const start = document.createElement('div');
-            start.className = 'tech-upgrade-card researched';
-            start.innerHTML = `
-                <div class="tech-upgrade-title">Town Center</div>
-                <div class="tech-upgrade-meta">Advance path and villagers</div>
-            `;
-            col.appendChild(start);
-        }
-        getUpgradeEntries()
-            .filter(([, upgrade]) => normalizeAge(upgrade.requiredAge) === column.key)
-            .forEach(([upgradeId, upgrade]) => {
+    root.innerHTML = columns.map(column => `
+        <section>
+            <h3>${column.name}</h3>
+            ${getUpgradeEntries().filter(([, upgrade]) => normalizeAge(upgrade.requiredAge) === column.key).map(([upgradeId, upgrade]) => {
                 const status = getUpgradeStatus(upgradeId);
                 const active = status.active || getActiveResearchForUpgrade(upgradeId, getLocalPlayerId());
-                const card = document.createElement('div');
-                card.className = `tech-upgrade-card ${status.state}${upgrade.civilization ? ' own' : ''}`;
-                card.innerHTML = `
-                    ${upgrade.kind ? `<div class="tech-kind">${upgrade.kind === 'tool' ? 'Own tool' : 'Own invention'}</div>` : ''}
-                    <div class="tech-upgrade-title">${upgrade.name}</div>
-                    <div class="tech-upgrade-meta">${upgrade.desc}</div>
-                    <div class="tech-upgrade-meta">${buildingName(upgrade.researchedAt)} - ${formatUpgradeCost(upgrade.cost)} - ${typeof formatProductionSeconds === 'function' ? formatProductionSeconds(upgrade.time, 'research', getLocalPlayerId()) : upgrade.time}s</div>
-                    <div class="tech-upgrade-meta">${status.label}</div>
-                    <div class="research-progress"><div class="research-fill" style="width: ${active ? getResearchProgressPct(active) : 0}%;"></div></div>
-                `;
-                col.appendChild(card);
-            });
-        root.appendChild(col);
-    });
+                const seconds = typeof formatProductionSeconds === 'function' ? formatProductionSeconds(upgrade.time, 'research', getLocalPlayerId()) : upgrade.time;
+                return `
+                    <article class="tech ${status.state}">
+                        ${upgradeIcon(upgradeId)}
+                        <div>
+                            <h4>${upgrade.name}</h4>
+                            <p>${upgrade.desc}</p>
+                            <p class="tech-price">${costMarkup(upgrade.cost)} <span>${seconds} s at the ${buildingName(upgrade.researchedAt)}</span></p>
+                            ${status.state === 'available' ? '' : `<p class="tech-status">${status.label}</p>`}
+                            ${upgrade.kind ? `<p class="tech-own">${upgrade.kind === 'tool' ? 'A tool only your kingdom has' : 'An invention only your kingdom has'}</p>` : ''}
+                            ${active ? `<span class="progress-bar"><span class="progress-fill" style="width: ${getResearchProgressPct(active)}%;"></span></span>` : ''}
+                        </div>
+                    </article>`;
+            }).join('')}
+        </section>`).join('');
 }
 
 function setModalOpen(id, open) {
@@ -561,7 +500,7 @@ function lanLobbyUrl(value) {
 
 function openMultiplayerMenu(lan, joining = false) {
     const needsServer = lan && !isLanPage();
-    document.getElementById('mp-title').textContent = lan ? 'LAN Multiplayer' : 'Online Multiplayer';
+    document.getElementById('mp-title').textContent = lan ? 'LAN multiplayer' : 'Online multiplayer';
     document.getElementById('lan-connect').hidden = !needsServer;
     document.getElementById('mp-room-options').hidden = needsServer;
     if (needsServer) {
@@ -603,10 +542,10 @@ function syncLanLobby() {
     const { player, player2 } = lobby.civilizations;
     const host = player === LAN_RULES.randomChoice ? 'Random' : LAN_RULES.civilizations[player].name;
     const guest = LAN_RULES.civilizations[player2]?.name || 'Waiting for guest';
-    const rules = lobby.preset === 'sandbox' ? 'Sandbox' : 'Standard';
+    const rules = lobby.preset === 'sandbox' ? 'sandbox' : 'standard';
     const hostLabel = Multiplayer.isHost ? `${host} (you)` : host;
     const guestLabel = Multiplayer.isHost ? guest : `${guest} (you)`;
-    document.getElementById('lan-lineup').textContent = `${hostLabel} vs. ${guestLabel} · ${rules}`;
+    document.getElementById('lan-lineup').textContent = `${hostLabel} vs. ${guestLabel}, ${rules} rules`;
     if (!share.hidden) {
         const invite = new URL('/', location.origin);
         if (['localhost', '127.0.0.1'].includes(invite.hostname) && lobby.addresses?.length) {
@@ -700,9 +639,9 @@ function setMultiplayerStatus(message, tone = 'neutral') {
     if (statusEl) {
         statusEl.textContent = message;
         const colors = {
-            neutral: 'var(--muted)',
-            success: 'var(--green)',
-            error: 'var(--red)'
+            neutral: 'var(--dim)',
+            success: 'var(--leaf)',
+            error: 'var(--short)'
         };
         statusEl.style.color = colors[tone] || colors.neutral;
     }
@@ -721,9 +660,9 @@ function syncMultiplayerStartButton() {
     if (gameState.ui.gameLoading) {
         startBtn.textContent = 'Starting...';
     } else if (gameState.ui.hasStarted) {
-        startBtn.textContent = 'Game Started';
+        startBtn.textContent = 'Game started';
     } else {
-        startBtn.textContent = 'Start Game';
+        startBtn.textContent = 'Start game';
     }
 }
 
@@ -744,30 +683,35 @@ function syncMainMenuButtons() {
     const startBtn = document.getElementById('btn-menu-start');
     if (startBtn) {
         if (gameState.ui.gameLoading) {
-            startBtn.textContent = 'Generating World...';
+            startBtn.textContent = 'Shaping the land...';
             startBtn.disabled = true;
         } else {
-            startBtn.textContent = gameState.ui.hasStarted ? 'Resume' : 'Solo Game';
+            startBtn.textContent = gameState.ui.hasStarted ? 'Resume' : 'Solo game';
             startBtn.disabled = false;
         }
     }
     const menuBtn = document.getElementById('btn-main-menu');
     if (menuBtn) {
-        menuBtn.textContent = isMainMenuOpen() ? 'Resume' : 'Menu';
+        menuBtn.title = isMainMenuOpen() ? 'Resume' : 'Menu';
     }
     const loading = !!gameState.ui.gameLoading;
-    document.querySelectorAll('#solo-form input, #solo-form select, #btn-solo-start').forEach(control => {
+    document.querySelectorAll('#solo-form input, #btn-solo-start').forEach(control => {
         control.disabled = loading;
     });
     const soloStart = document.getElementById('btn-solo-start');
-    if (soloStart) soloStart.textContent = loading ? 'Generating World...' : 'Start Game';
+    if (soloStart) soloStart.textContent = loading ? 'Shaping the land...' : 'Start game';
     syncMultiplayerStartButton();
 }
 
 function setupSoloMenu() {
-    const select = document.getElementById('solo-civilization');
-    for (const [id, civ] of Object.entries(LAN_RULES.civilizations)) select.add(new Option(civ.name, id));
-    select.addEventListener('change', updateSoloSetup);
+    const civilizations = document.getElementById('solo-civilizations');
+    for (const [id, civ] of Object.entries(LAN_RULES.civilizations)) {
+        const option = document.createElement('label');
+        option.innerHTML = `<input type="radio" name="solo-civilization" value="${id}" ${id === 'kingdom' ? 'checked' : ''}>
+            <img src="assets/ui/civ-${id}.webp" alt="" loading="lazy"><span>${civ.name}</span>`;
+        option.querySelector('input').addEventListener('change', updateSoloSetup);
+        civilizations.append(option);
+    }
     setupMapPicker();
     document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
         input.addEventListener('change', updateSoloSetup);
@@ -775,7 +719,7 @@ function setupSoloMenu() {
     document.getElementById('btn-menu-start').addEventListener('click', () => {
         if (gameState.ui.hasStarted) return beginGameFromMenu();
         setModalOpen('solo-modal', true);
-        select.focus();
+        document.querySelector('input[name="solo-civilization"]:checked').focus();
         paintMapPreviews();
     });
     const close = () => {
@@ -805,7 +749,7 @@ function setupMapPicker() {
         const option = document.createElement('label');
         option.className = 'map-option';
         option.innerHTML = `<input type="radio" name="solo-map" value="${id}" ${id === GAME_CONFIG.defaultMap ? 'checked' : ''}>
-            <canvas width="132" height="132" aria-hidden="true"></canvas><span>${map.name}</span>`;
+            <canvas width="192" height="147" aria-hidden="true"></canvas><span>${map.name}</span>`;
         option.querySelector('input').addEventListener('change', updateSoloSetup);
         root.append(option);
         hosted.add(new Option(map.name, id));
@@ -820,7 +764,7 @@ function paintMapPreviews() {
         if (!option || gameState.ui.hasStarted || gameState.ui.gameLoading) return;
         option.dataset.painted = 'true';
         const canvas = option.querySelector('canvas');
-        canvas.getContext('2d').drawImage(Terrain.preview(option.querySelector('input').value, 3, canvas.width), 0, 0);
+        canvas.getContext('2d').drawImage(Terrain.preview(option.querySelector('input').value, 3, canvas.width, canvas.height), 0, 0);
         setTimeout(next, 20);
     };
     setTimeout(next, 60);
@@ -832,7 +776,7 @@ function getSelectedMap(online = false) {
 }
 
 function buildSoloCivilizations(enemyCount) {
-    const chosen = document.getElementById('solo-civilization')?.value;
+    const chosen = document.querySelector('input[name="solo-civilization"]:checked')?.value;
     const player = LAN_RULES.isCivilization(chosen) ? chosen : 'kingdom';
     const rivals = ['iron-host', 'emirate', 'night-court', 'warlike-clan', 'kingdom'].filter(id => id !== player);
     const lineup = { player };
@@ -856,8 +800,6 @@ function updateSoloSetup() {
     document.getElementById('solo-creed').textContent = CIVILIZATIONS[player].creed;
     const map = GAME_CONFIG.maps[getSelectedMap()];
     document.getElementById('solo-map-note').textContent = `${map.note} Game: ${map.wildlife.map(type => GAME_CONFIG.wildlife[type].plural.toLowerCase()).join(' and ')}.`;
-    const label = document.getElementById('enemy-count-label');
-    if (label) label.textContent = `${count} ${count === 1 ? 'Enemy' : 'Enemies'}`;
 }
 
 async function beginGameFromMenu() {
@@ -928,7 +870,7 @@ function toggleMainMenu(forceOpen = null) {
         const firstLaunch = !gameState.ui.hasStarted;
         gameState.ui.hasStarted = true;
         if (firstLaunch) {
-            showNotification('Battle launched. Secure the circular frontier and eliminate every rival command.');
+            showNotification('Your reign begins. Gather, build, and bring down every rival town center.');
         }
     }
     syncMainMenuButtons();
@@ -1031,10 +973,11 @@ function attachGameTooltip(element, contentProvider) {
 
 function setupStaticTooltips() {
     document.querySelectorAll('.building-list .building').forEach(el => {
+        el.querySelector('.command-cost').innerHTML = costMarkup(getBuildingConfig(el.dataset.type).cost);
         attachGameTooltip(el, () => getBuildingTooltipHTML(el.dataset.type));
     });
     const ageBtn = document.getElementById('btn-age-up');
-    attachGameTooltip(ageBtn, () => '<strong>Age Advancement</strong><br>Unlocks stronger units and technologies.');
+    attachGameTooltip(ageBtn, () => tooltipHTML({ name: 'Next age', cost: AGE_STEPS[getAgeForPlayer(getLocalPlayerId())]?.cost, note: 'Stronger units and new technologies.' }));
 }
 
 function setupUiControls() {
@@ -1043,6 +986,8 @@ function setupUiControls() {
 
     const idleBtn = document.getElementById('btn-idle-villager');
     if (idleBtn) idleBtn.addEventListener('click', selectNextIdleVillager);
+    syncAgeUiForLocalPlayer();
+    updateSelectionInfo();
     const mainMenuBtn = document.getElementById('btn-main-menu');
     if (mainMenuBtn) mainMenuBtn.addEventListener('click', () => toggleMainMenu());
     setupSoloMenu();
@@ -1186,39 +1131,23 @@ function advanceAge() {
     advanceAgeForPlayer(owner);
 }
 
+const AGE_STEPS = {
+    'Dark Age': { next: 'Feudal Age', cost: { food: 500 }, unlocks: 'Axemen, Crossbowmen and Feudal technologies unlocked.' },
+    'Feudal Age': { next: 'Castle Age', cost: { food: 800, gold: 200 }, unlocks: 'Siege weapons and Castle technologies unlocked.' },
+    'Castle Age': { next: 'Imperial Age', cost: { food: 1000, gold: 800 }, unlocks: '' }
+};
+
 function advanceAgeForPlayer(owner = getLocalPlayerId()) {
     const resources = getResourcesForPlayer(owner);
-    const currentAge = getAgeForPlayer(owner);
-
-    if (currentAge === 'Dark Age') {
-        if (resources.food < 500) {
-            showNotification('Not enough Food (need 500)!');
-            return false;
-        }
-        resources.food -= 500;
-        setAgeForPlayer(owner, 'Feudal Age');
-        if (owner === getLocalPlayerId()) showNotification('Advanced to Feudal Age! Axemen, Crossbowmen and Feudal technologies unlocked.');
-    } else if (currentAge === 'Feudal Age') {
-        if (resources.food < 800 || resources.gold < 200) {
-            showNotification('Not enough resources (need 800 Food, 200 Gold)!');
-            return false;
-        }
-        resources.food -= 800;
-        resources.gold -= 200;
-        setAgeForPlayer(owner, 'Castle Age');
-        if (owner === getLocalPlayerId()) showNotification('Advanced to Castle Age! Siege weapons and Castle technologies unlocked.');
-    } else if (currentAge === 'Castle Age') {
-        if (resources.food < 1000 || resources.gold < 800) {
-            showNotification('Not enough resources (need 1000 Food, 800 Gold)!');
-            return false;
-        }
-        resources.food -= 1000;
-        resources.gold -= 800;
-        setAgeForPlayer(owner, 'Imperial Age');
-        if (owner === getLocalPlayerId()) showNotification('Advanced to Imperial Age!');
-    } else {
+    const step = AGE_STEPS[getAgeForPlayer(owner)];
+    if (!step) return false;
+    if (Object.entries(step.cost).some(([good, amount]) => resources[good] < amount)) {
+        if (owner === getLocalPlayerId()) showNotification(`The ${step.next} needs ${formatCost(step.cost).replace(', ', ' and ')}.`);
         return false;
     }
+    for (const [good, amount] of Object.entries(step.cost)) resources[good] -= amount;
+    setAgeForPlayer(owner, step.next);
+    if (owner === getLocalPlayerId()) showNotification(`Advanced to the ${step.next}! ${step.unlocks}`.trim());
 
     if (typeof SFX !== 'undefined') SFX.signal(owner,'age');
     syncAgeUiForLocalPlayer();
@@ -1229,23 +1158,22 @@ function advanceAgeForPlayer(owner = getLocalPlayerId()) {
 
 function syncAgeUiForLocalPlayer() {
     const age = getAgeForPlayer(getLocalPlayerId());
-    const ageDisplay = document.getElementById('age-display');
-    const ageButton = document.getElementById('btn-age-up');
-    if (ageDisplay) ageDisplay.textContent = age;
-    if (!ageButton) return;
-    if (age === 'Dark Age') {
-        ageButton.disabled = false;
-        ageButton.textContent = 'Advance to Feudal Age (500 Food)';
-    } else if (age === 'Feudal Age') {
-        ageButton.disabled = false;
-        ageButton.textContent = 'Advance to Castle Age (800 Food, 200 Gold)';
-    } else if (age === 'Castle Age') {
-        ageButton.disabled = false;
-        ageButton.textContent = 'Advance to Imperial Age (1000 Food, 800 Gold)';
-    } else {
-        ageButton.disabled = true;
-        ageButton.textContent = 'Max Age Reached';
-    }
+    setTextIfChanged('age-display', age);
+    const button = document.getElementById('btn-age-up');
+    if (!button) return;
+    const step = AGE_STEPS[age];
+    button.disabled = !step;
+    button.innerHTML = step ? `<i class="age-fill"></i><span>${step.next}</span>${costMarkup(step.cost)}` : '<span>Final age reached</span>';
+}
+
+// The plank fills up as the treasury nears the price of the next age.
+function updateAgeProgress(resources) {
+    const step = AGE_STEPS[getAgeForPlayer(getLocalPlayerId())];
+    const fill = document.querySelector('.age-fill');
+    if (!step || !fill) return;
+    const share = Math.min(...Object.entries(step.cost).map(([good, amount]) => Math.min(1, resources[good] / amount)));
+    const width = `${Math.floor(share * 100)}%`;
+    if (fill.style.width !== width) fill.style.width = width;
 }
 
 function checkWinConditions() {
@@ -1259,14 +1187,14 @@ function checkWinConditions() {
         (typeof areHostile !== 'function' || areHostile(owner, b))
     );
     if (enemyTownCenters.length === 0) {
-        endGame(true, 'Victory! Every rival command has fallen.');
+        endGame(true, 'Every rival kingdom has fallen.');
         return;
     }
     const playerTownCenters = (typeof getBuildingsForPlayer === 'function' ? getBuildingsForPlayer(owner) : gameState.buildings).filter(b =>
         b.type === 'town-center' && b.health > 0
     );
     if (playerTownCenters.length === 0) {
-        endGame(false, 'Defeat! Your empire has fallen!');
+        endGame(false, 'Your last town center has fallen.');
     }
 }
 
@@ -1277,7 +1205,7 @@ function endGame(victory, message) {
     const gameOverText = document.getElementById('gameOverText');
     const gameOverSubtext = document.getElementById('gameOverSubtext');
     gameOverText.textContent = victory ? 'Victory!' : 'Defeat!';
-    gameOverText.style.color = victory ? '#4CAF50' : '#F44336';
+    gameOverDiv.classList.toggle('defeat', !victory);
     gameOverSubtext.textContent = message;
     gameOverDiv.style.display = 'flex';
 }
@@ -1294,7 +1222,7 @@ function showNotification(message, urgent = false) {
     notification.style.display = 'block';
     notificationTimer = setTimeout(() => {
         notification.style.display = 'none';
-    }, 3000);
+    }, 3500);
 }
 
 // Removed legacy PNG sprite-sheet debug/preload; units load via AssetManager GIFs.

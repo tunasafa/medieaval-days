@@ -74,9 +74,7 @@ function resetAttackPath(unit) {
 }
 
 function assignBombardment(unit, x, y) {
-    const { width, height, radius } = GAME_CONFIG.world;
-    if (unit.type !== 'warship' || !isUnitOnBattlefield(unit) || !Number.isFinite(x) || !Number.isFinite(y) ||
-        Math.hypot(x - width / 2, y - height / 2) > radius) return false;
+    if (unit.type !== 'warship' || !isUnitOnBattlefield(unit) || !Number.isFinite(x) || !Number.isFinite(y) || edgeDistance(x, y) < 0) return false;
     assignAttackTarget(unit, null);
     unit.bombardPoint = { x, y };
     return true;

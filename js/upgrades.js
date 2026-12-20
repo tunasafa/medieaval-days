@@ -254,7 +254,7 @@ function getUpgradeStatus(upgradeId, building = null) {
             return { state: 'locked', label: `Needs ${formatEntityName(expected)}` };
         }
         if (getActiveResearchForBuilding(building)) {
-            return { state: 'busy', label: 'Building Busy' };
+            return { state: 'busy', label: 'Busy' };
         }
     }
     if (!canAfford(upgrade.cost, owner)) {

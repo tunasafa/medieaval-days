@@ -65,33 +65,19 @@ async function initGame() {
     gameLoop();
     showNotification(location.protocol === 'file:'
         ? 'Browsers limit games opened from a file to a flat 2D view. Use the Start LAN launcher for the full 3D battlefield.'
-        : 'Welcome to MEDIEVAL DAYS! Gather resources, build an army, and eliminate every rival command.');
+        : 'Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival town center.');
 }
 
 async function drawUIIcons() {
-    // Resource icons - fit exactly to 28x28 canvases
-    const foodCv = document.querySelector('.resource-icon.food');
-    const woodCv = document.querySelector('.resource-icon.wood');
-    const stoneCv = document.querySelector('.resource-icon.stone');
-    const goldCv = document.querySelector('.resource-icon.gold');
     const dpr = window.devicePixelRatio || 1;
-    const fit = (cv, name) => {
-        if (!cv) return;
-        // Match internal resolution to CSS size for crisp scaling
-        const cssW = parseInt(getComputedStyle(cv).width, 10) || cv.width;
-        const cssH = parseInt(getComputedStyle(cv).height, 10) || cv.height;
-        cv.width = Math.max(1, Math.floor(cssW * dpr));
-        cv.height = Math.max(1, Math.floor(cssH * dpr));
-        const ctx = cv.getContext('2d');
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        if (typeof KingdomArt === 'undefined' || !KingdomArt.drawObject(ctx, name, 0, 0, cssW, cssH)) {
-            drawAssetFitted(ctx, 'resources', name, 0, 0, cssW, cssH);
-        }
-    };
-    fit(foodCv, 'food1');
-    fit(woodCv, 'wood1');
-    fit(stoneCv, 'stone1');
-    fit(goldCv, 'gold1');
+    const idle = document.getElementById('idle-portrait');
+    if (idle) idle.src = getUnitPortraitSrc('villager');
+    // A figure's portrait can arrive after its card was drawn.
+    document.querySelectorAll('#building-unit-list .unit img').forEach(picture => {
+        picture.src = getUnitPortraitSrc(picture.parentElement.dataset.type);
+        picture.style.visibility = '';
+    });
+    updateSelectionInfo();
 
     // Building cards use the same faction art as the placed structures.
     const iconSize = 48;

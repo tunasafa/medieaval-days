@@ -99,6 +99,14 @@ Browsers without WebGL 2, and games opened directly from a file, use a flat Canv
 
 `node scripts/check-field.js` tests models, picking, gates, felling and crowds in a real browser. Add `FIELD_PROOF=/tmp/field` to save the pictures on this page.
 
+## Menus and battle screen
+
+The stone, oak, iron and gold of the interface are carved by code: `scripts/ui-relief.js` turns shapes into heights and lights them, `scripts/ui-pieces.js` holds one entry per picture, and `npm run bake:ui` writes them to `assets/ui`. Add a piece name to bake only that one: `node scripts/bake-ui.js gate`. The frames stretch (`border-image` in `css/style.css`), so one picture serves every window size. Only `menu.webp` and the five `civ-*.webp` pictures are screenshots of the game.
+
+The wall at the bottom is flat and 176 pixels high, set by `--console`. On narrow windows its order buttons show a picture and a price, and the name moves to the tooltip. A new technology gets its icon in `UPGRADE_ICONS` in `js/ui.js`.
+
+The world is a rectangle of 16000 by 12288 units. `edgeDistance(x, y)` in `js/config.js` tells how far a point lies inside its border, and `townSites(count)` where the towns stand. The minimap has the same shape.
+
 ## Solid objects and running cost
 
 - Trees, rocks, ore and cacti are solid (`js/solids.js`). Cacti grow from the map seed (`growThorns` in `js/terrain.js`) and make way for buildings. Nothing may close off a valley: whatever stands in the only way through is left out (`shutters` in `js/terrain.js`). Routes go round solid things, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.

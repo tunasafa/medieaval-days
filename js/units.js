@@ -1865,20 +1865,7 @@ function validateTerrainMovement(unit, newX, newY) {
         ? getTerrainClearanceRadius(unit)
         : 16;
 
-    // Rectangular bounds fallback (still useful for extreme edges)
-    if (newX - clearanceRadius < 0 || newY - clearanceRadius < 0 ||
-        newX + clearanceRadius >= GAME_CONFIG.world.width ||
-        newY + clearanceRadius >= GAME_CONFIG.world.height) {
-        return false;
-    }
-
-    // Circular map boundaries
-    const cx = GAME_CONFIG.world.width / 2;
-    const cy = GAME_CONFIG.world.height / 2;
-    const distFromCenter = Math.hypot(newX - cx, newY - cy);
-    if (distFromCenter + clearanceRadius > GAME_CONFIG.world.radius) {
-        return false;
-    }
+    if (edgeDistance(newX, newY) < clearanceRadius) return false;
 
     // Building collision checks use the full unit footprint, not only the center.
     for (const buildings of [gameState.buildings, gameState.enemyBuildings]) {

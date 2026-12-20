@@ -42,6 +42,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- new castle-wall menus and battle screen carved from stone, oak and iron, with a wider view of the battlefield
+- the world, the minimap and the map previews are rectangular now
 - rebuilt the battlefield in 3D with a distinct architecture, army, fleet and set of inventions for each civilization
 - added six maps with real heights, cliffs, rivers, lakes and bridges: River Valley, Red Canyon, Frost Peaks, Emerald Isles, Dune Sea and Blackwood Moor
 - added cavalry, an elite troop and a signature vehicle per civilization, and the stable that trains riders
@@ -59,7 +61,7 @@ latest changes:
 - added construction progress bars on foundations and delayed house population until the house is fully built
 - added development speed scaling so newly queued units and research complete faster as the player advances ages and completes more technologies
 - redesigned the start menu with a battlefield background, cleaner options, and enemy count selection before the match starts
-- expanded the game to a large circular map with a circular minimap and click / drag minimap camera navigation
+- expanded the game to a large rectangular map with a matching minimap and click / drag minimap camera navigation
 - improved large-map performance with pathfinding cache tuning, lighter minimap rendering, and better unit / asset drawing behavior
 - added multiple enemy factions with their own colors and asset sets, including Iron Host, Sun Emirate, Night Court, and Warlike Clan
 - improved enemy AI so rival bases expand from safer positions, respect terrain better, and send clearer attack pressure
@@ -103,7 +105,7 @@ Every map has two kinds of wild animals. Right-click one with villagers, riders 
 
 ## Game audio
 
-[Listen to all five civilizations and six alerts](docs/audio-preview.mp3). In **Options** or the in-game **Settings**, choose a civilization under **Preview voices from** and press **Play** beside **Unit voices**. Effects, alerts and voices have separate volume controls. See [Game audio](docs/audio.md) for the listening guide, event rules and rebuild steps.
+[Listen to all five civilizations and six alerts](docs/audio-preview.mp3). In **Settings**, in the menu or during a game, choose a civilization under **Preview voices from** and press **Play** beside **Unit voices**. Effects, alerts and voices have separate volume controls. See [Game audio](docs/audio.md) for the listening guide, event rules and rebuild steps.
 
 ## Combat
 

@@ -1488,15 +1488,6 @@ function drawMinimap() {
     ctx.clearRect(0, 0, minimapCanvas.width, minimapCanvas.height);
     const scaleX = minimapCanvas.width / GAME_CONFIG.world.width;
     const scaleY = minimapCanvas.height / GAME_CONFIG.world.height;
-    const mapCx = minimapCanvas.width / 2;
-    const mapCy = minimapCanvas.height / 2;
-    const mapRadius = Math.min(minimapCanvas.width, minimapCanvas.height) / 2;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(mapCx, mapCy, mapRadius, 0, Math.PI * 2);
-    ctx.clip();
-
     ctx.drawImage(getMinimapBaseLayer(minimapCanvas, scaleX, scaleY), 0, 0);
     getAllUnits()
         .filter(unit => isUnitOnBattlefield(unit) && (isLocalPlayerEntity(unit) ||
@@ -1504,7 +1495,7 @@ function drawMinimap() {
             canPlayerSeeEnemyUnit(unit)))
         .forEach(unit => {
             ctx.fillStyle = getFactionColor(unit);
-            ctx.fillRect(unit.x * scaleX - 1, unit.y * scaleY - 1, 2, 2);
+            ctx.fillRect(unit.x * scaleX - 1.5, unit.y * scaleY - 1.5, 3, 3);
         });
     getAllBuildings()
         .filter(building => isLocalPlayerEntity(building) ||
@@ -1513,23 +1504,22 @@ function drawMinimap() {
         .forEach(building => {
             ctx.fillStyle = getFactionColor(building);
             ctx.fillRect(building.x * scaleX, building.y * scaleY,
-                       Math.max(2, building.width * scaleX), Math.max(2, building.height * scaleY));
+                       Math.max(4, building.width * scaleX), Math.max(4, building.height * scaleY));
         });
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1;
-    const zoom = gameState.zoomLevel || 1;
-    const halfWidth = GAME_CONFIG.canvas.width / (2 * zoom);
-    const halfHeight = GAME_CONFIG.canvas.height / (2 * zoom);
-    const camCX = (gameState.camera.x + halfWidth) * scaleX;
-    const camCY = (gameState.camera.y + halfHeight) * scaleY;
-    const radius = typeof Battlefield3D !== 'undefined' && Battlefield3D.active()
-        ? Battlefield3D.groundViewRadius() * Math.min(scaleX, scaleY)
-        : Math.max(halfWidth * scaleX, halfHeight * scaleY);
-
+    // The ground on the screen: a rectangle, turned with the camera in 3D.
+    const { x, y } = gameState.camera, zoom = gameState.zoomLevel || 1;
+    const right = x + GAME_CONFIG.canvas.width / zoom, bottom = y + GAME_CONFIG.canvas.height / zoom;
+    const view = typeof Battlefield3D !== 'undefined' && Battlefield3D.active() ? Battlefield3D.groundView() :
+        [{ x, y }, { x: right, y }, { x: right, y: bottom }, { x, y: bottom }];
     ctx.beginPath();
-    ctx.arc(camCX, camCY, Math.max(3, radius), 0, Math.PI * 2);
+    view.forEach((corner, i) => ctx[i ? 'lineTo' : 'moveTo'](corner.x * scaleX, corner.y * scaleY));
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(20, 13, 8, 0.7)';
+    ctx.lineWidth = 4;
     ctx.stroke();
-    ctx.restore();
+    ctx.strokeStyle = '#fff3d0';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 }
 
 function drawUnitIcon(ctx, unitType, scale) {

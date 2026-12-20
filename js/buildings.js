@@ -8,21 +8,18 @@ function createInitialBuildings() {
     const numPlayers = enemyCount + 1;
     GAME_CONFIG.world.enemyCount = enemyCount;
     GAME_CONFIG.world.numPlayers = numPlayers;
-    const cx = GAME_CONFIG.world.width / 2;
-    const cy = GAME_CONFIG.world.height / 2;
-    const spawnRadius = GAME_CONFIG.world.radius * 0.85; // Spawn near the edge
+    const sites = townSites(numPlayers);
     const enemyFactions = GAME_CONFIG.enemyFactions || [];
 
     for (let i = 0; i < numPlayers; i++) {
-        const angle = (i * 2 * Math.PI) / numPlayers;
         const enemyFaction = enemyFactions[(i - 1) % Math.max(1, enemyFactions.length)];
         // In multiplayer, slot 1 is a human player ('player2') instead of AI
         const isPlayer2Slot = i === 1 && typeof Multiplayer !== 'undefined' && Multiplayer.isMultiplayer;
         const playerType = i === 0 ? 'player'
                          : isPlayer2Slot ? 'player2'
                          : (enemyFaction?.id || `enemy-${i}`);
-        const spawnX = cx + Math.cos(angle) * spawnRadius - (tcCfg.width / 2);
-        const spawnY = cy + Math.sin(angle) * spawnRadius - (tcCfg.height / 2);
+        const spawnX = sites[i].x - (tcCfg.width / 2);
+        const spawnY = sites[i].y - (tcCfg.height / 2);
 
         const tcMaxHealth = typeof getEffectiveBuildingMaxHealth === 'function'
             ? getEffectiveBuildingMaxHealth('town-center', playerType)
@@ -617,17 +614,7 @@ function canPlaceBuilding(type, x, y) {
         return canPlaceGroundPlan(parts, type);
     }
 
-    const cx = GAME_CONFIG.world.width / 2;
-    const cy = GAME_CONFIG.world.height / 2;
-    const r = GAME_CONFIG.world.radius;
-    // Check all four corners against the circular boundary
-    const corners = [
-        { x: proposedX, y: proposedY },
-        { x: proposedX + config.width, y: proposedY },
-        { x: proposedX, y: proposedY + config.height },
-        { x: proposedX + config.width, y: proposedY + config.height }
-    ];
-    if (corners.some(corner => Math.hypot(corner.x - cx, corner.y - cy) > r)) {
+    if (edgeDistance(proposedX, proposedY) < 0 || edgeDistance(proposedX + config.width, proposedY + config.height) < 0) {
         return false;
     }
     const allBuildings = [...gameState.buildings, ...gameState.enemyBuildings];
@@ -722,14 +709,12 @@ function canPlaceBuilding(type, x, y) {
 }
 
 function canPlaceGroundPlan(parts, type) {
-    const world = GAME_CONFIG.world;
     const buildings = getAllBuildings();
     let shore = false;
     for (const part of parts) {
         const right = part.x + part.width;
         const bottom = part.y + part.height;
-        const corners = [[part.x, part.y], [right, part.y], [part.x, bottom], [right, bottom]];
-        if (corners.some(([x, y]) => Math.hypot(x - world.width / 2, y - world.height / 2) > world.radius)) return false;
+        if (edgeDistance(part.x, part.y) < 0 || edgeDistance(right, bottom) < 0) return false;
         if (type !== 'navy' && typeof Terrain !== 'undefined' && !Terrain.flatGround(part)) return false;
         for (const building of buildings) {
             if (building.wallFootprint) {
@@ -772,6 +757,8 @@ function clearBuildingSelection() {
     updateSelectionInfo();
 }
 
+const QUICK_TRAIN_KEYS = ['Q', 'W', 'E', 'R'];
+
 function showBuildingActions(building) {
     const actionsSection = document.getElementById('building-actions');
     const generalUnitsSection = document.getElementById('general-units');
@@ -793,9 +780,8 @@ function showBuildingActions(building) {
             ? getConstructionWorkers(building).length
             : (building.construction?.workerIds || []).length;
         unitList.innerHTML = `
-            <div class="empty-command-state construction-state">
-                <div>Under Construction</div>
-                <div><span class="construction-pct">${Math.floor(pct)}%</span> complete / <span class="construction-workers">${workerCount}/${getConstructionSettings().maxWorkers}</span> workers</div>
+            <div class="orders-note construction-state">
+                <p>Under construction, <span class="construction-pct">${Math.floor(pct)}%</span> done by <span class="construction-workers">${workerCount}/${getConstructionSettings().maxWorkers}</span> workers. More workers build faster.</p>
                 <div class="progress-bar construction-progress"><div class="progress-fill" style="width: ${pct}%;"></div></div>
             </div>
         `;
@@ -808,10 +794,9 @@ function showBuildingActions(building) {
     }
 
     if (building.type === 'defenseTower') {
-        unitList.innerHTML = `<div class="empty-command-state">
-            <div>Garrison <strong id="tower-crew-count"></strong></div>
-            <div>Select archers and right-click the tower to garrison them.</div>
-            <button type="button" id="btn-unload-tower">Unload crew</button>
+        unitList.innerHTML = `<div class="orders-note">
+            <p>Crew <strong id="tower-crew-count"></strong>. Select archers and right-click the tower to send them up.</p>
+            <button type="button" class="plank" id="btn-unload-tower">Send the crew down</button>
         </div>`;
         document.getElementById('btn-unload-tower').onclick = () => {
             if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'UNGARRISON', buildingId: building.id });
@@ -829,102 +814,38 @@ function showBuildingActions(building) {
         availableUnits = [...availableUnits, 'bridge'];
     }
 
+    const age = typeof getAgeForPlayer === 'function' ? getAgeForPlayer(building.player || getLocalPlayerId()) : gameState.currentAge;
     availableUnits.forEach((unitType, index) => {
-        const commandKey = ['Q', 'W', 'E', 'R'][index] || '';
-        if (unitType === 'bridge') {
-            const unitDiv = document.createElement('div');
-            unitDiv.className = 'unit command-tile';
-            unitDiv.dataset.type = 'bridge';
-            unitDiv.innerHTML = `
-                ${commandKey ? `<span class="command-key">${commandKey}</span>` : ''}
-                <canvas class="unit-icon bridge" width="40" height="40"></canvas>
-                <div class="command-name">Bridge</div>
-                <div class="command-cost">15W, 5S / section</div>
-            `;
-            unitDiv.addEventListener('click', () => startPlacingBuilding('bridge'));
-            unitList.appendChild(unitDiv);
-            const canvas = unitDiv.querySelector('canvas.unit-icon.bridge');
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#5F3A1F';
-            ctx.fillRect(4, 18, 32, 12);
-            ctx.fillStyle = '#B98645';
-            ctx.fillRect(6, 16, 28, 10);
-            ctx.strokeStyle = 'rgba(55, 32, 16, 0.65)';
-            ctx.lineWidth = 1;
-            for (let x = 10; x < 34; x += 6) {
-                ctx.beginPath(); ctx.moveTo(x, 16); ctx.lineTo(x, 26); ctx.stroke();
-            }
-            if (typeof attachGameTooltip === 'function') {
-                attachGameTooltip(unitDiv, () => '<strong>Bridge</strong><br>Creates land passage across valid river water.');
-            }
-            return;
-        }
-        const unitConfig = getCivilizationModifiedUnit(unitType, building.player);
+        const bridge = unitType === 'bridge';
+        const unitConfig = bridge ? getBuildingConfig('bridge') : getCivilizationModifiedUnit(unitType, building.player);
         if (!unitConfig) return;
+        const locked = !bridge && !isAgeAtLeast(age, UNIT_AGES[unitType]);
+        const queue = building.trainingQueue || [];
+        const queued = queue.filter(item => item.type === unitType).length;
+        const progress = queue[0]?.type === unitType ? Math.max(0, Math.min(100, (1 - queue[0].timeRemaining / queue[0].totalTime) * 100)) : 0;
 
-        const ownerAge = typeof getAgeForPlayer === 'function'
-            ? getAgeForPlayer(building.player || getLocalPlayerId())
-            : gameState.currentAge;
-        if (!isAgeAtLeast(ownerAge, UNIT_AGES[unitType])) {
-            const unitDiv = document.createElement('div');
-            unitDiv.className = 'unit command-tile disabled';
-            unitDiv.dataset.type = unitType;
-
-            const costText = Object.entries(unitConfig.cost)
-                .map(([resource, amount]) => `${amount}${resource.charAt(0).toUpperCase()}`)
-                .join(', ');
-
-            const requiredAge = UNIT_AGES[unitType];
-
-            unitDiv.innerHTML = `
-                ${commandKey ? `<span class="command-key">${commandKey}</span>` : ''}
-                <img class="unit-icon-img" src="${getUnitPortraitSrc(unitType)}" alt="">
-                <div class="command-name">${unitName(unitType)}</div>
-                <div class="command-cost">${costText}</div>
-                <div class="command-lock">Requires ${requiredAge}</div>
-                <div class="progress-bar"><div class="progress-fill" style="width: 0%;"></div></div>
-            `;
-
-            unitList.appendChild(unitDiv);
-            const icon = unitDiv.querySelector('img');
-            icon.onerror = () => icon.style.display = 'none';
-            if (typeof attachGameTooltip === 'function') {
-                attachGameTooltip(unitDiv, () => getUnitTooltipHTML(unitType));
-            }
-            return;
-        }
-
-        const unitDiv = document.createElement('div');
-        unitDiv.className = 'unit command-tile';
-        unitDiv.dataset.type = unitType;
-
-        const costText = Object.entries(unitConfig.cost)
-            .map(([resource, amount]) => `${amount}${resource.charAt(0).toUpperCase()}`)
-            .join(', ');
-
-        // Determine queue info for this building and unit type
-        const q = (building.trainingQueue || []).filter(t => t.type === unitType);
-        const queuedCount = q.length;
-        const current = (building.trainingQueue || [])[0];
-        const isCurrentThisType = current && current.type === unitType;
-        const progressPct = isCurrentThisType ? Math.max(0, Math.min(100, (1 - (current.timeRemaining / current.totalTime)) * 100)) : 0;
-
-        unitDiv.innerHTML = `
-            ${commandKey ? `<span class="command-key">${commandKey}</span>` : ''}
-            <div class="queue-pill" style="display:${queuedCount > 0 ? 'inline-flex' : 'none'};">x${queuedCount}</div>
-            <img class="unit-icon-img" src="${getUnitPortraitSrc(unitType)}" alt="">
-            <div class="command-name">${unitName(unitType)}</div>
-            <div class="command-cost">${costText}</div>
-            <div class="progress-bar" data-type="${unitType}"><div class="progress-fill" style="width: ${progressPct}%;"></div></div>
+        const tile = document.createElement('button');
+        tile.type = 'button';
+        tile.className = `unit command-tile${locked ? ' disabled' : ''}`;
+        tile.dataset.type = unitType;
+        tile.innerHTML = `
+            ${QUICK_TRAIN_KEYS[index] ? `<kbd class="command-key">${QUICK_TRAIN_KEYS[index]}</kbd>` : ''}
+            <span class="queue-pill" style="display:${queued ? 'inline-flex' : 'none'};">${queued}</span>
+            ${bridge ? '<i class="goods wood"></i>' : `<img src="${getUnitPortraitSrc(unitType)}" alt="">`}
+            <span class="command-name">${bridge ? 'Bridge' : unitName(unitType)}</span>
+            <span class="command-cost">${locked ? UNIT_AGES[unitType] : costMarkup(unitConfig.cost)}</span>
+            ${bridge ? '' : `<span class="progress-bar"><span class="progress-fill" style="width: ${progress}%;"></span></span>`}
         `;
-
-        unitDiv.addEventListener('click', () => trainUnitFromBuilding(unitType, building));
-        unitList.appendChild(unitDiv);
-        const icon = unitDiv.querySelector('img');
-        icon.onerror = () => icon.style.display = 'none';
+        const picture = tile.querySelector('img');
+        if (picture) picture.onerror = () => { picture.style.visibility = 'hidden'; };
+        if (bridge) tile.addEventListener('click', () => startPlacingBuilding('bridge'));
+        else if (!locked) tile.addEventListener('click', () => trainUnitFromBuilding(unitType, building));
         if (typeof attachGameTooltip === 'function') {
-            attachGameTooltip(unitDiv, () => getUnitTooltipHTML(unitType));
+            attachGameTooltip(tile, () => bridge
+                ? tooltipHTML({ name: 'Bridge', cost: unitConfig.cost, note: 'Carries your people over a river. The price is for each section.' })
+                : getUnitTooltipHTML(unitType));
         }
+        unitList.appendChild(tile);
     });
 
     if (typeof renderResearchActions === 'function') {

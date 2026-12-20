@@ -14,8 +14,8 @@ function noisePicture() {
 // Uniforms shared by every material on the battlefield.
 export const shared = {
     worldVision: { value: null },
-    worldSize: { value: new THREE.Vector2(16000, 16000) },
-    worldRadius: { value: 8000 },
+    worldSize: { value: new THREE.Vector2(1, 1) },
+    worldEdge: { value: 1 },
     wind: { value: new THREE.Vector2(1, 0.35) },              // carries smoke and dust
     mist: { value: new THREE.Color(0x1b2428) },
     time: { value: 0 },
@@ -48,7 +48,7 @@ export function prepareShading(renderer) {
 export const visionPars = /* glsl */`
     uniform sampler2D worldVision;
     uniform vec2 worldSize;
-    uniform float worldRadius;
+    uniform float worldEdge;          // 0 in the portrait studio, which lies outside every country
     uniform vec3 mist;
     uniform float time;
     uniform float cloudShade;
@@ -71,7 +71,8 @@ export const visionPars = /* glsl */`
         float grey = dot(light, vec3(0.3, 0.55, 0.15));
         light = mix(mix(vec3(grey), light, 0.45) * vec3(0.42, 0.46, 0.5), light, visible);
         vec3 fog = mist * (0.86 + curl * 0.5);
-        float rim = smoothstep(worldRadius - 90.0, worldRadius + 420.0, distance(place.xz, worldSize * 0.5));
+        vec2 beyond = abs(place.xz - worldSize * 0.5) - worldSize * 0.5;
+        float rim = smoothstep(-90.0, 420.0, length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0)) * worldEdge;
         return mix(mix(fog, light, explored), mist, rim);
     }
 `;

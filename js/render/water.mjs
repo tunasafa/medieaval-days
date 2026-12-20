@@ -53,7 +53,7 @@ async function makeWaves() {
 if (globalThis.document && location.protocol !== 'file:') setTimeout(() => makeWaves(), 400);
 
 export function waterMaterial(own) {
-    const uniforms = { ...own, waves, ...Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]])) };
+    const uniforms = { ...own, waves, ...Object.fromEntries(['worldVision', 'worldSize', 'worldEdge', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]])) };
     return new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
         vertexShader: `attribute vec2 corner; varying vec3 vPlace; uniform float time, swell;
             void main() { vec3 p = position; p.xz += corner;
@@ -68,7 +68,7 @@ export function waterMaterial(own) {
             }
             void main() {
                 vec2 at = vPlace.xz;
-                vec4 land = texture2D(landMap, (at / ${Terrain.cell}.0 + 0.5) / ${Terrain.nodes}.0);
+                vec4 land = texture2D(landMap, (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows}));
                 float depth = vPlace.y - land.r, shoreline = -land.g;
                 if (depth < -0.5) discard;
                 // Waves of three sizes, each turned so that the tiles never line up; gusts roughen some patches

@@ -344,7 +344,7 @@ function setupEventListeners() {
     if (fsBtn) {
         fsBtn.addEventListener('click', toggleFullscreen);
         document.addEventListener('fullscreenchange', () => {
-            fsBtn.textContent = document.fullscreenElement ? 'Exit Fullscreen' : 'Enter Fullscreen';
+            fsBtn.title = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
             resizeCanvas();
         });
     }
@@ -368,28 +368,23 @@ function setupEventListeners() {
 function setupMinimapNavigation(minimap) {
     const input = gameState.input;
 
-    function moveCamera(event, dragging) {
+    function moveCamera(event) {
         const rect = minimap.getBoundingClientRect();
-        if (!rect.width || !rect.height) return false;
+        if (!rect.width || !rect.height) return;
 
-        const x = (event.clientX - rect.left) / rect.width - 0.5;
-        const y = (event.clientY - rect.top) / rect.height - 0.5;
-        const distance = Math.hypot(x, y);
-        if (!dragging && distance > 0.5) return false;
-
-        const scale = distance > 0.5 ? 0.5 / distance : 1;
-        centerCameraOn((0.5 + x * scale) * GAME_CONFIG.world.width,
-            (0.5 + y * scale) * GAME_CONFIG.world.height);
-        return true;
+        const share = value => Math.max(0, Math.min(1, value));
+        centerCameraOn(share((event.clientX - rect.left) / rect.width) * GAME_CONFIG.world.width,
+            share((event.clientY - rect.top) / rect.height) * GAME_CONFIG.world.height);
     }
 
     minimap.addEventListener('pointerdown', event => {
-        if (event.button !== 0 || input.minimapPointerId != null || !moveCamera(event, false)) return;
+        if (event.button !== 0 || input.minimapPointerId != null) return;
+        moveCamera(event);
         minimap.setPointerCapture(event.pointerId);
         input.minimapPointerId = event.pointerId;
     });
     minimap.addEventListener('pointermove', event => {
-        if (event.pointerId === input.minimapPointerId) moveCamera(event, true);
+        if (event.pointerId === input.minimapPointerId) moveCamera(event);
     });
     minimap.addEventListener('lostpointercapture', event => {
         if (event.pointerId === input.minimapPointerId) input.minimapPointerId = null;

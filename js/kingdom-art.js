@@ -183,7 +183,8 @@ const KingdomArt = (() => {
             const cv = document.createElement('canvas');
             cv.width = cv.height = 80;
             cv.getContext('2d').drawImage(atlas,...cell(type,0,7),0,0,80,80);
-            portraits.set(key,cv.toDataURL());
+            // A page opened from a file may not read its own pictures back.
+            try { portraits.set(key,cv.toDataURL()); } catch { portraits.set(key,''); }
         }
         return portraits.get(key);
     }

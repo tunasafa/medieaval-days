@@ -41,11 +41,12 @@
     function updateButton() {
         const btn = getMusicButton();
         if (!btn) return;
-        btn.textContent = isPlaying ? "Music: On" : "Music: Off";
+        btn.setAttribute('aria-pressed', String(isPlaying));
+        btn.classList.toggle('off', !isPlaying);
         const track = playlist[trackIndex];
         btn.title = isPlaying && track
             ? `Playing: ${track.title} - ${track.artist}`
-            : "Toggle background music";
+            : "Play music";
     }
 
     function createAudio() {

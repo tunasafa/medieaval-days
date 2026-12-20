@@ -4,18 +4,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>MEDIEVAL DAYS</title>
+    <title>Medieval Days</title>
     <!-- LAN mode -->
-    <!-- Online fonts -->
-    <script>
-        if (location.protocol !== 'file:') {
-            const fonts = document.createElement('link');
-            fonts.rel = 'stylesheet';
-            fonts.href = 'https://fonts.googleapis.com/css2?family=Almendra+SC&family=MedievalSharp&family=Uncial+Antiqua&display=swap';
-            document.head.append(fonts);
-        }
-    </script>
-    <!-- End online fonts -->
     <script>
         // GitHub Pages lets browsers reuse each file for ten minutes, so a reload could
         // pair this page with older scripts. Every deploy changes lastModified.
@@ -29,250 +19,184 @@
 
 <body class="menu-open">
     <div class="main-menu open" id="main-menu" aria-hidden="false">
-        <div class="menu-art" aria-hidden="true"></div>
-        <div class="menu-shell">
-            <h1>MEDIEVAL DAYS</h1>
-            <div class="menu-mode">Real-Time Strategy Game</div>
+        <div class="menu-gate">
+            <h1 class="menu-title"><img src="assets/ui/title.webp" alt="Medieval Days"></h1>
             <div class="menu-actions">
-                <button id="btn-menu-start" class="menu-primary">Solo Game</button>
-                <button id="btn-menu-mp" class="menu-secondary">Online Multiplayer</button>
-                <button id="btn-menu-lan" class="menu-secondary">LAN Multiplayer</button>
-                <button id="btn-menu-settings" class="menu-secondary">Options</button>
+                <button id="btn-menu-start" class="plank go">Solo game</button>
+                <button id="btn-menu-mp" class="plank">Online multiplayer</button>
+                <button id="btn-menu-lan" class="plank">LAN multiplayer</button>
+                <button id="btn-menu-settings" class="plank">Settings</button>
             </div>
         </div>
     </div>
     <div class="game-container">
-        <div class="header">
-            <div class="brand-block">
-                <div class="game-title">MEDIEVAL DAYS</div>
-                <div class="game-subtitle">Radial Command</div>
+        <div class="game-area">
+            <canvas id="gameCanvas"></canvas>
+            <div class="goods-bar">
+                    <div class="resource" data-resource="food" title="Food">
+                        <i class="goods food" role="img" aria-label="Food"></i>
+                        <span id="food-count">200</span>
+                        <small>+<span id="food-rate">0</span></small>
+                    </div>
+                    <div class="resource" data-resource="wood" title="Wood">
+                        <i class="goods wood" role="img" aria-label="Wood"></i>
+                        <span id="wood-count">200</span>
+                        <small>+<span id="wood-rate">0</span></small>
+                    </div>
+                    <div class="resource" data-resource="stone" title="Stone">
+                        <i class="goods stone" role="img" aria-label="Stone"></i>
+                        <span id="stone-count">100</span>
+                        <small>+<span id="stone-rate">0</span></small>
+                    </div>
+                    <div class="resource" data-resource="gold" title="Gold">
+                        <i class="goods gold" role="img" aria-label="Gold"></i>
+                        <span id="gold-count">100</span>
+                        <small>+<span id="gold-rate">0</span></small>
+                    </div>
+                    <div class="resource" title="Population">
+                        <i class="goods people" role="img" aria-label="Population"></i>
+                        <span id="population">1/5</span>
+                    </div>
             </div>
-            <div class="battle-status">
-                <span>Mission Clock</span>
-                <div id="game-timer">00:00</div>
-            </div>
-            <div class="resources">
-                <div class="resource" data-resource="food">
-                    <canvas class="resource-icon food" width="28" height="28"></canvas>
-                    <div class="resource-readout">
-                        <div class="resource-label">Food</div>
-                        <div id="food-count">200</div>
-                        <div class="resource-rate">+<span id="food-rate">0</span>/s</div>
-                    </div>
+            <div class="selection-box" id="selectionBox"></div>
+            <div class="notification" id="notification" role="status"></div>
+            <div id="wall-placement-hint" class="wall-placement-hint" role="status" hidden></div>
+            <div class="game-over" id="gameOver">
+                <div class="panel game-over-panel">
+                    <h2 id="gameOverText">Victory!</h2>
+                    <p id="gameOverSubtext">Every rival kingdom has fallen.</p>
+                    <button class="plank go" onclick="location.reload()">Play again</button>
                 </div>
-                <div class="resource" data-resource="wood">
-                    <canvas class="resource-icon wood" width="28" height="28"></canvas>
-                    <div class="resource-readout">
-                        <div class="resource-label">Wood</div>
-                        <div id="wood-count">200</div>
-                        <div class="resource-rate">+<span id="wood-rate">0</span>/s</div>
-                    </div>
-                </div>
-                <div class="resource" data-resource="stone">
-                    <canvas class="resource-icon stone" width="28" height="28"></canvas>
-                    <div class="resource-readout">
-                        <div class="resource-label">Stone</div>
-                        <div id="stone-count">100</div>
-                        <div class="resource-rate">+<span id="stone-rate">0</span>/s</div>
-                    </div>
-                </div>
-                <div class="resource" data-resource="gold">
-                    <canvas class="resource-icon gold" width="28" height="28"></canvas>
-                    <div class="resource-readout">
-                        <div class="resource-label">Gold</div>
-                        <div id="gold-count">100</div>
-                        <div class="resource-rate">+<span id="gold-rate">0</span>/s</div>
-                    </div>
-                </div>
-                <div class="resource population-resource">
-                    <div class="resource-label">Population</div>
-                    <div id="population">1/5</div>
-                </div>
-                <div class="age-display" id="age-display">Dark Age</div>
             </div>
         </div>
-        <div class="main-content">
-            <div class="game-area">
-                <canvas id="gameCanvas"></canvas>
-                <div class="battlefield-plate">
-                    <span>World Ring</span>
-                    <strong>Perimeter Hold</strong>
-                </div>
-                <div class="camera-controls" id="camera-controls" aria-label="Battlefield camera" title="Middle-drag to rotate and tilt the battlefield">
-                    <button id="camera-turn-left" type="button" aria-label="Rotate left" title="Rotate left ([)">↶</button>
-                    <button id="camera-reset-view" type="button" aria-label="Reset camera angle and zoom" title="Reset camera angle and zoom">⊙</button>
-                    <button id="camera-turn-right" type="button" aria-label="Rotate right" title="Rotate right (])">↷</button>
-                </div>
-                <div class="minimap-controls">
-                    <button id="btn-idle-villager" class="idle-villager-button">
-                        <span>Idle</span>
-                        <strong id="idle-villager-count">0</strong>
-                    </button>
-                    <div class="minimap">
-                        <canvas id="minimapCanvas" width="200" height="200" aria-label="Battlefield minimap"
-                            title="Click or drag to move the camera"></canvas>
-                    </div>
-                </div>
-                <div class="selection-box" id="selectionBox"></div>
-                <div class="notification" id="notification"></div>
-                <div id="wall-placement-hint" class="wall-placement-hint" role="status" hidden></div>
-                <div class="game-over" id="gameOver">
-                    <h2 id="gameOverText">Victory!</h2>
-                    <p id="gameOverSubtext">Every rival command has fallen.</p>
-                    <button onclick="location.reload()">Play Again</button>
-                </div>
+        <div class="console">
+            <div class="well map-well">
+                <canvas id="minimapCanvas" width="320" height="246" aria-label="Battlefield map"
+                    title="Click or drag to move the camera"></canvas>
             </div>
-            <div class="sidebar">
-                <div class="sidebar-header">
-                    <span>Player One / Circular Theater</span>
-                    <strong>Command Console</strong>
+            <div class="map-tools" id="camera-controls">
+                <button id="btn-idle-villager" class="tool idle" type="button" aria-label="Next idle worker" title="Next idle worker (.)">
+                    <img id="idle-portrait" alt=""><strong id="idle-villager-count">0</strong>
+                </button>
+                <button id="camera-turn-left" class="tool" type="button" aria-label="Rotate left" title="Rotate left ([)"><i class="goods left"></i></button>
+                <button id="camera-reset-view" class="tool" type="button" aria-label="Reset camera angle and zoom" title="Reset camera angle and zoom"><i class="goods compass"></i></button>
+                <button id="camera-turn-right" class="tool" type="button" aria-label="Rotate right" title="Rotate right (])"><i class="goods right"></i></button>
+            </div>
+            <section class="well selection-well" id="selection-info" aria-label="Selection"></section>
+            <section class="well command-well" aria-label="Orders">
+                <div id="building-actions" style="display: none;">
+                    <h2 class="unseen" id="building-title">Orders</h2>
+                    <div class="command-grid" id="building-unit-list"></div>
                 </div>
-                <div class="selected-info command-panel">
-                    <div class="section-title">Selection</div>
-                    <div id="selection-info">No units or buildings selected</div>
-                </div>
-                <div class="building-actions-section command-panel" id="building-actions" style="display: none;">
-                    <div class="section-title" id="building-title">Building Actions</div>
-                    <div class="unit-list" id="building-unit-list">
-                        <!-- Dynamic content based on selected building -->
-                    </div>
-                </div>
-                <div class="units-section command-panel" id="general-units" style="display: block;">
-                    <div class="section-title">Production</div>
-                    <div class="unit-list">
-                        <div class="empty-command-state">No production building selected</div>
-                    </div>
-                </div>
-                <div class="buildings-section command-panel">
-                    <div class="section-title">Construct Buildings</div>
-                    <div class="building-list">
-                        <div class="building command-tile" data-type="house">
-                            <span class="command-key">Z</span>
-                            <canvas class="building-icon house" width="48" height="48"></canvas>
-                            <div class="command-name">House</div>
-                            <div class="command-cost">25 Wood</div>
-                            <div class="command-effect">+5 Pop, drop-off</div>
-                        </div>
-                        <div class="building command-tile" data-type="barracks">
-                            <span class="command-key">X</span>
-                            <canvas class="building-icon barracks" width="48" height="48"></canvas>
-                            <div class="command-name">Barracks</div>
-                            <div class="command-cost">175 Wood</div>
-                        </div>
-                        <div class="building command-tile" data-type="archeryRange">
-                            <span class="command-key">C</span>
-                            <canvas class="building-icon archeryRange" width="48" height="48"></canvas>
-                            <div class="command-name">Archery Range</div>
-                            <div class="command-cost">150 Wood</div>
-                        </div>
-                        <div class="building command-tile" data-type="stable">
-                            <span class="command-key">G</span>
-                            <canvas class="building-icon stable" width="48" height="48"></canvas>
-                            <div class="command-name">Stable</div>
-                            <div class="command-cost">180W, 60F</div>
-                        </div>
-                        <div class="building command-tile" data-type="craftery">
-                            <span class="command-key">V</span>
-                            <canvas class="building-icon craftery" width="48" height="48"></canvas>
-                            <div class="command-name">Craftery</div>
-                            <div class="command-cost">200W, 100S</div>
-                        </div>
-                        <div class="building command-tile" data-type="blacksmith">
-                            <span class="command-key">B</span>
-                            <canvas class="building-icon blacksmith" width="48" height="48"></canvas>
-                            <div class="command-name">Blacksmith</div>
-                            <div class="command-cost">150W, 100G</div>
-                        </div>
-                        <div class="building command-tile" data-type="university">
-                            <span class="command-key">N</span>
-                            <canvas class="building-icon university" width="48" height="48"></canvas>
-                            <div class="command-name">University</div>
-                            <div class="command-cost">200W, 150S</div>
-                        </div>
-                        <div class="building command-tile" data-type="navy">
-                            <span class="command-key">M</span>
-                            <canvas class="building-icon navy" width="48" height="48"></canvas>
-                            <div class="command-name">Navy</div>
-                            <div class="command-cost">200W, 50S</div>
-                        </div>
-                        <button class="building command-tile" id="defense-tower-tile" data-type="defenseTower" type="button" hidden>
+                <div id="general-units" style="display: block;">
+                    <div class="command-grid building-list">
+                        <button class="building command-tile" data-type="house" type="button"><kbd class="command-key">Z</kbd>
+                            <canvas class="building-icon house" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">House</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="barracks" type="button"><kbd class="command-key">X</kbd>
+                            <canvas class="building-icon barracks" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Barracks</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="archeryRange" type="button"><kbd class="command-key">C</kbd>
+                            <canvas class="building-icon archeryRange" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Archery Range</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="stable" type="button"><kbd class="command-key">G</kbd>
+                            <canvas class="building-icon stable" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Stable</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="craftery" type="button"><kbd class="command-key">V</kbd>
+                            <canvas class="building-icon craftery" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Craftery</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="blacksmith" type="button"><kbd class="command-key">B</kbd>
+                            <canvas class="building-icon blacksmith" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Blacksmith</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="university" type="button"><kbd class="command-key">N</kbd>
+                            <canvas class="building-icon university" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">University</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="navy" type="button"><kbd class="command-key">M</kbd>
+                            <canvas class="building-icon navy" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Navy</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="defenseTower" type="button" id="defense-tower-tile" hidden>
                             <canvas class="building-icon defenseTower" width="48" height="48" aria-hidden="true"></canvas>
                             <span class="command-name">Defense Tower</span>
-                            <span class="command-cost">70W, 80S</span>
+                            <span class="command-cost"></span>
                         </button>
-                        <button class="building command-tile" id="city-wall-tile" data-type="cityWall" type="button" hidden>
+                        <button class="building command-tile" data-type="cityWall" type="button" id="city-wall-tile" hidden>
                             <canvas class="building-icon cityWall" width="48" height="48" aria-hidden="true"></canvas>
                             <span class="command-name">City Wall</span>
-                            <span class="command-cost">5W, 12S / section</span>
+                            <span class="command-cost"></span>
                         </button>
-                        <button class="building command-tile" id="lift-tile" data-type="lift" type="button" hidden>
+                        <button class="building command-tile" data-type="lift" type="button" id="lift-tile" hidden>
                             <canvas class="building-icon lift" width="48" height="48" aria-hidden="true"></canvas>
                             <span class="command-name">Lift</span>
-                            <span class="command-cost">220W, 80S, 40G</span>
+                            <span class="command-cost"></span>
                         </button>
                     </div>
                 </div>
-                <div class="ai-status command-panel">
-                    <div class="section-title">Perimeter Intel</div>
-                    <div id="ai-info">
-                        <div class="intel-row"><span>Enemy Units</span><strong id="enemy-units">4</strong></div>
-                        <div class="intel-row"><span>Enemy Buildings</span><strong id="enemy-buildings">1</strong></div>
-                        <div class="intel-row"><span>Map Shape</span><strong>Circle</strong></div>
-                        <div class="intel-row"><span>Threat Level</span><strong id="threat-level">Low</strong></div>
-                    </div>
+            </section>
+            <section class="well realm-well" aria-label="Your realm">
+                <div class="realm-line"><span id="age-display">Dark Age</span><span id="game-timer">00:00</span></div>
+                <button id="btn-age-up" type="button"></button>
+                <div class="realm-tools">
+                    <button id="btn-main-menu" class="tool" type="button" aria-label="Menu" title="Menu"><i class="goods menu"></i></button>
+                    <button id="btn-tech-tree" class="tool" type="button" aria-label="Tech tree" title="Tech tree"><i class="goods tree"></i></button>
+                    <button id="btn-settings" class="tool" type="button" aria-label="Settings" title="Settings"><i class="goods settings"></i></button>
+                    <button id="btn-music" class="tool" type="button" aria-label="Music" title="Music"><i class="goods music"></i></button>
+                    <button id="btn-fullscreen" class="tool" type="button" aria-label="Full screen" title="Full screen"><i class="goods full"></i></button>
                 </div>
-
-                <div class="age-section command-panel">
-                    <div class="section-title">Age Advancement</div>
-                    <button id="btn-age-up" class="wide-command primary-command">Advance to Feudal Age (500
-                        Food)</button>
-                </div>
-            </div>
-        </div>
-        <div class="controls">
-            <button id="btn-main-menu">Menu</button>
-            <button id="btn-fullscreen">Fullscreen</button>
-            <button id="btn-tech-tree">Tech Tree</button>
-            <button id="btn-settings">Settings</button>
-            <button id="btn-music" title="Toggle background music">Music: Off</button>
+            </section>
         </div>
     </div>
 
     <div class="modal-overlay" id="tech-tree-modal" aria-hidden="true">
-        <div class="modal-panel tech-tree-panel">
+        <div class="panel tech-tree-panel">
             <div class="modal-header">
-                <div>Tech Tree</div>
-                <button class="modal-close" id="tech-tree-close" aria-label="Close tech tree">x</button>
+                <h2>Tech tree</h2>
+                <button class="modal-close" id="tech-tree-close" aria-label="Close tech tree">×</button>
             </div>
             <div class="tech-tree-content" id="tech-tree-content"></div>
         </div>
     </div>
 
     <div class="modal-overlay" id="settings-modal" aria-hidden="true">
-        <div class="modal-panel settings-panel">
+        <div class="panel settings-panel">
             <div class="modal-header">
-                <div>Settings</div>
-                <button class="modal-close" id="settings-close" aria-label="Close settings">x</button>
+                <h2>Settings</h2>
+                <button class="modal-close" id="settings-close" aria-label="Close settings">×</button>
             </div>
             <label class="settings-row">
-                <span>Edge Scrolling</span>
+                <span>Scroll at the screen edge</span>
                 <input type="checkbox" id="setting-edge-scrolling" checked>
             </label>
             <section class="sound-settings" aria-label="Game audio">
                 <div class="sound-row">
                     <label for="sound-effects">Effects</label>
                     <input type="range" min="0" max="100" id="sound-effects">
-                    <button type="button" data-sound-preview="effects" aria-label="Preview effects">Play</button>
+                    <button type="button" class="plank" data-sound-preview="effects" aria-label="Preview effects">Play</button>
                 </div>
                 <div class="sound-row">
                     <label for="sound-alerts">Alerts</label>
                     <input type="range" min="0" max="100" id="sound-alerts">
-                    <button type="button" data-sound-preview="alerts" aria-label="Preview alerts">Play</button>
+                    <button type="button" class="plank" data-sound-preview="alerts" aria-label="Preview alerts">Play</button>
                 </div>
                 <div class="sound-row">
                     <label for="sound-voices">Unit voices</label>
                     <input type="range" min="0" max="100" id="sound-voices">
-                    <button type="button" data-sound-preview="voices" aria-label="Preview unit voices">Play</button>
+                    <button type="button" class="plank" data-sound-preview="voices" aria-label="Preview unit voices">Play</button>
                 </div>
                 <label class="voice-preview">
                     Preview voices from
@@ -287,58 +211,45 @@
     <div class="game-tooltip" id="game-tooltip"></div>
 
     <div class="modal-overlay" id="solo-modal" aria-hidden="true">
-        <div class="modal-panel mp-panel solo-panel" role="dialog" aria-modal="true" aria-labelledby="solo-title">
+        <div class="panel mp-panel solo-panel" role="dialog" aria-modal="true" aria-labelledby="solo-title">
             <div class="modal-header">
-                <div id="solo-title">Solo Game</div>
-                <button class="modal-close" id="solo-close" aria-label="Close solo game setup">x</button>
+                <h2 id="solo-title">New game</h2>
+                <button class="modal-close" id="solo-close" aria-label="Close solo game setup">×</button>
             </div>
-            <form class="mp-options" id="solo-form">
-                <div class="mp-section">
-                    <label class="mp-label" for="solo-civilization">Your civilization</label>
-                    <select class="mp-input" id="solo-civilization" aria-describedby="solo-creed"></select>
-                    <p class="solo-rivals" id="solo-creed" aria-live="polite"></p>
-                </div>
-                <fieldset class="map-picker">
-                    <legend class="mp-label">Battlefield</legend>
-                    <div class="map-options" id="solo-maps"></div>
-                    <p class="solo-rivals" id="solo-map-note" aria-live="polite"></p>
+            <form id="solo-form">
+                <fieldset>
+                    <legend>Your kingdom</legend>
+                    <div class="picture-options civ-options" id="solo-civilizations"></div>
+                    <p id="solo-creed" aria-live="polite"></p>
                 </fieldset>
-                <div>
-                    <div class="menu-field-header">
-                        <span class="mp-label">Rival kingdoms</span>
-                        <strong id="enemy-count-label">2 Enemies</strong>
+                <fieldset>
+                    <legend>Battlefield</legend>
+                    <div class="picture-options map-options" id="solo-maps"></div>
+                    <p id="solo-map-note" aria-live="polite"></p>
+                </fieldset>
+                <fieldset>
+                    <legend>Rival kingdoms</legend>
+                    <div class="solo-foot">
+                        <div class="enemy-options">
+                            <label><input type="radio" name="enemy-count" value="1"><span>1</span></label>
+                            <label><input type="radio" name="enemy-count" value="2" checked><span>2</span></label>
+                            <label><input type="radio" name="enemy-count" value="3"><span>3</span></label>
+                            <label><input type="radio" name="enemy-count" value="4"><span>4</span></label>
+                        </div>
+                        <p id="solo-rivals" aria-live="polite"></p>
+                        <button id="btn-solo-start" class="plank go" type="submit">Start game</button>
                     </div>
-                    <div class="enemy-options" role="radiogroup" aria-label="Enemy count">
-                        <label class="enemy-option">
-                            <input type="radio" name="enemy-count" value="1">
-                            <span>1</span>
-                        </label>
-                        <label class="enemy-option">
-                            <input type="radio" name="enemy-count" value="2" checked>
-                            <span>2</span>
-                        </label>
-                        <label class="enemy-option">
-                            <input type="radio" name="enemy-count" value="3">
-                            <span>3</span>
-                        </label>
-                        <label class="enemy-option">
-                            <input type="radio" name="enemy-count" value="4">
-                            <span>4</span>
-                        </label>
-                    </div>
-                    <p class="solo-rivals" id="solo-rivals" aria-live="polite"></p>
-                </div>
-                <button id="btn-solo-start" class="mp-action mp-start-action" type="submit">Start Game</button>
+                </fieldset>
             </form>
         </div>
     </div>
 
     <!-- Multiplayer Connection Modal -->
     <div class="modal-overlay" id="mp-modal" aria-hidden="true">
-        <div class="modal-panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="mp-title">
+        <div class="panel mp-panel" role="dialog" aria-modal="true" aria-labelledby="mp-title">
             <div class="modal-header">
-                <div id="mp-title">Online Multiplayer</div>
-                <button class="modal-close" id="mp-close" aria-label="Close multiplayer">x</button>
+                <h2 id="mp-title">Online multiplayer</h2>
+                <button class="modal-close" id="mp-close" aria-label="Close multiplayer">×</button>
             </div>
             <div id="lan-connect" class="mp-options" hidden>
                 <section class="mp-section">
@@ -346,7 +257,7 @@
                     <p id="lan-download"><a href="https://github.com/tunasafa/medieaval-days/archive/refs/heads/main.zip">Download the game</a> and extract the ZIP.</p>
                     <p>Install <a href="https://nodejs.org/" target="_blank" rel="noopener noreferrer">Node.js</a> once. In the game folder, double-click <strong>Start LAN.cmd</strong> on Windows or <strong>Start LAN.command</strong> on Mac.</p>
                     <small>First setup needs internet. Keep the launcher open. In the browser lobby, choose <strong>Host LAN</strong> and share the invite.</small>
-                    <a class="mp-action" id="lan-local" href="http://localhost:9000/?lan=1" target="_blank" rel="noopener noreferrer">Open running LAN server</a>
+                    <a class="plank" id="lan-local" href="http://localhost:9000/?lan=1" target="_blank" rel="noopener noreferrer">Open running LAN server</a>
                 </section>
                 <form id="lan-join-form" class="mp-section">
                     <h3>Join a friend</h3>
@@ -355,7 +266,7 @@
                     <input class="mp-input" id="lan-address" type="text" placeholder="192.168.1.25:9000"
                         autocomplete="off" spellcheck="false" aria-describedby="lan-address-error" required>
                     <small id="lan-address-error" role="alert"></small>
-                    <button class="mp-action" type="submit">Open LAN lobby</button>
+                    <button class="plank" type="submit">Open LAN lobby</button>
                 </form>
             </div>
             <div id="mp-room-options" class="mp-options">
@@ -365,16 +276,16 @@
                     <small id="lan-choice-help">Each player gets a different civilization. Random picks are drawn when the guest joins.</small>
                     <label class="mp-label" for="lan-preset">Rules when hosting</label>
                     <select class="mp-input" id="lan-preset">
-                        <option value="standard">Standard · finite resources</option>
-                        <option value="sandbox">Sandbox · abundant resources</option>
+                        <option value="standard">Standard, finite resources</option>
+                        <option value="sandbox">Sandbox, abundant resources</option>
                     </select>
                 </div>
                 <div class="mp-section">
-                    <label class="mp-label" for="mp-room-input">Room Code</label>
+                    <label class="mp-label" for="mp-room-input">Room code</label>
                     <div class="mp-room-row">
                         <input type="text" id="mp-room-input" placeholder="MEDIEVAL" class="mp-input"
                             autocomplete="off">
-                        <button id="btn-mp-copy-code" class="mp-copy-action" type="button">Copy</button>
+                        <button id="btn-mp-copy-code" class="plank" type="button">Copy</button>
                     </div>
                 </div>
                 <div class="mp-section" id="mp-battlefield">
@@ -391,13 +302,13 @@
                     </select>
                 </div>
                 <div class="mp-section">
-                    <button id="btn-mp-host" class="mp-action">Host Room</button>
+                    <button id="btn-mp-host" class="plank">Host room</button>
                     <p id="mp-host-info" class="mp-host-info">
                         Share room <strong id="mp-room-code">MEDIEVAL</strong>
                     </p>
                 </div>
                 <div class="mp-section">
-                    <button id="btn-mp-join" class="mp-action">Join Room</button>
+                    <button id="btn-mp-join" class="plank">Join room</button>
                 </div>
                 <div id="lan-lobby" hidden>
                     <p id="lan-lineup" aria-live="polite"></p>
@@ -405,16 +316,16 @@
                         <label class="mp-label" for="lan-invite">Invite link</label>
                         <input class="mp-input" type="url" id="lan-invite" readonly>
                     </div>
-                    <button id="btn-lan-leave" type="button">Leave Room</button>
+                    <button id="btn-lan-leave" class="plank" type="button">Leave room</button>
                 </div>
                 <div class="mp-section mp-start-section">
-                    <button id="btn-mp-start-game" class="mp-action mp-start-action" disabled
-                        aria-describedby="mp-status">Start Game</button>
+                    <button id="btn-mp-start-game" class="plank go" disabled
+                        aria-describedby="mp-status">Start game</button>
                 </div>
                 <details class="mp-advanced" id="mp-advanced">
                     <summary>Advanced</summary>
                     <div class="mp-section">
-                        <label class="mp-label" for="mp-signal-input">Signal Server</label>
+                        <label class="mp-label" for="mp-signal-input">Signal server</label>
                         <input type="text" id="mp-signal-input" placeholder="wss://medieaval-days-signal.onrender.com"
                             class="mp-input" autocomplete="off">
                     </div>

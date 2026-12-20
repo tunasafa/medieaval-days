@@ -42,10 +42,9 @@ const Wildlife = (() => {
     }
 
     function somewhere(test = () => true) {
-        const { width, height, radius } = GAME_CONFIG.world;
+        const { width, height } = GAME_CONFIG.world, rim = 450;
         for (let i = 0; i < 240; i++) {
-            const angle = random(0, Math.PI * 2), r = Math.sqrt(Math.random()) * radius * 0.94;
-            const x = width / 2 + Math.cos(angle) * r, y = height / 2 + Math.sin(angle) * r;
+            const x = random(rim, width - rim), y = random(rim, height - rim);
             if (openCountry(x, y) && test(x, y)) return { x, y };
         }
         return null;

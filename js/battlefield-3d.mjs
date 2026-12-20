@@ -78,7 +78,6 @@ function activate(inputCanvas) {
     scene.add(sun, sun.target);
     const world = GAME_CONFIG.world;
     shared.worldSize.value.set(world.width, world.height);
-    shared.worldRadius.value = world.radius;
     const width = Math.ceil(world.width / 64), height = Math.ceil(world.height / 64);
     visibilityPixels = new Uint8Array(width * height);
     visionGoal = new Uint8Array(width * height);
@@ -98,11 +97,15 @@ function raiseLandscape() {
     landRevision = Terrain.revision;
     if (landscape) scene.remove(landscape.group);
     const weather = WEATHER[Terrain.data.climate];
-    scene.background = shared.mist.value.set(weather.mist);
+    shared.mist.value.set(weather.mist);
     // Shade is lit by the whole sky, clouds included, so it stays softer than pure blue.
     scene.environment = skyEnvironment(renderer, { zenith: colour.set(weather.zenith).lerp(normalHue.set(weather.horizon), 0.55).getHex(), horizon: weather.horizon, ground: weather.earth });
     scene.environmentIntensity = weather.ambient * 1.15;
     renderer.toneMappingExposure = weather.exposure * 0.95;
+    // Backgrounds skip the tone mapping, so do it here: the land must fade into exactly this colour.
+    const beyond = shared.mist.value.clone().multiplyScalar(renderer.toneMappingExposure), darkest = Math.min(beyond.r, beyond.g, beyond.b);
+    const offset = darkest < 0.08 ? darkest - 6.25 * darkest * darkest : 0.04;
+    scene.background = beyond.setRGB(beyond.r - offset, beyond.g - offset, beyond.b - offset, THREE.LinearSRGBColorSpace);
     sun.color.set(weather.sun);
     sun.intensity = weather.power;
     sunDirection.set(-0.42, weather.height, 0.72).normalize();
@@ -995,9 +998,13 @@ function screenPanVector(x, y) {
     return panVector(x / zoom, y / (zoom * Math.sin(pitch)));
 }
 
-function groundViewRadius() {
-    updateCamera();
-    return Math.max(camera.right, groundHalfDepth);
+// The four corners of the screen on the level ground, for the map.
+function groundView() {
+    const { width, height } = GAME_CONFIG.canvas;
+    return [[0, 0], [width, 0], [width, height], [0, height]].map(([x, y]) => {
+        const { origin, direction } = setRay(x, y), t = origin.y / -direction.y;
+        return { x: origin.x + direction.x * t, y: origin.z + direction.z * t };
+    });
 }
 
 // Render one model on its own, for the command panel.
@@ -1025,7 +1032,7 @@ function photograph(mesh, half, tall, lift, size) {
     shared.occlusionFrame.value.z = 0;
     shared.worldVision.value = studio.clear;
     shared.cloudShade.value = 0;
-    shared.worldRadius.value = 1e6;
+    shared.worldEdge.value = 0;
     const shadows = renderer.shadowMap.autoUpdate, clear = renderer.getClearAlpha(), exposure = renderer.toneMappingExposure;
     renderer.shadowMap.autoUpdate = false;
     renderer.setRenderTarget(studio.target);
@@ -1041,7 +1048,7 @@ function photograph(mesh, half, tall, lift, size) {
     shared.worldVision.value = vision;
     shared.cloudShade.value = cloud;
     shared.occlusionFrame.value.z = shade;
-    shared.worldRadius.value = GAME_CONFIG.world.radius;
+    shared.worldEdge.value = 1;
     studio.scene.remove(mesh);
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = n;
@@ -1084,7 +1091,7 @@ async function still(type, { row = 'idle', at = 0, turn = 2.1, climate = null } 
 }
 
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
-    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius, portrait, still,
+    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundView, portrait, still,
     stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, b.count])) }),
     viewKey: () => `${yaw},${pitch}`,

@@ -55,7 +55,6 @@ function makeWorld() {
     vm.runInContext(`
         GAME_CONFIG.world.width = 4000;
         GAME_CONFIG.world.height = 4000;
-        GAME_CONFIG.world.radius = 2000;
         var gameState = {
             resources: { food: 9e9, wood: 9e9, stone: 9e9, gold: 9e9 },
             population: { current: 0, max: 200 },

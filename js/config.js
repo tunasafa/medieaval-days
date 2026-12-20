@@ -11,7 +11,7 @@ const GAME_CONFIG = {
         inspectionZoom: 1.55
     },
     minimap: { width: 200, height: 200 },
-    world: { width: 16000, height: 16000, radius: 8000, numPlayers: 3, enemyCount: 2 },
+    world: { width: 16000, height: 12288, numPlayers: 3, enemyCount: 2 },
     multiplayer: {
         signalUrl: 'wss://medieaval-days-signal.onrender.com'
     },
@@ -383,3 +383,22 @@ const SHORE_PALETTE = {
     wetSand: [143, 133, 95],
     drySand: [182, 170, 121]
 };
+
+// How far a point lies inside the edge of the country; negative beyond it.
+function edgeDistance(x, y) {
+    const { width, height } = GAME_CONFIG.world;
+    return Math.min(x, y, width - x, height - y);
+}
+
+// Where the towns start, as shares of the way from the middle to a frame 1,300 inside the
+// edge. Neighbours are about equally far apart, whatever the number of kingdoms.
+const TOWN_SITES = {
+    2: [[1, 0], [-1, 0]],
+    3: [[1, 0], [-0.38, 1], [-0.38, -1]],
+    4: [[1, 1], [-1, 1], [-1, -1], [1, -1]],
+    5: [[1, 0], [0.2, 1], [-1, 0.75], [-1, -0.75], [0.2, -1]]
+};
+function townSites(count) {
+    const { width, height } = GAME_CONFIG.world, inset = Math.min(1300, width * 0.1);
+    return TOWN_SITES[Math.max(2, Math.min(5, count))].map(([u, v]) => ({ x: width / 2 + u * (width / 2 - inset), y: height / 2 + v * (height / 2 - inset) }));
+}

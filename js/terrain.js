@@ -72,8 +72,8 @@ const Terrain = (() => {
     const cell = 32;
     const nodes = Math.round(GAME_CONFIG.world.width / cell) + 1;
     const cells = nodes - 1;
-    const center = GAME_CONFIG.world.width / 2;
-    const radius = GAME_CONFIG.world.radius;
+    const cellRows = Math.round(GAME_CONFIG.world.height / cell), nodeRows = cellRows + 1;
+    const middle = { x: GAME_CONFIG.world.width / 2, y: GAME_CONFIG.world.height / 2 };
     const plain = 26;
     const steepest = 0.66;          // rise over run a unit can still climb
     const townReach = 820;          // level ground around every starting town
@@ -155,7 +155,7 @@ const Terrain = (() => {
             },
             land(n, x, y) {
                 const bend = n.fbm(x / 2600, y / 2600, 3) * 2600;
-                const r = Math.hypot(x - center, y - center) + bend;
+                const r = Math.hypot(x - middle.x, (y - middle.y) * 1.2) + bend;
                 const massif = 1 - ease(700, 4300, r);
                 const spurs = ease(0.05, 0.5, n.fbm(x / 2500 + 9, y / 2500 + 2, 3) + 0.14);
                 const peaks = n.ridged(x / 2100, y / 2100, 6);
@@ -174,9 +174,10 @@ const Terrain = (() => {
                     isle(x + Math.cos(inward) * 620, y + Math.sin(inward) * 620, towns.length > 3 ? 1900 : 2250, 1750, inward);
                     // One resource isle between each pair of homes, away from the rim.
                     const next = towns[(i + 1) % towns.length];
-                    const turn = Math.atan2(y - h / 2, x - w / 2) + Math.PI / towns.length;
+                    const between = { x: x + next.x - w, y: y + next.y - h };
+                    const turn = towns.length > 2 ? Math.atan2(between.y, between.x) : Math.atan2(y - h / 2, x - w / 2) + Math.PI / 2;
                     const reach = 5300 + n.at(i * 3.7, 1.3) * 400;
-                    if (next) isle(w / 2 + Math.cos(turn) * reach, h / 2 + Math.sin(turn) * reach, towns.length > 3 ? 900 : 1500, towns.length > 3 ? 780 : 1150, turn + 0.7);
+                    isle(w / 2 + Math.cos(turn) * reach, h / 2 + Math.sin(turn) * reach * h / w, towns.length > 3 ? 900 : 1500, towns.length > 3 ? 780 : 1150, turn + 0.7);
                 });
                 water.warpAmplitude = 130;
                 water.detailAmplitude = 70;
@@ -222,7 +223,7 @@ const Terrain = (() => {
                 water.detailAmplitude = 34;
             },
             land(n, x, y) {
-                const tor = lumps([[8700, 5200, 1500, 1200, 360], [5200, 10100, 1300, 1000, 290], [10900, 10100, 1100, 1250, 270]])(x, y);
+                const tor = lumps([[8700, 4000, 1500, 1000, 360], [5200, 7760, 1300, 860, 290], [10900, 7760, 1100, 1000, 270]])(x, y);
                 const downs = ease(0.1, 0.55, n.fbm(x / 2700 + 1, y / 2700 + 5, 3) + 0.15);
                 return plain + 12 + n.fbm(x / 1400, y / 1400, 4) * 72 + tor * (0.35 + n.ridged(x / 1100, y / 1100, 5)) +
                     downs * n.ridged(x / 2300, y / 2300, 4) * 170;
@@ -230,20 +231,12 @@ const Terrain = (() => {
         }
     };
 
-    function townCenters(count) {
-        const { width, height } = GAME_CONFIG.world;
-        return Array.from({ length: Math.max(2, count) }, (_, i) => {
-            const angle = i * 2 * Math.PI / Math.max(2, count);
-            return { x: width / 2 + Math.cos(angle) * radius * 0.85, y: height / 2 + Math.sin(angle) * radius * 0.85 };
-        });
-    }
-
     // Replace the analytic shore distance with a bilinear grid. Gameplay samples
     // it about a million times while rasterizing the water mask.
     function cacheShore(water) {
         const exact = water.sdf.bind(water);
-        const grid = new Float32Array(nodes * nodes);
-        for (let j = 0; j < nodes; j++) for (let i = 0; i < nodes; i++) grid[j * nodes + i] = exact(i * cell, j * cell);
+        const grid = new Float32Array(nodes * nodeRows);
+        for (let j = 0; j < nodeRows; j++) for (let i = 0; i < nodes; i++) grid[j * nodes + i] = exact(i * cell, j * cell);
         water.sdf = (x, y) => sample(grid, x, y);
         water.shoreGrid = grid;
         return grid;
@@ -252,7 +245,7 @@ const Terrain = (() => {
     function sample(grid, x, y) {
         const gx = x / cell, gy = y / cell;
         const i = gx <= 0 ? 0 : gx >= cells ? cells - 1 : gx | 0;
-        const j = gy <= 0 ? 0 : gy >= cells ? cells - 1 : gy | 0;
+        const j = gy <= 0 ? 0 : gy >= cellRows ? cellRows - 1 : gy | 0;
         const u = clamp01(gx - i), v = clamp01(gy - j), k = j * nodes + i;
         return (grid[k] * (1 - u) + grid[k + 1] * u) * (1 - v) + (grid[k + nodes] * (1 - u) + grid[k + nodes + 1] * u) * v;
     }
@@ -260,14 +253,14 @@ const Terrain = (() => {
     // Coarse A* over the raw land. Roads avoid climbs and deep water and join
     // each other, so every seed ends up with a few natural passes.
     function planRoads(height, shore, towns, sea) {
-        const step = 4, size = Math.floor(cells / step) + 1, span = step * cell;
-        const at = (i, j) => Math.min(cells, j * step) * nodes + Math.min(cells, i * step);
-        const used = new Uint8Array(size * size);
+        const step = 4, size = Math.floor(cells / step) + 1, rows = Math.floor(cellRows / step) + 1, span = step * cell;
+        const at = (i, j) => Math.min(cellRows, j * step) * nodes + Math.min(cells, i * step);
+        const used = new Uint8Array(size * rows);
         const roads = [];
         const connect = (from, to) => {
             const start = Math.round(from.y / span) * size + Math.round(from.x / span);
             const goal = Math.round(to.y / span) * size + Math.round(to.x / span);
-            const cost = new Float64Array(size * size).fill(Infinity), parent = new Int32Array(size * size).fill(-1);
+            const cost = new Float64Array(size * rows).fill(Infinity), parent = new Int32Array(size * rows).fill(-1);
             const buckets = [[start]];
             cost[start] = 0;
             const gx = goal % size, gy = goal / size | 0;
@@ -281,8 +274,8 @@ const Terrain = (() => {
                     if (Math.floor((cost[k] + guess) * 4) < b) continue;
                     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
                         const x = i + dx, y = j + dy;
-                        if ((!dx && !dy) || x < 1 || y < 1 || x >= size - 1 || y >= size - 1) continue;
-                        if (Math.hypot(x * span - center, y * span - center) > radius - 420) continue;
+                        if ((!dx && !dy) || x < 1 || y < 1 || x >= size - 1 || y >= rows - 1) continue;
+                        if (edgeDistance(x * span, y * span) < 420) continue;
                         const next = y * size + x, length = dx && dy ? 1.414 : 1;
                         const climb = Math.abs(height[at(x, y)] - height[at(i, j)]) / (length * span);
                         const s = shore[at(x, y)];
@@ -319,7 +312,6 @@ const Terrain = (() => {
             }
             roads.push(line);
         };
-        const middle = { x: center, y: center };
         if (sea) for (const town of towns) connect(town, middle);
         else towns.forEach((town, i) => { if (i || towns.length > 2) connect(town, towns[(i + 1) % towns.length]); else connect(town, towns[1]); });
         return roads;
@@ -361,7 +353,7 @@ const Terrain = (() => {
         if (field?.key === key) return field;
         const { width, height: depth } = GAME_CONFIG.world;
         const noise = new FieldNoise(seed);
-        const towns = townCenters(townCount);
+        const towns = townSites(townCount);
         const water = new WaterField({ seed, worldWidth: width, worldHeight: depth });
         water.layoutName = map;
         water.flowAngle = 0.28;
@@ -381,15 +373,15 @@ const Terrain = (() => {
         const shore = cacheShore(water);
         const firstCut = water.landCuts.length;
 
-        const height = new Float32Array(nodes * nodes);
-        for (let j = 0; j < nodes; j++) for (let i = 0; i < nodes; i++) {
+        const height = new Float32Array(nodes * nodeRows);
+        for (let j = 0; j < nodeRows; j++) for (let i = 0; i < nodes; i++) {
             const x = i * cell, y = j * cell, k = j * nodes + i;
             let land = recipe.land(noise, x, y, shore[k]);
             // The land closes in around the battlefield instead of ending in a void.
-            const edge = Math.hypot(x - center, y - center);
-            if (!recipe.sea && edge > radius - 430) {
+            const edge = edgeDistance(x, y);
+            if (!recipe.sea && edge < 430) {
                 const crags = noise.ridged(x / 1300 + 3, y / 1300 - 2, 4);
-                land = Math.max(land, plain) + ease(radius - 430, radius + 500, edge) * (170 + crags * 460);
+                land = Math.max(land, plain) + ease(430, -500, edge) * (170 + crags * 460);
             }
             height[k] = land;
         }
@@ -405,7 +397,7 @@ const Terrain = (() => {
         });
         const settleTowns = () => towns.forEach((town, t) => {
             const reach = townReach + 520;
-            for (let j = Math.max(0, Math.floor((town.y - reach) / cell)); j <= Math.min(cells, Math.ceil((town.y + reach) / cell)); j++) {
+            for (let j = Math.max(0, Math.floor((town.y - reach) / cell)); j <= Math.min(cellRows, Math.ceil((town.y + reach) / cell)); j++) {
                 for (let i = Math.max(0, Math.floor((town.x - reach) / cell)); i <= Math.min(cells, Math.ceil((town.x + reach) / cell)); i++) {
                     const d = Math.hypot(i * cell - town.x, j * cell - town.y);
                     const k = j * nodes + i;
@@ -442,7 +434,7 @@ const Terrain = (() => {
         }
         for (const cut of water.landCuts.slice(firstCut)) {
             const reach = Math.max(cut.rx, cut.ry) + 1200;
-            for (let j = Math.max(0, Math.floor((cut.y - reach) / cell)); j <= Math.min(cells, (cut.y + reach) / cell); j++) {
+            for (let j = Math.max(0, Math.floor((cut.y - reach) / cell)); j <= Math.min(cellRows, (cut.y + reach) / cell); j++) {
                 for (let i = Math.max(0, Math.floor((cut.x - reach) / cell)); i <= Math.min(cells, (cut.x + reach) / cell); i++) {
                     const k = j * nodes + i;
                     shore[k] = Math.max(shore[k], -water._ellipseSdf(cut, i * cell, j * cell));
@@ -451,8 +443,8 @@ const Terrain = (() => {
         }
 
         // Carve roads with a bounded grade, then blend them into the hillside.
-        const roadDistance = new Float32Array(nodes * nodes).fill(1e9);
-        const roadHeight = new Float32Array(nodes * nodes);
+        const roadDistance = new Float32Array(nodes * nodeRows).fill(1e9);
+        const roadHeight = new Float32Array(nodes * nodeRows);
         for (const road of roads) {
             let grade = road.map(p => Math.max(sample(height, p.x, p.y), water.sdf(p.x, p.y) < 70 ? 17 : plain - 4));
             for (let pass = 0; pass < 3; pass++) {
@@ -471,7 +463,7 @@ const Terrain = (() => {
             const reach = 460;
             road.forEach((p, n) => {
                 const near = Math.ceil(reach / cell), ci = Math.round(p.x / cell), cj = Math.round(p.y / cell);
-                for (let j = Math.max(0, cj - near); j <= Math.min(cells, cj + near); j++) {
+                for (let j = Math.max(0, cj - near); j <= Math.min(cellRows, cj + near); j++) {
                     for (let i = Math.max(0, ci - near); i <= Math.min(cells, ci + near); i++) {
                         const d = Math.hypot(i * cell - p.x, j * cell - p.y), k = j * nodes + i;
                         if (d < roadDistance[k]) { roadDistance[k] = d; roadHeight[k] = grade[n]; }
@@ -498,11 +490,11 @@ const Terrain = (() => {
         }
 
         const inTown = (x, y) => towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 60);
-        const trailDistance = new Float32Array(nodes * nodes).fill(1e9), trodden = trailDistance.slice();
-        const slopes = new Float32Array(cells * cells);
+        const trailDistance = new Float32Array(nodes * nodeRows).fill(1e9), trodden = trailDistance.slice();
+        const slopes = new Float32Array(cells * cellRows);
         const findCliffs = () => {
-            const steep = new Uint8Array(cells * cells);
-            for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+            const steep = new Uint8Array(cells * cellRows);
+            for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) {
                 const k = j * nodes + i, a = height[k], b = height[k + 1], c = height[k + nodes], d = height[k + nodes + 1];
                 const slope = slopes[j * cells + i] = Math.hypot((b + d - a - c) / 2, (c + d - a - b) / 2) / cell;
                 if (slope <= steepest || shore[k] < 24 || roadDistance[k] < roadHalf + 46 || trailDistance[k] < trailHalf + 6 || inTown((i + 0.5) * cell, (j + 0.5) * cell)) continue;
@@ -510,7 +502,7 @@ const Terrain = (() => {
             }
             // Close pinholes, so a cliff reads and behaves as one wall.
             const source = steep.slice();
-            for (let j = 1; j < cells - 1; j++) for (let i = 1; i < cells - 1; i++) {
+            for (let j = 1; j < cellRows - 1; j++) for (let i = 1; i < cells - 1; i++) {
                 const k = j * cells + i;
                 const around = source[k - 1] + source[k + 1] + source[k - cells] + source[k + cells];
                 if (!source[k] && around >= 3) steep[k] = 1;
@@ -552,14 +544,14 @@ const Terrain = (() => {
         const thorns = [], taken = new Map(), spot = 110, key = (x, y) => Math.floor(y / spot) * 1024 + Math.floor(x / spot);
         const fits = (x, y) => {
             const i = Math.floor(x / cell), j = Math.floor(y / cell), k = j * cells + i;
-            if (i < 1 || j < 1 || i >= cells - 1 || j >= cells - 1 || !ground.reachable[k] || Math.hypot(x - center, y - center) > radius - 90) return false;
+            if (i < 1 || j < 1 || i >= cells - 1 || j >= cellRows - 1 || !ground.reachable[k] || edgeDistance(x, y) < 90) return false;
             if ([0, 1, -1, cells, -cells].some(d => ground.blocked[k + d]) || sample(ground.shore, x, y) < 90 || Math.min(sample(ground.roadDistance, x, y), sample(ground.footpath, x, y)) < 120) return false;
             if (ground.towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 160)) return false;
             for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const other of taken.get(key(x + u * spot, y + v * spot)) || []) if (Math.hypot(other.x - x, other.y - y) < spot) return false;
             return true;
         };
         for (let n = 0; n < (THORN_GROUPS[ground.climate] || 0); n++) {
-            const angle = random() * Math.PI * 2, reach = Math.sqrt(random()) * radius, x0 = center + Math.cos(angle) * reach, y0 = center + Math.sin(angle) * reach, kind = Math.floor(random() * 3);
+            const x0 = random() * GAME_CONFIG.world.width, y0 = random() * GAME_CONFIG.world.height, kind = Math.floor(random() * 3);
             for (let i = 0, count = 1 + Math.floor(random() * 4); i < count; i++) {
                 const away = i ? 110 + random() * 130 : 0, turn = random() * 6.283, x = x0 + Math.cos(turn) * away, y = y0 + Math.sin(turn) * away;
                 const [spriteName, girth] = THORNS[i && random() < 0.4 ? Math.floor(random() * 3) : kind], size = 0.85 + random() * 0.5, spin = random() * 6.283;
@@ -577,13 +569,13 @@ const Terrain = (() => {
     // a piece can only be entered at a price, whatever stands on the cheapest way in has to go.
     // `fixed` ones stay, and the way in goes round them.
     function shutters(ground, solids) {
-        const total = cells * cells, open = new Uint8Array(total), standing = new Map(), gone = new Set();
+        const total = cells * cellRows, open = new Uint8Array(total), standing = new Map(), gone = new Set();
         for (let k = cells; k < total - cells; k++) open[k] = ground.reachable[k] && ![1, -1, cells, -cells].some(d => ground.blocked[k + d]) ? 1 : 0;
         for (const solid of solids) {
             const reach = Math.hypot(solid.radius + 13, cell / 2) + 1;      // also when it stands between two free cells
             for (let j = Math.floor((solid.y - reach) / cell); j <= (solid.y + reach) / cell; j++) for (let i = Math.floor((solid.x - reach) / cell); i <= (solid.x + reach) / cell; i++) {
                 const k = j * cells + i;
-                if (i < 0 || j < 0 || i >= cells || j >= cells || !open[k] || Math.hypot((i + 0.5) * cell - solid.x, (j + 0.5) * cell - solid.y) > reach) continue;
+                if (i < 0 || j < 0 || i >= cells || j >= cellRows || !open[k] || Math.hypot((i + 0.5) * cell - solid.x, (j + 0.5) * cell - solid.y) > reach) continue;
                 if (solid.fixed) { open[k] = 0; standing.delete(k); continue; }
                 if (standing.has(k)) standing.get(k).push(solid); else standing.set(k, [solid]);
             }
@@ -636,7 +628,7 @@ const Terrain = (() => {
         field.thorns = kept;
         if (typeof forgetSolids === 'function') forgetSolids();
         changes.push({ i0: Math.max(0, Math.floor((x - margin) / cell)), i1: Math.min(cells, Math.ceil((x + width + margin) / cell)),
-            j0: Math.max(0, Math.floor((y - margin) / cell)), j1: Math.min(cells, Math.ceil((y + height + margin) / cell)) });
+            j0: Math.max(0, Math.floor((y - margin) / cell)), j1: Math.min(cellRows, Math.ceil((y + height + margin) / cell)) });
     }
 
     // ---- Ways up ---------------------------------------------------------------
@@ -645,9 +637,9 @@ const Terrain = (() => {
     // so prefers natural shoulders and long traverses to a straight cut through the wall.
     const trailHalf = 60, trailGrade = 0.4, smallHeight = 90, largeHeight = 320;
     function planTrails(height, shore, blocked, reachable, inTown) {
-        const total = cells * cells, dry = k => {
+        const total = cells * cellRows, dry = k => {
             const i = k % cells, j = k / cells | 0;
-            return shore[j * nodes + i] >= 120 && Math.hypot((i + 0.5) * cell - center, (j + 0.5) * cell - center) < radius - 110;
+            return shore[j * nodes + i] >= 120 && edgeDistance((i + 0.5) * cell, (j + 0.5) * cell) > 110;
         };
         const level = k => { const n = (k / cells | 0) * nodes + k % cells; return (height[n] + height[n + 1] + height[n + nodes] + height[n + nodes + 1]) / 4; };
         // How many cells of open ground lie between here and the nearest cliff.
@@ -701,7 +693,7 @@ const Terrain = (() => {
                     put(next, value);
                 }
             }
-            if (end < 0) continue;                     // an island, or the far side of the rim
+            if (end < 0) continue;                     // an island, or the far side of the border hills
             let line = [];
             for (let k = end; k >= 0; k = parent[k]) line.push({ x: (k % cells + 0.5) * cell, y: ((k / cells | 0) + 0.5) * cell });
             if (line.length < 3) continue;
@@ -729,7 +721,7 @@ const Terrain = (() => {
         const closest = new Map();
         line.forEach((p, at) => {
             const ci = Math.round(p.x / cell), cj = Math.round(p.y / cell);
-            for (let j = Math.max(0, cj - near); j <= Math.min(cells, cj + near); j++) for (let i = Math.max(0, ci - near); i <= Math.min(cells, ci + near); i++) {
+            for (let j = Math.max(0, cj - near); j <= Math.min(cellRows, cj + near); j++) for (let i = Math.max(0, ci - near); i <= Math.min(cells, ci + near); i++) {
                 const d = Math.hypot(i * cell - p.x, j * cell - p.y), k = j * nodes + i;
                 if (d < reach && !(closest.get(k)?.d <= d)) closest.set(k, { d, at, level: grade[at] });
             }
@@ -750,11 +742,11 @@ const Terrain = (() => {
     // it to the first one above, following the slope, so one mask serves hills of any height.
     const climbHeight = 100;                           // about twice the height of a person
     function findSheer(height, blocked) {
-        const sheer = new Uint8Array(cells * cells);
+        const sheer = new Uint8Array(cells * cellRows);
         const edge = (x, y, sign) => {
             for (let n = 0; n < 60; n++) {
                 const i = Math.floor(x / cell), j = Math.floor(y / cell);
-                if (i < 0 || j < 0 || i >= cells || j >= cells) return null;
+                if (i < 0 || j < 0 || i >= cells || j >= cellRows) return null;
                 if (!blocked[j * cells + i]) return sample(height, x, y);
                 const gx = sample(height, x + 12, y) - sample(height, x - 12, y), gy = sample(height, x, y + 12) - sample(height, x, y - 12), g = Math.hypot(gx, gy);
                 if (g < 1e-6) return null;
@@ -772,12 +764,12 @@ const Terrain = (() => {
     }
 
     function floodFrom(town, blocked, shore, crossings) {
-        const open = new Uint8Array(cells * cells);
-        const deck = new Uint8Array(cells * cells);
+        const open = new Uint8Array(cells * cellRows);
+        const deck = new Uint8Array(cells * cellRows);
         for (const { x, y, axis } of crossings) {
             for (let d = -axis.reach[0] - 96; d <= axis.reach[1] + 96; d += 16) for (let w = -48; w <= 48; w += 16) {
                 const i = Math.floor((x + axis.dx * d + axis.dy * w) / cell), j = Math.floor((y + axis.dy * d + axis.dx * w) / cell);
-                if (i >= 0 && j >= 0 && i < cells && j < cells) deck[j * cells + i] = 1;
+                if (i >= 0 && j >= 0 && i < cells && j < cellRows) deck[j * cells + i] = 1;
             }
         }
         const start = Math.floor((town.y + 420) / cell) * cells + Math.floor(town.x / cell);
@@ -788,7 +780,7 @@ const Terrain = (() => {
             if (deck[k]) return true;
             // Shoulder room on all four sides, exactly what the route finder asks for.
             if (blocked[k] || blocked[k - 1] || blocked[k + 1] || blocked[k - cells] || blocked[k + cells] || shore[j * nodes + i] < 48) return false;
-            return Math.hypot((i + 0.5) * cell - center, (j + 0.5) * cell - center) < radius - 24;
+            return edgeDistance((i + 0.5) * cell, (j + 0.5) * cell) > 24;
         };
         for (let q = 0; q < queue.length; q++) {
             const k = queue[q], i = k % cells;
@@ -833,7 +825,7 @@ const Terrain = (() => {
     }
 
     function isCliffCell(i, j) {
-        return i >= 0 && j >= 0 && i < cells && j < cells && field.blocked[j * cells + i] === 1;
+        return i >= 0 && j >= 0 && i < cells && j < cellRows && field.blocked[j * cells + i] === 1;
     }
 
     // Squared distance from every cell centre to the nearest cliff cell, up to two
@@ -841,10 +833,10 @@ const Terrain = (() => {
     function cliffDistances(kind = 'blocked') {
         const known = field.distances ||= {};
         if (known[kind]) return known[kind];
-        const mask = field[kind], distances = known[kind] = new Float32Array(cells * cells).fill(Infinity);
-        for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+        const mask = field[kind], distances = known[kind] = new Float32Array(cells * cellRows).fill(Infinity);
+        for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) {
             if (!mask[j * cells + i]) continue;
-            for (let y = Math.max(0, j - 2); y <= Math.min(cells - 1, j + 2); y++) {
+            for (let y = Math.max(0, j - 2); y <= Math.min(cellRows - 1, j + 2); y++) {
                 for (let x = Math.max(0, i - 2); x <= Math.min(cells - 1, i + 2); x++) {
                     const dx = Math.max(0, Math.abs(x - i) - 0.5) * cell, dy = Math.max(0, Math.abs(y - j) - 0.5) * cell;
                     const k = y * cells + x;
@@ -864,7 +856,7 @@ const Terrain = (() => {
         const i0 = Math.floor((x - reach) / cell), i1 = Math.floor((x + reach) / cell);
         const j0 = Math.floor((y - reach) / cell), j1 = Math.floor((y + reach) / cell);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-            if (i < 0 || j < 0 || i >= cells || j >= cells || !mask[j * cells + i]) continue;
+            if (i < 0 || j < 0 || i >= cells || j >= cellRows || !mask[j * cells + i]) continue;
             const dx = Math.max(i * cell - x, 0, x - (i + 1) * cell), dy = Math.max(j * cell - y, 0, y - (j + 1) * cell);
             if (dx * dx + dy * dy <= reach * reach) return true;
         }
@@ -882,7 +874,7 @@ const Terrain = (() => {
     function isReachable(x, y) {
         if (!active()) return true;
         const i = Math.floor(x / cell), j = Math.floor(y / cell);
-        return i >= 0 && j >= 0 && i < cells && j < cells && field.reachable[j * cells + i] === 1;
+        return i >= 0 && j >= 0 && i < cells && j < cellRows && field.reachable[j * cells + i] === 1;
     }
 
     // Rise over run between two nearby points, seen by someone going from the first to the second.
@@ -923,7 +915,7 @@ const Terrain = (() => {
         const level = Math.max(13, count ? sum / count : 13);
         const inner = 26, outer = building.type === 'navy' ? 70 : 120;
         const i0 = Math.max(0, Math.floor((x - outer) / cell)), i1 = Math.min(cells, Math.ceil((x + width + outer) / cell));
-        const j0 = Math.max(0, Math.floor((y - outer) / cell)), j1 = Math.min(cells, Math.ceil((y + deep + outer) / cell));
+        const j0 = Math.max(0, Math.floor((y - outer) / cell)), j1 = Math.min(cellRows, Math.ceil((y + deep + outer) / cell));
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
             const k = j * nodes + i;
             if (field.shore[k] < 14) continue;
@@ -948,8 +940,7 @@ const Terrain = (() => {
     function decorationPosition(width, height) {
         let best = null, score = -1;
         for (let i = 0; i < 7; i++) {
-            const angle = Math.random() * Math.PI * 2, reach = Math.sqrt(Math.random()) * (radius - 160);
-            const x = center + Math.cos(angle) * reach, y = center + Math.sin(angle) * reach;
+            const x = 160 + Math.random() * (GAME_CONFIG.world.width - 320), y = 160 + Math.random() * (GAME_CONFIG.world.height - 320);
             const value = forest(x, y) + Math.random() * 0.35;
             if (value > score) { score = value; best = { x: x - width / 2, y: y - height / 2 }; }
         }
@@ -1014,18 +1005,18 @@ const Terrain = (() => {
     }
 
     // Build without replacing the live ground, for the map picker.
-    function preview(map, towns, pixels) {
+    function preview(map, towns, width, height) {
         const live = field, version = revision, pending = changes.slice();
         const ground = build({ map, seed: recipes[map].seeds[0], towns });
-        const canvas = paint(pixels, pixels, undefined, ground);
+        const canvas = paint(width, height, undefined, ground);
         field = live;
         revision = version;
         changes.splice(0, changes.length, ...pending);
         return canvas;
     }
 
-    return { cell, nodes, cells, steepest, climbHeight, recipes, build, active, elevation, cliffWithin, sheerWithin, isCliffCell, cliffDistances, grade, intersectsCliff, isReachable, roadDistance,
-        flatGround, settle, settleBuildings, forest, thorns, thornNear, shutters, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, townCenters, sample,
+    return { cell, nodes, nodeRows, cells, cellRows, steepest, climbHeight, recipes, build, active, elevation, cliffWithin, sheerWithin, isCliffCell, cliffDistances, grade, intersectsCliff, isReachable, roadDistance,
+        flatGround, settle, settleBuildings, forest, thorns, thornNear, shutters, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, sample,
         get data() { return field; }, get revision() { return revision; }, get changes() { return changes; } };
 })();
 

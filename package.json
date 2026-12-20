@@ -9,7 +9,8 @@
     "test:multiplayer": "node scripts/multiplayer-soak.js",
     "test:performance": "node scripts/perf-smoke.js",
     "test:field": "node scripts/check-field.js",
-    "bake:field": "node scripts/bake-field-units.js && node scripts/bake-field-buildings.js && node scripts/bake-field-wild.js"
+    "bake:field": "node scripts/bake-field-units.js && node scripts/bake-field-buildings.js && node scripts/bake-field-wild.js",
+    "bake:ui": "node scripts/bake-ui.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

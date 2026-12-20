@@ -45,8 +45,7 @@ async function serveLanGame(req, res) {
         const headers = { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' };
         if (index) {
             const html = (await fs.readFile(filename, 'utf8'))
-                .replace('<!-- LAN mode -->', '<meta name="medieval-days-mode" content="lan">')
-                .replace(/<!-- Online fonts -->[\s\S]*?<!-- End online fonts -->/, '');
+                .replace('<!-- LAN mode -->', '<meta name="medieval-days-mode" content="lan">');
             res.writeHead(200, headers).end(req.method === 'HEAD' ? undefined : html);
             return;
         }

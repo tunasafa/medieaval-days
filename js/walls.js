@@ -97,8 +97,7 @@ function wallPlacementPlan(start, end, owner) {
             for (const side of [-WALL_DEPTH / 2, 0, WALL_DEPTH / 2]) {
                 const x = part.cx + ux * along - uy * side;
                 const y = part.cy + uy * along + ux * side;
-                if (Math.hypot(x - world.width / 2, y - world.height / 2) > world.radius ||
-                    x < 0 || y < 0 || x >= world.width || y >= world.height) {
+                if (edgeDistance(x, y) <= 0) {
                     return fail('Keep the whole wall inside the battlefield.');
                 }
                 if (typeof FogOfWar !== 'undefined' && FogOfWar.getOwnerState(owner, x, y) < 2) {
@@ -242,11 +241,12 @@ function configureWallGate(building, owner, { upgrade, locked } = {}) {
 function showWallActions(building, container) {
     if (!isLocalPlayerEntity(building)) return;
     const controls = document.createElement('div');
-    controls.className = 'empty-command-state wall-actions';
+    controls.className = 'orders-note';
     const addButton = (label, options) => {
         const button = document.createElement('button');
         button.type = 'button';
-        button.textContent = label;
+        button.className = 'plank';
+        button.innerHTML = label;
         button.addEventListener('click', () => {
             if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'WALL_GATE', buildingId: building.id, ...options });
             else configureWallGate(building, getLocalPlayerId(), options);
@@ -254,17 +254,16 @@ function showWallActions(building, container) {
         controls.append(button);
     };
     const addGateButton = (label, upgrade) => {
-        const { wood, stone } = WALL_GATE_COSTS[upgrade];
-        addButton(`${label} · ${wood}W, ${stone}S`, { upgrade });
+        addButton(`${label} ${costMarkup(WALL_GATE_COSTS[upgrade])}`, { upgrade });
     };
     if (building.type === 'cityWall') {
-        addGateButton('Install Small Gate', 'smallGate');
-        addGateButton('Install Large Gate', 'largeGate');
+        addGateButton('Small gate', 'smallGate');
+        addGateButton('Large gate', 'largeGate');
     } else if (building.type === 'smallGate') {
-        addGateButton('Upgrade to Large Gate', 'largeGate');
+        addGateButton('Large gate', 'largeGate');
     }
     if (getWallOpening(building)) {
-        const status = document.createElement('div');
+        const status = document.createElement('p');
         status.textContent = building.gateLocked ? 'Locked to all units' :
             building.type === 'smallGate' ? 'Admits friendly infantry and workers' : 'Admits all friendly land units';
         controls.prepend(status);

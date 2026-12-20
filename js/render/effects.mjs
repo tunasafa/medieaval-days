@@ -136,7 +136,7 @@ const markFragment = /* glsl */`
 export class Effects {
     constructor(scene) {
         Object.assign(this, { scene, sprites: [], still: [], chips: [], marks: [], stuck: [], flying: new Map(), now: 0, soil: new THREE.Color(SOIL.temperate), climate: 'temperate', view: new THREE.Vector3(0, 1, 0) });
-        const world = ['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade', 'noiseMap'], common = () => Object.fromEntries(world.map(name => [name, shared[name]]));
+        const world = ['worldVision', 'worldSize', 'worldEdge', 'mist', 'time', 'cloudShade', 'noiseMap'], common = () => Object.fromEntries(world.map(name => [name, shared[name]]));
         const quad = new THREE.InstancedBufferGeometry();
         quad.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
         quad.setIndex([0, 1, 2, 0, 2, 3]);

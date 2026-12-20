@@ -69,10 +69,10 @@ test('canvas resizing uses the content box and bounds high-DPI work', () => {
     assert.equal(canvas.style.width,'350px');
 });
 
-test('circular minimap captures a drag, clamps it to the rim and works at mobile size', () => {
+test('the minimap captures a drag, stops at the edge of the map and works at mobile size', () => {
     const listeners = new Map();
     const captures = [];
-    const rect = { left: 100, top: 200, width: 180, height: 180 };
+    const rect = { left: 100, top: 200, width: 200, height: 153.6 };
     const minimap = {
         addEventListener: (name, handler) => listeners.set(name, handler),
         getBoundingClientRect: () => rect,
@@ -85,49 +85,44 @@ test('circular minimap captures a drag, clamps it to the rim and works at mobile
     context.setupMinimapNavigation(minimap);
     const send = (name, clientX, clientY, pointerId = 1) =>
         listeners.get(name)({ clientX, clientY, pointerId, button: 0 });
-    const camera = () => Array.from(vm.runInContext('[gameState.camera.x, gameState.camera.y]', context));
+    const camera = () => Array.from(vm.runInContext('[gameState.camera.x, gameState.camera.y]', context), Math.round);
 
-    send('pointerdown', 108, 208);
-    assert.deepEqual(camera(), [0, 0]);
-    assert.deepEqual(captures, []);
-    send('pointerdown', 190, 290);
-    assert.deepEqual(camera(), [7800, 7850]);
+    send('pointerdown', 200, 276.8);
+    assert.deepEqual(camera(), [7800, 5994]);
     assert.deepEqual(captures, [1]);
-    send('pointermove', 360, 290, 2);
-    assert.deepEqual(camera(), [7800, 7850]);
-    send('pointermove', 360, 290);
-    assert.deepEqual(camera(), [15600, 7850]);
-    send('lostpointercapture', 360, 290);
-    send('pointermove', 190, 290);
-    assert.deepEqual(camera(), [15600, 7850]);
+    send('pointermove', 360, 276.8, 2);
+    assert.deepEqual(camera(), [7800, 5994]);
+    send('pointermove', 360, 276.8);
+    assert.deepEqual(camera(), [15600, 5994]);
+    send('pointermove', 60, 900);
+    assert.deepEqual(camera(), [0, 11988]);
+    send('lostpointercapture', 360, 276.8);
+    send('pointermove', 200, 276.8);
+    assert.deepEqual(camera(), [0, 11988]);
 
-    rect.width = rect.height = 120;
-    send('pointerdown', 130, 260, 3);
-    assert.deepEqual(camera(), [3800, 7850]);
+    // The corners belong to the map.
+    Object.assign(rect, { width: 100, height: 76.8 });
+    send('pointerdown', 199, 201, 3);
+    assert.deepEqual(camera(), [15600, 10]);
     assert.deepEqual(captures, [1, 3]);
 });
 
-test('the minimap draws the 3D camera view as a circle centered on the battlefield focus', () => {
-    const arcs = [];
-    const noop = () => {};
-    const ctx = {
-        clearRect: noop, save: noop, restore: noop, beginPath: noop, clip: noop, drawImage: noop, stroke: noop,
-        arc: (...args) => arcs.push(args)
-    };
+test('the minimap outlines the ground on the screen, turned with the 3D camera and square in the flat view', () => {
+    const lines = [], noop = () => {}, ctx = { clearRect: noop, beginPath: noop, closePath: noop, drawImage: noop, stroke: noop,
+        moveTo: (...at) => lines.push(at), lineTo: (...at) => lines.push(at) };
+    let turned = true;
     const context = load(['js/config.js', 'js/game-state.js', 'js/drawing.js'], {
-        Battlefield3D: { active: () => true, groundViewRadius: () => 960 },
-        performance: { now: () => 0 },
-        document: { getElementById: () => ({ width: 200, height: 200, getContext: () => ctx }) },
+        Battlefield3D: { active: () => turned, groundView: () => [{ x: 8000, y: 3072 }, { x: 12000, y: 6144 }, { x: 8000, y: 9216 }, { x: 4000, y: 6144 }] },
+        performance: { now: () => turned ? 0 : 1000 },
+        document: { getElementById: () => ({ width: 160, height: 122.88, getContext: () => ctx }) },
         getAllUnits: () => [], getAllBuildings: () => []
     });
-    vm.runInContext(`
-        Object.assign(GAME_CONFIG.canvas, { width: 800, height: 600 });
-        gameState.zoomLevel = 0.5;
-        gameState.camera = { x: 3200, y: 7400 };
-        getMinimapBaseLayer = () => ({});
-        drawMinimap();
-    `, context);
-    assert.deepEqual(arcs, [[100, 100, 100, 0, Math.PI * 2], [50, 100, 12, 0, Math.PI * 2]]);
+    vm.runInContext(`Object.assign(GAME_CONFIG.canvas, { width: 800, height: 600 }); gameState.zoomLevel = 0.5;
+        gameState.camera = { x: 3200, y: 7400 }; getMinimapBaseLayer = () => ({}); drawMinimap();`, context);
+    assert.deepEqual(lines.splice(0), [[80, 30.72], [120, 61.44], [80, 92.16], [40, 61.44]]);
+    turned = false;
+    vm.runInContext('drawMinimap()', context);
+    assert.deepEqual(lines, [[32, 74], [48, 74], [48, 86], [32, 86]]);
 });
 
 test('battlefield resizing preserves the camera focus and zoom relative to the overview', () => {
@@ -356,12 +351,12 @@ test('every map is deterministic, keeps all towns connected and blocks movement 
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js'
     ]);
     const report = JSON.parse(vm.runInContext(`JSON.stringify(Object.keys(GAME_CONFIG.maps).map(map => {
-        const build = () => buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: map, seed: Terrain.recipes[map].seeds[0], towns: 2 });
+        const build = () => buildWorldWaterField({ worldWidth: 16000, worldHeight: 12288, layout: map, seed: Terrain.recipes[map].seeds[0], towns: 2 });
         gameState.waterLayout = map;
         gameState.waterField = build();
         const { cells, cell } = Terrain, data = Terrain.data, probe = { type: 'villager' }, sum = data.height.reduce((a, v) => a + v, 0);
-        const first = kind => { for (let k = 0; k < cells * cells; k++) if (kind(k)) return [(k % cells + .5) * cell, (Math.floor(k / cells) + .5) * cell]; return null; };
-        const inside = k => Math.hypot(k % cells - cells / 2, Math.floor(k / cells) - cells / 2) * cell < 7000;
+        const first = kind => { for (let k = 0; k < cells * Terrain.cellRows; k++) if (kind(k)) return [(k % cells + .5) * cell, (Math.floor(k / cells) + .5) * cell]; return null; };
+        const inside = k => edgeDistance((k % cells + .5) * cell, (Math.floor(k / cells) + .5) * cell) > 1000;
         const dry = k => data.shore[Math.floor(k / cells) * Terrain.nodes + k % cells] > 120;
         const cliff = first(k => data.blocked[k] && inside(k) && dry(k));
         const towns = data.towns.map(t => ({ x: t.x, y: t.y }));
@@ -382,7 +377,7 @@ test('woods never shut off a valley, marchers do not drive idle soldiers along, 
     });
     const result = JSON.parse(vm.runInContext(`(() => {
         gameState.waterLayout = 'blackwood-moor';
-        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 12288, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
         Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [], resources: { food: 0, wood: 0, stone: 0, gold: 0 } });
         const { towns } = Terrain.data, [town] = towns, out = {};
         // A closed ring of trees round open ground
@@ -417,7 +412,7 @@ test('ships sail bow first, pass each other and gather without their hulls ever 
     });
     const result = JSON.parse(vm.runInContext(`(() => {
         gameState.waterLayout = 'emerald-isles';
-        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'emerald-isles', seed: Terrain.recipes['emerald-isles'].seeds[0], towns: 2 });
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 12288, layout: 'emerald-isles', seed: Terrain.recipes['emerald-isles'].seeds[0], towns: 2 });
         Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [] });
         tilemap = new Tilemap(500, 500, 32); for (let y = 0; y < 500; y++) for (let x = 0; x < 500; x++) if (gameState.waterField.contains(x * 32 + 16, y * 32 + 16)) tilemap.tiles[y][x] = TILE_TYPES.WATER; tilemap.isLoaded = true;
         initializePathfinding();
@@ -701,7 +696,7 @@ test('LAN menu accepts private host addresses and preserves the room from an inv
 test('solo play uses the chosen civilization and never repeats it among the rivals', () => {
     const picker = { value: '' };
     const context = load(['js/config.js', 'js/lan-rules.js', 'js/game-state.js', 'js/utilities.js', 'js/ui.js'], {
-        document: { addEventListener() {}, getElementById: id => id === 'solo-civilization' ? picker : null }
+        document: { addEventListener() {}, querySelector: name => name.startsWith('input[name="solo-civilization"]') ? picker : null }
     });
     const rules = require('../js/lan-rules');
     for (const [id, civilization] of Object.entries(rules.civilizations)) for (let rivals = 1; rivals <= 4; rivals++) {
@@ -842,23 +837,23 @@ test('trees, boulders and ore are solid, workers get a place beside them, and sp
         Terrain.cliffWithin = () => false;
         isPointInWater = () => false; isPointOnBridge = () => false;
         isTerrainFootprintAllowedForUnit = () => true;
-        const rock = { id: 5, type: 'resource', resourceType: 'stone', spriteName: 'stone1', amount: 100, x: 7934, y: 7937, width: 132, height: 126 };
-        const wheat = { id: 6, type: 'resource', resourceType: 'food', spriteName: 'food4', amount: 100, x: 6934, y: 6937, width: 138, height: 114 };
+        const rock = { id: 5, type: 'resource', resourceType: 'stone', spriteName: 'stone1', amount: 100, x: 7934, y: 6081, width: 132, height: 126 };
+        const wheat = { id: 6, type: 'resource', resourceType: 'food', spriteName: 'food4', amount: 100, x: 6934, y: 5081, width: 138, height: 114 };
         gameState.worldObjects = [rock, wheat];
         initializePathfinding();
-        const worker = { id: 1, type: 'villager', player: 'player', x: 7600, y: 8000, state: 'gathering', targetResource: rock, gatherType: 'stone' };
+        const worker = { id: 1, type: 'villager', player: 'player', x: 7600, y: 6144, state: 'gathering', targetResource: rock, gatherType: 'stone' };
         const mate = { ...worker, id: 2 };
         gameState.units = [worker, mate];
-        const middle = validateTerrainMovement(worker, 8000, 8000), field = validateTerrainMovement(worker, 7003, 6994);
+        const middle = validateTerrainMovement(worker, 8000, 6144), field = validateTerrainMovement(worker, 7003, 5138);
         takeWorkSpot(worker); takeWorkSpot(mate);
-        const path = findPath(7600, 8000, 8400, 8000, worker);
+        const path = findPath(7600, 6144, 8400, 6144, worker);
         let nearest = Infinity;
         for (let i = 1; i < path.length; i++) for (let t = 0; t <= 1; t += 0.02) nearest = Math.min(nearest,
-            Math.hypot(path[i - 1].x + (path[i].x - path[i - 1].x) * t - 8000, path[i - 1].y + (path[i].y - path[i - 1].y) * t - 8000));
+            Math.hypot(path[i - 1].x + (path[i].x - path[i - 1].x) * t - 8000, path[i - 1].y + (path[i].y - path[i - 1].y) * t - 6144));
         // Someone standing in the rock walks out of it.
         const trapped = { id: 3, type: 'militia', player: 'player', x: 8003, y: 8002 };
         for (let i = 0; i < 200 && leaveSolid(trapped); i++);
-        const out = Math.hypot(trapped.x - 8000, trapped.y - 8000);
+        const out = Math.hypot(trapped.x - 8000, trapped.y - 6144);
         const radius = solidRadius(rock), spot = worker.gatherOffset, other = mate.gatherOffset;
         // Used up step by step: it shrinks, its workers step closer, and then they go to the next one.
         rock.fullAmount = 100;
@@ -874,9 +869,9 @@ test('trees, boulders and ore are solid, workers get a place beside them, and sp
         gameState.worldObjects.pop();
         clearSolid(rock);
         Object.assign(worker, { state: 'moving', targetResource: null });
-        const open = findPath(7600, 8000, 8400, 8000, worker);
+        const open = findPath(7600, 6144, 8400, 6144, worker);
         return { stages, radii, released, movedOn, tooFar, out, middle, field, radius, nearest, reach: Math.hypot(spot.dx, spot.dy), apart: Math.hypot(spot.dx - other.dx, spot.dy - other.dy),
-            opened: validateTerrainMovement(worker, 8000, 8000), straight: open.length };
+            opened: validateTerrainMovement(worker, 8000, 6144), straight: open.length };
     })()`, context);
     assert.equal(result.stages.join(), '0,1,2,3');
     assert.ok(result.radii.every((radius, i) => !i || radius < result.radii[i - 1]), 'a used rock is a smaller rock');
@@ -895,7 +890,7 @@ test('cacti are solid, keep clear of the towns and give way to a building', () =
     const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js']);
     const result = JSON.parse(vm.runInContext(`(() => {
         gameState.waterLayout = 'red-canyon';
-        const build = () => buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'red-canyon', seed: Terrain.recipes['red-canyon'].seeds[0], towns: 2 });
+        const build = () => buildWorldWaterField({ worldWidth: 16000, worldHeight: 12288, layout: 'red-canyon', seed: Terrain.recipes['red-canyon'].seeds[0], towns: 2 });
         gameState.waterField = build();
         const thorns = Terrain.thorns(), probe = { type: 'villager', player: 'player' }, spots = thorns.map(t => t.x + ',' + t.y).join();
         const walkable = thorns.filter(t => validateTerrainMovement(probe, t.x, t.y)).length;
@@ -903,7 +898,7 @@ test('cacti are solid, keep clear of the towns and give way to a building', () =
         const { x, y } = thorns[0];
         Terrain.uproot({ x: x - 80, y: y - 80, width: 160, height: 160 });
         const opened = validateTerrainMovement(probe, x, y) && !Terrain.thornNear(x, y, 60), left = Terrain.thorns().length;
-        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'river-valley', seed: Terrain.recipes['river-valley'].seeds[0], towns: 2 });
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 12288, layout: 'river-valley', seed: Terrain.recipes['river-valley'].seeds[0], towns: 2 });
         const valley = Terrain.thorns().length;
         gameState.waterField = build();
         const same = Terrain.thorns().map(t => t.x + ',' + t.y).join() === spots;
@@ -919,7 +914,7 @@ test('troops go up a height step by step: round by the slope, hand over hand, or
     });
     const result = JSON.parse(vm.runInContext(`(() => {
         gameState.waterLayout = 'red-canyon';
-        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'red-canyon', seed: Terrain.recipes['red-canyon'].seeds[0], towns: 2 });
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 12288, layout: 'red-canyon', seed: Terrain.recipes['red-canyon'].seeds[0], towns: 2 });
         gameState.worldObjects = []; gameState.enemyUnits = []; gameState.enemyBuildings = []; gameState.units = []; gameState.buildings = [];
         gameState.resources = { food: 900, wood: 900, stone: 900, gold: 900 };
         FogOfWar = { getOwnerState: () => 2, isLandMapped: () => true };
@@ -944,7 +939,7 @@ test('troops go up a height step by step: round by the slope, hand over hand, or
         // Places with a face between them, found the way a player would point at them
         let state = 7; const random = () => (state = state * 16807 % 2147483647) / 2147483647;
         const faces = (low, high, fits = () => true) => { for (let i = 0; i < 60000; i++) {
-            const x = 3000 + random() * 10000, y = 3000 + random() * 10000, a = random() * 6.283, p = [x - Math.cos(a) * 130, y - Math.sin(a) * 130], q = [x + Math.cos(a) * 130, y + Math.sin(a) * 130], rise = Terrain.elevation(...q) - Terrain.elevation(...p);
+            const x = 3000 + random() * 10000, y = 2500 + random() * 7300, a = random() * 6.283, p = [x - Math.cos(a) * 130, y - Math.sin(a) * 130], q = [x + Math.cos(a) * 130, y + Math.sin(a) * 130], rise = Terrain.elevation(...q) - Terrain.elevation(...p);
             if (rise < low || rise > high || !Terrain.cliffWithin(x, y, 0) || Terrain.cliffWithin(...p, 60) || Terrain.cliffWithin(...q, 60) || !Terrain.isReachable(...p) || !Terrain.isReachable(...q)) continue;
             const route = type => findPath(...p, ...q, { type, player: 'player' }), end = route('cavalry')?.at(-1);
             if (end && Math.hypot(end.x - q[0], end.y - q[1]) < 30 && fits((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) return { p, q, route };
@@ -994,11 +989,11 @@ test('every map has two kinds of game that can be hunted, butchered and left as 
         Terrain.active = () => false; Terrain.cliffWithin = () => false;
         isTerrainFootprintAllowedForUnit = () => true;
         gameState.worldObjects = []; gameState.enemyUnits = []; gameState.units = []; gameState.enemyBuildings = [];
-        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: 7700, y: 7700, width: 600, height: 600, health: 1000, maxHealth: 1000 }];
+        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: 7700, y: 5844, width: 600, height: 600, health: 1000, maxHealth: 1000 }];
         gameState.resources = { food: 0, wood: 0, stone: 0, gold: 0 };
         initializePathfinding();
         Wildlife.populate();
-        const all = gameState.wildlife, herds = new Set(all.map(a => a.type)).size, near = all.filter(a => Math.hypot(a.x - 8000, a.y - 8000) < 500).length;
+        const all = gameState.wildlife, herds = new Set(all.map(a => a.type)).size, near = all.filter(a => Math.hypot(a.x - 8000, a.y - 6144) < 500).length;
         const before = all.map(a => [a.x, a.y]);
         const run = seconds => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); Wildlife.update(1000 / 60); } };
         let backwards = 0;
@@ -1010,8 +1005,8 @@ test('every map has two kinds of game that can be hunted, butchered and left as 
         const roaming = all.filter((a, i) => Math.hypot(a.x - before[i][0], a.y - before[i][1]) > 30).length / all.length;
         // Three villagers beside one deer
         gameState.wildlife = gameState.wildlife.filter(a => a.type === 'deer').slice(0, 1);
-        const deer = gameState.wildlife[0]; Object.assign(deer, { x: 8000, y: 8800 });
-        for (let i = 0; i < 3; i++) gameState.units.push({ id: 'v' + i, type: 'villager', player: 'player', x: 7900 + i * 100, y: 8880, prevX: 0, prevY: 0, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } });
+        const deer = gameState.wildlife[0]; Object.assign(deer, { x: 8000, y: 6944 });
+        for (let i = 0; i < 3; i++) gameState.units.push({ id: 'v' + i, type: 'villager', player: 'player', x: 7900 + i * 100, y: 7024, prevX: 0, prevY: 0, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } });
         for (const unit of gameState.units) assignAttackTarget(unit, deer);
         for (let i = 0; i < 120 && gameState.wildlife.length; i++) run(1);
         const carcass = gameState.worldObjects.find(Wildlife.isCarcass), full = carcass?.fullAmount;

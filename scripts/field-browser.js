@@ -1,13 +1,15 @@
 const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
 const { connect, fetchJson } = require('./perf-smoke');
 
 // Local, isolated browser for the offline art bake and the WebGL smoke test.
 module.exports = async function fieldBrowser(work) {
-    const port = process.env.CDP_PORT || '9247';
+    const port = process.env.CDP_PORT || '9247', profile = '/tmp/medieval-field-' + process.pid;
     const chrome = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
     const browser = spawn(chrome, ['--headless=new', '--no-first-run', '--disable-background-timer-throttling',
         '--window-size=1440,940', '--enable-unsafe-swiftshader', '--remote-debugging-port=' + port,
-        '--user-data-dir=/tmp/medieval-field-' + process.pid, 'about:blank'], { stdio: 'ignore' });
+        '--user-data-dir=' + profile, 'about:blank'], { stdio: 'ignore' });
     let client;
     try {
         const tabs = await fetchJson('http://127.0.0.1:' + port + '/json/list');
@@ -28,6 +30,9 @@ module.exports = async function fieldBrowser(work) {
         if (errors.length) throw Error(errors.slice(0, 5).join('\n'));
     } finally {
         client?.close();
+        const closed = browser.exitCode == null ? once(browser, 'exit') : null;
         browser.kill();
+        await closed;
+        fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
 };

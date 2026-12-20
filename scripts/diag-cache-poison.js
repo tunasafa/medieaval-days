@@ -13,7 +13,7 @@ vm.createContext(sandbox);
 for (const f of ['js/config.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js'])
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
 vm.runInContext(`
-    GAME_CONFIG.world.width=4000; GAME_CONFIG.world.height=4000; GAME_CONFIG.world.radius=2000;
+    GAME_CONFIG.world.width=4000; GAME_CONFIG.world.height=4000;
     globalThis.gameState={resources:{food:9e9,wood:9e9,stone:9e9,gold:9e9},population:{current:0,max:200},
       units:[],buildings:[],enemyUnits:[],enemyBuildings:[],worldObjects:[],selectedUnits:[],
       selectedBuilding:null,waterField:null};

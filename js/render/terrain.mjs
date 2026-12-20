@@ -75,25 +75,25 @@ export class Landscape {
     }
 
     maps() {
-        const { nodes } = Terrain, half = THREE.DataUtils.toHalfFloat;
-        this.landPixels = new Uint16Array(nodes * nodes * 4);
-        this.coverPixels = new Uint8Array(nodes * nodes * 4);
-        this.landTexture = new THREE.DataTexture(this.landPixels, nodes, nodes, THREE.RGBAFormat, THREE.HalfFloatType);
-        this.coverTexture = new THREE.DataTexture(this.coverPixels, nodes, nodes, THREE.RGBAFormat);
+        const { nodes, nodeRows } = Terrain, half = THREE.DataUtils.toHalfFloat;
+        this.landPixels = new Uint16Array(nodes * nodeRows * 4);
+        this.coverPixels = new Uint8Array(nodes * nodeRows * 4);
+        this.landTexture = new THREE.DataTexture(this.landPixels, nodes, nodeRows, THREE.RGBAFormat, THREE.HalfFloatType);
+        this.coverTexture = new THREE.DataTexture(this.coverPixels, nodes, nodeRows, THREE.RGBAFormat);
         for (const texture of [this.landTexture, this.coverTexture]) {
             texture.magFilter = texture.minFilter = THREE.LinearFilter;
             texture.generateMipmaps = false;
         }
         this.half = half;
-        this.encode({ i0: 0, i1: nodes - 1, j0: 0, j1: nodes - 1 });
+        this.encode({ i0: 0, i1: nodes - 1, j0: 0, j1: nodeRows - 1 });
         this.ground.footpath.forEach((d, k) => { if (d < 72) this.coverPixels[k * 4 + 3] = 46 * Math.min(1, (72 - d) / 48); });
     }
 
     encode({ i0, i1, j0, j1 }) {
-        const { nodes, cell } = Terrain, { height, shore, roadDistance } = this.ground, half = this.half, cells = nodes - 1;
-        for (let j = Math.max(0, j0 - 1); j <= Math.min(cells, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(cells, i1 + 1); i++) {
+        const { nodes, cell, cellRows } = Terrain, { height, shore, roadDistance } = this.ground, half = this.half, cells = nodes - 1;
+        for (let j = Math.max(0, j0 - 1); j <= Math.min(cellRows, j1 + 1); j++) for (let i = Math.max(0, i0 - 1); i <= Math.min(cells, i1 + 1); i++) {
             const k = j * nodes + i, o = k * 4;
-            const left = height[k - (i > 0 ? 1 : 0)], right = height[k + (i < cells ? 1 : 0)], up = height[k - (j > 0 ? nodes : 0)], down = height[k + (j < cells ? nodes : 0)];
+            const left = height[k - (i > 0 ? 1 : 0)], right = height[k + (i < cells ? 1 : 0)], up = height[k - (j > 0 ? nodes : 0)], down = height[k + (j < cellRows ? nodes : 0)];
             this.landPixels[o] = half(height[k]);
             this.landPixels[o + 1] = half(Math.max(-4000, Math.min(4000, shore[k])));
             this.landPixels[o + 2] = half((right - left) / (2 * cell));
@@ -107,8 +107,8 @@ export class Landscape {
 
     // Bare, trodden earth around every plot.
     wear(building) {
-        const { nodes, cell } = Terrain, reach = 96;
-        for (let j = Math.max(0, Math.floor((building.y - reach) / cell)); j <= Math.min(nodes - 1, (building.y + building.height + reach) / cell); j++) {
+        const { nodes, nodeRows, cell } = Terrain, reach = 96;
+        for (let j = Math.max(0, Math.floor((building.y - reach) / cell)); j <= Math.min(nodeRows - 1, (building.y + building.height + reach) / cell); j++) {
             for (let i = Math.max(0, Math.floor((building.x - reach) / cell)); i <= Math.min(nodes - 1, (building.x + building.width + reach) / cell); i++) {
                 const dx = Math.max(building.x - i * cell, 0, i * cell - building.x - building.width), dy = Math.max(building.y - j * cell, 0, j * cell - building.y - building.height);
                 const value = 235 * Math.max(0, 1 - Math.hypot(dx, dy) / reach), o = (j * nodes + i) * 4 + 3;
@@ -149,7 +149,7 @@ export class Landscape {
             shader.vertexShader = `attribute vec2 corner; uniform vec2 worldSize; ${landPars} varying vec3 vPlace;\n` + shader.vertexShader.replace('#include <begin_vertex>', `
                 vec3 transformed = position;
                 transformed.xz += corner;
-                transformed.y = texture2D(landMap, (transformed.xz / ${Terrain.cell}.0 + 0.5) / ${Terrain.nodes}.0).r;
+                transformed.y = texture2D(landMap, (transformed.xz / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows})).r;
                 vPlace = transformed;`);
         };
         const material = new THREE.MeshStandardMaterial({ roughness: 1, envMapIntensity: 0.55 });
@@ -193,7 +193,7 @@ export class Landscape {
                 }
             ` + shader.fragmentShader
                 .replace('#include <color_fragment>', `
-                vec2 at = vPlace.xz, landUv = (at / ${Terrain.cell}.0 + 0.5) / ${Terrain.nodes}.0;
+                vec2 at = vPlace.xz, landUv = (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows});
                 vec4 land = texture2D(landMap, landUv), mask = texture2D(coverMap, landUv);
                 vec3 N = normalize(vec3(-land.b, 1.0, -land.a));
                 float slope = length(land.ba), shoreline = land.g;
@@ -298,7 +298,7 @@ export class Landscape {
     // Deterministic plants for one chunk: the same on every machine and visit.
     scatter(cx, cy) {
         const lists = new Map([...this.covers.keys()].map(kind => [kind, []]));
-        const { cells, cell } = Terrain, { ground } = this;
+        const { cells, cellRows, cell } = Terrain, { ground } = this;
         let seed = (cx * 73856093 ^ cy * 19349663 ^ 0x5bd1e995) >>> 0;
         const random = () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return ((seed ^ seed >>> 13) >>> 0) / 4294967296; };
         const snowy = ground.climate === 'alpine', add = (kind, x, y, scale, wide = 1) => {
@@ -309,13 +309,12 @@ export class Landscape {
         for (let k = 0; k < 190; k++) {
             const x = (cx + random()) * CHUNK, y = (cy + random()) * CHUNK, pick = random();
             const i = Math.floor(x / cell), j = Math.floor(y / cell);
-            if (i < 0 || j < 0 || i >= cells || j >= cells) continue;
+            if (i < 0 || j < 0 || i >= cells || j >= cellRows) continue;
             const shore = Terrain.sample(ground.shore, x, y), steep = ground.blocked[j * cells + i], o = (j * Terrain.nodes + i) * 4;
             if (shore < 6) { if (shore > -22 && this.look.bank === 'reed' && pick < 0.5) add('reed', x, y, 0.8 + random() * 0.5); continue; }
-            const outside = Math.hypot(x - 8000, y - 8000) > 8000;
-            if (steep || outside) {
+            if (steep) {
                 const height = Terrain.sample(ground.height, x, y);
-                if (pick < (outside ? 0.10 : 0.07) && height < 420 && Terrain.forest(x, y) > 0.3) add('wild:' + this.look.wild[Math.floor(random() * this.look.wild.length)], x, y, 0.62 + random() * 0.4);
+                if (pick < 0.07 && height < 420 && Terrain.forest(x, y) > 0.3) add('wild:' + this.look.wild[Math.floor(random() * this.look.wild.length)], x, y, 0.62 + random() * 0.4);
                 else if (pick > 0.93) add('rock', x, y, 0.5 + random() * 0.9);
                 continue;
             }
@@ -357,10 +356,10 @@ export class Landscape {
         const key = [x0, x1, y0, y1, detailed, Math.round(focusX / 256), Math.round(focusY / 256)].join();
         if (key === this.visibleKey) return;
         this.visibleKey = key;
-        const land = this.landMesh.geometry, water = this.waterMesh.geometry, last = Math.ceil(16000 / CHUNK) - 1;
+        const land = this.landMesh.geometry, water = this.waterMesh.geometry, { width, height } = GAME_CONFIG.world, lastX = Math.ceil(width / CHUNK), lastY = Math.ceil(height / CHUNK);      // one row of chunks beyond each edge, fading into mist
         let lands = 0, waters = 0;
         for (const set of [this.covers, this.distant]) for (const batch of set.values()) batch.count = 0;
-        for (let y = Math.max(0, y0); y <= Math.min(last, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(last, x1); x++) {
+        for (let y = Math.max(-1, y0); y <= Math.min(lastY, y1); y++) for (let x = Math.max(-1, x0); x <= Math.min(lastX, x1); x++) {
             const mx = (x + 0.5) * CHUNK, my = (y + 0.5) * CHUNK;
             if (Math.hypot(mx - focusX, my - focusY) > reach + CHUNK * 0.72 || lands >= 420) continue;
             land.attributes.corner.setXY(lands++, x * CHUNK, y * CHUNK);

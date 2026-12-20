@@ -41,7 +41,6 @@ function makeContext() {
     vm.runInContext(`
         GAME_CONFIG.world.width = 4000;
         GAME_CONFIG.world.height = 4000;
-        GAME_CONFIG.world.radius = 2000;
         globalThis.gameState = {
             resources: { food: 0, wood: 0, stone: 0, gold: 0 },
             population: { current: 0, max: 500 },

@@ -835,10 +835,10 @@ class AStarPathfinder {
         if (cell.cliffSq === Infinity || cell.isWater || this.grid._dirty) return false;
         const { climb } = this._fieldFor(false, clearanceCells), index = y * this.grid.width + x;
         if (!climb[index]) {
-            const radius = getTerrainClearanceRadius('villager'), p = this.grid.gridToWorld(x, y), { width, height, radius: rim } = GAME_CONFIG.world;
+            const radius = getTerrainClearanceRadius('villager'), p = this.grid.gridToWorld(x, y);
             climb[index] = cell.cliffSq <= radius * radius && cell.sheerSq > radius * radius && cell.builtSq > radius * radius && cell.objectGap > SOLID_BODY &&
                 (cell.shoreClearance ?? Infinity) >= this.getHardShoreClearanceCells(false, clearanceCells) &&
-                Math.hypot(p.x - width / 2, p.y - height / 2) + radius <= rim ? 1 : 2;
+                edgeDistance(p.x, p.y) >= radius ? 1 : 2;
         }
         return climb[index] === 1;
     }
@@ -1230,8 +1230,7 @@ class AStarPathfinder {
         const { cellSize, grid } = this.grid, cell = grid[Math.floor(y / cellSize)]?.[Math.floor(x / cellSize)];
         if (!cell || cell.solidDistanceSq !== Infinity || cell.objectGap !== Infinity || cell.isBridge) return false;
         if (GAME_CONFIG.units[unit.type]?.vessel ? !(cell.waterClearance > 2) : !(cell.shoreClearance > 2)) return false;
-        const { width, height, radius } = GAME_CONFIG.world;
-        return Math.hypot(x - width / 2, y - height / 2) + cellSize < radius;
+        return edgeDistance(x, y) > cellSize;
     }
 
     hasTerrainFootprintLineOfSight(x0, y0, x1, y1, unitOrType, skipStart = false) {
@@ -1338,7 +1337,7 @@ class AStarPathfinder {
             const p = this.grid.gridToWorld(x, y);
             const radius = requiredClearance ? getTerrainClearanceRadius(isShip ? 'warship' : 'villager') : 0;
             if (cell.solidDistanceSq <= radius * radius || (!isShip && cell.objectGap <= SOLID_BODY) ||
-                Math.hypot(p.x - GAME_CONFIG.world.width / 2, p.y - GAME_CONFIG.world.height / 2) + radius > GAME_CONFIG.world.radius) {
+                edgeDistance(p.x, p.y) < radius) {
                 return false;
             }
         }

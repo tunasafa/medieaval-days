@@ -5,6 +5,7 @@ function setupEventListeners() {
     if (towerTile) towerTile.hidden = !hasFortifications();
     const wallTile = document.getElementById('city-wall-tile');
     if (wallTile) wallTile.hidden = !hasFortifications();
+    setInterval(Lifts.updateTile, 500);
     let mouseDown = false;
     let orbitStart = null;
     let dragStart = { x: 0, y: 0 };
@@ -166,6 +167,7 @@ function setupEventListeners() {
             }
             gameState.placingBuildingPosition.x = worldX;
             gameState.placingBuildingPosition.y = worldY;
+            if (gameState.placingBuilding === 'lift') Lifts.hint(worldX, worldY);
             if (canPlaceBuilding(gameState.placingBuilding, worldX, worldY)) {
                 canvas.classList.remove('invalid-placement');
             } else {
@@ -789,13 +791,9 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         // No special shoreline band logic; clampTargetToAllowed already enforces land/water and bridges
         const free = getAvailablePosition(clamped.x, clamped.y, 15);
 
-        // Use advanced pathfinding for movement
+        // The route's own end stays the target. It is the clicked spot when that can be
+        // reached, and the nearest ground to it when it cannot.
         setUnitDestination(unit, free.x, free.y);
-        // Keep the formation slot as the final target. A* waypoints are cell
-        // centers, and collapsing several slots onto one center makes units
-        // orbit the same point instead of settling beside one another.
-        unit.targetX = free.x;
-        unit.targetY = free.y;
         unit.target = null;
     });
 }

@@ -55,11 +55,11 @@ const Multiplayer = (() => {
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
     const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
     const CLIENT_PLAYER_SLOTS = ['player2'];
-    const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower']);
+    const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower', 'lift']);
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
-        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo'];
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -742,6 +742,9 @@ const Multiplayer = (() => {
                 if (_role === 'host') executeRemoteCommand(message, remoteId);
                 break;
 
+            case 'lift-order-rejected':
+                showNotification('The lift could not be built there. Both stations need level ground your workers can reach.');
+                break;
             case 'wall-order-rejected':
                 if (lan && _role === 'client') showNotification('Wall order declined. Check the site, builders and resources.');
                 break;
@@ -972,6 +975,7 @@ const Multiplayer = (() => {
             health: Math.round(unit.health),
             maxHealth: getEffectiveUnitConfig(unit).maxHealth,
             state: unit.state,
+            way: unit.way || null,
             gatherType: ownUnit ? unit.gatherType || null : null,
             gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,
             targetX: ownUnit && Number.isFinite(unit.targetX) ? Math.round(unit.targetX * 10) / 10 : undefined,
@@ -1005,6 +1009,7 @@ const Multiplayer = (() => {
             health: Math.round(building.health),
             maxHealth: building.maxHealth,
             wallFootprint: building.wallFootprint,
+            lift: building.lift,
             wallRunId: ownBuilding ? building.wallRunId : undefined,
             gateLocked: building.wallFootprint ? !!building.gateLocked : undefined,
             underConstruction: building.underConstruction || false,
@@ -1297,6 +1302,11 @@ const Multiplayer = (() => {
                 if (!validPoint(command.x, command.y) || typeof command.buildingType !== 'string' ||
                     !Object.hasOwn(GAME_CONFIG.buildings, command.buildingType) ||
                     (lan && !LAN_BUILDINGS.has(command.buildingType))) break;
+                if (command.buildingType === 'lift') {
+                    if (!Lifts.build(owner, getOwnedCommandUnits(command.workerIds, owner, unit => unit.type === 'villager').map(unit => unit.id),
+                        command.x, command.y)) sendRelayMessage({ type: 'lift-order-rejected' }, remoteId);
+                    break;
+                }
                 if (
                     typeof canPlaceBuilding === 'function' &&
                     typeof placeBuilding === 'function' &&

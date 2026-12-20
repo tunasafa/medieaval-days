@@ -19,7 +19,7 @@ const CIVILIZATIONS = {
                 note: 'A rolling archers\' tower that looses three arrows at a time.' },
             fishingBoat: { name: 'Coble' }, transportLarge: { name: 'Royal Cog', health: 230 }, warship: { name: 'Castle Cog', attack: 20 }
         },
-        buildings: { barracks: 'Garrison Hall', stable: 'Royal Stables', craftery: 'Siege Yard', university: 'Abbey College', navy: 'Harbour House' }
+        buildings: { lift: 'Treadwheel Crane', barracks: 'Garrison Hall', stable: 'Royal Stables', craftery: 'Siege Yard', university: 'Abbey College', navy: 'Harbour House' }
     },
     emirate: {
         jobs: { archery: 22, endurance: 16, march: 24, breach: 18, muster: 20 },
@@ -36,7 +36,7 @@ const CIVILIZATIONS = {
                 note: 'Two archers behind a pair of racing camels.' },
             fishingBoat: { name: 'Pearl Dhow', speed: 1.75 }, transportLarge: { name: 'Trade Dhow', speed: 1.8 }, warship: { name: 'Sunspear Dhow', speed: 1.65 }
         },
-        buildings: { barracks: 'Guard Courtyard', stable: 'Caravanserai', craftery: 'Elephant Yard', university: 'House of Wisdom', navy: 'Dhow Yard' }
+        buildings: { lift: 'Basket Ropeway', barracks: 'Guard Courtyard', stable: 'Caravanserai', craftery: 'Elephant Yard', university: 'House of Wisdom', navy: 'Dhow Yard' }
     },
     'iron-host': {
         jobs: { archery: 18, endurance: 24, march: 20, breach: 22, muster: 16 },
@@ -53,7 +53,7 @@ const CIVILIZATIONS = {
                 note: 'Troops around it take a quarter less damage.' },
             fishingBoat: { name: 'River Sampan' }, transportLarge: { name: 'Iron Junk', health: 270 }, warship: { name: 'Turtle Ship', health: 300, speed: 1.2, armor: 2 }
         },
-        buildings: { barracks: 'Drill Hall', stable: 'Boar Pens', craftery: 'Ram Foundry', university: 'Star Pagoda', navy: 'Junk Yard' }
+        buildings: { lift: 'Cliff Gallery', barracks: 'Drill Hall', stable: 'Boar Pens', craftery: 'Ram Foundry', university: 'Star Pagoda', navy: 'Junk Yard' }
     },
     'night-court': {
         jobs: { archery: 16, endurance: 18, march: 22, breach: 20, muster: 24 },
@@ -70,7 +70,7 @@ const CIVILIZATIONS = {
                 note: 'Slowly heals the troops around it and sees far.' },
             fishingBoat: { name: 'Lantern Skiff' }, transportLarge: { name: 'Black Barge' }, warship: { name: 'Gloom Galleon', attackRange: 700 }
         },
-        buildings: { barracks: 'Hall of Masks', stable: 'Wolf Kennels', craftery: 'Bell Foundry', university: 'Observatory', navy: 'Ferry Crypt' }
+        buildings: { lift: 'Night Gondola', barracks: 'Hall of Masks', stable: 'Wolf Kennels', craftery: 'Bell Foundry', university: 'Observatory', navy: 'Ferry Crypt' }
     },
     'warlike-clan': {
         jobs: { archery: 20, endurance: 22, march: 16, breach: 24, muster: 18 },
@@ -87,7 +87,7 @@ const CIVILIZATIONS = {
                 note: 'Repairs buildings and speeds up any site next to it.' },
             fishingBoat: { name: 'Faering' }, transportLarge: { name: 'Knarr', speed: 1.7 }, warship: { name: 'Dragon Longship', attack: 22, speed: 1.55 }
         },
-        buildings: { barracks: 'Mead Hall', stable: 'Bear Den', craftery: 'Hammer Yard', university: 'Rune Circle', navy: 'Longship Slip' }
+        buildings: { lift: 'Log Incline', barracks: 'Mead Hall', stable: 'Bear Den', craftery: 'Hammer Yard', university: 'Rune Circle', navy: 'Longship Slip' }
     }
 };
 
@@ -96,32 +96,38 @@ const UNIT_AGES = {
     elite: 'Castle Age', catapult: 'Castle Age', ballista: 'Castle Age', vehicle: 'Castle Age'
 };
 
-// Two workers' tools in the Feudal Age and two inventions in the Castle Age.
+// Two workers' tools in the Feudal Age and three inventions in the Castle Age. The last
+// invention of each people is its way up a cliff; js/lifts.js holds what each can carry.
 const CIVILIZATION_UPGRADES = {
     survey_chain: ['kingdom', 'tool', 'Survey Chain', 'Workers build 35% faster.', { wood: 120, gold: 40 }, { buildSpeed: 0.35 }],
     timber_grading: ['kingdom', 'tool', 'Timber Grading', 'Workers fell wood 25% faster.', { food: 120, wood: 60 }, { gatherWood: 0.25 }],
     triangulation: ['kingdom', 'invention', 'Triangulation', 'Trebuchets, March Towers and Longwatch reach 90 further.', { wood: 160, gold: 160 }, { engineRange: 90 }],
     stirrups: ['kingdom', 'invention', 'War Stirrups', 'Royal Knights deal +5 damage.', { food: 160, gold: 160 }, { mountAttack: 5 }],
+    treadwheel_crane: ['kingdom', 'invention', 'Treadwheel Crane', 'Workers can build a crane on a cliff. It hoists troops, riders and even engines straight up.', { wood: 180, gold: 120 }, {}],
 
     panniers: ['emirate', 'tool', 'Camel Panniers', 'Workers carry 15 more.', { food: 100, wood: 80 }, { villagerCarry: 15 }],
     letters_of_credit: ['emirate', 'tool', 'Letters of Credit', 'Workers mine gold 30% faster.', { food: 120, wood: 80 }, { gatherGold: 0.3 }],
     relay_schedules: ['emirate', 'invention', 'Relay Schedules', 'All troops move 12% faster.', { food: 200, gold: 120 }, { troopSpeed: 0.12 }],
     watered_steel: ['emirate', 'invention', 'Watered Steel', 'Foot and mounted melee troops deal +3 damage.', { wood: 120, gold: 200 }, { meleeAttack: 3, mountAttack: 3 }],
+    basket_ropeway: ['emirate', 'invention', 'Basket Ropeway', 'Workers can string a ropeway up a cliff. Baskets carry foot troops over the longest distances.', { wood: 180, gold: 120 }, {}],
 
     quarry_sledge: ['iron-host', 'tool', 'Quarry Sledge', 'Workers cut stone 40% faster.', { food: 100, wood: 100 }, { gatherStone: 0.4 }],
     folding_cot: ['iron-host', 'tool', 'Folding Cot', 'Troops out of combat recover 1 HP a second.', { food: 140, wood: 80 }, { regeneration: 1 }],
     lamellar_plates: ['iron-host', 'invention', 'Riveted Lamellar', 'Melee troops and Boar Riders gain 2 armour.', { wood: 80, gold: 220 }, { troopArmor: 2 }],
     field_medicine: ['iron-host', 'invention', 'Field Medicine', 'Melee troops and Boar Riders gain 15% health.', { food: 220, gold: 100 }, { troopHealth: 0.15 }],
+    cliff_gallery: ['iron-host', 'invention', 'Cliff Gallery', 'Workers can pin a plank road to a cliff. Foot troops and riders walk up it without waiting.', { wood: 200, gold: 100 }, {}],
 
     bell_rope: ['night-court', 'tool', 'Bell Rope', 'Units train 20% faster.', { food: 120, gold: 80 }, { trainingSpeedMult: 0.2 }],
     copper_kettle: ['night-court', 'tool', 'Copper Kettle', 'Workers gather food 25% faster.', { wood: 100, gold: 40 }, { gatherFood: 0.25 }],
     stage_machinery: ['night-court', 'invention', 'Stage Machinery', 'Midnight Bells and ballistas deal 30% more damage.', { wood: 200, gold: 140 }, { engineAttack: 0.3 }],
     coded_bells: ['night-court', 'invention', 'Coded Howls', 'Wolf Riders move 12% faster and deal +3 damage.', { food: 180, gold: 140 }, { mountSpeed: 0.12, mountAttack: 3 }],
+    night_gondola: ['night-court', 'invention', 'Night Gondola', 'Workers can hang a gondola line on a cliff. It is the fastest way up for foot troops.', { wood: 160, gold: 140 }, {}],
 
     log_tongs: ['warlike-clan', 'tool', 'Log Tongs', 'Workers fell wood 30% faster.', { food: 130, wood: 40 }, { gatherWood: 0.3 }],
     shipwrights_adze: ['warlike-clan', 'tool', 'Shipwright\'s Adze', 'Ships move 25% faster.', { wood: 160, gold: 40 }, { shipSpeed: 0.25 }],
     modular_frames: ['warlike-clan', 'invention', 'Modular Frames', 'Workers build 50% faster and engines roll 20% faster.', { wood: 220, gold: 100 }, { buildSpeed: 0.5, engineSpeed: 0.2 }],
-    war_drums: ['warlike-clan', 'invention', 'War Drums', 'Melee troops and Bear Riders strike 20% more often.', { food: 200, gold: 150 }, { strikeRate: 0.2 }]
+    war_drums: ['warlike-clan', 'invention', 'War Drums', 'Melee troops and Bear Riders strike 20% more often.', { food: 200, gold: 150 }, { strikeRate: 0.2 }],
+    log_incline: ['warlike-clan', 'invention', 'Log Incline', 'Workers can lay a log track up a cliff. Its sled hauls troops, riders and engines.', { wood: 220, gold: 80 }, {}]
 };
 
 for (const [id, [civilization, kind, name, desc, cost, bonus]] of Object.entries(CIVILIZATION_UPGRADES)) {

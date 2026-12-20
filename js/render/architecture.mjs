@@ -654,7 +654,7 @@ export const peoples = { kingdom, emirate, 'iron-host': iron, 'night-court': nig
 // ------------------------------------------------------------------- exports
 
 const built = new Map();
-function build(key, draw, options) {
+export function build(key, draw, options) {
     if (!built.has(key)) {
         const f = new Form(key.length * 31 + key.charCodeAt(key.length - 1) * 7 + 5);
         draw(f);

@@ -74,6 +74,15 @@ const GAME_UPGRADES = {
         requiresFortifications: true,
         effect: state => { state.modifiers.towerDamage += 2; }
     },
+    climbing_irons: {
+        name: 'Ropes and Climbing Irons',
+        desc: 'Everyone on foot climbs rock faces 70% faster.',
+        cost: { wood: 80, gold: 40 },
+        time: 25,
+        researchedAt: 'blacksmith',
+        requiredAge: 'feudal',
+        effect: state => { state.modifiers.climbSpeed += 0.7; }
+    },
     ballistics: {
         name: 'Ballistics',
         desc: 'Projectiles travel 40% faster and track better.',
@@ -100,6 +109,7 @@ const UPGRADE_DEFAULT_MODIFIERS = {
     projectileFire: false,
     towerDamage: 0,
     buildSpeed: 0,
+    climbSpeed: 0,
     gatherFood: 0,
     gatherWood: 0,
     gatherStone: 0,

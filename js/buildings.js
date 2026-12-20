@@ -333,7 +333,7 @@ function updateConstructionWorker(building, worker, index) {
 function completeConstruction(building) {
     const cfg = getBuildingConfig(building.type);
     const owner = building.player || 'player';
-    const wallWorkers = building.wallFootprint ? getConstructionWorkers(building) : [];
+    const wallWorkers = building.wallFootprint || building.lift ? getConstructionWorkers(building) : [];
     building.underConstruction = false;
     if (!building.wallFootprint) building.health = building.maxHealth || cfg.maxHealth;
     building.construction = null;
@@ -354,6 +354,7 @@ function completeConstruction(building) {
     if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty();
     if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
+    else if (building.lift) Lifts.stationDone(building, wallWorkers);
     else if (owner === getLocalPlayerId()) showNotification(`${buildingName(building.type, owner)} constructed!`);
     if (gameState.selectedBuilding === building) {
         showBuildingActions(building);
@@ -421,6 +422,10 @@ function startPlacingBuilding(type) {
         updateWallPreviewHint('Click the start of the wall. Esc cancels.');
         return;
     }
+    if (type === 'lift') {
+        showNotification(`Point at a cliff to place the ${buildingName(type, owner)}. Both stations are shown. Press ESC to cancel.`);
+        return;
+    }
     showNotification(type === 'bridge'
         ? `Placing ${displayName(type)}. Click to place. Press ESC to cancel.`
         : `Placing ${displayName(type)} with ${workerCount} villager(s). Click to place. Press ESC to cancel.`
@@ -429,6 +434,7 @@ function startPlacingBuilding(type) {
 
 function placeBuilding(type, x, y, options = {}) {
     if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return;
+    if (type === 'lift') { Lifts.build(options.owner || getLocalPlayerId(), options.workerIds || gameState.placingWorkerIds || [], x, y); return; }
     if (type === 'defenseTower' && !hasFortifications()) return;
     const buildingConfig = getBuildingConfig(type);
     const owner = options.owner || getLocalPlayerId();
@@ -498,38 +504,7 @@ function placeBuilding(type, x, y, options = {}) {
         if (owner === getLocalPlayerId()) showNotification(`Bridge built (${formatCost(bridgeCost)}).`);
         return;
     }
-    const allUnits = [...gameState.units, ...gameState.enemyUnits];
-    for (const u of allUnits) {
-        if (!isUnitOnBattlefield(u)) continue;
-        const inside = isPointInRoundedRectangle(u.x, u.y, footprint, getTerrainClearanceRadius(u));
-        if (inside) {
-            let edge = getDropOffPointOutside(u, footprint, (typeof EDGE_CLEARANCE !== 'undefined' ? EDGE_CLEARANCE : 20) + 5);
-            let px = edge.x, py = edge.y;
-            px = Math.max(8, Math.min(GAME_CONFIG.world.width - 8, px));
-            py = Math.max(8, Math.min(GAME_CONFIG.world.height - 8, py));
-            const cx = footprint.x + footprint.width / 2;
-            const cy = footprint.y + footprint.height / 2;
-            let vx = (px - cx) || 1;
-            let vy = (py - cy) || 0;
-            let vm = Math.hypot(vx, vy) || 1;
-            let nx = vx / vm, ny = vy / vm;
-            const collidesWithAny = () => (
-                isPointInRoundedRectangle(px, py, footprint, 17) ||
-                [...gameState.buildings, ...gameState.enemyBuildings].some(b => isPointInRoundedRectangle(px, py, b, 17))
-            );
-            let attempts = 0;
-            while (collidesWithAny() && attempts < 5) {
-                px = px + nx * 6;
-                py = py + ny * 6;
-                attempts++;
-            }
-            const free = getAvailablePosition(px, py, 16);
-            px = free.x; py = free.y;
-            if (!collidesWithAny() && validateTerrainMovement(u, px, py)) {
-                u.x = px; u.y = py; u.state = 'idle';
-            }
-        }
-    }
+    if (!onAuthoredMap()) pushOffSite(footprint);
 
     const maxHealth = typeof getEffectiveBuildingMaxHealth === 'function'
         ? getEffectiveBuildingMaxHealth(type, owner)
@@ -564,7 +539,8 @@ function placeBuilding(type, x, y, options = {}) {
     // Rebuild now so the clearance data reflects this footprint, then free any
     // unit the new foundation just sealed into an unpathable pocket.
     if (typeof updatePathfindingGrid === 'function') updatePathfindingGrid();
-    if (typeof nudgeUnitTowardOpenGround === 'function' && typeof isSpawnPathable === 'function') {
+    if (onAuthoredMap()) clearSite(building);
+    else if (typeof nudgeUnitTowardOpenGround === 'function' && typeof isSpawnPathable === 'function') {
         for (const u of [...gameState.units, ...gameState.enemyUnits]) {
             if (!isUnitOnBattlefield(u)) continue;
             let guard = 0;
@@ -583,8 +559,54 @@ function placeBuilding(type, x, y, options = {}) {
     showNotification(`${displayName(type)} foundation placed. ${assigned} villager(s) building.`);
 }
 
+// Whoever stands on a new building site walks off it.
+function clearSite(building) {
+    if (pathfindingGrid?._dirty !== false) updatePathfindingGrid();
+    for (const unit of getAllUnits()) {
+        if (!isUnitOnBattlefield(unit) || unit.leg || unit.x < building.x - 60 || unit.y < building.y - 60 ||
+            unit.x > building.x + building.width + 60 || unit.y > building.y + building.height + 60) continue;
+        if (!isSpawnPathable(unit.x, unit.y, unit) && !validateTerrainMovement(unit, unit.x, unit.y)) relocateUnitToPathableGround(unit);
+    }
+}
+
+function pushOffSite(footprint) {
+    const allUnits = [...gameState.units, ...gameState.enemyUnits];
+    for (const u of allUnits) {
+        if (!isUnitOnBattlefield(u)) continue;
+        const inside = isPointInRoundedRectangle(u.x, u.y, footprint, getTerrainClearanceRadius(u));
+        if (inside) {
+            let edge = getDropOffPointOutside(u, footprint, (typeof EDGE_CLEARANCE !== 'undefined' ? EDGE_CLEARANCE : 20) + 5);
+            let px = edge.x, py = edge.y;
+            px = Math.max(8, Math.min(GAME_CONFIG.world.width - 8, px));
+            py = Math.max(8, Math.min(GAME_CONFIG.world.height - 8, py));
+            const cx = footprint.x + footprint.width / 2;
+            const cy = footprint.y + footprint.height / 2;
+            let vx = (px - cx) || 1;
+            let vy = (py - cy) || 0;
+            let vm = Math.hypot(vx, vy) || 1;
+            let nx = vx / vm, ny = vy / vm;
+            const collidesWithAny = () => (
+                isPointInRoundedRectangle(px, py, footprint, 17) ||
+                [...gameState.buildings, ...gameState.enemyBuildings].some(b => isPointInRoundedRectangle(px, py, b, 17))
+            );
+            let attempts = 0;
+            while (collidesWithAny() && attempts < 5) {
+                px = px + nx * 6;
+                py = py + ny * 6;
+                attempts++;
+            }
+            const free = getAvailablePosition(px, py, 16);
+            px = free.x; py = free.y;
+            if (!collidesWithAny() && validateTerrainMovement(u, px, py)) {
+                u.x = px; u.y = py; u.state = 'idle';
+            }
+        }
+    }
+}
+
 function canPlaceBuilding(type, x, y) {
     if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return false;
+    if (type === 'lift') return !Lifts.plan(getLocalPlayerId(), x, y).reason;
     const config = getBuildingConfig(type);
     const proposedX = x - config.width / 2;
     const proposedY = y - config.height / 2;
@@ -938,5 +960,6 @@ function handleBuildingDestruction(building) {
     if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
     if (building.type === 'defenseTower' && typeof releaseDefenseTowerCrew === 'function') releaseDefenseTowerCrew(building, true);
+    if (building.lift) Lifts.stationLost(building);
     checkWinConditions();
 }

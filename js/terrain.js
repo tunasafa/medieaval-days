@@ -498,25 +498,42 @@ const Terrain = (() => {
         }
 
         const inTown = (x, y) => towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 60);
-        const blocked = new Uint8Array(cells * cells);
-        for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
-            const k = j * nodes + i;
-            if (shore[k] < 24 || roadDistance[k] < roadHalf + 46 || inTown((i + 0.5) * cell, (j + 0.5) * cell)) continue;
-            const a = height[k], b = height[k + 1], c = height[k + nodes], d = height[k + nodes + 1];
-            const slope = Math.hypot((b + d - a - c) / 2, (c + d - a - b) / 2) / cell;
-            if (slope > steepest) blocked[j * cells + i] = 1;
+        const trailDistance = new Float32Array(nodes * nodes).fill(1e9), trodden = trailDistance.slice();
+        const slopes = new Float32Array(cells * cells);
+        const findCliffs = () => {
+            const steep = new Uint8Array(cells * cells);
+            for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
+                const k = j * nodes + i, a = height[k], b = height[k + 1], c = height[k + nodes], d = height[k + nodes + 1];
+                const slope = slopes[j * cells + i] = Math.hypot((b + d - a - c) / 2, (c + d - a - b) / 2) / cell;
+                if (slope <= steepest || shore[k] < 24 || roadDistance[k] < roadHalf + 46 || trailDistance[k] < trailHalf + 6 || inTown((i + 0.5) * cell, (j + 0.5) * cell)) continue;
+                steep[j * cells + i] = 1;
+            }
+            // Close pinholes, so a cliff reads and behaves as one wall.
+            const source = steep.slice();
+            for (let j = 1; j < cells - 1; j++) for (let i = 1; i < cells - 1; i++) {
+                const k = j * cells + i;
+                const around = source[k - 1] + source[k + 1] + source[k - cells] + source[k + cells];
+                if (!source[k] && around >= 3) steep[k] = 1;
+                if (source[k] && around === 0) steep[k] = 0;
+            }
+            return steep;
+        };
+        let blocked = findCliffs(), reachable = floodFrom(towns[0], blocked, shore, crossings);
+        const trails = [];
+        // A trail can open one height and lead to the next, so look again after each round.
+        for (let round = 0; round < 3; round++) {
+            const added = planTrails(height, shore, blocked, reachable, inTown);
+            if (!added.length) break;
+            for (const trail of added) carveTrail(trail, height, shore, roadDistance, trailDistance, trodden, inTown);
+            trails.push(...added);
+            blocked = findCliffs();
+            reachable = floodFrom(towns[0], blocked, shore, crossings);
         }
-        // Close pinholes, so a cliff reads and behaves as one wall.
-        const source = blocked.slice();
-        for (let j = 1; j < cells - 1; j++) for (let i = 1; i < cells - 1; i++) {
-            const k = j * cells + i;
-            const around = source[k - 1] + source[k + 1] + source[k - cells] + source[k + cells];
-            if (!source[k] && around >= 3) blocked[k] = 1;
-            if (source[k] && around === 0) blocked[k] = 0;
-        }
+        // Feet leave a faint track where a trail runs, and woods keep off it.
+        const footpath = new Uint8Array(trodden.length);
+        for (let k = 0; k < trodden.length; k++) footpath[k] = Math.min(255, trodden[k]);
 
-        const reachable = floodFrom(towns[0], blocked, shore, crossings);
-        field = { key, map, seed, townCount, towns, roads, crossings, height, shore, roadDistance, blocked, reachable, water, noise,
+        field = { key, map, seed, townCount, towns, roads, crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer: findSheer(height, blocked), water, noise,
             sea: !!recipe.sea, settled: new Set(), climate: GAME_CONFIG.maps[map].climate };
         field.thorns = growThorns(field, seed);
         revision++;
@@ -534,7 +551,7 @@ const Terrain = (() => {
         const fits = (x, y) => {
             const i = Math.floor(x / cell), j = Math.floor(y / cell), k = j * cells + i;
             if (i < 1 || j < 1 || i >= cells - 1 || j >= cells - 1 || !ground.reachable[k] || Math.hypot(x - center, y - center) > radius - 90) return false;
-            if ([0, 1, -1, cells, -cells].some(d => ground.blocked[k + d]) || sample(ground.shore, x, y) < 90 || sample(ground.roadDistance, x, y) < 120) return false;
+            if ([0, 1, -1, cells, -cells].some(d => ground.blocked[k + d]) || sample(ground.shore, x, y) < 90 || Math.min(sample(ground.roadDistance, x, y), sample(ground.footpath, x, y)) < 120) return false;
             if (ground.towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 160)) return false;
             for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const other of taken.get(key(x + u * spot, y + v * spot)) || []) if (Math.hypot(other.x - x, other.y - y) < spot) return false;
             return true;
@@ -567,6 +584,138 @@ const Terrain = (() => {
             j0: Math.max(0, Math.floor((y - margin) / cell)), j1: Math.min(cells, Math.ceil((y + height + margin) / cell)) });
     }
 
+    // ---- Ways up ---------------------------------------------------------------
+    // High ground that is cut off gets a mountain trail. The search starts in the middle of
+    // the height, pays for every bit of climb with the length of path that climb needs, and
+    // so prefers natural shoulders and long traverses to a straight cut through the wall.
+    const trailHalf = 60, trailGrade = 0.4, smallHeight = 90, largeHeight = 320;
+    function planTrails(height, shore, blocked, reachable, inTown) {
+        const total = cells * cells, dry = k => {
+            const i = k % cells, j = k / cells | 0;
+            return shore[j * nodes + i] >= 120 && Math.hypot((i + 0.5) * cell - center, (j + 0.5) * cell - center) < radius - 110;
+        };
+        const level = k => { const n = (k / cells | 0) * nodes + k % cells; return (height[n] + height[n + 1] + height[n + nodes] + height[n + nodes + 1]) / 4; };
+        // How many cells of open ground lie between here and the nearest cliff.
+        const room = new Uint8Array(total).fill(255), queue = [];
+        for (let k = 0; k < total; k++) if (blocked[k] || k % cells === 0 || k % cells === cells - 1 || k < cells || k >= total - cells) { room[k] = 0; queue.push(k); }
+        for (let q = 0; q < queue.length; q++) {
+            const k = queue[q];
+            if (room[k] > 8) break;
+            for (const next of [k - 1, k + 1, k - cells, k + cells]) if (next >= 0 && next < total && room[next] === 255) { room[next] = room[k] + 1; queue.push(next); }
+        }
+        const seen = new Uint8Array(total), heights = [], sheer = findSheer(height, blocked);
+        for (let first = 0; first < total; first++) {
+            if (seen[first] || blocked[first] || reachable[first] || !dry(first)) continue;
+            const list = [first];
+            seen[first] = 1;
+            let widest = room[first], climbable = false;
+            for (let q = 0; q < list.length; q++) {
+                const k = list[q];
+                for (const next of [k - 1, k + 1, k - cells, k + cells]) {
+                    if (blocked[next] && !sheer[next]) climbable = true;
+                    if (seen[next] || blocked[next] || reachable[next] || !dry(next)) continue;
+                    seen[next] = 1;
+                    widest = Math.max(widest, room[next]);
+                    list.push(next);
+                }
+            }
+            // A small table that people can climb stays a place for people on foot.
+            if (list.length >= (climbable ? largeHeight : smallHeight) && widest >= 3) heights.push({ list, widest });
+        }
+        heights.sort((a, b) => b.list.length - a.list.length || a.list[0] - b.list[0]);
+        const cost = new Float64Array(total), parent = new Int32Array(total), trails = [];
+        for (const { list, widest } of heights.slice(0, 24)) {
+            cost.fill(Infinity);
+            const buckets = [], put = (k, value) => (buckets[Math.floor(value)] ||= []).push(k);
+            for (const k of list) if (room[k] >= Math.min(widest, 6)) { cost[k] = 0; parent[k] = -1; put(k, 0); }
+            let end = -1;
+            for (let b = 0; b < buckets.length && b < 420 && end < 0; b++) for (let q = 0; buckets[b] && q < buckets[b].length; q++) {
+                const k = buckets[b][q];
+                if (Math.floor(cost[k]) < b) continue;
+                if (reachable[k] && room[k] >= 4) { end = k; break; }
+                const here = level(k), x = k % cells;
+                for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                    if (!dx && !dy || x + dx < 1 || x + dx >= cells - 1) continue;
+                    const next = k + dy * cells + dx;
+                    if (next < cells || next >= total - cells || !dry(next) || inTown((x + dx + 0.5) * cell, ((next / cells | 0) + 0.5) * cell)) continue;
+                    const length = dx && dy ? 1.414 : 1, climb = Math.abs(level(next) - here) / cell / trailGrade;
+                    const value = cost[k] + length + Math.max(0, climb - length) * 1.6 + (room[next] < 2 ? 0.4 : 0);
+                    if (value >= cost[next] - 1e-6) continue;
+                    cost[next] = value;
+                    parent[next] = k;
+                    put(next, value);
+                }
+            }
+            if (end < 0) continue;                     // an island, or the far side of the rim
+            let line = [];
+            for (let k = end; k >= 0; k = parent[k]) line.push({ x: (k % cells + 0.5) * cell, y: ((k / cells | 0) + 0.5) * cell });
+            if (line.length < 3) continue;
+            line = line.filter((_, i) => i % 3 === 0 || i === line.length - 1);
+            for (let pass = 0; pass < 2; pass++) {
+                const smooth = [line[0]];
+                for (let i = 0; i < line.length - 1; i++) {
+                    const a = line[i], b = line[i + 1];
+                    smooth.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 }, { x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+                }
+                smooth.push(line[line.length - 1]);
+                line = smooth;
+            }
+            trails.push(resample(line));
+        }
+        return trails;
+    }
+
+    // Half cut into the rock, half built up from its foot, never steeper than a person walks.
+    function carveTrail(line, height, shore, roadDistance, trailDistance, trodden, inTown) {
+        const ground = line.map(p => sample(height, p.x, p.y)), low = ground.slice(), high = ground.slice(), rise = cell * trailGrade, n = line.length;
+        for (let i = 1; i < n; i++) { low[i] = Math.min(low[i], low[i - 1] + rise); high[i] = Math.max(high[i], high[i - 1] - rise); }
+        for (let i = n - 2; i >= 0; i--) { low[i] = Math.min(low[i], low[i + 1] + rise); high[i] = Math.max(high[i], high[i + 1] - rise); }
+        const grade = low.map((value, i) => (value + high[i]) / 2), reach = 190, near = Math.ceil(reach / cell);
+        const closest = new Map();
+        line.forEach((p, at) => {
+            const ci = Math.round(p.x / cell), cj = Math.round(p.y / cell);
+            for (let j = Math.max(0, cj - near); j <= Math.min(cells, cj + near); j++) for (let i = Math.max(0, ci - near); i <= Math.min(cells, ci + near); i++) {
+                const d = Math.hypot(i * cell - p.x, j * cell - p.y), k = j * nodes + i;
+                if (d < reach && !(closest.get(k)?.d <= d)) closest.set(k, { d, at, level: grade[at] });
+            }
+        });
+        for (const [k, { d, level }] of closest) {
+            if (shore[k] < 60 || inTown(k % nodes * cell, (k / nodes | 0) * cell)) continue;
+            // Roads and earlier trails keep their own level.
+            const spare = ease(roadHalf, roadHalf + 120, roadDistance[k]) * ease(trailHalf, trailHalf + 60, trailDistance[k]);
+            height[k] = mix(height[k], mix(level, height[k], ease(trailHalf + 14, reach, d)), spare);
+        }
+        for (const [k, { d, at }] of closest) {
+            trailDistance[k] = Math.min(trailDistance[k], d);
+            trodden[k] = Math.min(trodden[k], d + 16 * Math.max(0, 5 - Math.min(at, n - 1 - at)));        // it peters out at both ends
+        }
+    }
+
+    // Cliffs too high to climb. A face is measured from the last cell one can stand on below
+    // it to the first one above, following the slope, so one mask serves hills of any height.
+    const climbHeight = 100;                           // about twice the height of a person
+    function findSheer(height, blocked) {
+        const sheer = new Uint8Array(cells * cells);
+        const edge = (x, y, sign) => {
+            for (let n = 0; n < 60; n++) {
+                const i = Math.floor(x / cell), j = Math.floor(y / cell);
+                if (i < 0 || j < 0 || i >= cells || j >= cells) return null;
+                if (!blocked[j * cells + i]) return sample(height, x, y);
+                const gx = sample(height, x + 12, y) - sample(height, x - 12, y), gy = sample(height, x, y + 12) - sample(height, x, y - 12), g = Math.hypot(gx, gy);
+                if (g < 1e-6) return null;
+                x += gx / g * 12 * sign;
+                y += gy / g * 12 * sign;
+            }
+            return null;
+        };
+        for (let k = 0; k < blocked.length; k++) {
+            if (!blocked[k]) continue;
+            const x = (k % cells + 0.5) * cell, y = ((k / cells | 0) + 0.5) * cell, top = edge(x, y, 1), foot = top === null ? null : edge(x, y, -1);
+            if (foot === null || top - foot > climbHeight) sheer[k] = 1;
+        }
+        return sheer;
+    }
+
     function floodFrom(town, blocked, shore, crossings) {
         const open = new Uint8Array(cells * cells);
         const deck = new Uint8Array(cells * cells);
@@ -582,7 +731,8 @@ const Terrain = (() => {
         const passable = k => {
             const i = k % cells, j = k / cells | 0;
             if (deck[k]) return true;
-            if (blocked[k] || shore[j * nodes + i] < 48) return false;
+            // Shoulder room on all four sides, exactly what the route finder asks for.
+            if (blocked[k] || blocked[k - 1] || blocked[k + 1] || blocked[k - cells] || blocked[k + cells] || shore[j * nodes + i] < 48) return false;
             return Math.hypot((i + 0.5) * cell - center, (j + 0.5) * cell - center) < radius - 24;
         };
         for (let q = 0; q < queue.length; q++) {
@@ -633,11 +783,12 @@ const Terrain = (() => {
 
     // Squared distance from every cell centre to the nearest cliff cell, up to two
     // cells away. The navigation grid reads it on every rebuild.
-    function cliffDistances() {
-        if (field.cliffDistances) return field.cliffDistances;
-        const distances = field.cliffDistances = new Float32Array(cells * cells).fill(Infinity);
+    function cliffDistances(kind = 'blocked') {
+        const known = field.distances ||= {};
+        if (known[kind]) return known[kind];
+        const mask = field[kind], distances = known[kind] = new Float32Array(cells * cells).fill(Infinity);
         for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) {
-            if (!field.blocked[j * cells + i]) continue;
+            if (!mask[j * cells + i]) continue;
             for (let y = Math.max(0, j - 2); y <= Math.min(cells - 1, j + 2); y++) {
                 for (let x = Math.max(0, i - 2); x <= Math.min(cells - 1, i + 2); x++) {
                     const dx = Math.max(0, Math.abs(x - i) - 0.5) * cell, dy = Math.max(0, Math.abs(y - j) - 0.5) * cell;
@@ -650,12 +801,15 @@ const Terrain = (() => {
     }
 
     // True if a circle touches a cell that is too steep to stand on.
-    function cliffWithin(x, y, reach) {
+    const cliffWithin = (x, y, reach) => touches('blocked', x, y, reach);
+    const sheerWithin = (x, y, reach) => touches('sheer', x, y, reach);
+    function touches(kind, x, y, reach) {
         if (!active()) return false;
+        const mask = field[kind];
         const i0 = Math.floor((x - reach) / cell), i1 = Math.floor((x + reach) / cell);
         const j0 = Math.floor((y - reach) / cell), j1 = Math.floor((y + reach) / cell);
         for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-            if (!isCliffCell(i, j)) continue;
+            if (i < 0 || j < 0 || i >= cells || j >= cells || !mask[j * cells + i]) continue;
             const dx = Math.max(i * cell - x, 0, x - (i + 1) * cell), dy = Math.max(j * cell - y, 0, y - (j + 1) * cell);
             if (dx * dx + dy * dy <= reach * reach) return true;
         }
@@ -676,8 +830,16 @@ const Terrain = (() => {
         return i >= 0 && j >= 0 && i < cells && j < cells && field.reachable[j * cells + i] === 1;
     }
 
+    // Rise over run between two nearby points, seen by someone going from the first to the second.
+    function grade(x0, y0, x1, y1) {
+        const run = Math.hypot(x1 - x0, y1 - y0);
+        return run && active() ? (sample(field.height, x1, y1) - sample(field.height, x0, y0)) / run : 0;
+    }
+
     function roadDistance(x, y) {
-        return active() ? sample(field.roadDistance, x, y) : Infinity;
+        if (!active()) return Infinity;
+        const trail = sample(field.footpath, x, y), road = sample(field.roadDistance, x, y);
+        return trail < 250 ? Math.min(trail + 26, road) : road;
     }
 
     function flatGround(rect) {
@@ -807,7 +969,7 @@ const Terrain = (() => {
         return canvas;
     }
 
-    return { cell, nodes, cells, steepest, recipes, build, active, elevation, cliffWithin, isCliffCell, cliffDistances, intersectsCliff, isReachable, roadDistance,
+    return { cell, nodes, cells, steepest, climbHeight, recipes, build, active, elevation, cliffWithin, sheerWithin, isCliffCell, cliffDistances, grade, intersectsCliff, isReachable, roadDistance,
         flatGround, settle, settleBuildings, forest, thorns, thornNear, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, townCenters, sample,
         get data() { return field; }, get revision() { return revision; }, get changes() { return changes; } };
 })();

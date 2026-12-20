@@ -20,7 +20,7 @@
         // GitHub Pages lets browsers reuse each file for ten minutes, so a reload could
         // pair this page with older scripts. Every deploy changes lastModified.
         const assetVersion = '?v=' + (Date.parse(document.lastModified) || Date.now());
-        const modules = Object.fromEntries(['surfaces', 'shading', 'occlusion', 'shapes', 'nature', 'water', 'terrain', 'effects', 'wakes', 'props', 'ornament', 'palaces', 'architecture', 'rig', 'workshop', 'wild', 'figures']
+        const modules = Object.fromEntries(['surfaces', 'shading', 'occlusion', 'shapes', 'nature', 'water', 'terrain', 'effects', 'wakes', 'props', 'ornament', 'palaces', 'architecture', 'lifts', 'rig', 'workshop', 'wild', 'figures']
             .map(name => `./js/render/${name}.mjs`).map(path => [path, path + assetVersion]));
         document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
             <script type="importmap">${JSON.stringify({ imports: modules })}<\/script>`);
@@ -204,6 +204,11 @@
                             <canvas class="building-icon cityWall" width="48" height="48" aria-hidden="true"></canvas>
                             <span class="command-name">City Wall</span>
                             <span class="command-cost">5W, 12S / section</span>
+                        </button>
+                        <button class="building command-tile" id="lift-tile" data-type="lift" type="button" hidden>
+                            <canvas class="building-icon lift" width="48" height="48" aria-hidden="true"></canvas>
+                            <span class="command-name">Lift</span>
+                            <span class="command-cost">220W, 80S, 40G</span>
                         </button>
                     </div>
                 </div>
@@ -426,7 +431,7 @@
             'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain', 'solids',
             'tilemap', 'asset-manager', 'kingdom-art', 'pixel-art', 'utilities',
             'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
-            'fog-of-war', 'units', 'buildings', 'walls', 'resources', 'ai', 'wildlife',
+            'fog-of-war', 'climbing', 'units', 'buildings', 'lifts', 'walls', 'resources', 'ai', 'wildlife',
             'drawing', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'
         ]) document.write(`<script src="js/${name}.js${assetVersion}"><\/script>`);
     </script>

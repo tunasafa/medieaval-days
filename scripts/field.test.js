@@ -48,6 +48,7 @@ const peoples = Object.keys(require('../js/lan-rules').civilizations);
 
 test('every civilization has its own model for every building, inside the triangle budget and the plot',async()=>{
     const { buildingModel, wallModel, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
+    await import('../js/render/lifts.mjs');
     const { plans, building } = world();
     const check=(geometry,limit,label)=>{
         const triangles=geometry.attributes.position.count/3;

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -840,6 +840,77 @@ test('cacti are solid, keep clear of the towns and give way to a building', () =
         return JSON.stringify({ many: thorns.length > 300, walkable, inTown, opened, cleared: left < thorns.length, same, valley });
     })()`, context));
     assert.deepEqual(result, { many: true, walkable: 0, inTown: 0, opened: true, cleared: true, same: true, valley: 0 });
+});
+
+test('troops go up a height step by step: round by the slope, hand over hand, or by the lift their workers built', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/buildings.js', 'js/ai.js'], {
+        showNotification() {}, checkWinConditions() {}, updateSelectionInfo() {}, updateUI() {}, updateResourceDisplay() {}, playSfx() {}, canPlayerSeeEntity: () => true,
+        performance: { now: () => Date.now() }, document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'red-canyon';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'red-canyon', seed: Terrain.recipes['red-canyon'].seeds[0], towns: 2 });
+        gameState.worldObjects = []; gameState.enemyUnits = []; gameState.enemyBuildings = []; gameState.units = []; gameState.buildings = [];
+        gameState.resources = { food: 900, wood: 900, stone: 900, gold: 900 };
+        FogOfWar = { getOwnerState: () => 2, isLandMapped: () => true };
+        globalThis.SIMULATION_STEP_MS = 1000 / 60;
+        initializePathfinding();
+        let ids = 1;
+        const soldier = (type, x, y) => { const unit = { id: ids++, type, player: 'player', x, y, prevX: x, prevY: y, health: 90, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } }; gameState.units.push(unit); return unit; };
+        const seen = { step: 0, rise: 0, climbed: 0, rode: 0, wall: 0 };
+        const walk = (seconds, until = () => false) => {
+            for (let i = 0; i < seconds * 60 && !until(); i++) {
+                const before = gameState.units.map(u => [u.x, u.y, u.way?.lift ? Lifts.place(Lifts.liftOf(u.way.lift), u.way.at).h : Terrain.elevation(u.x, u.y)]);
+                gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); updateConstructionSites(1000 / 60);
+                gameState.units.forEach((u, n) => {
+                    const [x, y, h] = before[n], now = u.way?.lift ? Lifts.place(Lifts.liftOf(u.way.lift), u.way.at).h : Terrain.elevation(u.x, u.y);
+                    seen.step = Math.max(seen.step, Math.hypot(u.x - x, u.y - y));
+                    if (u.way === 'climb') { seen.climbed++; seen.rise = Math.max(seen.rise, Math.abs(now - h)); }
+                    if (u.way?.lift) seen.rode++;
+                    u.onWall = !u.leg && Terrain.cliffWithin(u.x, u.y, 0) ? (u.onWall || 0) + 1 : 0; seen.wall = Math.max(seen.wall, u.onWall);          // one leg may end there and the next begin
+                });
+            }
+        };
+        // Places with a face between them, found the way a player would point at them
+        let state = 7; const random = () => (state = state * 16807 % 2147483647) / 2147483647;
+        const faces = (low, high, fits = () => true) => { for (let i = 0; i < 60000; i++) {
+            const x = 3000 + random() * 10000, y = 3000 + random() * 10000, a = random() * 6.283, p = [x - Math.cos(a) * 130, y - Math.sin(a) * 130], q = [x + Math.cos(a) * 130, y + Math.sin(a) * 130], rise = Terrain.elevation(...q) - Terrain.elevation(...p);
+            if (rise < low || rise > high || !Terrain.cliffWithin(x, y, 0) || Terrain.cliffWithin(...p, 60) || Terrain.cliffWithin(...q, 60) || !Terrain.isReachable(...p) || !Terrain.isReachable(...q)) continue;
+            const route = type => findPath(...p, ...q, { type, player: 'player' }), end = route('cavalry')?.at(-1);
+            if (end && Math.hypot(end.x - q[0], end.y - q[1]) < 30 && fits((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) return { p, q, route };
+        } };
+        const length = path => path.reduce((sum, at, i) => sum + (i ? Math.hypot(at.x - path[i - 1].x, at.y - path[i - 1].y) : 0), 0);
+        const small = faces(60, 85), sheer = faces(130, 400, (x, y) => Lifts.plan('player', x, y).rise > 120), out = {};
+        out.footClimbs = small.route('militia').some(at => at.leg?.kind === 'climb');
+        out.horseGoesRound = !small.route('cavalry').some(at => at.leg) && length(small.route('cavalry')) > length(small.route('militia'));
+        const man = soldier('militia', ...small.p); setUnitDestination(man, ...small.q); walk(60, () => man.state === 'idle');
+        out.upThere = Math.hypot(man.x - small.q[0], man.y - small.q[1]) < 40;
+        out.slowly = seen.climbed > 60 && seen.rise < 1.2;
+        // No one goes straight up what is too high to climb.
+        const steep = sheer.route('militia').filter(at => at.leg);
+        out.neverSheer = steep.every(at => Math.abs(Terrain.elevation(at.leg.x, at.leg.y) - Terrain.elevation(at.x, at.y)) <= Terrain.climbHeight + 12);
+        // The invention: nothing without research, then two stations that workers reach on foot.
+        const crew = [0, 1].map(i => soldier('villager', sheer.p[0] + i * 24, sheer.p[1])), middle = [0, 1].map(i => (sheer.p[i] + sheer.q[i]) / 2), list = crew.map(u => u.id);
+        out.needsStudy = Lifts.build('player', list, ...middle) === false && gameState.buildings.length === 0;
+        gameState.upgrades.researched.push(Lifts.kindOf('player').id);
+        out.built = Lifts.build('player', list, ...middle);
+        const [low, high] = gameState.buildings;
+        walk(240, () => !low.underConstruction || !high.underConstruction);
+        out.oneEndIsNoLift = !Lifts.isReady(low.lift);
+        walk(240, () => Lifts.isReady(low.lift));
+        out.running = Lifts.isReady(low.lift); walk(3);
+        const { points } = Lifts.course(low.lift), foot = points[0], top = points.at(-1);
+        const rider = soldier('cavalry', foot.x, foot.y); if (pathfindingGrid._dirty) updatePathfindingGrid();
+        setUnitDestination(rider, top.x, top.y); out.takesTheLift = rider.path.some(at => at.leg?.kind === 'lift');
+        walk(60, () => rider.state === 'idle');
+        out.arrived = Math.hypot(rider.x - top.x, rider.y - top.y) < 40 && seen.rode > 60;
+        out.enemiesWalk = !findPath(foot.x, foot.y, top.x, top.y, { type: 'militia', player: 'enemy' })?.some(at => at.leg?.kind === 'lift');
+        handleBuildingDestruction(low); out.bothFall = gameState.buildings.length === 0;
+        out.noJump = seen.step < 8; out.neverOnTheWall = seen.wall < 2;
+        return JSON.stringify({ ...out, seen });
+    })()`, context));
+    const { seen, ...checks } = result;
+    for (const [name, ok] of Object.entries(checks)) assert.ok(ok, name + ' ' + JSON.stringify(seen));
 });
 
 test('every map has two kinds of game that can be hunted, butchered and left as bones', () => {

@@ -6,6 +6,7 @@ import { surfacesReady, LAYER } from './render/surfaces.mjs';
 import { natureModel, coverModel, haunchModel, plantFor, plantHeight } from './render/nature.mjs';
 import { Effects } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
+import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
 import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
 
@@ -427,11 +428,12 @@ function drawBuilding(building, now, delta) {
             if (eased < 1) put(batchFor(`door:${people}:${opening}`, () => gateModel(people, opening), solidMaterial, 8), setPlace(x, y + eased * GATE_CLEARANCE, z, angle, 1, 1 - eased * 0.96), tone);
         }
     } else {
-        const key = `building:${people}:${building.type}:${building.width}:${building.height}`;
-        const batch = batchFor((done < 1 ? 'site:' : '') + key, () => buildingModel(building, people), done < 1 ? siteMaterial : solidMaterial, 16);
+        const { lift } = building, turn = lift ? stationTurn(lift) : 0;
+        const key = `building:${people}:${building.type}${lift ? lift.end : ''}:${building.width}:${building.height}`;
+        const batch = batchFor((done < 1 ? 'site:' : '') + key, () => lift ? stationModel(people, lift.end) : buildingModel(building, people), done < 1 ? siteMaterial : solidMaterial, 16);
         height = batch.geometry.boundingBox.max.y;
-        put(batch, setPlace(x + sway, y, z + sway * 0.6), tone, wear, height * (0.05 + done * 0.97));
-        if (done === 1) drawGuests(building, people, x, y, z, tone, wear, now);
+        put(batch, setPlace(x + sway, y, z + sway * 0.6, turn), tone, wear, height * (0.05 + done * 0.97));
+        if (done === 1 && !lift) drawGuests(building, people, x, y, z, tone, wear, now);
         if (done < 1) {
             const tall = Math.min(height, building.type === 'town-center' ? 260 : 96);
             put(batchFor(`scaffold:${building.width}:${building.height}:${Math.round(tall)}`, () => scaffoldModel(building.width, building.height, tall), siteMaterial, 8), setPlace(x, y, z), tone, 0, 30 + tall * Math.min(1, done * 1.35));
@@ -452,7 +454,7 @@ function drawBuilding(building, now, delta) {
     if (visible) {
         const busy = research || building.trainingQueue?.length;
         // Torches always burn, chimneys and hearths only while the building works.
-        for (const [i, [vx, vy, vz, kind, rate]] of (done === 1 && !wall ? buildingVents(building, people) : []).entries()) {
+        for (const [i, [vx, vy, vz, kind, rate]] of (done === 1 && !wall && !building.lift ? buildingVents(building, people) : []).entries()) {
             if (kind !== 'torch' && !busy) continue;
             if (kind !== 'smoke') effects.blaze(x + vx, y + vy + (kind === 'torch' ? 2 : -3), z + vz, 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
             else for (let n = effects.often(rate * 1.6, delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });
@@ -565,6 +567,49 @@ function drawCarcasses(now, delta, draw, hoverDistance) {
     if (carcasses.size > 200) carcasses.clear();
 }
 
+// ---- Lifts: the line between two finished stations and the cars on it ----------------
+const riders = new Map(), resting = new Map();
+const stationTurn = lift => -Math.atan2(lift.high[1] - lift.low[1], lift.high[0] - lift.low[0]) + (lift.end === 'high' ? Math.PI : 0);
+function passenger({ lift, cabin }, at) {
+    if (!cabin) return;
+    if (!riders.has(lift)) riders.set(lift, new Map());
+    riders.get(lift).set(cabin, at);
+}
+
+function drawLifts(now, delta) {
+    for (const station of getAllBuildings()) {
+        const { lift } = station;
+        if (lift?.end !== 'low' || !canPlayerSeeEntity(station, false) || !Lifts.isReady(lift)) continue;
+        const course = Lifts.course(lift), [lx, lz] = lift.low, [hx, hz] = lift.high;
+        if (!onScreen((lx + hx) / 2, (lz + hz) / 2, course.span + 300)) continue;
+        const { people } = lift, base = Terrain.elevation(lx, lz), angle = -Math.atan2(course.uy, course.ux), tone = teamTone(station);
+        put(batchFor(`line:${lift.id}:${course.revision}`, () => lineModel(lift.id, people, course, d => Terrain.elevation(lx + course.ux * d, lz + course.uy * d), base), solidMaterial, 1), setPlace(lx, base, lz, angle), tone);
+        const { seats, speed, gap } = LIFT_KINDS[people];
+        if (!seats) continue;
+        // One car goes up as another comes down, and each station has one waiting.
+        const onSide = (side, at) => ({ side, at }), middle = course.from + course.to;
+        const cars = [...(riders.get(lift.id) || [])].map(([cabin, at]) => onSide(Lifts.sideOf(people, cabin), THREE.MathUtils.clamp(at, course.from, course.to)));
+        const free = (side, at) => !cars.some(car => car.side === side && Math.abs(car.at - at) < 60);
+        for (const { side, at } of [...cars]) if (free(-side, middle - at)) cars.push(onSide(-side, middle - at));
+        if (gap) for (const [side, at] of [[1, course.from], [-1, course.to]]) if (free(side, at)) cars.push(onSide(side, at));
+        if (!gap) {
+            let rest = resting.get(lift.id) ?? course.from;
+            const goal = cars.find(car => car.side === 1)?.at ?? (rest * 2 > middle ? course.to : course.from);
+            rest += THREE.MathUtils.clamp(goal - rest, -delta * speed * 150, delta * speed * 150);
+            resting.set(lift.id, rest);
+            if (Math.abs(goal - rest) > 3 || !cars.length) cars.splice(0, cars.length, onSide(1, rest), onSide(-1, middle - rest));
+        }
+        const batch = batchFor(`car:${people}`, () => carModel(people), solidMaterial, 8), rope = hangsFrom(people), steep = people === 'warlike-clan';
+        for (const { side, at } of cars) {
+            const { x, y, h, slope } = Lifts.place(lift, at), off = side * Lifts.LANE, cx = x - course.uy * off, cz = y + course.ux * off;
+            dummy.position.set(cx, h, cz); dummy.rotation.set(0, angle, steep ? Math.atan(THREE.MathUtils.clamp(slope, -2, 2)) : 0, 'YXZ'); dummy.scale.setScalar(1); dummy.updateMatrix(); dummy.rotation.order = 'XYZ';
+            put(batch, dummy.matrix, tone);
+            if (rope) { const top = course.points[3].h + rope; if (top > h + 64) put(batchFor('lift:rope', ropeModel, solidMaterial, 16), setPlace(cx, h + 62, cz, 0, 1, top - h - 62)); }
+        }
+    }
+    riders.clear();
+}
+
 function drawUnits(now, delta) {
     let hoverDistance = 26 ** 2;
     const draw = (performer, unit, dead) => {
@@ -573,7 +618,7 @@ function drawUnits(now, delta) {
         const distant = lightFigures();
         const batch = batchFor(`figure:${people}:${unit.type}${distant ? ':far' : ''}`, () => distant ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
         const { x, y, z, heading } = performer;
-        dummy.position.set(x, y - (dead ? Math.max(0, dead - 7) * 4 : 0), z);
+        dummy.position.set(x + (performer.outX || 0), y - (dead ? Math.max(0, dead - 7) * 4 : 0), z + (performer.outZ || 0));
         dummy.rotation.set(performer.tiltX - performer.jolt * 0.2, heading, performer.tiltZ, 'YXZ');
         dummy.scale.setScalar(figure.scale || 1);
         dummy.updateMatrix();
@@ -591,6 +636,7 @@ function drawUnits(now, delta) {
         performer.seen = now;
         performer.visible = shown;
         performer.step(now, delta, x, z, shown ? effects : null);
+        if (performer.line) passenger(unit.way, performer.line.at);
         if (!shown) continue;
         const vessel = figureModel(unit.type, performer.people);
         if (vessel.vessel) wakes.sail(unit.id, x, z, performer.heading, performer.speed, vessel.length, vessel.beam, effects, delta);
@@ -605,6 +651,7 @@ function drawUnits(now, delta) {
         if (unit.isSelected || unit.health < (wild ? unit.maxHealth : getEffectiveUnitConfig(unit).maxHealth) - 0.5) bars.push({ entity: unit, x, z, height: y, modelHeight: height, building: false });
         if (unit.type === 'vehicle' && unit.isSelected) { const { aura } = getEffectiveUnitConfig(unit); if (aura) ring(x, z, aura * 2, aura * 2, 0x9fd8e8); }
     }
+    drawLifts(now, delta);
     drawCarcasses(now, delta, draw, hoverDistance);
     for (let i = corpses.length - 1; i >= 0; i--) {
         const { performer, at } = corpses[i], age = (now - at) / 1000;
@@ -647,13 +694,41 @@ function drawEntities(now, delta) {
     rings.instanceMatrix.needsUpdate = rings.geometry.attributes.mark.needsUpdate = true;
 }
 
+// Both stations and the line between them, before any of it is built.
+let liftGhost = null;
+function drawLiftGhost(people) {
+    const { x, y } = gameState.placingBuildingPosition, plan = Lifts.plan(getLocalPlayerId(), x, y);
+    if (liftGhost?.userData.people !== people) {
+        if (liftGhost) scene.remove(liftGhost, liftGhost.userData.line);
+        liftGhost = createBatch(stationModel(people, 'high'), ghostMaterial, 2);
+        liftGhost.userData.people = people;
+        liftGhost.userData.line = createBatch(ropeModel(), ghostMaterial, 2);
+        for (const mesh of [liftGhost, liftGhost.userData.line]) { mesh.castShadow = false; scene.add(mesh); }
+    }
+    const { line } = liftGhost.userData;
+    liftGhost.count = line.count = 0;
+    liftGhost.visible = true;
+    line.visible = !plan.reason;
+    ghostMaterial.userData.ghost.value.setHex(plan.reason ? 0xf25a44 : 0x9fe070);
+    if (plan.reason) put(liftGhost, setPlace(x, Terrain.elevation(x, y) + 2, y));
+    else {
+        for (const end of ['low', 'high']) put(liftGhost, setPlace(plan[end][0], Terrain.elevation(...plan[end]) + 2, plan[end][1], stationTurn({ ...plan, end })));
+        const a = new THREE.Vector3(plan.low[0], Terrain.elevation(...plan.low) + 75, plan.low[1]), b = new THREE.Vector3(plan.high[0], Terrain.elevation(...plan.high) + 75, plan.high[1]);
+        dummy.position.copy(a); dummy.quaternion.setFromUnitVectors(normal.set(0, 1, 0), b.clone().sub(a).normalize()); dummy.scale.set(2.4, a.distanceTo(b), 2.4); dummy.updateMatrix();
+        put(line, dummy.matrix);
+    }
+    for (const mesh of [liftGhost, line]) for (const attribute of [mesh.instanceMatrix, mesh.userData.tint, mesh.userData.pose]) attribute.needsUpdate = true;
+}
+
 function drawGhost() {
     const type = gameState.placingBuilding;
     if (ghost) ghost.visible = false;
+    if (liftGhost) liftGhost.visible = liftGhost.userData.line.visible = false;
     if (wallGhost) wallGhost.count = 0;
     if (!type) return;
     const people = getCivilizationId(getLocalPlayerId());
     if (type === 'cityWall') return drawWallGhost(people);
+    if (type === 'lift') return drawLiftGhost(people);
     const { x, y } = gameState.placingBuildingPosition, config = getBuildingConfig(type);
     if (!config) return;
     const bridge = type === 'bridge' ? computeBridgeBlockAt(x, y) : null;

@@ -155,6 +155,14 @@ export function personWork(kind, t) {
     return { ...rest, hips: [0.25, 0, 0, 0, -6.5, -2], chest: [0.85, a * 0.2, 0], head: [-0.45], legR: [0.15, 0, 0.1], legL: [-0.95, 0, -0.1], shinR: [0.95], shinL: [1.0], armR: [-0.95 + a * 0.35, 0.1, 0], handR: [-0.5 - b * 0.4], armL: [-0.95 - a * 0.35, -0.1, 0], handL: [-0.5 + b * 0.4], cape: [0.2] };
 }
 
+// Hand over hand up a rock face. The body leans with the slope, so the wall is straight ahead.
+export function personClimb(t) {
+    const a = t * TAU, right = 0.5 + 0.5 * cos(a), left = 1 - right, reachUp = k => ramp(0, 1, k), r = reachUp(right), l = reachUp(left), pull = Math.abs(sin(a));
+    return { hips: [0.06, (r - l) * 0.1, (r - l) * 0.07, 0, -2 + pull * 1.8, 1.4], chest: [0.1, (r - l) * 0.16, (l - r) * 0.06], head: [-0.42, (r - l) * 0.16, 0],
+        armR: [-1.75 - r * 1.2, 0.1, 0.16], handR: [-1.25 + r * 1.05], armL: [-1.75 - l * 1.2, -0.1, -0.16], handL: [-1.25 + l * 1.05],
+        legR: [-0.2 - l * 1.25, 0, 0.3], shinR: [0.35 + l * 1.35], legL: [-0.2 - r * 1.25, 0, -0.3], shinL: [0.35 + r * 1.35], cape: [0.12] };
+}
+
 export function personFall(t) {
     const a = ramp(0, 0.62, t), k = ramp(0.55, 0.75, t) * (1 - ramp(0.75, 1, t)) * 0.06;
     return { hips: [-a * PI * 0.48 + k, a * 0.3, a * 0.1, 0, -a * 17.2, -a * 9], chest: [-0.18 * sin(a * PI), 0.1 * a, 0], head: [-0.3 * sin(a * PI) + a * 0.12, 0.6 * a, 0], armR: [-0.6 * sin(a * PI) - a * 0.2, 0, 0.25 + a * 1.15], handR: [-0.7 + a * 0.3], armL: [-0.9 * sin(a * PI), 0, -0.25 - a * 0.8], handL: [-0.6 * (1 - a) - 0.2],

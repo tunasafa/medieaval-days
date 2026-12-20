@@ -334,6 +334,8 @@ const GAME_CONFIG = {
             width: 110, height: 110, capacity: 4,
             attackRange: 540, reloadMs: 1800, projectileDamage: 6, crewDamage: 3, firingHeight: 74
         },
+        // Two stations, one at the foot of a cliff and one on top. See js/lifts.js.
+        lift: { cost: { wood: 220, stone: 80, gold: 40 }, health: 620, maxHealth: 620, buildTime: 34, width: 88, height: 88 },
         cityWall: { cost: { wood: 5, stone: 12 }, health: 460, maxHealth: 460, buildTime: 9, width: 160, height: 40 },
         smallGate: { health: 460, maxHealth: 460 },
         largeGate: { health: 460, maxHealth: 460 },

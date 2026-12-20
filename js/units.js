@@ -327,6 +327,8 @@ function applyUnitSeparation(unit) {
 }
 
 let __crowdingTurn = 0;
+const CROWD_SHOVE = 3;                  // the most a crowd moves anyone in one go: a step, not a hop
+
 function resolveUnitCrowding() {
     // Every second step is plenty: the correction itself is spread over several.
     if (onAuthoredMap() && (__crowdingTurn ^= 1)) return;
@@ -336,11 +338,11 @@ function resolveUnitCrowding() {
     allUnits.forEach(unit => { if (unit) unit.__crowdOrder = -1; });
     const units = allUnits
         .filter(unit => isUnitOnBattlefield(unit) &&
-            unit.state !== 'building' && Number.isFinite(unit.x) && Number.isFinite(unit.y) &&
+            unit.state !== 'building' && !unit.leg && Number.isFinite(unit.x) && Number.isFinite(unit.y) &&
             (unit.state !== 'moving' || !unit.path || unit.path.length <= 1));
     if (units.length < 2) return;
 
-    units.forEach((unit, index) => { unit.__crowdOrder = index; });
+    units.forEach((unit, index) => { unit.__crowdOrder = index; unit.__shove = CROWD_SHOVE; });
     const maxDistance = Math.max(UNIT_MIN_SEPARATION, VESSEL_MIN_SEPARATION);
     buildUnitSpatialIndex();
 
@@ -368,20 +370,23 @@ function resolveUnitCrowding() {
                     ? { x: dx / distance, y: dy / distance }
                     : getDeterministicSeparationDirection(unit, other);
                 const correction = Math.min(6, (desired - distance) * 0.5);
-                const unitX = unit.x + direction.x * correction;
-                const unitY = unit.y + direction.y * correction;
-                const otherX = other.x - direction.x * correction;
-                const otherY = other.y - direction.y * correction;
-                const moveUnit = canTakeSeparationStep(unit, unitX, unitY);
-                const moveOther = canTakeSeparationStep(other, otherX, otherY);
+                const shoveUnit = Math.min(correction, unit.__shove), shoveOther = Math.min(correction, other.__shove);
+                const unitX = unit.x + direction.x * shoveUnit;
+                const unitY = unit.y + direction.y * shoveUnit;
+                const otherX = other.x - direction.x * shoveOther;
+                const otherY = other.y - direction.y * shoveOther;
+                const moveUnit = shoveUnit > 0.01 && canTakeSeparationStep(unit, unitX, unitY);
+                const moveOther = shoveOther > 0.01 && canTakeSeparationStep(other, otherX, otherY);
 
                 if (moveUnit) {
                     unit.x = unitX;
                     unit.y = unitY;
+                    unit.__shove -= shoveUnit;
                     updateUnitSpatialIndexEntry(unit);
                     moved = true;
                 }
                 if (moveOther) {
+                    other.__shove -= shoveOther;
                     other.x = otherX;
                     other.y = otherY;
                     updateUnitSpatialIndexEntry(other);
@@ -468,8 +473,18 @@ function findNearestPathableUnitPosition(unit, originX = unit.x, originY = unit.
 }
 
 function relocateUnitToPathableGround(unit) {
+    if (unit.leg) return true;
     const spot = findNearestPathableUnitPosition(unit);
     if (!spot) return false;
+    if (onAuthoredMap()) {
+        // Only out of a tight corner, on foot, and never up or down a cliff.
+        if (Math.hypot(spot.x - unit.x, spot.y - unit.y) > 260 || (!GAME_CONFIG.units[unit.type]?.vessel && heightBetween(unit.x, unit.y, spot.x, spot.y))) return false;
+        const { state, requestedTargetX: x = unit.targetX, requestedTargetY: y = unit.targetY } = unit;
+        walkClear(unit, spot);
+        unit.pathfindingFailed = false;
+        if (state === 'moving' && Number.isFinite(x) && Number.isFinite(y)) setUnitDestination(unit, x, y);
+        return true;
+    }
     const retryTargetX = unit.requestedTargetX ?? unit.targetX;
     const retryTargetY = unit.requestedTargetY ?? unit.targetY;
     unit.x = spot.x;
@@ -673,7 +688,7 @@ function updateUnits(deltaTime) {
         if (unit.state === 'garrisoned') return;
         updateUnitAnimation(unit, deltaTime);
         // Keep spacing even when idle or moving
-        if (!leaveSolid(unit)) applyUnitSeparation(unit);
+        if (!unit.leg && !leaveSolid(unit)) applyUnitSeparation(unit);
         updateUnitSpatialIndexEntry(unit);
     });
     gameState.enemyUnits.forEach(unit => {
@@ -682,7 +697,7 @@ function updateUnits(deltaTime) {
         if (unit.state === 'garrisoned') return;
         if (!gameState.civilizations || isComputerFaction(unit)) updateEnemyAI(unit, deltaTime);
         updateUnitAnimation(unit, deltaTime);
-        if (!leaveSolid(unit)) applyUnitSeparation(unit);
+        if (!unit.leg && !leaveSolid(unit)) applyUnitSeparation(unit);
         updateUnitSpatialIndexEntry(unit);
     });
     resolveUnitCrowding();
@@ -706,6 +721,8 @@ function updateUnit(unit, deltaTime) {
         unit.autoDefensePost = null;
         unit.bombardPoint = null;
     }
+    if (unit.leg) { advanceLeg(unit, config); return; }
+    if (onAuthoredMap()) config = slopedConfig(unit, config);
     if (typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
 
     // Handle pending disembark for transports that have arrived near shore
@@ -788,6 +805,7 @@ function updateUnit(unit, deltaTime) {
         if (unit.targetX !== undefined && unit.targetY !== undefined) {
             // Check if we have a path and use pathfinding
             if (unit.path && unit.path.length > 0) {
+                if (takeLeg(unit, unit.path)) return;
                 const waypoint = getNextWaypoint(unit);
                 if (waypoint) {
                     let dx = waypoint.x - unit.x;
@@ -943,9 +961,12 @@ function updateUnit(unit, deltaTime) {
                         setUnitDestination(unit, retry.x, retry.y);
                         return;
                     }
-                    if (validateTerrainMovement(unit, unit.targetX, unit.targetY)) {
-                        unit.x = unit.targetX;
-                        unit.y = unit.targetY;
+                    // The route ends where the unit can get to. If the goal is a few steps on, walk
+                    // them; if it lies up a cliff or over water, this is as near as one can come.
+                    const rest = Math.hypot(unit.targetX - unit.x, unit.targetY - unit.y);
+                    if (rest > 3 && rest < 48 && pathfinder.hasTerrainFootprintLineOfSight(unit.x, unit.y, unit.targetX, unit.targetY, unit)) {
+                        unit.path = null;
+                        return;
                     }
                     unit.state = 'idle';
                     unit._dirX = 0; unit._dirY = 0;
@@ -980,7 +1001,7 @@ function updateUnit(unit, deltaTime) {
                 const crowdedArrival = hasUnitNearTarget(unit, unit.targetX, unit.targetY);
                 const arrivalDistance = crowdedArrival
                     ? getUnitSeparationDistance(unit)
-                    : 5;
+                    : 2;
                 if (distance > arrivalDistance) {
                     const moveSpeed = config.speed;
                     // Smooth steering for vessels
@@ -1063,20 +1084,10 @@ function updateUnit(unit, deltaTime) {
                         setUnitDestination(unit, retry.x, retry.y);
                         return;
                     }
-                    const finalX = unit.targetX;
-                    const finalY = unit.targetY;
-
-                    if (isPositionOccupied(finalX, finalY, unit, 15)) {
-                        const freePos = getAvailablePosition(finalX, finalY, 15);
-                        if (validateTerrainMovement(unit, freePos.x, freePos.y)) {
-                            unit.x = freePos.x;
-                            unit.y = freePos.y;
-                        }
-                    } else if (validateTerrainMovement(unit, finalX, finalY)) {
-                        unit.x = finalX;
-                        unit.y = finalY;
+                    if (distance <= 2 && validateTerrainMovement(unit, unit.targetX, unit.targetY)) {      // the last short step
+                        unit.x = unit.targetX;
+                        unit.y = unit.targetY;
                     }
-
                     unit.state = 'idle';
                     unit._dirX = 0; unit._dirY = 0;
                     unit.targetX = undefined;
@@ -1157,6 +1168,7 @@ function updateUnit(unit, deltaTime) {
                 const far = unit.attackPath[index];
                 if (hasLOSForUnit(unit.x, unit.y, far.x, far.y, unit)) unit.attackPath.splice(0, index);
             }
+            if (takeLeg(unit, unit.attackPath)) return;
             if (unit.attackPath?.length) {
                 const waypoint = unit.attackPath[0];
                 const waypointDx = waypoint.x - unit.x;
@@ -1312,6 +1324,7 @@ function updateUnit(unit, deltaTime) {
                 }
             }
 
+            if (takeLeg(unit, unit.gatherPath)) return;
             if (unit.gatherPath && unit.gatherPath.length > 0) {
                 const waypoint = unit.gatherPath[0];
                 const waypointDx = waypoint.x - unit.x;
@@ -1544,6 +1557,7 @@ function updateUnit(unit, deltaTime) {
                 }
             }
 
+            if (takeLeg(unit, unit.returnPath)) return;
             if (unit.returnPath && unit.returnPath.length > 0) {
                 const waypoint = unit.returnPath[0];
                 const wx = waypoint.x - unit.x;
@@ -2484,7 +2498,7 @@ function validateTerrainMovement(unit, newX, newY) {
         }
     }
 
-    if (!isVessel && typeof Terrain !== 'undefined' && Terrain.cliffWithin(newX, newY, clearanceRadius) &&
+    if (!isVessel && typeof Terrain !== 'undefined' && (unit.climbs ? Terrain.sheerWithin : Terrain.cliffWithin)(newX, newY, clearanceRadius) &&
         !isPointOnBridge(newX, newY)) return false;
 
     if (!isVessel && typeof solidBlocks === 'function' && solidBlocks(unit, newX, newY)) return false;

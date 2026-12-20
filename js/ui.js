@@ -188,6 +188,7 @@ function getBuildingTooltipHTML(buildingType) {
         `<strong>${buildingName(buildingType)}</strong>`,
         `HP: ${maxHealth || 0}`,
         buildingType === 'house' ? `Room for ${cfg.population} more people. Workers also bring food, wood, stone and gold here, so build houses close to the work.` : '',
+        buildingType === 'lift' ? `${GAME_UPGRADES[Lifts.kindOf(getLocalPlayerId()).id].desc} Workers must first reach both ends on foot.` : '',
         cfg.buildTime ? `Build: ${cfg.buildTime}s with 1 villager` : '',
         cfg.buildTime ? `Workers: ${GAME_CONFIG.construction?.minWorkers || 1}-${GAME_CONFIG.construction?.maxWorkers || 4}` : '',
         `Cost: ${cost || 'Free'}`

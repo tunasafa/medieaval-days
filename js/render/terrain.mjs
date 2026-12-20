@@ -86,6 +86,7 @@ export class Landscape {
         }
         this.half = half;
         this.encode({ i0: 0, i1: nodes - 1, j0: 0, j1: nodes - 1 });
+        this.ground.footpath.forEach((d, k) => { if (d < 72) this.coverPixels[k * 4 + 3] = 46 * Math.min(1, (72 - d) / 48); });
     }
 
     encode({ i0, i1, j0, j1 }) {
@@ -219,6 +220,9 @@ export class Landscape {
                     float road = mask.r * 255.0 + fine * 30.0 + speck * 12.0;
                     float trodden = smoothstep(0.3, 0.86, mask.a * 1.12 + fine * 0.3 + (mistNoise(at / 74.0 + 5.0) - 0.5) * 0.75) * 0.96, way = 1.0 - smoothstep(40.0, 84.0, road);
                     float crown = (1.0 - smoothstep(4.0, 15.0, road)) * smoothstep(0.35, 0.65, mistNoise(at / 90.0 + 8.0)) * (1.0 - trodden);
+                    float foot = smoothstep(0.02, 0.17, mask.a + fine * 0.07) * (1.0 - way);
+                    groundTone = mix(groundTone, groundTone * 0.45 + pathTint * 0.3, foot * (0.48 + 0.4 * mistNoise(at / 52.0 + 3.0)));       // a track of many feet
+                    groundRelief.xy = mix(groundRelief.xy, vec2(0.5), foot * 0.4);
                     vec3 before = groundTone;
                     float bare = max(way * (1.0 - crown * 0.75), trodden);
                     cover(pathLayer, pathTint, at, bare);

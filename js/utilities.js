@@ -27,6 +27,7 @@ const BUILDING_GROUND_PLANS = {
     blacksmith: [['hall', 0.14, 0.13, 0.71, 0.53], ['forge', 0.24, 0.66, 0.30, 0.17]],
     university: [['hall', 0.12, 0.15, 0.76, 0.48], ['dome', 0.35, 0.45, 0.30, 0.27]],
     defenseTower: [['tower', 0.12, 0.12, 0.76, 0.76]],
+    lift: [['frame', 0.1, 0.1, 0.8, 0.8]],
     navy: [['hall', 0.13, 0.17, 0.44, 0.45], ['dock', 0.52, 0.47, 0.35, 0.39]]
 };
 
@@ -556,6 +557,7 @@ function isTerrainPointAllowedForUnit(unitOrType, x, y) {
     }
     if (onBridge) return true;
     if (inWater) return false;
+    if (unitOrType?.climbs) return true;                // sheer walls are checked by the caller
     return typeof Terrain === 'undefined' || !Terrain.active() ||
         !Terrain.isCliffCell(Math.floor(x / Terrain.cell), Math.floor(y / Terrain.cell));
 }

@@ -562,6 +562,7 @@ function toggleSettingsModal(forceOpen = null) {
     const open = forceOpen === null ? !modal?.classList.contains('open') : forceOpen;
     setModalOpen('tech-tree-modal', false);
     setModalOpen('mp-modal', false);
+    if (open) window.dispatchEvent(new Event('settings-opened'));
     return setModalOpen('settings-modal', open);
 }
 
@@ -1138,6 +1139,7 @@ function setupUiControls() {
         });
     });
 
+    setupGraphicsSetting();
     const edgeToggle = document.getElementById('setting-edge-scrolling');
     if (edgeToggle) {
         edgeToggle.checked = !!gameState.settings.edgeScrolling;
@@ -1342,6 +1344,30 @@ function endGame(victory, message) {
 
 let notificationTimer;
 let warningUntil = 0;
+// Battlefield3D is a module and may load after this: until then the choice is only stored.
+function setupGraphicsSetting() {
+    const select = document.getElementById('setting-graphics'), now = document.getElementById('setting-graphics-now');
+    if (!select) return;
+    const show = () => {
+        const view = typeof Battlefield3D !== 'undefined' ? Battlefield3D.graphics() : null;
+        select.value = readGraphicsSetting().choice || 'auto';
+        let note = '';
+        if (view?.card) {                   // the battlefield has been shown on this card
+            const flat = select.value === 'flat' || (select.value === 'auto' && prefersFlatView(view.card));
+            if (!view.live && !flat) note = '(reload the page for 3D)';
+            else if (select.value === 'auto') note = `(now ${view.level.toLowerCase()})`;
+        }
+        now.textContent = note;
+    };
+    select.addEventListener('change', () => {
+        if (typeof Battlefield3D !== 'undefined') Battlefield3D.setGraphics(select.value);
+        else saveGraphicsSetting({ choice: select.value });
+        show();
+    });
+    window.addEventListener('settings-opened', show);
+    show();
+}
+
 function showNotification(message, urgent = false) {
     const now = performance.now();
     if (!urgent && now < warningUntil) return;

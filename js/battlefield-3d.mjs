@@ -33,22 +33,86 @@ let ghost = null, wallGhost = null;
 let overlaySize = '', lastCamera = [], visionVersion = -1, visionMoving = false, visionGoal, visibilityPixels;
 let focusX = 0, focusY = 0, focusHeight = null, reach = 0, groundHalfDepth = 0;
 let hoverPoint = null, hoveredUnit = null, lastNow = 0, landRevision = -1;
-let frameCost = 16, resolution = 1, resolutionAt = 0;
+let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0;
+
+// Graphics levels. Auto starts high (low when the browser draws without a graphics
+// card) and steps down while even the lowest resolution cannot keep up.
+const LEVELS = [
+    { name: 'High', pixels: 3.1e6, lowest: 0.7, shadow: 2048, soft: true, occlusion: true },
+    { name: 'Balanced', pixels: 2.1e6, lowest: 0.6, shadow: 1024, soft: false, occlusion: false },
+    { name: 'Low', pixels: 1.2e6, lowest: 0.5, shadow: 0, soft: false, occlusion: false },
+    { name: 'Flat map', flat: true }
+];
+const readGraphics = readGraphicsSetting, saveGraphics = saveGraphicsSetting;
+let level = 0, graphicsChoice = 'auto', graphicsCard = '', flatView = false;
+graphicsChoice = ['auto', 'high', 'balanced', 'low', 'flat'].includes(readGraphics().choice) ? readGraphics().choice : 'auto';
+const choiceLevel = () => ({ high: 0, balanced: 1, low: 2, flat: 3 })[graphicsChoice];
+
+// Hand the battlefield to the flat map for the rest of this visit.
+function goFlat(why) {
+    flatView = true;
+    if (renderer) {
+        const layer = renderer.domElement;
+        layer.parentElement?.classList.remove('has-battlefield-3d');
+        renderer.dispose();
+        renderer.forceContextLoss();
+        renderer = null;
+        layer.remove();
+    }
+    if (why) setTimeout(() => typeof showNotification === 'function' && showNotification(why, true), 1500);
+}
+
+function applyLevel(next) {
+    level = next;
+    const look = LEVELS[level];
+    if (!renderer) return;
+    if (look.flat) return goFlat(graphicsChoice === 'auto' ? 'The 3D view was too slow on this computer, so the game switched to the flat map. Settings > Graphics changes it.' : '');
+    const shadows = look.shadow > 0, type = look.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (renderer.shadowMap.enabled !== shadows || renderer.shadowMap.type !== type || (shadows && sun.shadow.mapSize.x !== look.shadow)) {
+        renderer.shadowMap.enabled = sun.castShadow = shadows;
+        renderer.shadowMap.type = type;
+        if (shadows) sun.shadow.mapSize.setScalar(look.shadow);
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+        scene.traverse(mesh => { for (const material of [].concat(mesh.material || [])) material.needsUpdate = true; });
+    }
+    occlusion.enabled = look.occlusion;
+    resolution = Math.min(resolution, finestResolution());
+    frameCost = 16;
+    slowChecks = 0;
+    overlaySize = '';
+}
+
+function setGraphics(choice) {
+    graphicsChoice = choice;
+    saveGraphics({ choice });
+    const saved = readGraphics();
+    applyLevel(choice !== 'auto' ? choiceLevel() : saved.card === graphicsCard ? Math.min(2, saved.auto || 0) : 0);
+}
 const performers = new Map(), standing = new Map(), remains = [], corpses = [];
 const gates = new WeakMap(), bars = [], settledWear = new Set();
 
 function activate(inputCanvas) {
     if (renderer) return true;
-    if (permanentlyUnavailable || !Terrain.active() || !tilemap?.isLoaded) return false;
+    if (permanentlyUnavailable || flatView || !Terrain.active() || !tilemap?.isLoaded) return false;
+    if (graphicsChoice === 'flat') { flatView = true; return false; }
     const layer = document.createElement('canvas');
     layer.className = 'battlefield-3d';
     layer.setAttribute('aria-hidden', 'true');
-    const graphics = layer.getContext('webgl2', { alpha: false, antialias: true, powerPreference: 'high-performance' });
+    // Edge smoothing is chosen with the drawing surface, so it follows the level of the last visit.
+    const smooth = graphicsChoice === 'auto' ? !(readGraphics().auto >= 2) : graphicsChoice !== 'low';
+    const graphics = layer.getContext('webgl2', { alpha: false, antialias: smooth, powerPreference: 'high-performance' });
     if (!graphics) {
         permanentlyUnavailable = true;
         return false;
     }
-    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: true });
+    graphicsCard = graphicsCardName(graphics);
+    if (prefersFlatView(graphicsCard)) {
+        graphics.getExtension('WEBGL_lose_context')?.loseContext();
+        goFlat(softwareGraphics(graphicsCard) ? 'Your browser is drawing without the graphics card, so the game shows the flat map. Turn on hardware acceleration in the browser settings for 3D.' : '');
+        return false;
+    }
+    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: smooth });
     renderer.info.autoReset = false;            // count every pass of a picture, not just the last
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -88,6 +152,7 @@ function activate(inputCanvas) {
     wakes = new Wakes(scene);
     rings = ringBatch();
     raiseLandscape();
+    setGraphics(graphicsChoice);
     if (typeof drawUIIcons === 'function') setTimeout(() => { drawUIIcons(); if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding); }, 0);
     return true;
 }
@@ -832,10 +897,9 @@ function drawOverlay(ctx) {
 
 // A big screen can ask for ten million pixels. Three million look nearly as sharp and
 // leave the graphics card, and its fan, at rest.
-const PIXEL_BUDGET = 3.1e6;
 function finestResolution() {
-    const { width, height, pixelRatio } = GAME_CONFIG.canvas;
-    return Math.min(pixelRatio || 1, 1.5, Math.max(0.8, Math.sqrt(PIXEL_BUDGET / (width * height))));
+    const { width, height, pixelRatio } = GAME_CONFIG.canvas, look = LEVELS[level];
+    return Math.min(pixelRatio || 1, 1.5, Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
 }
 
 // Trade resolution for frame rate on slow graphics hardware. What counts
@@ -843,11 +907,19 @@ function finestResolution() {
 function tuneResolution(now, elapsed) {
     const best = finestResolution(), was = resolution;
     resolution = Math.min(resolution, best);
-    // Loading a model stalls a single frame: that is no reason to blur the picture.
+    // Loading a model stalls a single frame: that is no reason to blur the picture, so one
+    // late picture counts little. Pictures that are always late still add up.
     const late = elapsed - framePace();
-    if (late < 100) frameCost += (16.7 + Math.max(0, late - 2) - frameCost) * 0.04;
+    frameCost += (16.7 + Math.min(60, Math.max(0, late - 2)) - frameCost) * 0.04;
     if (now - resolutionAt >= 2500) {
-        if (frameCost > 25) resolution = Math.max(Math.min(0.7, best), resolution - 0.2);
+        const lowest = Math.min(LEVELS[level].lowest, best);
+        // Already as coarse as this level goes and still late, twice running: drop a level.
+        slowChecks = frameCost > 25 && resolution <= lowest + 0.01 ? slowChecks + 1 : 0;
+        if (slowChecks >= 2 && graphicsChoice === 'auto' && level < LEVELS.length - 1) {
+            saveGraphics({ auto: level + 1, card: graphicsCard });
+            applyLevel(level + 1);
+            if (!renderer) return;
+        } else if (frameCost > 25) resolution = Math.max(lowest, resolution - 0.2);
         else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
         if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
         resolutionAt = now;
@@ -863,6 +935,7 @@ function render(inputCanvas, ctx, now) {
     const { width, height } = GAME_CONFIG.canvas;
     if (!resolutionAt) { resolution = finestResolution(); resolutionAt = now; }
     tuneResolution(now, elapsed);
+    if (!renderer) return false;            // Auto has just handed over to the flat map
     const size = `${width},${height},${resolution}`;
     if (size !== overlaySize) {
         overlaySize = size;
@@ -1113,4 +1186,12 @@ window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); re
     stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, b.count])) }),
     viewKey: () => `${yaw},${pitch}`,
-    active: () => !!renderer, failed: () => permanentlyUnavailable, setHoverPoint: point => { hoverPoint = point; } };
+    active: () => !!renderer, failed: () => permanentlyUnavailable || flatView,
+    graphics: () => ({ choice: graphicsChoice, level: flatView || !renderer ? 'Flat map' : LEVELS[level].name, card: graphicsCard, live: !!renderer }),
+    // Leaving the flat map needs a fresh page: the 3D view is only set up once.
+    setGraphics: choice => {
+        if (renderer && choice !== 'flat' && !(choice === 'auto' && prefersFlatView(graphicsCard))) return setGraphics(choice);
+        graphicsChoice = choice;
+        saveGraphics({ choice });
+        if (renderer) goFlat('');
+    }, setHoverPoint: point => { hoverPoint = point; } };

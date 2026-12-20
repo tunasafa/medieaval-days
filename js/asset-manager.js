@@ -126,12 +126,35 @@ class AssetManager {
     }
 }
 
+// The graphics setting: { choice: auto|high|balanced|low|flat, auto: the level Auto
+// settled on, card: the graphics card it settled on }. Shared with js/battlefield-3d.mjs.
+const GRAPHICS_SETTING_KEY = 'medieval-days-graphics';
+function readGraphicsSetting() {
+    try { return JSON.parse(localStorage.getItem(GRAPHICS_SETTING_KEY)) || {}; } catch { return {}; }
+}
+function saveGraphicsSetting(change) {
+    try { localStorage.setItem(GRAPHICS_SETTING_KEY, JSON.stringify({ ...readGraphicsSetting(), ...change })); } catch {}
+}
+function graphicsCardName(gl) {
+    const info = gl?.getExtension?.('WEBGL_debug_renderer_info');
+    return String((info && gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) || gl?.getParameter?.(gl.RENDERER) || '');
+}
+// A browser without its graphics card draws 3D on the processor: a few pictures a second.
+function softwareGraphics(card) {
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(card);
+}
+// The flat map runs smoothly on any computer: chosen, or picked by Auto for this card.
+function prefersFlatView(card) {
+    const saved = readGraphicsSetting(), choice = saved.choice || 'auto';
+    return choice === 'flat' || (choice === 'auto' && (softwareGraphics(card) || (saved.card === card && saved.auto >= 3)));
+}
+
 let __supports3D = null;
 function expects3D() {
     if (typeof Battlefield3D !== 'undefined' && Battlefield3D.failed()) return false;
     if (__supports3D === null) {
         const probe = location.protocol === 'file:' ? null : document.createElement('canvas').getContext?.('webgl2');
-        __supports3D = !!probe;
+        __supports3D = !!probe && !prefersFlatView(graphicsCardName(probe));
         probe?.getExtension?.('WEBGL_lose_context')?.loseContext();
     }
     return __supports3D;

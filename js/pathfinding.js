@@ -1,5 +1,9 @@
 // Advanced Pathfinding System using A* Algorithm
 
+// No route asks for more room than this, in cells. Capping clearances lets a new
+// building redo only its own surroundings (see _updateAreas).
+const CLEARANCE_CAP = 40;
+
 class PathfindingGrid {
     constructor(worldWidth, worldHeight, cellSize = 16) {
         this.cellSize = cellSize;
@@ -102,6 +106,9 @@ class PathfindingGrid {
 
     updateObstacles() {
         if (typeof forgetSolids === 'function') forgetSolids();
+        if (this._areas && !this._wholeMap && this._bare) return this._updateAreas();
+        this._areas = null;
+        this._wholeMap = false;
         this.useGroundPlans = typeof onAuthoredMap === 'function' && onAuthoredMap();
         this.gateCells = new Map();
         // Reset grid
@@ -216,16 +223,50 @@ class PathfindingGrid {
             }
         }
 
+        this._rememberBareGround();
+        this._stampBuilt(null);
+        this._computeClearance('clearance', cell => !cell.walkable, CLEARANCE_CAP);
+        this._computeClearance('shoreClearance', cell => cell.isWater);
+        this._computeClearance('waterClearance', cell => !cell.isWater || cell.blocksUnits, CLEARANCE_CAP);
+        this._weighCorridors(0, 0, this.width - 1, this.height - 1);
+        if (this.useGroundPlans) this._stampObjects(0, 0, this.width - 1, this.height - 1);
+        // Finished lifts join the foot of a height to its top.
+        this.links = typeof Lifts !== 'undefined' ? Lifts.links(this) : new Map();
+        this._dirty = false;
+        this.version++;
+    }
+
+    // The ground before any building, kept so one building can be redone on its own.
+    _rememberBareGround() {
+        const cells = this.width * this.height, bare = this._bare?.cost.length === cells ? this._bare
+            : { walkable: new Uint8Array(cells), blocks: new Uint8Array(cells), cost: new Float64Array(cells), solid: new Float64Array(cells) };
+        for (let y = 0, i = 0; y < this.height; y++) for (let x = 0; x < this.width; x++, i++) {
+            const cell = this.grid[y][x];
+            bare.walkable[i] = cell.walkable ? 1 : 0;
+            bare.blocks[i] = cell.blocksUnits ? 1 : 0;
+            bare.cost[i] = cell.cost;
+            bare.solid[i] = cell.solidDistanceSq;
+        }
+        this._bare = bare;
+    }
+
+    // Buildings and no-go zones. With a window ({ x0, y0, x1, y1 } in cells) only what
+    // reaches into it is stamped, and gate passages only inside it.
+    _stampBuilt(window) {
+        const size = this.cellSize, reach = size * 8;
+        const touches = rect => !window || (rect.x + rect.width + reach >= window.x0 * size && rect.x - reach <= (window.x1 + 1) * size &&
+            rect.y + rect.height + reach >= window.y0 * size && rect.y - reach <= (window.y1 + 1) * size);
         // Mark large buildings as obstacle seeds. Clearance expands these seeds
         // by unit radius, which keeps corridors usable when units actually fit.
-        [...(gameState.buildings || []), ...(gameState.enemyBuildings || [])].forEach(building => {
+        for (const building of [...(gameState.buildings || []), ...(gameState.enemyBuildings || [])]) {
+            if (!touches(building)) continue;
             const parts = this.useGroundPlans && getBuildingGroundParts(building);
             if (parts) {
                 for (const part of parts) this._stampSolidPart(part);
                 if (building.wallFootprint && !building.gateLocked && getWallOpening(building)) {
-                    this._stampGatePassage(building);
+                    this._stampGatePassage(building, window);
                 }
-                return;
+                continue;
             }
             this._markCellsInBounds(
                 building,
@@ -236,37 +277,34 @@ class PathfindingGrid {
                     cell.clearance = 0;
                 }
             );
-        });
+        }
 
         // Mark no-go zones (obstacles, no-go, noZone) as unwalkable so A* avoids them
         // This must match validateTerrainMovement() which blocks these same types
-        gameState.worldObjects.forEach(obj => {
-            if (obj.type === 'obstacle' || obj.type === 'no-go' || obj.type === 'noZone') {
-                if (this.useGroundPlans) {
-                    this._stampSolidPart(obj);
-                    return;
-                }
-                this._markCellsInBounds(
-                    obj,
-                    (x, y) => this._pointInRect(x, y, obj, 0),
-                    cell => {
-                        cell.walkable = false;
-                        cell.blocksUnits = true;
-                        cell.clearance = 0;
-                    }
-                );
+        for (const obj of gameState.worldObjects) {
+            if (obj.type !== 'obstacle' && obj.type !== 'no-go' && obj.type !== 'noZone' || !touches(obj)) continue;
+            if (this.useGroundPlans) {
+                this._stampSolidPart(obj);
+                continue;
             }
-        });
+            this._markCellsInBounds(
+                obj,
+                (x, y) => this._pointInRect(x, y, obj, 0),
+                cell => {
+                    cell.walkable = false;
+                    cell.blocksUnits = true;
+                    cell.clearance = 0;
+                }
+            );
+        }
+    }
 
-        this._computeClearance('clearance', cell => !cell.walkable);
-        this._computeClearance('shoreClearance', cell => cell.isWater);
-        this._computeClearance('waterClearance', cell => !cell.isWater || cell.blocksUnits);
-
-        // Increase cost near obstacles to prefer the middle of corridors.
+    // Increase cost near obstacles to prefer the middle of corridors.
+    _weighCorridors(x0, y0, x1, y1) {
         const influenceRadius = 4; // cells
         const proximityWeight = 1.4; // keep some preference for open lanes without rejecting good shortcuts
-        for (let y = 0; y < this.height; y++) {
-            for (let x = 0; x < this.width; x++) {
+        for (let y = y0; y <= y1; y++) {
+            for (let x = x0; x <= x1; x++) {
                 const cell = this.grid[y][x];
                 if (!cell.walkable) continue;
                 const d = Math.min(cell.clearance, influenceRadius);
@@ -275,8 +313,35 @@ class PathfindingGrid {
                 cell.cost = Math.max(1, cell.cost + extra);
             }
         }
-        if (this.useGroundPlans) this._stampObjects(0, 0, this.width - 1, this.height - 1);
-        // Finished lifts join the foot of a height to its top.
+    }
+
+    // A building went up, came down or opened its gate: redo only the ground around it.
+    // Clearances stop at CLEARANCE_CAP, so nothing beyond that distance can change.
+    _updateAreas() {
+        const size = this.cellSize, pad = CLEARANCE_CAP + 4;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const area of this._areas) {
+            x0 = Math.min(x0, Math.floor(area.x / size));
+            y0 = Math.min(y0, Math.floor(area.y / size));
+            x1 = Math.max(x1, Math.ceil((area.x + area.width) / size));
+            y1 = Math.max(y1, Math.ceil((area.y + area.height) / size));
+        }
+        this._areas = null;
+        const window = { x0: Math.max(0, x0 - pad), y0: Math.max(0, y0 - pad), x1: Math.min(this.width - 1, x1 + pad), y1: Math.min(this.height - 1, y1 + pad) };
+        const bare = this._bare;
+        for (let y = window.y0; y <= window.y1; y++) for (let x = window.x0; x <= window.x1; x++) {
+            const cell = this.grid[y][x], i = y * this.width + x;
+            cell.walkable = bare.walkable[i] === 1;
+            cell.blocksUnits = bare.blocks[i] === 1;
+            cell.cost = bare.cost[i];
+            cell.solidDistanceSq = bare.solid[i];
+            cell.builtSq = Infinity;
+            this.gateCells.delete(i);
+        }
+        this._stampBuilt(window);
+        this._computeClearance('clearance', cell => !cell.walkable, CLEARANCE_CAP, window);
+        this._computeClearance('waterClearance', cell => !cell.isWater || cell.blocksUnits, CLEARANCE_CAP, window);
+        this._weighCorridors(window.x0, window.y0, window.x1, window.y1);
         this.links = typeof Lifts !== 'undefined' ? Lifts.links(this) : new Map();
         this._dirty = false;
         this.version++;
@@ -314,12 +379,13 @@ class PathfindingGrid {
         });
     }
 
-    _stampGatePassage(gate) {
+    _stampGatePassage(gate, window = null) {
         const part = gate.wallFootprint;
         const margin = getTerrainClearanceRadius('warship');
         const bounds = { x: part.x - margin, y: part.y - margin,
             width: part.width + margin * 2, height: part.height + margin * 2 };
         this._markCellsInBounds(bounds, (x, y) => distanceSquaredToGroundPart(x, y, part) <= margin ** 2, cell => {
+            if (window && (cell.x < window.x0 || cell.x > window.x1 || cell.y < window.y0 || cell.y > window.y1)) return;
             const index = cell.y * this.width + cell.x;
             const gates = this.gateCells.get(index) || [];
             gates.push(gate);
@@ -327,26 +393,29 @@ class PathfindingGrid {
         });
     }
 
-    _computeClearance(propertyName, isBlocked) {
+    // Cells to the nearest blocked cell, at most `cap`. A window ({ x0, y0, x1, y1 }) redoes
+    // only its own cells and takes the stored values around it as they are.
+    _computeClearance(propertyName, isBlocked, cap = Infinity, window = null) {
+        const { x0, y0, x1, y1 } = window || { x0: 0, y0: 0, x1: this.width - 1, y1: this.height - 1 };
         // All eight neighbor steps have the same clearance cost. Two sweeps
         // produce the distance to the nearest blocked cell without a grid-sized queue.
-        for (let y = 0; y < this.height; y++) {
+        for (let y = y0; y <= y1; y++) {
             const row = this.grid[y];
             const above = this.grid[y - 1];
-            for (let x = 0; x < this.width; x++) {
+            for (let x = x0; x <= x1; x++) {
                 const cell = row[x];
-                cell[propertyName] = isBlocked(cell) ? 0 : 1 + Math.min(
+                cell[propertyName] = isBlocked(cell) ? 0 : Math.min(cap, 1 + Math.min(
                     row[x - 1]?.[propertyName] ?? Infinity,
                     above?.[x - 1]?.[propertyName] ?? Infinity,
                     above?.[x]?.[propertyName] ?? Infinity,
                     above?.[x + 1]?.[propertyName] ?? Infinity
-                );
+                ));
             }
         }
-        for (let y = this.height - 1; y >= 0; y--) {
+        for (let y = y1; y >= y0; y--) {
             const row = this.grid[y];
             const below = this.grid[y + 1];
-            for (let x = this.width - 1; x >= 0; x--) {
+            for (let x = x1; x >= x0; x--) {
                 const cell = row[x];
                 cell[propertyName] = Math.min(cell[propertyName], 1 + Math.min(
                     row[x + 1]?.[propertyName] ?? Infinity,
@@ -358,8 +427,11 @@ class PathfindingGrid {
         }
     }
 
-    markDirty() {
+    // Without an area the whole map is redone.
+    markDirty(area = null) {
         this._dirty = true;
+        if (!area) this._wholeMap = true;
+        else (this._areas ||= []).push(...[].concat(area));
     }
 }
 
@@ -1506,9 +1578,10 @@ function updatePathfindingGrid() {
     }
 }
 
-function markPathfindingDirty() {
+// Pass the building (or buildings) that changed to redo only the ground around them.
+function markPathfindingDirty(area = null) {
     if (pathfindingGrid) {
-        pathfindingGrid.markDirty();
+        pathfindingGrid.markDirty(area);
         __pathCache.clear();
     }
 }

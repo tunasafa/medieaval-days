@@ -288,7 +288,10 @@ class Tilemap {
         }
 
         this.waterDepth = depth;
-        this._buildDepthStencils();
+        // The stencils serve only the flat view: build them when it first draws water.
+        this._depthStencils = null;
+        this._layerCache = null;
+        this._stencilsStale = true;
     }
 
     /**
@@ -717,6 +720,10 @@ class Tilemap {
      * prevents depth bands from bleeding into unrelated water.
      */
     _getDepthLayerCanvas(d, camera, scale, view) {
+        if (this._stencilsStale) {
+            this._stencilsStale = false;
+            this._buildDepthStencils();
+        }
         const pat = this._waterPatterns[d] && this._waterPatterns[d][this.waterFrame];
         const stencil = this._depthStencils && this._depthStencils[d];
         if (!pat || !stencil) return null;

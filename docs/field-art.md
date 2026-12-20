@@ -91,7 +91,13 @@ New modules must also be listed in the import map in `index.html`.
 
 Effects belong to actions: blows, deaths, work, deliveries, construction and collapse. Besides weather, clouds, water and torches, nothing moves for decoration. Chimneys and hearths burn only while their building is training or researching.
 
-Objects of one kind share one draw call, and figures are animated on the graphics card. Resolution adapts when frames run long. Six hundred soldiers use the same number of draw calls as sixty.
+Objects of one kind share one draw call, and figures are animated on the graphics card. Six hundred soldiers use the same number of draw calls as sixty. The ground has one corner per height on the map (16 by 16 per chunk of 512 units).
+
+Settings > Graphics offers Auto, High, Balanced, Low and Flat map (`LEVELS` in `js/battlefield-3d.mjs`). High has soft 2048-pixel shadows and contact shading; Balanced has sharper 1024-pixel shadows and no contact shading; Low has no shadows or edge smoothing and draws at most 1.2 million pixels. Resolution adapts when frames run long, down to a floor set by the level. Under Auto, when even that floor stays late for two checks running, the game drops a level, down to the flat map, and remembers the level for that graphics card. A browser that draws without its graphics card (SwiftShader, llvmpipe, Microsoft Basic Render) manages a few 3D pictures a second but 60 flat ones, so Auto gives it the flat map at once and says how to turn hardware acceleration on. The choice lives in `localStorage` under `medieval-days-graphics` (`readGraphicsSetting` in `js/asset-manager.js`).
+
+The rules run in steps of 1/60 second. A slow picture lets them catch up by up to a tenth of a second, so a computer that draws ten pictures a second still plays at full speed.
+
+A building that goes up, comes down or opens its gate redoes only the routing grid around it (`_updateAreas` in `js/pathfinding.js`): about a millisecond instead of a whole-map rebuild. Clearances stop at 40 cells (`CLEARANCE_CAP`), which is what keeps the change local; the result is the same as a full rebuild.
 
 ## Browsers without 3D
 
@@ -113,7 +119,7 @@ The world is a rectangle of 20000 by 15360 units. `edgeDistance(x, y)` in `js/co
 
 - Trees, rocks, ore and cacti are solid (`js/solids.js`). Cacti grow from the map seed (`growThorns` in `js/terrain.js`) and make way for buildings. Nothing may close off a valley: whatever stands in the only way through is left out (`shutters` in `js/terrain.js`). Routes go round solid things, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
 - Every resource shows how much is left in four stages (`resourceStage` in `js/resources.js`, `LEFT` in `js/render/nature.mjs`). Rocks and ore also take up less ground. Spent ones disappear, trees fall, and the workers go on to the next one nearby. A tree holds 300–500 wood.
-- Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels (`PIXEL_BUDGET` in `js/battlefield-3d.mjs`).
+- Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels on High (`LEVELS` in `js/battlefield-3d.mjs`).
 - Figures have a fine and a light shape. The fine one is only for close views of small groups.
 
 ## Water and coasts

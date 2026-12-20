@@ -139,7 +139,10 @@ function normalizeUpgradeState(upgrades) {
     return state;
 }
 
+// Every unit asks for its modifiers every step: fill in the defaults once per object.
+const __completeModifiers = new WeakSet();
 function normalizeUpgradeModifiers(modifiers) {
+    if (__completeModifiers.has(modifiers)) return modifiers;
     const state = modifiers && typeof modifiers === 'object' ? modifiers : {};
     Object.entries(UPGRADE_DEFAULT_MODIFIERS).forEach(([key, value]) => {
         if (typeof value === 'number') {
@@ -148,6 +151,7 @@ function normalizeUpgradeModifiers(modifiers) {
             state[key] = value;
         }
     });
+    __completeModifiers.add(state);
     return state;
 }
 

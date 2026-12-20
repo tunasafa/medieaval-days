@@ -86,6 +86,38 @@ function district() {
     return settle();
 }
 
+// Redoing the routing grid around changed buildings must give what a full rebuild gives.
+function routingByArea() {
+    const grid = pathfindingGrid, fields = ['walkable', 'cost', 'blocksUnits', 'solidDistanceSq', 'builtSq', 'clearance', 'waterClearance'];
+    const snap = () => [grid.grid.flatMap(row => row.flatMap(cell => fields.map(f => cell[f]))), [...grid.gateCells].map(([k, v]) => k + ':' + v.map(b => b.id)).sort().join()];
+    const differences = [];
+    const check = (label, change) => {
+        updatePathfindingGrid();
+        change();
+        updatePathfindingGrid();
+        const area = snap();
+        grid.markDirty();
+        updatePathfindingGrid();
+        const whole = snap(), wrong = area[0].filter((v, i) => v !== whole[0][i]).length + (area[1] === whole[1] ? 0 : 1);
+        if (wrong) differences.push(label + ': ' + wrong);
+    };
+    // A house on the most open ground near home: every cell around it takes its distance from it.
+    updatePathfindingGrid();
+    let open = null;
+    for (let y = home.y - 2400; y <= home.y + 2400; y += 64) for (let x = home.x - 2400; x <= home.x + 2400; x += 64) {
+        const at = grid.worldToGrid(x, y), cell = grid.isValidCell(at.x, at.y) && grid.grid[at.y][at.x];
+        if (cell && cell.walkable && (!open || cell.clearance > open.clearance)) open = { x, y, clearance: cell.clearance };
+    }
+    const list = gameState.buildings, gate = list.find(b => b.type === 'smallGate');
+    const house = buildingAt('house', 'player', open.x, open.y);
+    list.pop();
+    check('house up', () => { list.push(house); markPathfindingDirty(house); });
+    check('house down', () => { list.splice(list.indexOf(house), 1); markPathfindingDirty(house); });
+    check('gate locked', () => { gate.gateLocked = true; markPathfindingDirty(gate); });
+    check('gate open', () => { gate.gateLocked = false; markPathfindingDirty(gate); });
+    return differences;
+}
+
 function checkCanvasArt() {
     const cv=document.createElement('canvas');
     cv.width=cv.height=384;
@@ -195,6 +227,7 @@ fieldBrowser(async (client, run) => {
         await capture('town');
         const opened = await run(`unitAt('villager', 'player', home.x, home.y + 640); settle()`);
         assert.ok(!opened.batches['door:kingdom:120'] && opened.batches['door:kingdom:84'] === 1, 'Only the occupied gate lifts');
+        assert.deepEqual(await call(routingByArea), [], 'A building redoes only its own ground, exactly');
 
         await call(fleet, SHIPS);
         const ships = await call(fleet, SHIPS);
@@ -204,6 +237,6 @@ fieldBrowser(async (client, run) => {
         await run('GAME_CONFIG.world.enemyCount = 4; assetManager.preloadGameAssets()');
         await run('assetManager.loadFlatArt()');
         assert.ok(await call(checkCanvasArt));
-        console.log('Five armies, fleets, gates, felling, picking and the Canvas art passed.');
+        console.log('Five armies, fleets, gates, felling, picking, local routing updates and the Canvas art passed.');
     } finally { server.kill(); }
 }).catch(e => { console.error(e); process.exitCode = 1; });

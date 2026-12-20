@@ -32,7 +32,7 @@ test('simulation runs at the same speed at 30, 60 and 144 Hz, with bounded resum
             for(let i=1;i<=${fps * 10};i++) gameLoop(i*1000/${fps});`, context);
         assert.equal(ticks, 600, `${fps} Hz`);
         vm.runInContext('gameLoop(3600000)', context);
-        assert(ticks <= 603, 'resuming a suspended tab does not simulate an hour of backlog');
+        assert(ticks <= 606, 'resuming a suspended tab simulates at most a tenth of a second, not an hour of backlog');
     }
 });
 
@@ -1029,4 +1029,18 @@ test('the LAN server hands out every kind of file the game loads', () => {
     ['assets/figures', 'assets/surfaces', 'assets/effects', 'assets/audio', 'assets/art', 'js', 'css'].forEach(walk);
     kinds.delete('.DS_Store');
     for (const kind of kinds) assert.ok(known.includes(`'${kind}'`), kind);
+});
+
+test('a computer that draws ten pictures a second still plays at full speed', () => {
+    let ticks = 0, clock = 0;
+    const context = load(['js/config.js', 'js/game-state.js', 'js/game-loop.js'], {
+        performance:{now:() => clock}, requestAnimationFrame:() => 1, cancelAnimationFrame:() => {},
+        document:{addEventListener:() => {},getElementById:() => ({getContext:() => new Proxy({}, {get:() => () => {}})})},
+        window:{devicePixelRatio:1}, tilemap:{draw:() => {}}, updateUnits:() => { ticks++; clock += 0.5; }, Wildlife:{update:() => {}},
+        checkWinConditions:() => {}, drawWorldObjects:() => {}, drawBuildings:() => {}, drawUnits:() => {},
+        drawPlacingBuilding:() => {}, drawMinimap:() => {}, updateUI:() => {}, updateTrainingQueueUI:() => {}
+    });
+    vm.runInContext(`gameState.ui.modalOpen=null; gameLoop();
+        for(let i=1;i<=100;i++) gameLoop(i*100);`, context);
+    assert(ticks >= 590, `ten seconds at 10 fps gave ${ticks} of 600 steps`);
 });

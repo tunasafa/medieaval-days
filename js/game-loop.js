@@ -74,9 +74,11 @@ function gameLoop(timestamp) {
     gameState.camera.x = Math.round(gameState.camera.x || 0);
     gameState.camera.y = Math.round(gameState.camera.y || 0);
     if (simulationPaused) __simulationAccumulator = 0;
-    else __simulationAccumulator = Math.min(__simulationAccumulator + rawDeltaTime, SIMULATION_STEP_MS * 3);
-    // Bound catch-up work so a delayed frame cannot cause an endless backlog.
-    const simulationStartedAt = performance.now();
+    else __simulationAccumulator = Math.min(__simulationAccumulator + rawDeltaTime, SIMULATION_STEP_MS * 6);
+    // Bound catch-up work so a delayed frame cannot cause an endless backlog. A slow
+    // computer draws fewer pictures but must not play in slow motion: give the rules
+    // up to a third of each picture's time to catch up with the clock.
+    const simulationStartedAt = performance.now(), simulationBudget = Math.max(10, Math.min(30, rawDeltaTime * 0.34));
     while (__simulationAccumulator + 0.001 >= SIMULATION_STEP_MS && !gameState.gameOver) {
         __simulationAccumulator -= SIMULATION_STEP_MS;
         gameState.gameTime = (gameState.gameTime || 0) + SIMULATION_STEP_MS;
@@ -88,7 +90,7 @@ function gameLoop(timestamp) {
         if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.update(SIMULATION_STEP_MS);
         if (typeof AIManager !== 'undefined') AIManager.tick(SIMULATION_STEP_MS);
         checkWinConditions();
-        if (performance.now() - simulationStartedAt >= 10) {
+        if (performance.now() - simulationStartedAt >= simulationBudget) {
             __simulationAccumulator %= SIMULATION_STEP_MS;
             break;
         }

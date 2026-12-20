@@ -349,7 +349,7 @@ function completeConstruction(building) {
         unit.state = 'idle';
     });
 
-    if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty(building);
     if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
     else if (building.lift) Lifts.stationDone(building, wallWorkers);
@@ -540,7 +540,7 @@ function placeBuilding(type, x, y, options = {}) {
     };
     getBuildingContainerForPlayer(owner).push(building);
     if (typeof clearDecorations === 'function') clearDecorations(building);
-    if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    if (typeof markPathfindingDirty === 'function') markPathfindingDirty(building);
     // Rebuild now so the clearance data reflects this footprint, then free any
     // unit the new foundation just sealed into an unpathable pocket.
     if (typeof updatePathfindingGrid === 'function') updatePathfindingGrid();
@@ -888,7 +888,7 @@ function handleBuildingDestruction(building) {
     if (gameState.selectedBuilding === building) {
         clearBuildingSelection();
     }
-    if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    if (typeof markPathfindingDirty === 'function') markPathfindingDirty(building);
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
     if (building.type === 'defenseTower' && typeof releaseDefenseTowerCrew === 'function') releaseDefenseTowerCrew(building, true);
     if (building.lift) Lifts.stationLost(building);

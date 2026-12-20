@@ -270,7 +270,8 @@ export class Landscape {
         const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
         depth.onBeforeCompile = deform;
         depth.customProgramCacheKey = () => 'groundDepth';
-        this.landMesh = new THREE.Mesh(this.patch(32, 420), material);
+        // One corner per height on the map: finer would only repeat what lies between them.
+        this.landMesh = new THREE.Mesh(this.patch(16, 420), material);
         Object.assign(this.landMesh, { frustumCulled: false, receiveShadow: true, castShadow: true, customDepthMaterial: depth });
         this.group.add(this.landMesh);
     }

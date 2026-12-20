@@ -42,6 +42,7 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- runs on weaker computers: graphics levels (Auto, High, Balanced, Low, Flat map) under Settings, the flat map when the browser draws without its graphics card, full game speed even at a low frame rate, no more freezes when a building goes up or comes down, and less than half the triangles per picture
 - lifelike portraits of the five leaders on the kingdom cards, and a minimap frame that always fits its map
 - rivers meander and braid, lakes have bays, arms and islets, and the isles have headlands, coves and reefs; no more round or oval water on any map
 - water lies in real basins now: shoals, eroded banks, wet edges, shadows and reflections of cliffs, and surf only on the open sea

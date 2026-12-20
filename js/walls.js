@@ -175,7 +175,7 @@ function placeWallRun(start, end, workerIds, owner = getLocalPlayerId()) {
     }));
     deductResources(plan.cost, owner);
     getBuildingContainerForPlayer(owner).push(...sections);
-    markPathfindingDirty();
+    markPathfindingDirty(sections);
     assignWorkersToConstruction(sections[0], workers);
     if (owner === getLocalPlayerId()) showNotification(`${sections.length} wall section(s) queued.`);
     return true;
@@ -230,7 +230,7 @@ function configureWallGate(building, owner, { upgrade, locked } = {}) {
         }
         building.gateLocked = locked;
     }
-    markPathfindingDirty();
+    markPathfindingDirty(building);
     if (gameState.selectedBuilding === building) {
         showBuildingActions(building);
         updateSelectionInfo();

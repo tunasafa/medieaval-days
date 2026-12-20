@@ -400,7 +400,8 @@ function resizeCanvas() {
     // Use the content box: including borders feeds growth back into ResizeObserver.
     const cssWidth = Math.max(1, area.clientWidth);
     const cssHeight = Math.max(1, area.clientHeight);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    // The overlay holds bars and markers: five million pixels are sharp enough for those.
+    const dpr = Math.min(2, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(5e6 / (cssWidth * cssHeight))));
     const { width: oldWidth, height: oldHeight } = GAME_CONFIG.canvas;
 
     canvas.style.width = cssWidth + 'px';
@@ -717,6 +718,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
                 unit.gatherPathRetryDelay = 0;
                 const off = offsets[idx] || { dx: 0, dy: 0 };
                 unit.gatherOffset = { dx: off.dx, dy: off.dy };
+                unit.workSpotOf = unit.closedResources = null;
             } else {
                 const off = offsets[idx] || { dx: 0, dy: 0 };
                 const clamped = clampTargetToAllowed(unit, resource.x + resource.width / 2 + off.dx, resource.y + resource.height / 2 + off.dy);

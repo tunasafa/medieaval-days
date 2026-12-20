@@ -27,6 +27,7 @@ class PathfindingGrid {
                     isBridge: false,
                     blocksUnits: false,
                     solidDistanceSq: Infinity,
+                    objectGap: Infinity,        // to the nearest trunk, boulder or bush
                     clearance: Infinity,
                     shoreClearance: Infinity,
                     waterClearance: Infinity
@@ -97,6 +98,7 @@ class PathfindingGrid {
     }
 
     updateObstacles() {
+        if (typeof forgetSolids === 'function') forgetSolids();
         this.useGroundPlans = typeof onAuthoredMap === 'function' && onAuthoredMap();
         this.gateCells = new Map();
         // Reset grid
@@ -267,8 +269,26 @@ class PathfindingGrid {
                 cell.cost = Math.max(1, cell.cost + extra);
             }
         }
+        if (this.useGroundPlans) this._stampObjects(0, 0, this.width - 1, this.height - 1);
         this._dirty = false;
         this.version++;
+    }
+
+    // Distances to trees, boulders and bushes for a block of cells.
+    _stampObjects(x0, y0, x1, y1) {
+        const reach = this.cellSize * 2, size = this.cellSize;
+        for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.grid[y][x].objectGap = Infinity;
+        for (const object of gameState.worldObjects) {
+            const radius = solidRadius(object);
+            if (!radius) continue;
+            const cx = object.x + object.width / 2, cy = object.y + object.height / 2, far = radius + reach;
+            for (let y = Math.max(y0, Math.floor((cy - far) / size)); y <= Math.min(y1, Math.floor((cy + far) / size)); y++) {
+                for (let x = Math.max(x0, Math.floor((cx - far) / size)); x <= Math.min(x1, Math.floor((cx + far) / size)); x++) {
+                    const cell = this.grid[y][x], gap = Math.hypot((x + 0.5) * size - cx, (y + 0.5) * size - cy) - radius;
+                    if (gap < reach && gap < cell.objectGap) cell.objectGap = gap;
+                }
+            }
+        }
     }
 
     _stampSolidPart(part) {
@@ -566,6 +586,9 @@ class AStarPathfinder {
         const previousShorelineMode = this._allowUnsafeShoreline;
         const previousUnit = this.pathUnit;
         this.lastPathUsedEscape = false;
+        this.lastPathStopsShort = false;
+        this.lastPathOnlyOut = false;
+        this._goNear = !!options.goNear;
         this._allowUnsafeShoreline = !!options.allowUnsafeShoreline;
         this.pathUnit = options.unit;
         this._trustOpenGround = !!this.grid.useGroundPlans;
@@ -594,6 +617,9 @@ class AStarPathfinder {
             return [{ x: startX, y: startY }, { x: endX, y: endY }];
         }
 
+        const shared = exact && this._joinRoute(startX, startY, endX, endY, unitType, isShip, clearanceCells);
+        if (shared) return shared;
+
         // If end position is not walkable, find nearest walkable position
         if (!this.isWalkable(end.x, end.y, isShip, clearanceCells)) {
             const nearestWalkable = this.findNearestWalkableCell(end.x, end.y, isShip, clearanceCells);
@@ -608,6 +634,10 @@ class AStarPathfinder {
         // If the unit itself is parked in a sub-clearance pocket, prepend the walk
         // out of it and run A* from open ground instead of failing outright.
         let escapePoints = null;
+        const onlyOut = () => {
+            this.lastPathOnlyOut = !!escapePoints;
+            return escapePoints;
+        };
         if (!this.isWalkable(start.x, start.y, isShip, clearanceCells)) {
             const escape = this.findEscapeRoute(startX, startY, unitType, isShip, clearanceCells);
             if (!escape) return null;
@@ -620,9 +650,19 @@ class AStarPathfinder {
             }
         }
 
+        if (exact && !isShip) {
+            const known = this._goNear && this._nearestKnown(start, end, clearanceCells);
+            if (known && !this._allowUnsafeShoreline) return onlyOut();
+            const outside = known || this._outsidePocket(start, end, clearanceCells);
+            if (!outside) return onlyOut();
+            this.lastPathStopsShort = outside !== end;
+            end.x = outside.x;
+            end.y = outside.y;
+        }
+
         if (exact) {
             const path = this._searchCells(start, end, isShip, clearanceCells, unitType);
-            if (!path) return escapePoints;
+            if (!path) return onlyOut();
             if (!escapePoints) path.unshift({ x: startX, y: startY });
             const targetCell = this.grid.worldToGrid(endX, endY);
             const tip = path[path.length - 1];
@@ -633,7 +673,8 @@ class AStarPathfinder {
             const straight = this.simplifyPathLOS(path, isShip, clearanceCells, unitType);
             const safe = this.validatePath(straight, isShip, clearanceCells, unitType) ||
                 this.validatePath(path, isShip, clearanceCells, unitType);
-            return safe && escapePoints ? escapePoints.concat(safe.slice(1)) : (safe || escapePoints);
+            if (safe?.length > 2 && !this.lastPathStopsShort) this._rememberRoute(safe, endX, endY, unitType);
+            return safe && escapePoints ? escapePoints.concat(safe.slice(1)) : (safe || onlyOut());
         }
 
         const stride = this.grid.width;
@@ -730,8 +771,98 @@ class AStarPathfinder {
         return escapePoints || null;
     }
 
+    // Troops sent out together would each search the same stretch of map. The first one
+    // remembers its route and the others join it, as long as they can walk straight to it.
+    _rememberRoute(path, endX, endY, unitType) {
+        if (this._routes?.version !== this.grid.version) this._routes = { version: this.grid.version, list: [] };
+        const { list } = this._routes;
+        list.push({ path, endX, endY, unitType, owner: this.pathUnit ? getFactionId(this.pathUnit) : '', shore: this._allowUnsafeShoreline });
+        if (list.length > 40) list.shift();
+    }
+
+    _joinRoute(startX, startY, endX, endY, unitType, isShip, clearanceCells) {
+        if (this._routes?.version !== this.grid.version) return null;
+        const owner = this.pathUnit ? getFactionId(this.pathUnit) : '';
+        const clear = (a, b) => this.hasLineOfSight(a.x, a.y, b.x, b.y, isShip, clearanceCells) &&
+            this.hasTerrainFootprintLineOfSight(a.x, a.y, b.x, b.y, unitType);
+        for (let i = this._routes.list.length - 1; i >= 0; i--) {
+            const route = this._routes.list[i], { path } = route;
+            if (route.unitType !== unitType || route.owner !== owner || route.shore !== this._allowUnsafeShoreline ||
+                Math.hypot(path[0].x - startX, path[0].y - startY) > 320 || Math.hypot(route.endX - endX, route.endY - endY) > 320) continue;
+            const start = { x: startX, y: startY }, end = { x: endX, y: endY }, middle = path.slice(1, -1);
+            if (!middle.length || !clear(start, middle[0]) || !clear(middle[middle.length - 1], end)) continue;
+            return [start, ...middle.map(point => ({ ...point })), end];
+        }
+        return null;
+    }
+
     // A* over flat arrays. Steps beside walls and cliffs are checked against the unit's real
     // footprint once, then remembered for everyone who may pass the same gates.
+    // Some ground is closed in by cliffs. Searching the whole map for a way there costs a
+    // third of a second, so look outwards from the goal first. Returns the goal itself when
+    // it is open, the nearest ground outside for a march (`goNear`), or null.
+    _outsidePocket(start, end, clearanceCells, limit = 1500) {
+        const { width } = this.grid, startKey = start.y * width + start.x;
+        const enclosed = new Set(), closedIn = from => {
+            const seen = new Set([from.y * width + from.x]), queue = [from];
+            for (let head = 0; head < queue.length; head++) {
+                const { x, y } = queue[head];
+                for (let i = 0; i < 4; i++) {                  // the search never slips diagonally between blocked cells
+                    const nx = x + ESCAPE_DIRS[i][0], ny = y + ESCAPE_DIRS[i][1], key = ny * width + nx;
+                    if (seen.has(key) || !this.grid.isValidCell(nx, ny) || !this.isWalkable(nx, ny, false, clearanceCells)) continue;
+                    if (key === startKey || queue.length >= limit) return false;
+                    seen.add(key);
+                    queue.push({ x: nx, y: ny });
+                }
+            }
+            if (seen.has(startKey)) return false;
+            for (const key of seen) enclosed.add(key);
+            return true;
+        };
+        if (!closedIn(end)) return end;
+        if (!this._goNear || !this._allowUnsafeShoreline) return null;
+        for (let radius = 1; radius <= 60; radius++) {
+            let best = null, bestDistance = Infinity;
+            for (let dy = -radius; dy <= radius; dy++) for (let dx = -radius; dx <= radius; dx += Math.abs(dy) === radius ? 1 : 2 * radius) {
+                const x = end.x + dx, y = end.y + dy, distance = dx * dx + dy * dy;
+                if (distance >= bestDistance || enclosed.has(y * width + x) || !this.grid.isValidCell(x, y) ||
+                    !this.isWalkable(x, y, false, clearanceCells) || closedIn({ x, y })) continue;
+                best = { x, y };
+                bestDistance = distance;
+            }
+            if (best) return best;
+        }
+        return null;
+    }
+
+    _markAreas(isShip, clearanceCells) {
+        const { width, height } = this.grid, areas = new Int32Array(width * height), queue = new Int32Array(width * height);
+        let area = 0;
+        for (let first = 0; first < areas.length; first++) {
+            if (areas[first] || !this.isWalkable(first % width, Math.floor(first / width), isShip, clearanceCells)) continue;
+            areas[first] = ++area;
+            queue[0] = first;
+            for (let head = 0, tail = 1; head < tail; head++) {
+                const x = queue[head] % width, y = (queue[head] - x) / width;
+                for (let i = 0; i < 4; i++) {
+                    const nx = x + ESCAPE_DIRS[i][0], ny = y + ESCAPE_DIRS[i][1], key = ny * width + nx;
+                    if (nx < 0 || ny < 0 || nx >= width || ny >= height || areas[key] || !this.isWalkable(nx, ny, isShip, clearanceCells)) continue;
+                    areas[key] = area;
+                    queue[tail++] = key;
+                }
+            }
+        }
+        return areas;
+    }
+
+    // Goals that could not be reached, and how near a march came. Good until the ground changes,
+    // and only for troops that set out from about the same place.
+    _nearestKnown(start, end, clearanceCells) {
+        if (this._short?.version !== this.grid.version) this._short = { version: this.grid.version, goals: new Map() };
+        const seen = this._short.goals.get(`${clearanceCells}|${end.x}|${end.y}`);
+        return seen && Math.hypot(seen.start.x - start.x, seen.start.y - start.y) < 40 ? seen.cell : null;
+    }
+
     _searchCells(start, end, isShip, clearanceCells, unitType) {
         const { width, height, gateCells } = this.grid, grid = this.grid.grid, cells = width * height;
         if (this._scratch?.g.length !== cells) {
@@ -741,11 +872,16 @@ class AStarPathfinder {
         const { cost, edges } = this._fieldFor(isShip, clearanceCells);
         const pass = gateCells?.size ? `${this.pathUnit ? getFactionId(this.pathUnit) : ''}|${GAME_CONFIG.units[unitType]?.requiresLargeGate ? 1 : 0}` : '';
         if (!edges.has(pass)) edges.set(pass, { known: new Uint8Array(cells), open: new Uint8Array(cells) });
-        const { known, open } = edges.get(pass);
+        const links = edges.get(pass), { known, open } = links;
+        // Once a search has failed, the areas that hang together are on record.
+        if (links.areas && !(this._goNear && this._allowUnsafeShoreline) &&
+            links.areas[start.y * width + start.x] !== links.areas[end.y * width + end.x]) return null;
         const maxSearchCells = GAME_CONFIG.pathfinding?.maxSearchCells || 60000;
         const estimate = (x, y) => {
             const dx = Math.abs(x - end.x), dy = Math.abs(y - end.y);
-            return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
+            // A little eager for the goal: far fewer cells to look at, and the
+            // straightening afterwards removes the small detours this may cost.
+            return (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.4;
         };
         const keys = [], nodes = [];
         const push = (key, node) => {
@@ -782,29 +918,39 @@ class AStarPathfinder {
         from[startKey] = -1;
         seen[startKey] = run;
         push(estimate(start.x, start.y), startKey);
+        const trace = last => {
+            const path = [];
+            for (let at = last; at >= 0; at = from[at]) path.push(this.grid.gridToWorld(at % width, Math.floor(at / width)));
+            return path.reverse();
+        };
+        let nearest = startKey, nearestLeft = Infinity;
         for (let expanded = 0; nodes.length && expanded < maxSearchCells;) {
             const key = pop();
             if (closed[key] === run) continue;
             closed[key] = run;
             expanded++;
-            if (key === endKey) {
-                const path = [];
-                for (let at = key; at >= 0; at = from[at]) path.push(this.grid.gridToWorld(at % width, Math.floor(at / width)));
-                return path.reverse();
+            if (key === endKey) return trace(key);
+            const x = key % width, y = (key - x) / width, left = (x - end.x) ** 2 + (y - end.y) ** 2;
+            if (left < nearestLeft) {
+                nearestLeft = left;
+                nearest = key;
             }
-            const x = key % width, y = (key - x) / width, tight = grid[y][x].solidDistanceSq !== Infinity;
+            const tight = grid[y][x].solidDistanceSq !== Infinity || grid[y][x].objectGap !== Infinity;
             for (let i = 0; i < 8; i++) {
                 const dx = ESCAPE_DIRS[i][0], dy = ESCAPE_DIRS[i][1], nx = x + dx, ny = y + dy;
                 const next = ny * width + nx;
                 if (nx < 0 || ny < 0 || nx >= width || ny >= height || closed[next] === run || !this.isWalkable(nx, ny, isShip, clearanceCells)) continue;
                 // Keep diagonals from slipping between two blocked cells.
                 if (i > 3 && (!this.isWalkable(x, ny, isShip, clearanceCells) || !this.isWalkable(nx, y, isShip, clearanceCells))) continue;
-                if (tight || grid[ny][nx].solidDistanceSq !== Infinity) {
+                if (tight || grid[ny][nx].solidDistanceSq !== Infinity || grid[ny][nx].objectGap !== Infinity) {
                     const bit = 1 << i;
                     if (!(known[key] & bit)) {
                         known[key] |= bit;
                         const a = this.grid.gridToWorld(x, y), b = this.grid.gridToWorld(nx, ny);
-                        if (this.hasTerrainFootprintLineOfSight(a.x, a.y, b.x, b.y, unitType)) open[key] |= bit;
+                        // Trunks and boulders are discs, so a step past them can be measured exactly.
+                        const walled = grid[y][x].solidDistanceSq !== Infinity || grid[ny][nx].solidDistanceSq !== Infinity;
+                        if (!isShip && stepMeetsSolid(a.x, a.y, b.x, b.y)) continue;
+                        if (!walled || this.hasTerrainFootprintLineOfSight(a.x, a.y, b.x, b.y, unitType)) open[key] |= bit;
                     }
                     if (!(open[key] & bit)) continue;
                 }
@@ -817,7 +963,15 @@ class AStarPathfinder {
                 push(total + estimate(nx, ny), next);
             }
         }
-        return null;
+        if (!nodes.length) links.areas ||= this._markAreas(isShip, clearanceCells);
+        if (!this._goNear || isShip || !this._allowUnsafeShoreline || nearest === startKey) return null;
+        const cell = { x: nearest % width, y: Math.floor(nearest / width) };
+        this._nearestKnown(start, end, clearanceCells);
+        this._short.goals.set(`${clearanceCells}|${end.x}|${end.y}`, { start: { ...start }, cell });
+        this.lastPathStopsShort = true;
+        end.x = cell.x;
+        end.y = cell.y;
+        return trace(nearest);
     }
 
     // Check line of sight between two world points using grid walkability
@@ -954,7 +1108,7 @@ class AStarPathfinder {
     // Far from every wall, cliff, shore and the rim, so the full footprint test cannot fail.
     _isOpenGround(x, y, unit) {
         const { cellSize, grid } = this.grid, cell = grid[Math.floor(y / cellSize)]?.[Math.floor(x / cellSize)];
-        if (!cell || cell.solidDistanceSq !== Infinity || cell.isBridge) return false;
+        if (!cell || cell.solidDistanceSq !== Infinity || cell.objectGap !== Infinity || cell.isBridge) return false;
         if (GAME_CONFIG.units[unit.type]?.vessel ? !(cell.waterClearance > 2) : !(cell.shoreClearance > 2)) return false;
         const { width, height, radius } = GAME_CONFIG.world;
         return Math.hypot(x - width / 2, y - height / 2) + cellSize < radius;
@@ -1010,6 +1164,18 @@ class AStarPathfinder {
         return result.length > 1 ? result : null;
     }
 
+    // Forget what was remembered about a block of cells whose ground has opened.
+    reopen(x0, y0, x1, y1) {
+        const { width } = this.grid;
+        for (const { walk, edges } of this._fields?.values() || []) for (let y = y0; y <= y1; y++) {
+            walk.fill(0, y * width + x0, y * width + x1 + 1);
+            for (const { known, open } of edges.values()) {
+                known.fill(0, y * width + x0, y * width + x1 + 1);
+                open.fill(0, y * width + x0, y * width + x1 + 1);
+            }
+        }
+    }
+
     // What the grid allows one kind of traveller, remembered until the grid is rebuilt.
     _fieldFor(isShip, clearanceCells) {
         const grid = this.grid, shore = this._allowUnsafeShoreline;
@@ -1047,7 +1213,7 @@ class AStarPathfinder {
         if (this.grid.useGroundPlans) {
             const p = this.grid.gridToWorld(x, y);
             const radius = requiredClearance ? getTerrainClearanceRadius(isShip ? 'warship' : 'villager') : 0;
-            if (cell.solidDistanceSq <= radius * radius ||
+            if (cell.solidDistanceSq <= radius * radius || (!isShip && cell.objectGap <= SOLID_BODY) ||
                 Math.hypot(p.x - GAME_CONFIG.world.width / 2, p.y - GAME_CONFIG.world.height / 2) + radius > GAME_CONFIG.world.radius) {
                 return false;
             }
@@ -1224,7 +1390,18 @@ function markPathfindingDirty() {
     }
 }
 
-function findPath(startX, startY, endX, endY, unitOrType = 'villager') {
+// A tree was felled or a mine is spent: open its ground without rebuilding the whole grid.
+function reopenPathfindingGround(left, top, right, bottom) {
+    if (!pathfindingGrid || pathfindingGrid._dirty || !pathfindingGrid.useGroundPlans) return;
+    const size = pathfindingGrid.cellSize, cell = (value, last) => Math.max(0, Math.min(last, Math.floor(value / size)));
+    const area = [cell(left - size * 3, pathfindingGrid.width - 1), cell(top - size * 3, pathfindingGrid.height - 1),
+        cell(right + size * 3, pathfindingGrid.width - 1), cell(bottom + size * 3, pathfindingGrid.height - 1)];
+    pathfindingGrid._stampObjects(...area);
+    pathfinder.reopen(...area);
+    __pathCache.clear();
+}
+
+function findPath(startX, startY, endX, endY, unitOrType = 'villager', goNear = false) {
     const unit = typeof unitOrType === 'string' ? undefined : unitOrType;
     const unitType = unit?.type || unitOrType;
     if (!pathfinder) {
@@ -1240,14 +1417,14 @@ function findPath(startX, startY, endX, endY, unitOrType = 'villager') {
         return clonePath(__pathCache.get(cacheKey));
     }
 
-    let path = pathfinder.findPath(startX, startY, endX, endY, unitType, { unit, allowUnsafeShoreline: false });
-    if (!path && !GAME_CONFIG.units[unitType]?.vessel &&
+    let path = pathfinder.findPath(startX, startY, endX, endY, unitType, { unit, goNear, allowUnsafeShoreline: false });
+    if ((!path || pathfinder.lastPathOnlyOut) && !GAME_CONFIG.units[unitType]?.vessel &&
         GAME_CONFIG.pathfinding?.allowShorelineFallback !== false) {
-        path = pathfinder.findPath(startX, startY, endX, endY, unitType, { unit, allowUnsafeShoreline: true });
+        path = pathfinder.findPath(startX, startY, endX, endY, unitType, { unit, goNear, allowUnsafeShoreline: true }) || path;
     }
     // Never cache a failure or an escape route. Scope the cache to exact grid
     // cells so a nearby order cannot inherit another unit's endpoint.
-    if (path && path.length > 1 && !pathfinder.lastPathUsedEscape) {
+    if (path && path.length > 1 && !pathfinder.lastPathUsedEscape && !pathfinder.lastPathStopsShort) {
         setCachedPath(cacheKey, path);
     }
     return clonePath(path);
@@ -1267,7 +1444,14 @@ function getNextWaypoint(unit) {
     const currentWaypoint = unit.path[0];
     const distance = Math.hypot(unit.x - currentWaypoint.x, unit.y - currentWaypoint.y);
 
-    if (distance < 14 && canAdvanceWaypoint(unit, unit.path)) {
+    // Right on the corner: stand exactly on it, where the rest of the route was measured from.
+    const onCorner = pathfindingGrid?.useGroundPlans && distance <= 3;
+    if (onCorner && distance > 0 && !GAME_CONFIG.units[unit.type]?.vessel &&
+        validateTerrainMovement(unit, currentWaypoint.x, currentWaypoint.y)) {
+        unit.x = currentWaypoint.x;
+        unit.y = currentWaypoint.y;
+    }
+    if (onCorner || distance < 14 && canAdvanceWaypoint(unit, unit.path)) {
         // Remove reached waypoint and get next one
         unit.path.shift();
         return unit.path.length > 0 ? unit.path[0] : null;
@@ -1321,7 +1505,7 @@ function setUnitDestination(unit, targetX, targetY) {
         return true;
     }
 
-    const path = findPath(unit.x, unit.y, targetX, targetY, unit);
+    const path = findPath(unit.x, unit.y, targetX, targetY, unit, true);
 
     if (path && path.length > 1) {
         const safeEnd = path[path.length - 1];

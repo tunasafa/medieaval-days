@@ -28,7 +28,10 @@ const KingdomArt = (() => {
     }
 
     function image(name) {
-        if (!assetManager.isLoaded('art',name)) return null;
+        if (!assetManager.isLoaded('art',name)) {
+            if (!expects3D()) assetManager.loadAsset('art',name);
+            return null;
+        }
         const loaded = assetManager.getAsset('art',name);
         return loaded.naturalWidth > 0 ? loaded : null;
     }

@@ -66,3 +66,9 @@ Objects of one kind share one draw call, and figures are animated on the graphic
 Browsers without WebGL 2, and games opened directly from a file, use a flat Canvas view. Its building sheets come from the 3D models through `node scripts/bake-field-buildings.js`. Its troops are the older painted sheets, where cavalry, elites and vehicles borrow the nearest painting.
 
 `node scripts/check-field.js` tests models, picking, gates, felling and crowds in a real browser. Add `FIELD_PROOF=/tmp/field` to save the pictures on this page.
+
+## Solid objects and running cost
+
+- Trees, rocks and ore are solid (`js/solids.js`). Routes go round them, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
+- Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels (`PIXEL_BUDGET` in `js/battlefield-3d.mjs`).
+- Figures have a fine and a light shape. The fine one is only for close views of small groups.

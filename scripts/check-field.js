@@ -142,11 +142,17 @@ fieldBrowser(async (client, run) => {
         console.log('Initial match', live.calls, 'draw calls,', live.triangles, 'triangles');
         await call(prepare);
 
-        const peoples = await run('owners.map(getCivilizationId)'), army = await call(roster, SHIPS);
+        // Figures come in a fine and a light version; either will do.
+        const figures = (stats, people, role) => (stats.batches[`figure:${people}:${role}`] || 0) + (stats.batches[`figure:${people}:${role}:far`] || 0);
+        const peoples = await run('owners.map(getCivilizationId)');
+        // The first look at a people fetches its figures.
+        await call(roster, SHIPS);
+        await delay(4000);
+        const army = await call(roster, SHIPS);
         assert.equal(new Set(peoples).size, 5);
         const roles = await run('Object.keys(GAME_CONFIG.units)');
         for (const people of peoples) for (const role of roles.filter(type => !SHIPS.includes(type))) {
-            assert.equal(army.batches[`figure:${people}:${role}`], 1, people + ' ' + role);
+            assert.equal(figures(army, people, role), 1, people + ' ' + role);
         }
         await capture('army');
         const picks = await run(`[...gameState.units, ...gameState.enemyUnits].filter(u => {
@@ -174,7 +180,7 @@ fieldBrowser(async (client, run) => {
             const fill = n => { gameState.units.length = 0; for (let i = 0; i < n; i++) unitAt('warrior', 'player', home.x + i % 30 * 24 - 350, home.y + Math.floor(i / 30) * 24 - 240); look(home.x, home.y, 1); return settle(4); };
             const few = fill(60), many = fill(600), started = performance.now();
             settle(30);
-            return { few: few.calls, many: many.calls, drawn: many.batches['figure:kingdom:warrior'], frame: (performance.now() - started) / 30 };
+            return { few: few.calls, many: many.calls, drawn: many.batches['figure:kingdom:warrior:far'], frame: (performance.now() - started) / 30 };
         })()`);
         console.log('600 soldiers', crowd);
         assert.equal(crowd.drawn, 600);
@@ -187,11 +193,13 @@ fieldBrowser(async (client, run) => {
         const opened = await run(`unitAt('villager', 'player', home.x, home.y + 640); settle()`);
         assert.ok(!opened.batches['door:kingdom:120'] && opened.batches['door:kingdom:84'] === 1, 'Only the occupied gate lifts');
 
+        await call(fleet, SHIPS);
         const ships = await call(fleet, SHIPS);
-        for (const people of peoples) for (const role of SHIPS) assert.equal(ships.batches[`figure:${people}:${role}`], 1, people + ' ' + role);
+        for (const people of peoples) for (const role of SHIPS) assert.equal(figures(ships, people, role), 1, people + ' ' + role);
         await capture('fleet');
 
         await run('GAME_CONFIG.world.enemyCount = 4; assetManager.preloadGameAssets()');
+        await run('assetManager.loadFlatArt()');
         assert.ok(await call(checkCanvasArt));
         console.log('Five armies, fleets, gates, felling, picking and the Canvas art passed.');
     } finally { server.kill(); }

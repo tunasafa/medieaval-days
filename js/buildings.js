@@ -559,6 +559,7 @@ function placeBuilding(type, x, y, options = {}) {
         trainingQueue: []
     };
     getBuildingContainerForPlayer(owner).push(building);
+    if (typeof clearDecorations === 'function') clearDecorations(building);
     if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
     // Rebuild now so the clearance data reflects this footprint, then free any
     // unit the new foundation just sealed into an unpathable pocket.

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -737,4 +737,56 @@ test('relay drops stale snapshots under pressure, bounds reliable buffers and re
     vm.runInContext("wss.clients.add(dead); wss.emit('connection',dead); joinRoom(dead,{roomId:'TEST',mode:'host'})",context);
     heartbeat(); heartbeat();
     assert.equal(vm.runInContext('rooms.size+clients.size',context),0);
+});
+
+test('trees, boulders and ore are solid, workers get a place beside them, and spent ones open their ground', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js'], {
+        tilemap: null, generateId: () => 1, showNotification() {}
+    });
+    const result = vm.runInContext(`(() => {
+        gameState.waterLayout = 'river-valley';
+        Terrain.active = () => false;
+        Terrain.cliffWithin = () => false;
+        isPointInWater = () => false; isPointOnBridge = () => false;
+        isTerrainFootprintAllowedForUnit = () => true;
+        const rock = { id: 5, type: 'resource', resourceType: 'stone', spriteName: 'stone1', amount: 100, x: 7934, y: 7937, width: 132, height: 126 };
+        const wheat = { id: 6, type: 'resource', resourceType: 'food', spriteName: 'food4', amount: 100, x: 6934, y: 6937, width: 138, height: 114 };
+        gameState.worldObjects = [rock, wheat];
+        initializePathfinding();
+        const worker = { id: 1, type: 'villager', player: 'player', x: 7600, y: 8000, state: 'gathering', targetResource: rock, gatherType: 'stone' };
+        const mate = { ...worker, id: 2 };
+        gameState.units = [worker, mate];
+        const middle = validateTerrainMovement(worker, 8000, 8000), field = validateTerrainMovement(worker, 7003, 6994);
+        takeWorkSpot(worker); takeWorkSpot(mate);
+        const path = findPath(7600, 8000, 8400, 8000, worker);
+        let nearest = Infinity;
+        for (let i = 1; i < path.length; i++) for (let t = 0; t <= 1; t += 0.02) nearest = Math.min(nearest,
+            Math.hypot(path[i - 1].x + (path[i].x - path[i - 1].x) * t - 8000, path[i - 1].y + (path[i].y - path[i - 1].y) * t - 8000));
+        // Someone standing in the rock walks out of it.
+        const trapped = { id: 3, type: 'militia', player: 'player', x: 8003, y: 8002 };
+        for (let i = 0; i < 200 && leaveSolid(trapped); i++);
+        const out = Math.hypot(trapped.x - 8000, trapped.y - 8000);
+        const radius = solidRadius(rock), spot = worker.gatherOffset, other = mate.gatherOffset;
+        rock.amount = 0; clearSolid(rock);
+        const open = findPath(7600, 8000, 8400, 8000, worker);
+        return { out, middle, field, radius, nearest, reach: Math.hypot(spot.dx, spot.dy), apart: Math.hypot(spot.dx - other.dx, spot.dy - other.dy),
+            opened: validateTerrainMovement(worker, 8000, 8000), straight: open.length };
+    })()`, context);
+    assert.ok(result.out >= result.radius + 12, 'a trapped soldier gets out');
+    assert.equal(result.middle, false);
+    assert.equal(result.field, true);
+    assert.ok(result.nearest >= result.radius + 12, 'the route goes round the rock');
+    assert.ok(result.reach > result.radius + 12 && result.reach < result.radius + 40);
+    assert.ok(result.apart >= 22);
+    assert.equal(result.opened, true);
+    assert.equal(result.straight, 2);
+});
+
+test('the LAN server hands out every kind of file the game loads', () => {
+    const known = fs.readFileSync('lan-files.js', 'utf8'), kinds = new Set();
+    const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).forEach(entry =>
+        entry.isDirectory() ? walk(folder + '/' + entry.name) : kinds.add(entry.name.slice(entry.name.lastIndexOf('.'))));
+    ['assets/figures', 'assets/surfaces', 'assets/effects', 'assets/audio', 'assets/art', 'js', 'css'].forEach(walk);
+    kinds.delete('.DS_Store');
+    for (const kind of kinds) assert.ok(known.includes(`'${kind}'`), kind);
 });

@@ -85,9 +85,6 @@ const ProjectileSystem = (function () {
         if (shot?.attackerType && typeof strikeDamage === 'function') {
             damage = strikeDamage({ type: shot.attackerType, player: shot.fromPlayer }, target, damage);
         }
-        if (typeof ParticleSystem !== 'undefined') {
-            ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, damage);
-        }
         wound(target, damage);
     }
 

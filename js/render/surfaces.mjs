@@ -27,9 +27,10 @@ const catalogue = (list, folder, size) => {
     const names = Object.keys(list);
     return { folder, size, names, specs: Object.values(list), layer: Object.fromEntries(names.map((name, i) => [name, i])), scale: names.map(name => 1 / list[name][0]), tone: null, relief: null };
 };
-export const models = catalogue(MODELS, 'models', 512);
-export const ground = catalogue(GROUND, 'ground', 1024);
-export const foliage = catalogue(FOLIAGE, 'foliage', 512);
+// Sizes fit the closest zoom: anything sharper would fill memory and never be seen.
+export const models = catalogue(MODELS, 'models', 256);
+export const ground = catalogue(GROUND, 'ground', 512);
+export const foliage = catalogue(FOLIAGE, 'foliage', 256);
 export const LEAVES = 64;                // `make.x` from here on counts foliage pictures
 export const LAYER = models.layer;
 export const GROUND_LAYER = ground.layer;
@@ -89,15 +90,22 @@ function cut(tone, relief, start, colour, tiles, size) {
     }
 }
 
+// Once a picture is on the graphics card, the copy in ordinary memory is dead weight.
+export function forgetAfterUpload(texture) {
+    texture.onUpdate = () => { texture.image.data = null; texture.onUpdate = null; };
+}
+
 // Arrays are made once; the real pictures replace the grey as they arrive.
 export function surfaceTextures(set, anisotropy = 4, ready = () => {}) {
     if (!set.tone) {
         set.tone = array(4, set.names.length, true, anisotropy, [149, 149, 149, set === foliage ? 255 : 128]);
         set.relief = array(4, set.names.length, false, anisotropy, [128, 128, 230, 220]);
-        load(set).then(({ tone, relief }) => {
-            for (const [name, data] of [['tone', tone], ['relief', relief]]) {
+        load(set).then(pictures => {
+            for (const name of ['tone', 'relief']) {
                 const old = set[name];
-                set[name] = array(set.size, set.names.length, name === 'tone', anisotropy, null, data);
+                set[name] = array(set.size, set.names.length, name === 'tone', anisotropy, null, pictures[name]);
+                forgetAfterUpload(set[name]);
+                pictures[name] = null;
                 if (set === foliage) set[name].wrapS = set[name].wrapT = THREE.ClampToEdgeWrapping;
                 old.dispose();
             }

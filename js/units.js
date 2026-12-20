@@ -19,7 +19,7 @@ function buildUnitSpatialIndex() {
             !Number.isFinite(unit.x) || !Number.isFinite(unit.y)) continue;
         const cx = Math.floor(unit.x / UNIT_SPATIAL_CELL_SIZE);
         const cy = Math.floor(unit.y / UNIT_SPATIAL_CELL_SIZE);
-        const key = `${cx},${cy}`;
+        const key = cy * 4096 + cx;
         let bucket = buckets.get(key);
         if (!bucket) {
             bucket = [];
@@ -35,11 +35,11 @@ function updateUnitSpatialIndexEntry(unit) {
     if (!__unitSpatialIndex || !unit || !Number.isFinite(unit.x) || !Number.isFinite(unit.y)) return;
     const cx = Math.floor(unit.x / UNIT_SPATIAL_CELL_SIZE);
     const cy = Math.floor(unit.y / UNIT_SPATIAL_CELL_SIZE);
-    const nextKey = `${cx},${cy}`;
+    const nextKey = cy * 4096 + cx;
     const previousKey = unit.__spatialIndexKey;
     if (previousKey === nextKey) return;
 
-    if (previousKey) {
+    if (previousKey !== undefined) {
         const previousBucket = __unitSpatialIndex.get(previousKey);
         if (previousBucket) {
             const index = previousBucket.indexOf(unit);
@@ -66,11 +66,14 @@ function getNearbyUnits(unit, radius) {
     const cx = Math.floor(unit.x / UNIT_SPATIAL_CELL_SIZE);
     const cy = Math.floor(unit.y / UNIT_SPATIAL_CELL_SIZE);
     const span = Math.max(1, Math.ceil(radius / UNIT_SPATIAL_CELL_SIZE));
-    const nearby = [];
+    const nearby = [], reach = (radius + 32) ** 2;         // callers measure exactly; this only thins the list
     for (let y = cy - span; y <= cy + span; y++) {
         for (let x = cx - span; x <= cx + span; x++) {
-            const bucket = __unitSpatialIndex.get(`${x},${y}`);
-            if (bucket) nearby.push(...bucket);
+            const bucket = __unitSpatialIndex.get(y * 4096 + x);
+            if (bucket) for (const other of bucket) {
+                const dx = other.x - unit.x, dy = other.y - unit.y;
+                if (dx * dx + dy * dy <= reach) nearby.push(other);
+            }
         }
     }
     return nearby;
@@ -252,12 +255,35 @@ function findSaferNavigationDirection(unit, maxCells = 6) {
  * Uses different separation distances for vessels vs land units for appropriate spacing.
  * @param {Object} unit - The moving unit to apply separation forces to
  */
+// Sideways only: walkers pass each other without ever being pushed back along their route,
+// so crowds cannot jam. Two who meet head on both keep to their right.
+function stepAside(unit) {
+    if (GAME_CONFIG.units[unit.type]?.vessel) return;
+    updateUnitSpatialIndexEntry(unit);
+    const goal = unit.path[0], gx = goal.x - unit.x, gy = goal.y - unit.y, length = Math.hypot(gx, gy);
+    if (length < 1) return;
+    const rightX = -gy / length, rightY = gx / length, desired = getUnitSeparationDistance(unit) * 0.95;
+    let push = 0;
+    for (const other of getNearbyUnits(unit, desired)) {
+        if (other === unit || !isUnitOnBattlefield(other)) continue;
+        const dx = unit.x - other.x, dy = unit.y - other.y, distance = Math.hypot(dx, dy);
+        if (distance >= desired) continue;
+        const side = dx * rightX + dy * rightY;
+        push += (Math.abs(side) < 3 ? (other.state === 'moving' || (unit.id ?? 0) > (other.id ?? 0) ? 1 : -1) : Math.sign(side)) * (desired - distance);
+    }
+    if (!push) return;
+    const step = Math.sign(push) * Math.min(Math.abs(push), (GAME_CONFIG.units[unit.type]?.speed || 1) * 0.7);
+    const x = unit.x + rightX * step, y = unit.y + rightY * step;
+    if (!canTakeSeparationStep(unit, x, y)) return;
+    unit.x = x;
+    unit.y = y;
+    updateUnitSpatialIndexEntry(unit);
+}
+
 function applyUnitSeparation(unit) {
     if (unit.state === 'building') return;
-    // Do not pull a unit backwards while it is still following a multi-cell
-    // route. The final crowding pass handles the approach and stopping area,
-    // where separation matters most and cannot deadlock the route itself.
-    if (unit.state === 'moving' && unit.path && unit.path.length > 1) return;
+    // On a longer route, step round the others instead of spreading out from them.
+    if (unit.state === 'moving' && unit.path && unit.path.length > 1) { stepAside(unit); return; }
     updateUnitSpatialIndexEntry(unit);
     const desired = getUnitSeparationDistance(unit);
     const desiredSq = desired * desired;
@@ -300,7 +326,10 @@ function applyUnitSeparation(unit) {
     }
 }
 
+let __crowdingTurn = 0;
 function resolveUnitCrowding() {
+    // Every second step is plenty: the correction itself is spread over several.
+    if (onAuthoredMap() && (__crowdingTurn ^= 1)) return;
     const allUnits = (typeof getAllUnits === 'function'
         ? getAllUnits()
         : [...gameState.units, ...gameState.enemyUnits]);
@@ -611,7 +640,7 @@ function updateUnits(deltaTime) {
         if (unit.state === 'garrisoned') return;
         updateUnitAnimation(unit, deltaTime);
         // Keep spacing even when idle or moving
-        applyUnitSeparation(unit);
+        if (!leaveSolid(unit)) applyUnitSeparation(unit);
         updateUnitSpatialIndexEntry(unit);
     });
     gameState.enemyUnits.forEach(unit => {
@@ -620,7 +649,7 @@ function updateUnits(deltaTime) {
         if (unit.state === 'garrisoned') return;
         if (!gameState.civilizations || isComputerFaction(unit)) updateEnemyAI(unit, deltaTime);
         updateUnitAnimation(unit, deltaTime);
-        applyUnitSeparation(unit);
+        if (!leaveSolid(unit)) applyUnitSeparation(unit);
         updateUnitSpatialIndexEntry(unit);
     });
     resolveUnitCrowding();
@@ -773,7 +802,8 @@ function updateUnit(unit, deltaTime) {
                             applyUnitSeparation(unit); // keep spacing while moving
                         } else {
                             // Try slight variations if main path is blocked by a unit (but still validate terrain)
-                            const alternativeAngles = [-0.2, 0.2, -0.4, 0.4];
+                            // Wide turns let a soldier slide right round a trunk or a wall corner.
+                            const alternativeAngles = onAuthoredMap() ? [-0.2, 0.2, -0.4, 0.4, -0.7, 0.7, -1.1, 1.1, -1.5, 1.5] : [-0.2, 0.2, -0.4, 0.4];
                             let moved = false;
 
                             for (const angleOffset of alternativeAngles) {
@@ -1184,7 +1214,6 @@ function updateUnit(unit, deltaTime) {
                 } else if (target) {
                     const damage = strikeInMelee(unit, target, config);
                     if (typeof ParticleSystem !== 'undefined') {
-                        ParticleSystem.emitDamageText(target.x + (target.width || 0) / 2, target.y, damage);
                         if (buildingTarget) ParticleSystem.emitMasonryChips(attackPoint.x, attackPoint.y);
                     }
                     if (typeof SFX !== 'undefined' && canPlayerSeeEntity(unit)) SFX.swordHit();
@@ -1196,18 +1225,27 @@ function updateUnit(unit, deltaTime) {
             }
         }
     } else if (unit.state === 'gathering' && unit.targetResource) {
+        if (unit.workSpotOf !== unit.targetResource.id && onAuthoredMap() && !takeWorkSpot(unit)) return;
         const targetX = unit.targetResource.x + unit.targetResource.width / 2 + (unit.gatherOffset?.dx || 0);
         const targetY = unit.targetResource.y + unit.targetResource.height / 2 + (unit.gatherOffset?.dy || 0);
         const dx = targetX - unit.x;
         const dy = targetY - unit.y;
         const distance = Math.sqrt(dx * dx + dy * dy);
-        if (distance > 20) {
+        // Walk right up to the spot; once at work, a shove from a neighbour is no reason to stop.
+        const nearby = distance < 34;
+        unit.workWait = nearby && !unit.atWork ? (unit.workWait || 0) + deltaTime : 0;
+        if (distance <= 7 || (nearby && unit.workWait > 900)) unit.atWork = true;
+        else if (!nearby) unit.atWork = false;
+        if (onAuthoredMap() ? !unit.atWork : distance > 20) {
             // Use pathfinding for approaching resources
             unit.gatherPathTimer = (unit.gatherPathTimer || 0) + deltaTime;
-            const needsGatherPath = !unit.gatherPath || unit.gatherPath.length === 0;
+            // The last steps beside a trunk or boulder are too tight for the grid: walk them straight.
+            const straight = distance < 80 && pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, targetX, targetY, unit);
+            if (straight) unit.gatherPath = null;
+            const needsGatherPath = !straight && (!unit.gatherPath || unit.gatherPath.length === 0);
             const gatherRetryDelay = unit.gatherPathFailed ? (unit.gatherPathRetryDelay || 1800) : 0;
-            if ((needsGatherPath && unit.gatherPathTimer >= gatherRetryDelay) ||
-                (!needsGatherPath && unit.gatherPathTimer > 2000)) {
+            if (!straight && ((needsGatherPath && unit.gatherPathTimer >= gatherRetryDelay) ||
+                (!needsGatherPath && unit.gatherPathTimer > 2000))) {
                 const nextPath = findPath(unit.x, unit.y, targetX, targetY, unit);
                 unit.gatherPath = nextPath;
                 unit.gatherPathTimer = 0;
@@ -1215,6 +1253,10 @@ function updateUnit(unit, deltaTime) {
                 if (unit.gatherPathFailed) {
                     unit.gatherPathFailCount = (unit.gatherPathFailCount || 0) + 1;
                     unit.gatherPathRetryDelay = Math.min(7000, 1500 + unit.gatherPathFailCount * 900) + Math.random() * 500;
+                    if (unit.gatherPathFailCount >= 3 && onAuthoredMap()) {
+                        leaveResource(unit);
+                        return;
+                    }
                 } else {
                     unit.gatherPathFailCount = 0;
                     unit.gatherPathRetryDelay = 0;
@@ -1351,7 +1393,10 @@ function updateUnit(unit, deltaTime) {
                 unit.targetResource.amount -= unit.gatheredAmount;
                 if (unit.targetResource.amount <= 0) {
                     unit.targetResource.amount = 0;
+                    clearSolid(unit.targetResource);
                 }
+                unit.atWork = false;
+                unit.closedResources = null;
 
                 unit.state = 'returning';
                 unit.gatherStartTime = null;
@@ -1422,6 +1467,7 @@ function updateUnit(unit, deltaTime) {
                 const angle = Math.random() * Math.PI * 2;
                 const r = 18 + Math.random() * 10;
                 unit.gatherOffset = { dx: Math.cos(angle) * r, dy: Math.sin(angle) * r };
+                unit.workSpotOf = null;
             }
             return;
         }
@@ -2359,6 +2405,9 @@ function getAvailablePosition(x, y, radius = 18) {
 // STRICT TERRAIN VALIDATION FUNCTION
 // Ensures units can never violate terrain rules
 function validateTerrainMovement(unit, newX, newY) {
+    // The grid knows where nothing at all is near. Most steps are taken there.
+    if (typeof pathfindingGrid !== 'undefined' && pathfindingGrid?.useGroundPlans && !pathfindingGrid._dirty &&
+        pathfinder._isOpenGround(newX, newY, unit)) return true;
     const unitConfig = GAME_CONFIG.units[unit.type];
     const isVessel = !!unitConfig?.vessel;
     const clearanceRadius = (typeof getTerrainClearanceRadius === 'function')
@@ -2383,7 +2432,9 @@ function validateTerrainMovement(unit, newX, newY) {
     // Building collision checks use the full unit footprint, not only the center.
     for (const buildings of [gameState.buildings, gameState.enemyBuildings]) {
         for (const building of buildings) {
-            const wall = building.wallFootprint;
+            const wall = building.wallFootprint, ground = wall || building;
+            // Most of the kingdom is far away: rule it out before looking at its walls.
+            if (newX < ground.x - 48 || newY < ground.y - 48 || newX > ground.x + ground.width + 48 || newY > ground.y + ground.height + 48) continue;
             if (wall && getWallOpening(building) && !unitMayUseGate(unit, building)) {
                 if (distanceSquaredToGroundPart(newX, newY, wall) <= clearanceRadius * clearanceRadius) return false;
             } else if (isPointInRoundedRectangle(newX, newY, building, clearanceRadius)) {
@@ -2394,6 +2445,8 @@ function validateTerrainMovement(unit, newX, newY) {
 
     if (!isVessel && typeof Terrain !== 'undefined' && Terrain.cliffWithin(newX, newY, clearanceRadius) &&
         !isPointOnBridge(newX, newY)) return false;
+
+    if (!isVessel && typeof solidBlocks === 'function' && solidBlocks(unit, newX, newY)) return false;
 
     // Block generic no-go zones using an inflated rectangle so corners cannot clip.
     for (const obj of getBlockingWorldObjects()) {

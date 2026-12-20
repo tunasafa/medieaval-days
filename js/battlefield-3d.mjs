@@ -48,6 +48,7 @@ function activate(inputCanvas) {
         return false;
     }
     renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: true });
+    renderer.info.autoReset = false;            // count every pass of a picture, not just the last
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.NeutralToneMapping;
@@ -71,7 +72,7 @@ function activate(inputCanvas) {
     ghostMaterial = modelMaterial({ ghost: true });
     sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(renderer.capabilities.maxTextureSize >= 8192 ? 4096 : 2048);
+    sun.shadow.mapSize.setScalar(2048);
     sun.shadow.radius = 2.4;
     scene.add(sun, sun.target);
     const world = GAME_CONFIG.world;
@@ -381,7 +382,7 @@ function drawGuests(building, people, x, y, z, tone, wear, now) {
             const shape = statueOf(name, people); if (shape) put(batchFor(`statue:${people}:${name}`, () => shape, solidMaterial, 16), place(), tone, wear);
         } else {
             const figure = figureModel(name, people); if (!figure.geometry || (wear > 0.55 && name !== 'engine' && name !== 'dummy')) return;       // the animals bolt when it burns
-            const far = zoom < 0.62, batch = batchFor(`figure:${people}:${name}${far ? ':far' : ''}`, () => far ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+            const far = lightFigures(), batch = batchFor(`figure:${people}:${name}${far ? ':far' : ''}`, () => far ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
             const [start, frames, seconds] = figure.rows.idle, phase = (now / 1000 / seconds + i * 0.37 + building.id * 0.13) % 1; dummy.position.set(x + guest.x, y + guest.y, z + guest.z); dummy.rotation.set(0, guest.ry, 0); dummy.scale.setScalar(guest.s * (figure.scale || 1)); dummy.updateMatrix();
             put(batch, dummy.matrix, tone, 0, start + phase * frames, start + phase * frames, 1, 0);
         }
@@ -494,12 +495,20 @@ function drawRemains(now, delta) {
     }
 }
 
+// The finest sculptures are for a close look at a few people. At the usual height, and in
+// any large battle, the light ones look the same at a fifth of the work.
+let figuresInView = 0, figuresBefore = 0;
+function lightFigures() {
+    figuresInView++;
+    return gameState.zoomLevel * resolution < (figuresBefore > 60 ? 9 : 1.4);
+}
+
 function drawUnits(now, delta) {
     let hoverDistance = 26 ** 2;
     const draw = (performer, unit, dead) => {
         const people = performer.people, figure = figureModel(unit.type, people);
         if (!figure.geometry) return figure.height * (figure.scale || 1);
-        const distant = gameState.zoomLevel * resolution < 0.62;
+        const distant = lightFigures();
         const batch = batchFor(`figure:${people}:${unit.type}${distant ? ':far' : ''}`, () => distant ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
         const { x, y, z, heading } = performer;
         dummy.position.set(x, y - (dead ? Math.max(0, dead - 7) * 4 : 0), z);
@@ -545,6 +554,8 @@ function drawEntities(now, delta) {
     bars.length = 0;
     hoveredUnit = null;
     rings.count = 0;
+    figuresBefore = figuresInView;
+    figuresInView = 0;
     for (const batch of batches.values()) batch.count = 0;
     drawScenery(now);
     for (const building of getAllBuildings()) {
@@ -676,20 +687,28 @@ function drawOverlay(ctx) {
     }
 }
 
-// Trade resolution for frame rate on slow graphics hardware.
+// A big screen can ask for ten million pixels. Three million look nearly as sharp and
+// leave the graphics card, and its fan, at rest.
+const PIXEL_BUDGET = 3.1e6;
+function finestResolution() {
+    const { width, height, pixelRatio } = GAME_CONFIG.canvas;
+    return Math.min(pixelRatio || 1, 1.5, Math.max(0.8, Math.sqrt(PIXEL_BUDGET / (width * height))));
+}
+
+// Trade resolution for frame rate on slow graphics hardware. What counts
+// is how late a picture is for the pace that was asked for (see framePace).
 function tuneResolution(now, elapsed) {
-    frameCost += (Math.min(120, elapsed) - frameCost) * 0.04;
-    if (now - resolutionAt < 2500) return;
-    const best = Math.min(GAME_CONFIG.canvas.pixelRatio || 1, 1.75), was = resolution;
-    if (frameCost > 25) resolution = Math.max(0.7, resolution - 0.2);
-    else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
-    if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
-    if (frameCost > 34 && sun.shadow.mapSize.x > 2048) {
-        sun.shadow.mapSize.setScalar(2048);
-        sun.shadow.map?.dispose();
-        sun.shadow.map = null;
+    const best = finestResolution(), was = resolution;
+    resolution = Math.min(resolution, best);
+    // Loading a model stalls a single frame: that is no reason to blur the picture.
+    const late = elapsed - framePace();
+    if (late < 100) frameCost += (16.7 + Math.max(0, late - 2) - frameCost) * 0.04;
+    if (now - resolutionAt >= 2500) {
+        if (frameCost > 25) resolution = Math.max(Math.min(0.7, best), resolution - 0.2);
+        else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
+        if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
+        resolutionAt = now;
     }
-    resolutionAt = now;
     if (was !== resolution) overlaySize = '';
 }
 
@@ -699,7 +718,7 @@ function render(inputCanvas, ctx, now) {
     const elapsed = now - (lastNow || now - 16), delta = Math.min(0.1, Math.max(0, elapsed / 1000));
     lastNow = now;
     const { width, height } = GAME_CONFIG.canvas;
-    if (!resolutionAt) { resolution = Math.min(GAME_CONFIG.canvas.pixelRatio || 1, 1.5); resolutionAt = now; }
+    if (!resolutionAt) { resolution = finestResolution(); resolutionAt = now; }
     tuneResolution(now, elapsed);
     const size = `${width},${height},${resolution}`;
     if (size !== overlaySize) {
@@ -733,6 +752,7 @@ function render(inputCanvas, ctx, now) {
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
     effects.update(now / 1000, delta);
     wakes.update(delta);
+    renderer.info.reset();
     occlusion.render(renderer, scene, camera);
     renderer.render(scene, camera);
     drawOverlay(ctx);
@@ -910,4 +930,5 @@ window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); re
     screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius, portrait,
     stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, b.count])) }),
-    active: () => !!renderer, setHoverPoint: point => { hoverPoint = point; } };
+    viewKey: () => `${yaw},${pitch}`,
+    active: () => !!renderer, failed: () => permanentlyUnavailable, setHoverPoint: point => { hoverPoint = point; } };

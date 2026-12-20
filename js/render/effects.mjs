@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { Form } from './shapes.mjs';
 import { shared, visionPars, modelMaterial } from './shading.mjs';
+import { forgetAfterUpload } from './surfaces.mjs';
 
 // Fire, smoke, dust, spray, sparks, flying debris, shots and the marks they leave.
 // Fire and explosions play film strips of a simulated gas, smoke is a set of clouds
@@ -23,6 +24,7 @@ async function loadFilms() {
     pictures.forEach((picture, i) => { sheet.drawImage(picture, 0, 0, size, size); picture.close(); const from = sheet.getImageData(0, 0, size, size).data, [, layer, channel] = strips[i]; for (let k = 0; k < from.length; k += 4) data[layer * size * size * 4 + k + channel] = from[k]; });
     const texture = new THREE.DataArrayTexture(data, size, size, 2);
     Object.assign(texture, { format: THREE.RGBAFormat, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
+    forgetAfterUpload(texture);
     films.value = texture;
 }
 if (globalThis.document && location.protocol !== 'file:') loadFilms().catch(error => console.warn('Effect films did not load', error));
@@ -132,7 +134,7 @@ const markFragment = /* glsl */`
 export class Effects {
     constructor(scene) {
         Object.assign(this, { scene, sprites: [], still: [], chips: [], marks: [], stuck: [], flying: new Map(), now: 0, soil: new THREE.Color(SOIL.temperate), climate: 'temperate', view: new THREE.Vector3(0, 1, 0) });
-        const world = ['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade'], common = () => Object.fromEntries(world.map(name => [name, shared[name]]));
+        const world = ['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade', 'noiseMap'], common = () => Object.fromEntries(world.map(name => [name, shared[name]]));
         const quad = new THREE.InstancedBufferGeometry();
         quad.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
         quad.setIndex([0, 1, 2, 0, 2, 3]);

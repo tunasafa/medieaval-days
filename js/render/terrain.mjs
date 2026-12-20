@@ -168,14 +168,20 @@ export class Landscape {
                     vec2 uv = at * groundScale[layer], dx = dFdx(uv), dy = dFdy(uv);
                     float slide = mistNoise(at / 290.0 + float(layer) * 7.3) * 7.0, i = floor(slide), f = fract(slide);
                     vec2 one = sin(vec2(3.0, 7.0) * i), two = sin(vec2(3.0, 7.0) * (i + 1.0));
+                    // Over most of the ground one look has already won, so only it is read.
+                    if (f < 0.3 || f > 0.7) {
+                        vec3 spot = vec3(uv + (f < 0.5 ? one : two), float(layer));
+                        tone = textureGrad(groundTones, spot, dx, dy); relief = textureGrad(groundReliefs, spot, dx, dy);
+                        return;
+                    }
                     vec4 a = textureGrad(groundTones, vec3(uv + one, float(layer)), dx, dy), b = textureGrad(groundTones, vec3(uv + two, float(layer)), dx, dy);
-                    float w = smoothstep(0.2, 0.8, f + (b.a - a.a) * 0.35);
+                    float w = smoothstep(0.0, 1.0, clamp((f - 0.3) * 2.5 + (b.a - a.a) * 0.5 * (1.0 - abs(f * 5.0 - 2.5)), 0.0, 1.0));
                     tone = mix(a, b, w);
                     relief = mix(textureGrad(groundReliefs, vec3(uv + one, float(layer)), dx, dy), textureGrad(groundReliefs, vec3(uv + two, float(layer)), dx, dy), w);
                 }
                 // Covers meet where the taller grain wins: gravel through grass, not a soft fade.
                 void cover(int layer, vec3 tint, vec2 at, float weight) {
-                    if (weight < 0.004) return;
+                    if (weight < 0.15) return;           // too thin to win against any grain
                     vec4 tone, relief;
                     look(layer, at, tone, relief);
                     float w = weight >= 1.0 ? 1.0 : smoothstep(0.0, 1.0, clamp((weight * 2.0 - 1.0) * 1.35 + (tone.a - groundHeight) * 1.1 * (1.0 - abs(weight * 2.0 - 1.0)) + 0.5, 0.0, 1.0));
@@ -192,16 +198,22 @@ export class Landscape {
                 float broad = mask.b;                                      // the same drifts the plants follow, see drift()
                 float fine = mistNoise(at / 38.0) - 0.5, speck = mistNoise(at / 11.0) - 0.5, third = mistNoise(at / 840.0 + 17.0) * 0.6 + mistNoise(at / 240.0 + 5.0) * 0.4;
                 groundTone = vec3(0.0); groundRelief = vec4(0.5, 0.5, 0.95, 1.0); groundHeight = 0.0;
-                cover(aLayer, aTint, at, 1.0);
-                cover(cLayer, cTint, at * 1.06 + 91.0, smoothstep(0.52, 0.72, third + fine * 0.12) * 0.92);
-                cover(bLayer, bTint, at * 0.94 + 37.0, smoothstep(0.46, 0.66, broad + fine * 0.14));
+                float steep = smoothstep(0.46, 0.8, slope + fine * 0.16);
+                float ofC = smoothstep(0.52, 0.72, third + fine * 0.12) * 0.92, ofB = smoothstep(0.46, 0.66, broad + fine * 0.14), ofWood = smoothstep(0.58, 0.9, mask.g + fine * 0.24) * 0.9;
+                float ofPeak = smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)), ofShore = 1.0 - smoothstep(26.0, 92.0, shoreline + fine * 44.0);
+                // Covers that a later one hides completely are never read.
+                float shoreOn = step(0.86, ofShore), peakOn = max(shoreOn, step(0.86, ofPeak)), woodOn = max(peakOn, step(0.86, ofWood)), bOn = max(woodOn, step(0.86, ofB)), cOn = max(bOn, step(0.86, ofC));
+                if (steep < 0.97) {
+                if (cOn < 0.5) cover(aLayer, aTint, at, 1.0);
+                if (bOn < 0.5) cover(cLayer, cTint, at * 1.06 + 91.0, ofC);
+                if (woodOn < 0.5) cover(bLayer, bTint, at * 0.94 + 37.0, ofB);
                 // Hollows stay green and dark, crowns dry out.
                 groundTone *= 0.78 + broad * 0.46;
                 groundTone *= mix(vec3(1.0), vec3(1.1, 1.02, 0.84), smoothstep(0.45, 0.8, mistNoise(at / 1300.0 + 31.0)));
-                cover(woodLayer, woodTint, at, smoothstep(0.58, 0.9, mask.g + fine * 0.24) * 0.9);
-                cover(peakLayer, peakTint, at, smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)));
-                cover(shoreLayer, shoreTint, at, 1.0 - smoothstep(26.0, 92.0, shoreline + fine * 44.0));
-                {
+                if (peakOn < 0.5) cover(woodLayer, woodTint, at, ofWood);
+                if (shoreOn < 0.5) cover(peakLayer, peakTint, at, ofPeak);
+                cover(shoreLayer, shoreTint, at, ofShore);
+                if (mask.r * 255.0 < 106.0 || mask.a > 0.02) {
                     // Roads: two wheel ruts, a grassy crown between them, ragged verges.
                     float road = mask.r * 255.0 + fine * 30.0 + speck * 12.0;
                     float trodden = smoothstep(0.3, 0.86, mask.a * 1.12 + fine * 0.3 + (mistNoise(at / 74.0 + 5.0) - 0.5) * 0.75) * 0.96, way = 1.0 - smoothstep(40.0, 84.0, road);
@@ -221,7 +233,7 @@ export class Landscape {
                     groundRelief.b -= rut * 0.12;
                     groundTone *= 1.0 - trodden * 0.1 * (0.5 + broad);
                 }
-                float steep = smoothstep(0.46, 0.8, slope + fine * 0.16);
+                }
                 if (steep > 0.004) {
                     vec3 side = pow(abs(N), vec3(3.0)); side /= side.x + side.y + side.z;
                     float lay = float(rockLayer), k = groundScale[rockLayer];

@@ -1240,6 +1240,7 @@ const Multiplayer = (() => {
                 unit.gatherPathFailCount = 0;
                 unit.gatherPathRetryDelay = 0;
                 unit.gatherOffset = { dx: off.dx, dy: off.dy };
+                unit.workSpotOf = unit.closedResources = null;
             } else {
                 const tx = resource.x + resource.width / 2 + off.dx;
                 const ty = resource.y + resource.height / 2 + off.dy;

@@ -52,7 +52,7 @@ export class Wakes {
         const geometry = this.geometry = new THREE.BufferGeometry(), index = new Uint32Array(ROWS * ACROSS * 6);
         for (const [name, size] of [['position', 3], ['wash', 4], ['hull', 4]]) geometry.setAttribute(name, new THREE.BufferAttribute(new Float32Array(VERTICES * size), size).setUsage(THREE.DynamicDrawUsage));
         geometry.setIndex(new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage));
-        const uniforms = Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade'].map(name => [name, shared[name]]));
+        const uniforms = Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]]));
         this.mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
         Object.assign(this.mesh, { frustumCulled: false, renderOrder: 2.6 });
         scene.add(this.mesh);

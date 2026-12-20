@@ -101,7 +101,12 @@ class AssetManager {
         return result;
     }
 
+    // The painted troops and buildings only serve the flat view; with 3D they would just fill memory.
     async preloadGameAssets() {
+        await (expects3D() ? this.loadAsset('art', 'field/grove') : this.loadFlatArt());         // the grove holds the resource icons
+    }
+
+    async loadFlatArt() {
         const owners = gameState.civilizations ? Object.keys(gameState.civilizations) : [];
         if (!owners.length) {
             owners.push('player',...GAME_CONFIG.enemyFactions.slice(0,GAME_CONFIG.world.enemyCount).map(f=>f.id));
@@ -119,6 +124,17 @@ class AssetManager {
             container.parentNode.removeChild(container);
         }
     }
+}
+
+let __supports3D = null;
+function expects3D() {
+    if (typeof Battlefield3D !== 'undefined' && Battlefield3D.failed()) return false;
+    if (__supports3D === null) {
+        const probe = location.protocol === 'file:' ? null : document.createElement('canvas').getContext?.('webgl2');
+        __supports3D = !!probe;
+        probe?.getExtension?.('WEBGL_lose_context')?.loseContext();
+    }
+    return __supports3D;
 }
 
 const assetManager = new AssetManager();

@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { shared, visionPars } from './shading.mjs';
+import { forgetAfterUpload } from './surfaces.mjs';
 
 // Lakes and sea. The surface is a spectrum of wind waves turned into a looping,
 // tiling film of slopes by a Fourier transform, the way film oceans are made. It
@@ -46,12 +47,13 @@ async function makeWaves() {
     }
     const texture = new THREE.DataArrayTexture(data, SIZE, SIZE, FRAMES);
     Object.assign(texture, { format: THREE.RGBAFormat, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4, needsUpdate: true });
+    forgetAfterUpload(texture);
     waves.value = texture;
 }
 if (globalThis.document && location.protocol !== 'file:') setTimeout(() => makeWaves(), 400);
 
 export function waterMaterial(own) {
-    const uniforms = { ...own, waves, ...Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade'].map(name => [name, shared[name]])) };
+    const uniforms = { ...own, waves, ...Object.fromEntries(['worldVision', 'worldSize', 'worldRadius', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]])) };
     return new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
         vertexShader: `attribute vec2 corner; varying vec3 vPlace; uniform float time, swell;
             void main() { vec3 p = position; p.xz += corner;

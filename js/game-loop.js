@@ -9,6 +9,27 @@ let __gameFrameAt = null;
 let __simulationAccumulator = 0;
 let __gameBackgroundTimer = null;
 
+// Milliseconds from one picture to the next. A moving view is drawn sixty times a second,
+// a resting one thirty times, and a paused game ten times, so the machine can stay cool.
+const __view = { key: '', movedAt: -Infinity, pace: 16 };
+function framePace() { return __view.pace; }
+
+function updateFramePace(now) {
+    const { camera, zoomLevel } = gameState;
+    const key = `${Math.round(camera.x)},${Math.round(camera.y)},${zoomLevel},${typeof Battlefield3D !== 'undefined' ? Battlefield3D.viewKey() : ''}`;
+    if (key !== __view.key || gameState.isSelecting || gameState.placingBuilding) {
+        __view.key = key;
+        __view.movedAt = now;
+    }
+    const alone = typeof Multiplayer === 'undefined' || (!Multiplayer.isHost && !Multiplayer.isClient);
+    __view.pace = gameState.ui?.modalOpen && alone ? 100 : now - __view.movedAt < 700 || anyKeyHeld() ? 16 : 33;
+}
+
+function anyKeyHeld() {
+    for (const key in gameState.keys) if (gameState.keys[key]) return true;
+    return false;
+}
+
 function scheduleGameFrame() {
     if (gameState.gameOver) return;
     if (document.hidden && typeof Multiplayer !== 'undefined' && Multiplayer.isHost) {
@@ -30,6 +51,11 @@ function gameLoop(timestamp) {
     __gameFrameId = null;
     __gameBackgroundTimer = null;
     const now = Number.isFinite(timestamp) ? timestamp : performance.now();
+    if (__gameFrameAt !== null && Number.isFinite(timestamp) && !document.hidden) {
+        updateFramePace(now);
+        // Screen refreshes come a little early or late: allow for a quarter of one.
+        if (now - __gameFrameAt < __view.pace - 4) { scheduleGameFrame(); return; }
+    }
     if (!Number.isFinite(timestamp)) {
         __gameFrameAt = now;
         __simulationAccumulator = 0;

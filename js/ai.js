@@ -197,6 +197,7 @@ function settleVillage(town) {
                 rallyPoint: null, trainingQueue: [] };
             getBuildingContainerForPlayer(town.player).push(building);
             Terrain.settle(building);
+            clearDecorations(building);
             break;
         }
     }

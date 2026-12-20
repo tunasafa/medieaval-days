@@ -1,15 +1,26 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { surfaceTextures, models, ground, foliage, layerScale, groundScale, TONE_LEVEL, LAYER, LEAVES } from './surfaces.mjs';
 
+// Random numbers on a grid. One filtered read of it replaces four hashes of sines, which
+// used to be most of the work in every ground pixel.
+function noisePicture() {
+    let seed = 99991;
+    const data = Uint8Array.from({ length: 65536 }, () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return (seed ^ seed >>> 13) >>> 24; });
+    const picture = new THREE.DataTexture(data, 256, 256, THREE.RedFormat);
+    Object.assign(picture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
+    return picture;
+}
+
 // Uniforms shared by every material on the battlefield.
 export const shared = {
     worldVision: { value: null },
     worldSize: { value: new THREE.Vector2(16000, 16000) },
     worldRadius: { value: 8000 },
+    wind: { value: new THREE.Vector2(1, 0.35) },              // carries smoke and dust
     mist: { value: new THREE.Color(0x1b2428) },
     time: { value: 0 },
-    wind: { value: new THREE.Vector2(1, 0.35) },
     cloudShade: { value: 0.16 },
+    noiseMap: { value: noisePicture() },
     toneMap: { value: null },
     reliefMap: { value: null },
     layerScale: { value: layerScale },
@@ -41,11 +52,10 @@ export const visionPars = /* glsl */`
     uniform vec3 mist;
     uniform float time;
     uniform float cloudShade;
+    uniform sampler2D noiseMap;
     float mistNoise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)),
-            dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453);
-        return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+        return texture2D(noiseMap, (i + f + 0.5) / 256.0).r;
     }
     float cloudCover(vec2 p) {
         vec2 q = p / 1500.0 + vec2(time * 0.012, time * 0.005);
@@ -127,17 +137,9 @@ const leafPars = /* glsl */`
     }
 `;
 
-const sway = /* glsl */`
-    vec3 swayed(vec3 p, float amount, vec3 root) {
-        float gust = sin(time * 1.3 + root.x * 0.011 + root.z * 0.014) * 0.6 + sin(time * 2.9 + root.x * 0.03 - root.z * 0.02) * 0.25 + 0.3;
-        p.xz += wind * gust * amount * amount * 0.0011 + wind.yx * sin(time * 4.0 + p.x * 0.14 + p.y * 0.1 + root.x) * amount * 0.006;
-        return p;
-    }
-`;
-
 // Opaque material for buildings, props, plants and figures. Per vertex:
 // color   the base colour
-// make    surface layer, glow, team colour share, bone or sway weight
+// make    surface layer, glow, team colour share, bone or shade
 // Per instance: tint = team colour and a 0..1 wear value.
 export function modelMaterial({ clips = null, plant = false, ghost = false, cut = false } = {}) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.75,
@@ -149,15 +151,12 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
         attachShared(shader);
         if (clips) shader.uniforms.clipMap = clipUniform;
         shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${clips ? '' : 'attribute vec4 rim;'}\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${plant && depthOnly ? 'varying vec4 vMake; varying vec2 vTile;' : ''}${depthOnly ? '' : `${plant ? 'varying float vKin;' : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}`}
-            uniform float time; uniform vec2 wind;\n${clips ? skinning : ''}${sway}\n` + shader.vertexShader
+            ${clips ? skinning : ''}\n` + shader.vertexShader
             .replace('#include <beginnormal_vertex>', clips
                 ? 'mat4 bone = skinMatrix(); vec3 objectNormal = mat3(bone) * normal;' : 'vec3 objectNormal = normal;')
             .replace('#include <begin_vertex>', `vec3 transformed = position;
                 ${clips ? `${depthOnly ? 'mat4 bone = skinMatrix();' : ''} transformed = (bone * vec4(position, 1.0)).xyz;` : ''}
-                ${plant ? `#ifdef USE_INSTANCING
-                    transformed = swayed(transformed, make.w, instanceMatrix[3].xyz);
-                #endif
-                ${depthOnly ? 'vMake = make; vTile = uv;' : ''}` : ''}
+                ${plant && depthOnly ? 'vMake = make; vTile = uv;' : ''}
                 ${cut ? 'vCut = vec2(position.y + sin(position.x * 0.21) * 4.0 + sin(position.z * 0.17) * 4.0, pose.x);' : ''}`);
         if (cut) shader.fragmentShader = 'varying vec2 vCut;\n' + shader.fragmentShader.replace('void main() {', 'void main() { if (vCut.x > vCut.y) discard;');
         if (plant && depthOnly) shader.fragmentShader = `varying vec4 vMake; varying vec2 vTile;\n${leafPars}` + shader.fragmentShader.replace('void main() {', `void main() { if (vMake.x > ${LEAVES}.0 - 0.5 && leafCover(vTile, floor(vMake.x + 0.5) - ${LEAVES}.0) < 0.5) discard;`);

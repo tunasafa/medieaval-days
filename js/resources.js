@@ -35,11 +35,11 @@ function updateResourceRates() {
     setResourceRateText('gold-rate', localRates.gold.toFixed(1));
 }
 
-function findNearestResource(unit, resourceType) {
+function findNearestResource(unit, resourceType, except = []) {
      let closest = null;
      let closestDist = Infinity;
      gameState.worldObjects.forEach(obj => {
-         if (obj.type === 'resource' && obj.resourceType === resourceType && obj.amount > 0) {
+         if (obj.type === 'resource' && obj.resourceType === resourceType && obj.amount > 0 && !except.includes(obj.id)) {
              const dist = getDistance(unit, {x: obj.x + obj.width/2, y: obj.y + obj.height/2});
              if (dist < closestDist) {
                  closestDist = dist;
@@ -164,14 +164,14 @@ function scatterResourcesAcrossWorld(options = {}) {
             if (!isRectOnLand(x, y, width, height)) continue;
             // Reject spots no worker can walk to, and the middle of a road
             if (!isOpenGround(x + width / 2, y + height / 2)) continue;
-            // Reject if overlapping buildings
+            // Reject if it would stand in a building or block the way round it
             const overlapsBuilding = [...gameState.buildings, ...gameState.enemyBuildings].some(b => (
-                x + width > b.x && x < b.x + b.width && y + height > b.y && y < b.y + b.height
+                x + width > b.x - 48 && x < b.x + b.width + 48 && y + height > b.y - 48 && y < b.y + b.height + 48
             ));
             if (overlapsBuilding) continue;
             // Reject if overlapping units (with a buffer)
             const overlapsUnit = [...gameState.units, ...gameState.enemyUnits].some(u => (
-                Math.hypot((x + width/2) - u.x, (y + height/2) - u.y) < minSpacing
+                Math.hypot((x + width/2) - u.x, (y + height/2) - u.y) < minSpacing + width * 0.6
             ));
             if (overlapsUnit) continue;
             // Reject if too close to another resource
@@ -247,12 +247,12 @@ function scatterDecorationsAcrossWorld(options = {}) {
         if (!isRectOnLand(x, y, w, h) || !isOpenGround(x + w / 2, y + h / 2)) continue;
         // Avoid buildings
         const overlapsBuilding = [...gameState.buildings, ...gameState.enemyBuildings].some(b => (
-            x + w > b.x && x < b.x + b.width && y + h > b.y && y < b.y + b.height
+            x + w > b.x - 32 && x < b.x + b.width + 32 && y + h > b.y - 32 && y < b.y + b.height + 32
         ));
         if (overlapsBuilding) continue;
         // Avoid units (with a small buffer)
         const overlapsUnit = [...gameState.units, ...gameState.enemyUnits].some(u => (
-            Math.hypot((x + w/2) - u.x, (y + h/2) - u.y) < minSpacing
+            Math.hypot((x + w/2) - u.x, (y + h/2) - u.y) < minSpacing + w * 0.3
         ));
         if (overlapsUnit) continue;
         // Avoid tight overlap with other decorations/resources
@@ -288,6 +288,14 @@ function scatterDecorationsAcrossWorld(options = {}) {
     const treeCount = Math.round(count * 0.4);
     placeDecorations(treeSprites, treeCount);
     placeDecorations(bushSprites, count - treeCount);
+}
+
+// Builders clear the shrubs and trees that nobody harvests before they lay a foundation.
+function clearDecorations(building, margin = 24) {
+    const kept = gameState.worldObjects.filter(object => object.type !== 'decoration' ||
+        object.x + object.width / 2 < building.x - margin || object.x + object.width / 2 > building.x + building.width + margin ||
+        object.y + object.height / 2 < building.y - margin || object.y + object.height / 2 > building.y + building.height + margin);
+    if (kept.length !== gameState.worldObjects.length) gameState.worldObjects = kept;
 }
 
 // Ensure resources and decorations never end up in water; relocate if possible, remove otherwise

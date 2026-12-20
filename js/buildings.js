@@ -389,10 +389,37 @@ function updateConstructionSites(deltaTime) {
     }
 }
 
+// Light the build button of the building being placed, so that it reads as the current order.
+function syncPlacingTiles() {
+    document.querySelectorAll('.command-tile[data-type]').forEach(tile => {
+        const on = tile.dataset.type === gameState.placingBuilding;
+        tile.classList.toggle('placing', on);
+        if (tile.classList.contains('building')) tile.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+}
+
+// Leave placement without building anything. Returns whether something was being placed.
+function cancelBuildingPlacement(message = 'Building placement cancelled.') {
+    if (!gameState.placingBuilding) return false;
+    const canvas = document.getElementById('gameCanvas');
+    gameState.wallStart = null;
+    gameState.wallPreview = null;
+    gameState.placingBuilding = null;
+    gameState.placingWorkerIds = [];
+    if (canvas) canvas.classList.remove('placing-building', 'invalid-placement');
+    updateWallPreviewHint('');
+    syncPlacingTiles();
+    if (message) showNotification(message);
+    return true;
+}
+
 function startPlacingBuilding(type) {
-     if (gameState.placingBuilding) {
-        showNotification("Finish placing the current building first!");
-        return;
+    // The last building picked is the one ordered: picking another switches to it,
+    // picking the same one again cancels.
+    if (gameState.placingBuilding) {
+        const same = gameState.placingBuilding === type;
+        cancelBuildingPlacement(same ? 'Building placement cancelled.' : '');
+        if (same) return;
     }
     const buildingConfig = getBuildingConfig(type);
     const owner = getLocalPlayerId();
@@ -422,18 +449,19 @@ function startPlacingBuilding(type) {
     gameState.placingBuilding = type;
     const canvas = document.getElementById('gameCanvas');
     canvas.classList.add('placing-building');
+    syncPlacingTiles();
     const workerCount = (gameState.placingWorkerIds || []).length;
     if (type === 'cityWall') {
-        updateWallPreviewHint('Click the start of the wall. Esc cancels.');
+        updateWallPreviewHint('Click the start of the wall. Right-click or Esc cancels.');
         return;
     }
     if (type === 'lift') {
         showNotification(`Point at a cliff to place the ${buildingName(type, owner)}. Both stations are shown. Press ESC to cancel.`);
         return;
     }
-    showNotification(type === 'bridge'
-        ? `Placing ${displayName(type)}. Click to place. Press ESC to cancel.`
-        : `Placing ${displayName(type)} with ${workerCount} villager(s). Click to place. Press ESC to cancel.`
+    updateWallPreviewHint(type === 'bridge'
+        ? `Placing a ${displayName(type)}. Click a river crossing. Right-click, Esc or the button again cancels.`
+        : `Placing ${displayName(type)} with ${workerCount} villager(s). Click to place it. Right-click, Esc or the button again cancels; another building switches to it.`
     );
 }
 

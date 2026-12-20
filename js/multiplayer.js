@@ -27,7 +27,12 @@ const Multiplayer = (() => {
     let connectTimer = null;
     let gameStartInProgress = false;
     let clientGameReady = false;
-    let pendingClientSnapshot = null;
+    // Guest: updates waiting for the next frame, in order, and the last one the chain reached.
+    let pendingStates = [];
+    let chainSequence = null;
+    let lastAppliedSnapshot = -1;
+    let keyframeAskedAt = -Infinity;
+    const knownRows = new Map();
     let gameStartRetryInterval = null;
     let gameStartRetryCount = 0;
     let snapshotSequence = 0;
@@ -36,8 +41,11 @@ const Multiplayer = (() => {
     let lastSnapshotSent = 0;
     let lastSnapshotWasFinal = false;
     let lastSnapshotSentAt = 0;
-    let lastWorldSentAt = -Infinity;
-    let lastWorldObjectCount = -1;
+    // Host: what the guest was last sent, so that only changes need to travel.
+    let sentState = null;
+    let keyframeWanted = true;
+    let lastKeyframeAt = -Infinity;
+    let lastRefreshAt = -Infinity;
 
     const peers = new Map();
     const dataChannels = new Map();
@@ -54,6 +62,15 @@ const Multiplayer = (() => {
     const START_RETRY_LIMIT = 10;
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
     const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
+    // Copies now and then, in case a change ever went astray unnoticed: troops, buildings
+    // and animals whole every ten seconds, the long list of trees and resources every minute.
+    const REFRESH_MS = 10000;
+    const KEYFRAME_MS = 60000;
+    const REFRESHED_LISTS = new Set(['units', 'enemyUnits', 'buildings', 'enemyBuildings', 'wildlife']);
+    // Beyond this many unapplied updates a stalled guest starts again from a full copy.
+    const MAX_PENDING_STATES = 45;
+    // Lists in a snapshot. Rows are arrays (first item the id) or objects with an id.
+    const SNAPSHOT_LISTS = ['units', 'enemyUnits', 'buildings', 'enemyBuildings', 'wildlife', 'worldObjects', 'resourceAmounts'];
     const CLIENT_PLAYER_SLOTS = ['player2'];
     const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower', 'lift']);
     // Compact snapshots share this field order instead of repeating keys per unit.
@@ -254,8 +271,10 @@ const Multiplayer = (() => {
         lastReceivedSnapshot = -1;
         lastSnapshotAck = lastSnapshotSent = snapshotSequence = 0;
         lastSnapshotWasFinal = false;
-        lastWorldSentAt = -Infinity;
-        lastWorldObjectCount = -1;
+        sentState = null;
+        keyframeWanted = true;
+        lastKeyframeAt = lastRefreshAt = -Infinity;
+        forgetReceivedRows();
         if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.resetRemoteShots();
         for (const remoteId of [...peers.keys()]) closePeer(remoteId);
         for (const remoteId of [...dataChannels.keys()]) closePeer(remoteId);
@@ -347,7 +366,7 @@ const Multiplayer = (() => {
                 _serverRelaySupported = false;
                 gameStartInProgress = false;
                 clientGameReady = false;
-                pendingClientSnapshot = null;
+                forgetReceivedRows();
                 if (!wasManual) {
                     rejectConnection(new Error('Multiplayer server disconnected.'));
                     showMultiplayerNotice('Multiplayer server disconnected.');
@@ -386,7 +405,7 @@ const Multiplayer = (() => {
         _serverRelaySupported = false;
         gameStartInProgress = false;
         clientGameReady = false;
-        pendingClientSnapshot = null;
+        forgetReceivedRows();
         startAcks.clear();
         connectResolve = null;
         connectReject = null;
@@ -731,6 +750,8 @@ const Multiplayer = (() => {
                 if (_role === 'client') receiveSnapshot(message.state);
                 break;
             case 'snapshot-ack':
+                // A guest that missed a change asks for everything again.
+                if (_role === 'host' && message.resync) keyframeWanted = true;
                 if (_role === 'host' && Number.isSafeInteger(message.sequence) &&
                     message.sequence > lastSnapshotAck && message.sequence <= lastSnapshotSent) {
                     lastSnapshotAck = message.sequence;
@@ -767,28 +788,55 @@ const Multiplayer = (() => {
         }
     }
 
+    function forgetReceivedRows() {
+        pendingStates = [];
+        chainSequence = null;
+        lastAppliedSnapshot = -1;
+        knownRows.clear();
+    }
+
+    // Each update names the one it builds on. When that is not the last one received,
+    // something went missing on the way: ask for a full copy and wait for it.
+    function askForKeyframe() {
+        const now = performance.now();
+        if (now - keyframeAskedAt < 700) return;
+        keyframeAskedAt = now;
+        sendGameplayMessage({ type: 'snapshot-ack', sequence: lastAppliedSnapshot, resync: true });
+    }
+
     function receiveSnapshot(state) {
         if (!state) return;
         if (Number.isSafeInteger(state.sequence)) {
             if (state.sequence <= lastReceivedSnapshot) return;
             lastReceivedSnapshot = state.sequence;
         }
-        // Keep one pending state, retaining a full world update until it is applied.
-        if (!state.worldObjects && pendingClientSnapshot?.worldObjects) {
-            state.worldObjects = pendingClientSnapshot.worldObjects;
+        if (state.key) pendingStates = [state];
+        else if (chainSequence !== null && state.base === chainSequence) pendingStates.push(state);
+        else return askForKeyframe();
+        chainSequence = state.sequence;
+        if (pendingStates.length > MAX_PENDING_STATES) {
+            pendingStates = [];
+            chainSequence = null;
+            return askForKeyframe();
         }
-        pendingClientSnapshot = state;
         if (clientGameReady && gameState.gameOver && !gameStartInProgress) updateClient();
+    }
+
+    function applyPendingStates() {
+        if (!pendingStates.length) return;
+        const states = pendingStates;
+        pendingStates = [];
+        for (const state of states) deserializeState(state);
+        const last = states.at(-1);
+        if (Number.isSafeInteger(last.sequence)) {
+            lastAppliedSnapshot = last.sequence;
+            sendGameplayMessage({ type: 'snapshot-ack', sequence: last.sequence });
+        }
     }
 
     function updateClient(now = performance.now()) {
         if (_role !== 'client' || !clientGameReady || gameStartInProgress) return;
-        if (pendingClientSnapshot) {
-            const state = pendingClientSnapshot;
-            pendingClientSnapshot = null;
-            deserializeState(state);
-            if (Number.isSafeInteger(state.sequence)) sendGameplayMessage({ type: 'snapshot-ack', sequence: state.sequence });
-        }
+        applyPendingStates();
         for (const units of [gameState.units, gameState.enemyUnits, gameState.wildlife]) {
             for (const unit of units) {
                 if (unit.__snapshotAt == null) continue;
@@ -813,10 +861,7 @@ const Multiplayer = (() => {
         try {
             await applyGameStart(message);
             clientGameReady = true;
-            if (pendingClientSnapshot) {
-                deserializeState(pendingClientSnapshot);
-                pendingClientSnapshot = null;
-            }
+            applyPendingStates();
             sendStartAck();
             emitStatus('Joined match as Player 2.', 'success');
         } catch (err) {
@@ -907,53 +952,114 @@ const Multiplayer = (() => {
         });
     }
 
-    function serializeState(includeWorld = true) {
+    // Everything the guest is allowed to know, as rows and settings.
+    function captureState() {
         ensureWorldObjectIds();
         const visible = entity => !lan || canFactionSeeEntity('player2', entity);
         const unitVisible = unit => !lan || unit.player === 'player2' || (isUnitOnBattlefield(unit) && visible(unit));
         const encodeUnit = unit => {
             const ownUnit = !lan || unit.player === 'player2';
             const state = serializeUnit(unit, ownUnit, !unit.target || visible(unit.target));
-            return includeWorld ? state : UNIT_SNAPSHOT_FIELDS.map(field => state[field] ?? null);
+            return UNIT_SNAPSHOT_FIELDS.map(field => state[field] ?? null);
         };
         const encodeBuilding = building => serializeBuilding(building, !lan || building.player === 'player2');
         const resourceVisible = object => !lan || visible(object);
+        const world = gameState.worldObjects.filter(object => {
+            if (!lan || object.type !== 'bridge') return true;
+            if (visible(object)) guestKnownBridges.add(object.id);
+            return guestKnownBridges.has(object.id);
+        });
         return {
-            sequence: ++snapshotSequence,
-            resources: lan ? undefined : gameState.resources,
-            resourceRates: lan ? undefined : gameState.resourceRates,
-            population: lan ? undefined : gameState.population,
-            upgrades: lan ? undefined : gameState.upgrades,
-            modifiers: lan ? undefined : gameState.modifiers,
-            units: gameState.units.filter(unitVisible).map(encodeUnit),
-            buildings: gameState.buildings.filter(visible).map(encodeBuilding),
-            enemyUnits: gameState.enemyUnits.filter(unitVisible).map(encodeUnit),
-            enemyBuildings: gameState.enemyBuildings.filter(visible).map(encodeBuilding),
-            worldObjects: includeWorld ? gameState.worldObjects.filter(object => {
-                if (!lan || object.type !== 'bridge') return true;
-                if (visible(object)) guestKnownBridges.add(object.id);
-                return guestKnownBridges.has(object.id);
-            }).map(object =>
-                object.type === 'resource' && !resourceVisible(object) ? { ...object, amount: undefined } : object) : undefined,
-            wildlife: Wildlife.snapshot(visible),
-            resourceAmounts: (gameState.worldObjects || [])
-                .filter(obj => obj.type === 'resource' && resourceVisible(obj)).map(obj => [obj.id, obj.amount]),
+            lists: {
+                units: gameState.units.filter(unitVisible).map(encodeUnit),
+                buildings: gameState.buildings.filter(visible).map(encodeBuilding),
+                enemyUnits: gameState.enemyUnits.filter(unitVisible).map(encodeUnit),
+                enemyBuildings: gameState.enemyBuildings.filter(visible).map(encodeBuilding),
+                wildlife: Wildlife.snapshot(visible),
+                // What is left in a resource travels in resourceAmounts, and only while it is in sight.
+                worldObjects: world.map(object => {
+                    if (object.type !== 'resource') return object;
+                    const { amount, ...rest } = object;
+                    return rest;
+                }),
+                resourceAmounts: (gameState.worldObjects || [])
+                    .filter(obj => obj.type === 'resource' && resourceVisible(obj)).map(obj => [obj.id, obj.amount])
+            },
+            settings: {
+                resources: lan ? undefined : gameState.resources,
+                resourceRates: lan ? undefined : gameState.resourceRates,
+                population: lan ? undefined : gameState.population,
+                upgrades: lan ? undefined : gameState.upgrades,
+                modifiers: lan ? undefined : gameState.modifiers,
+                currentAge: lan ? undefined : gameState.currentAge,
+                waterLayout: gameState.waterLayout,
+                waterSeed: gameState.waterSeed,
+                mapTowns: gameState.mapTowns,
+                p2Resources: gameState.p2Resources || null,
+                p2ResourceRates: gameState.p2ResourceRates || null,
+                p2Population: gameState.p2Population || null,
+                p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
+                p2Upgrades: gameState.p2Upgrades || null,
+                p2Modifiers: gameState.p2Modifiers || null
+            },
             gameTime: gameState.gameTime,
-            currentAge: lan ? undefined : gameState.currentAge,
             gameOver: gameState.gameOver,
-            waterLayout: gameState.waterLayout,
-            waterSeed: gameState.waterSeed,
-            mapTowns: gameState.mapTowns,
-            p2Resources: gameState.p2Resources || null,
-            p2ResourceRates: gameState.p2ResourceRates || null,
-            p2Population: gameState.p2Population || null,
-            p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
-            p2Upgrades: gameState.p2Upgrades || null,
-            p2Modifiers: gameState.p2Modifiers || null,
             soundEvents: typeof SFX !== 'undefined' ? SFX.guestSounds() : undefined,
             projectileShots: ProjectileSystem.serializeShots(visible, lan),
             navalImpacts: ProjectileSystem.serializeNavalImpacts(visible)
         };
+    }
+
+    const rowId = row => Array.isArray(row) ? row[0] : row.id;
+    // Objects inside a row are compared by their text: the live object may change in place.
+    const frozen = value => value !== null && typeof value === 'object' ? JSON.stringify(value) : value;
+    function freezeRow(row) {
+        if (Array.isArray(row)) return row.map(frozen);
+        const out = {};
+        for (const key in row) if (row[key] !== undefined) out[key] = frozen(row[key]);
+        return out;
+    }
+    // The fields of a row that differ from what was sent: [id, index, value, ...] or { id, field: value }.
+    function rowPatch(sent, row, now) {
+        if (Array.isArray(row)) {
+            const patch = [row[0]];
+            for (let i = 1; i < row.length; i++) if (now[i] !== sent[i]) patch.push(i, row[i]);
+            return patch.length > 1 ? patch : null;
+        }
+        let patch = null;
+        for (const key in now) if (now[key] !== sent[key]) (patch ||= { id: row.id })[key] = row[key];
+        return patch;
+    }
+
+    // 'full' holds everything and stands alone; 'refresh' sends the REFRESHED_LISTS whole;
+    // 'delta' only what changed since `sentState`. A whole list carries `whole: true`.
+    function encodeState(current, mode) {
+        const base = mode === 'full' || !sentState ? null : sentState;
+        const state = { sequence: ++snapshotSequence, base: base ? base.sequence : null, key: !base, lists: {},
+            gameTime: current.gameTime, gameOver: current.gameOver, soundEvents: current.soundEvents,
+            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts };
+        const next = { sequence: state.sequence, lists: {}, settings: {} };
+        for (const name of SNAPSHOT_LISTS) {
+            const whole = !base || (mode === 'refresh' && REFRESHED_LISTS.has(name));
+            const before = whole ? null : base.lists[name], after = new Map(), change = whole ? { whole: true, set: [] } : {};
+            const add = (part, value) => (change[part] ||= []).push(value);
+            for (const row of current.lists[name]) {
+                const id = rowId(row), now = freezeRow(row), sent = before?.get(id);
+                after.set(id, now);
+                if (!sent) { add('set', row); continue; }
+                const patch = rowPatch(sent, row, now);
+                if (patch) name === 'resourceAmounts' ? add('set', row) : add('patch', patch);
+            }
+            if (before) for (const id of before.keys()) if (!after.has(id)) add('gone', id);
+            next.lists[name] = after;
+            if (whole || Object.keys(change).length) state.lists[name] = change;
+        }
+        for (const [key, value] of Object.entries(current.settings)) {
+            const text = JSON.stringify(value ?? null);
+            next.settings[key] = text;
+            if (!base || base.settings[key] !== text) state[key] = value;
+        }
+        return { state, next };
     }
 
     function ensureWorldObjectIds() {
@@ -970,8 +1076,8 @@ const Multiplayer = (() => {
             type: unit.type,
             player: unit.player,
             faction: unit.faction,
-            x: Math.round(unit.x * 10) / 10,
-            y: Math.round(unit.y * 10) / 10,
+            x: Math.round(unit.x),
+            y: Math.round(unit.y),
             health: Math.round(unit.health),
             maxHealth: getEffectiveUnitConfig(unit).maxHealth,
             state: unit.state,
@@ -1054,19 +1160,28 @@ const Multiplayer = (() => {
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
         if (typeof SFX !== 'undefined') SFX.receive(state.soundEvents);
         ProjectileSystem.showRemoteShots(state.projectileShots || [], state.navalImpacts || []);
-        if (state.worldObjects) mergeWorldObjects(state.worldObjects);
-        if (state.resourceAmounts) {
-            const amounts = new Map(state.resourceAmounts);
-            for (const obj of gameState.worldObjects) {
-                if (amounts.has(obj.id)) obj.amount = amounts.get(obj.id);
+        const lists = state.lists || {}, key = !!state.key;
+        applyWorldObjects(lists.worldObjects, key);
+        if (lists.resourceAmounts?.set) {
+            const byId = new Map(gameState.worldObjects.map(obj => [obj.id, obj]));
+            for (const [id, amount] of lists.resourceAmounts.set) {
+                const obj = byId.get(id);
+                if (obj) obj.amount = amount;
             }
         }
-
-        mergeEntityArray(gameState.units, state.units);
-        mergeEntityArray(gameState.buildings, state.buildings);
-        mergeEntityArray(gameState.enemyUnits, state.enemyUnits);
-        mergeEntityArray(gameState.enemyBuildings, state.enemyBuildings);
-        mergeEntityArray(gameState.wildlife, state.wildlife && Wildlife.receive(state.wildlife));
+        const unitFields = patch => {
+            const fields = {};
+            for (let i = 1; i < patch.length; i += 2) fields[UNIT_SNAPSHOT_FIELDS[patch[i]]] = patch[i + 1];
+            return fields;
+        };
+        const unitFromRow = row => Object.fromEntries(UNIT_SNAPSHOT_FIELDS.map((field, i) => [field, row[i]]));
+        const copy = row => ({ ...row });
+        const animal = row => Wildlife.receive([row])[0];
+        applyEntities('units', gameState.units, lists.units, key, unitFromRow, unitFields, true);
+        applyEntities('buildings', gameState.buildings, lists.buildings, key, copy, null, false);
+        applyEntities('enemyUnits', gameState.enemyUnits, lists.enemyUnits, key, unitFromRow, unitFields, true);
+        applyEntities('enemyBuildings', gameState.enemyBuildings, lists.enemyBuildings, key, copy, null, false);
+        applyEntities('wildlife', gameState.wildlife, lists.wildlife, key, animal, null, true);
         const selectedIds = new Set(gameState.selectedUnits.map(unit => unit.id));
         gameState.selectedUnits = getAllUnits().filter(unit => selectedIds.has(unit.id));
         for (const unit of gameState.selectedUnits) unit.isSelected = true;
@@ -1098,58 +1213,84 @@ const Multiplayer = (() => {
         }
     }
 
-    function mergeEntityArray(localArr, remoteArr) {
-        if (!remoteArr) return;
-
-        const remoteMap = new Map();
-        for (const row of remoteArr) {
-            const entity = Array.isArray(row)
-                ? Object.fromEntries(UNIT_SNAPSHOT_FIELDS.map((field, i) => [field, row[i]]))
-                : row;
-            remoteMap.set(entity.id, entity);
-        }
-
-        for (let i = localArr.length - 1; i >= 0; i--) {
-            const local = localArr[i];
-            const remote = remoteMap.get(local.id);
-            if (remote) {
-                if (clientGameReady && Number.isFinite(local.x) && remote.width == null) {
-                    const dx = remote.x - local.x;
-                    const dy = remote.y - local.y;
-                    const teleport = dx * dx + dy * dy > 256 * 256;
-                    local.__snapshotX = teleport ? remote.x : (local.__renderX ?? local.x);
-                    local.__snapshotY = teleport ? remote.y : (local.__renderY ?? local.y);
-                    local.__snapshotAt = performance.now();
-                }
-                Object.assign(local, remote);
-                remoteMap.delete(local.id);
-            } else {
-                if (local._domGif) local._domGif.remove();
-                local._domGif = null;
-                local.target = local.targetResource = null;
-                localArr.splice(i, 1);
-            }
-        }
-
-        for (const entity of remoteMap.values()) localArr.push(entity);
+    // The rows a guest holds, per list, so that a change can name only the fields that moved.
+    function receivedRows(name, key) {
+        let rows = knownRows.get(name);
+        if (!rows || key) knownRows.set(name, rows = new Map());
+        return rows;
     }
 
-    function mergeWorldObjects(remoteObjects) {
-        if (!Array.isArray(remoteObjects)) return;
-        const localById = new Map((gameState.worldObjects || [])
-            .filter(obj => obj.id != null)
-            .map(obj => [obj.id, obj]));
-        const next = [];
-        remoteObjects.forEach(remote => {
-            const local = localById.get(remote.id);
-            if (local) {
-                Object.assign(local, remote);
-                next.push(local);
+    // Apply one list's change: `set` brings whole rows, `patch` changed fields, `gone` ids.
+    // `decode` turns a row into an entity, `fieldsOf` a patch into fields (else the row is decoded again).
+    function applyEntities(name, local, change, keyframe, decode, fieldsOf, moving) {
+        const key = keyframe || !!change?.whole, rows = receivedRows(name, key);
+        if (!change && !key) return;
+        const fresh = new Map();
+        for (const row of change?.set || []) {
+            rows.set(rowId(row), row);
+            fresh.set(rowId(row), decode(row));
+        }
+        for (const patch of change?.patch || []) {
+            const id = rowId(patch), row = rows.get(id);
+            if (!row) { askForKeyframe(); continue; }
+            if (Array.isArray(row)) {
+                for (let i = 1; i < patch.length; i += 2) row[patch[i]] = patch[i + 1];
+                fresh.set(id, fieldsOf ? fieldsOf(patch) : decode(row));
             } else {
-                next.push(remote);
+                Object.assign(row, patch);
+                fresh.set(id, patch);
             }
-        });
-        gameState.worldObjects = next;
+        }
+        for (const id of change?.gone || []) {
+            rows.delete(id);
+            fresh.set(id, null);
+        }
+        const now = performance.now();
+        for (let i = local.length - 1; i >= 0; i--) {
+            const entity = local[i], fields = fresh.get(entity.id);
+            if (fields === null || (key && !rows.has(entity.id))) {
+                if (entity._domGif) entity._domGif.remove();
+                entity._domGif = null;
+                entity.target = entity.targetResource = null;
+                local.splice(i, 1);
+                continue;
+            }
+            if (!fields) continue;
+            if (moving && clientGameReady && Number.isFinite(entity.x) && (fields.x !== undefined || fields.y !== undefined)) {
+                const x = fields.x ?? entity.x, y = fields.y ?? entity.y;
+                const teleport = (x - entity.x) ** 2 + (y - entity.y) ** 2 > 256 * 256;
+                entity.__snapshotX = teleport ? x : (entity.__renderX ?? entity.x);
+                entity.__snapshotY = teleport ? y : (entity.__renderY ?? entity.y);
+                entity.__snapshotAt = now;
+            }
+            Object.assign(entity, fields);
+            fresh.delete(entity.id);
+        }
+        for (const [id, fields] of fresh) if (fields && rows.has(id)) local.push(decode(rows.get(id)));
+    }
+
+    // Trees, resources, bridges. A new list is made whenever one comes or goes, since
+    // caches elsewhere notice a change of list rather than of its contents.
+    function applyWorldObjects(change, keyframe) {
+        const key = keyframe || !!change?.whole, rows = receivedRows('worldObjects', key);
+        if (!change && !key) return;
+        const byId = new Map((gameState.worldObjects || []).filter(obj => obj.id != null).map(obj => [obj.id, obj]));
+        const added = [], gone = new Set(change?.gone || []);
+        const take = (id, fields) => {
+            const obj = byId.get(id);
+            if (obj) Object.assign(obj, fields);
+            else if (rows.has(id)) { const fresh = { ...rows.get(id) }; byId.set(id, fresh); added.push(fresh); }
+        };
+        for (const row of change?.set || []) { rows.set(row.id, row); take(row.id, row); }
+        for (const patch of change?.patch || []) {
+            const row = rows.get(patch.id);
+            if (!row) { askForKeyframe(); continue; }
+            Object.assign(row, patch);
+            take(patch.id, patch);
+        }
+        for (const id of gone) rows.delete(id);
+        if (key) gameState.worldObjects = [...rows.keys()].map(id => byId.get(id));
+        else if (added.length || gone.size) gameState.worldObjects = [...gameState.worldObjects.filter(obj => !gone.has(obj.id)), ...added];
     }
 
     function relinkSnapshotReferences() {
@@ -1443,21 +1584,23 @@ const Multiplayer = (() => {
                     channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES)) return;
             } else if (ws?.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) return;
             try {
-                const includeWorld = now - lastWorldSentAt >= 5000 ||
-                    lastWorldObjectCount !== gameState.worldObjects.length;
-                const state = serializeState(includeWorld);
+                const mode = keyframeWanted || !sentState || now - lastKeyframeAt >= KEYFRAME_MS ? 'full'
+                    : now - lastRefreshAt >= REFRESH_MS ? 'refresh' : 'delta';
+                const { state, next } = encodeState(captureState(), mode);
                 const sent = sendGameplayMessage({
                     type: 'state-snapshot',
                     state
                 });
                 if (sent) {
+                    sentState = next;
+                    if (state.key) {
+                        keyframeWanted = false;
+                        lastKeyframeAt = now;
+                    }
+                    if (mode !== 'delta') lastRefreshAt = now;
                     lastSnapshotSent = state.sequence;
                     lastSnapshotWasFinal = state.gameOver;
                     lastSnapshotSentAt = now;
-                    if (includeWorld) {
-                        lastWorldSentAt = now;
-                        lastWorldObjectCount = gameState.worldObjects.length;
-                    }
                 }
             } catch (err) {
                 console.error('[MP] Failed to send snapshot:', err);
@@ -1475,7 +1618,7 @@ const Multiplayer = (() => {
     function createGameStartPayload() {
         return {
             type: 'game-start',
-            state: serializeState()
+            state: encodeState(captureState(), 'full').state
         };
     }
 
@@ -1508,6 +1651,7 @@ const Multiplayer = (() => {
     function sendGameStartToPeerIfRunning(remoteId) {
         if (_role !== 'host' || !remoteId || !gameState.ui?.hasStarted) return;
         startAcks.delete(remoteId);
+        keyframeWanted = true;
         sendGameStartPayload(remoteId);
         startGameStartRetries(remoteId);
         startBroadcasting();
@@ -1517,6 +1661,7 @@ const Multiplayer = (() => {
         updateConnectedFlag();
         if (_role !== 'host' || !_connected) return;
         startAcks.clear();
+        keyframeWanted = true;
         sendGameStartPayload();
         startGameStartRetries();
         startBroadcasting();

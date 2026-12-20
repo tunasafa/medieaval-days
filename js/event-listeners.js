@@ -71,19 +71,16 @@ function setupEventListeners() {
                     if (gameState.placingWorkerIds?.length && typeof SFX !== 'undefined') {
                         SFX.speak('build',getBuilderUnitsFromIds(gameState.placingWorkerIds,getLocalPlayerId()));
                     }
-                    gameState.placingBuilding = null;
-                    gameState.placingWorkerIds = [];
-                    canvas.classList.remove('placing-building', 'invalid-placement');
+                    cancelBuildingPlacement('');
                     return;
                 }
-                if (canPlaceBuilding(gameState.placingBuilding, worldX, worldY)) {
-                    placeBuilding(gameState.placingBuilding, worldX, worldY);
-                } else {
-                    showNotification("Cannot place building here!");
+                // A bad spot keeps the order, so that the next click can try elsewhere.
+                if (!canPlaceBuilding(gameState.placingBuilding, worldX, worldY)) {
+                    showNotification('Cannot place building here. Try another spot, or right-click to cancel.');
+                    return;
                 }
-                gameState.placingBuilding = null;
-                gameState.placingWorkerIds = [];
-                canvas.classList.remove('placing-building', 'invalid-placement');
+                placeBuilding(gameState.placingBuilding, worldX, worldY);
+                cancelBuildingPlacement('');
                 return;
             }
 
@@ -241,7 +238,7 @@ function setupEventListeners() {
     canvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         if (gameState.placingBuilding) {
-            if (gameState.placingBuilding === 'cityWall') clearWallPlacement(canvas);
+            cancelBuildingPlacement();
             return;
         }
         const { worldX: x, worldY: y, screenX, screenY } = getCanvasPoint(e);
@@ -303,14 +300,8 @@ function setupEventListeners() {
             return;
         }
         if (gameState.placingBuilding && e.key === 'Escape') {
-            if (gameState.placingBuilding === 'cityWall') {
-                clearWallPlacement(canvas);
-                return;
-            }
-            gameState.placingBuilding = null;
-            gameState.placingWorkerIds = [];
-            canvas.classList.remove('placing-building', 'invalid-placement');
-            showNotification("Building placement cancelled.");
+            e.preventDefault();
+            cancelBuildingPlacement();
             return;
         }
         if (typeof Hotkeys !== 'undefined' && Hotkeys.handleKeyDown(e)) {
@@ -430,7 +421,9 @@ function resizeCanvas() {
 function toggleFullscreen() {
     const elem = document.documentElement;
     if (!document.fullscreenElement) {
-        if (elem.requestFullscreen) elem.requestFullscreen();
+        // Keep Esc for the game while in full screen (holding Esc still leaves it), where the browser allows it.
+        const keepEscape = () => navigator.keyboard?.lock?.(['Escape']).catch(() => {});
+        if (elem.requestFullscreen) elem.requestFullscreen().then(keepEscape, () => {});
         else if (elem.webkitRequestFullscreen) elem.webkitRequestFullscreen();
         else if (elem.mozRequestFullScreen) elem.mozRequestFullScreen();
         else if (elem.msRequestFullscreen) elem.msRequestFullscreen();

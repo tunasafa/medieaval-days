@@ -17,6 +17,39 @@ const lanPreset = process.env.SOAK_LAN_SANDBOX === '1' ? 'sandbox' : 'standard';
 const relayOnly = lan || process.env.SOAK_DIRECT !== '1';
 const url = lan ? `http://127.0.0.1:${signalPort}/` : process.env.PERF_URL || 'http://127.0.0.1:8000/';
 
+// Change a little of everything on the host just after a periodic refresh (so that no refresh
+// can paper over a lost change), pause it so the guest catches up, then compare both worlds.
+async function verifySameWorld(host, guest, when) {
+    const refreshes = await evaluate(host, 'window.networkStats.refreshes || 0');
+    for (let i = 0; i < 80 && await evaluate(host, 'window.networkStats.refreshes || 0') === refreshes; i++) await delay(150);
+    await evaluate(host, `(() => {
+        getAllUnits().forEach((unit, i) => {
+            if (i % 3 === 0) unit.health = Math.max(1, unit.health - 7);
+            if (i % 4 === 0) { unit.x += 40; unit.y -= 25; }
+        });
+        gameState.worldObjects.filter(o => o.type === 'resource').slice(0, 40).forEach(o => { o.amount = Math.max(1, o.amount - 13); });
+        gameState.worldObjects = gameState.worldObjects.filter((o, i) => o.type !== 'decoration' || i % 9);
+        getAllBuildings().forEach(b => { b.health = Math.max(1, b.health - 30); });
+        gameState.wildlife.forEach((animal, i) => { if (i % 2) animal.x += 30; });
+    })()`);
+    await delay(400);
+    await evaluate(host, 'cancelAnimationFrame(__gameFrameId); __gameFrameId = null');
+    await delay(1500);
+    const picture = `(() => {
+        const round = value => Math.round(value || 0);
+        const rows = list => list.map(e => [e.id, e.type, e.player, round(e.x), round(e.y), round(e.health), e.state || null, !!e.underConstruction].join()).sort();
+        return { units: rows(gameState.units), enemyUnits: rows(gameState.enemyUnits), buildings: rows(gameState.buildings),
+            enemyBuildings: rows(gameState.enemyBuildings), wildlife: rows(gameState.wildlife),
+            world: gameState.worldObjects.map(o => [o.id, o.type, round(o.x), round(o.y), o.type === 'resource' ? o.amount : ''].join()).sort() };
+    })()`;
+    const [want, got] = [await evaluate(host, picture), await evaluate(guest, picture)];
+    for (const list of Object.keys(want)) {
+        const missing = want[list].filter(row => !got[list].includes(row)), extra = got[list].filter(row => !want[list].includes(row));
+        assert(!missing.length && !extra.length, `${list} ${when}: host has ${missing.slice(0, 3)}; guest has ${extra.slice(0, 3)}`);
+    }
+    await evaluate(host, 'gameLoop()');
+}
+
 async function main() {
     const server = spawn(process.execPath, lan ? ['server.js', '--lan'] : ['server.js'], {
         cwd: path.join(__dirname, '..'),
@@ -68,7 +101,7 @@ async function main() {
                     return makeGain.call(this);
                 };
                 Math.random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
-                window.networkStats = { snapshots: 0, compact: 0, direct: 0, bytes: 0, largest: 0 };
+                window.networkStats = { snapshots: 0, compact: 0, direct: 0, bytes: 0, largest: 0, keyframes: 0, dropped: 0 };
                 if (window.RTCDataChannel) {
                     const directSend=RTCDataChannel.prototype.send;
                     RTCDataChannel.prototype.send=function(raw) {
@@ -81,8 +114,11 @@ async function main() {
                     const msg = JSON.parse(raw);
                     if (msg.data?.type === 'state-snapshot') {
                         const stats = window.networkStats;
+                        // Lose one update on the way, as a busy relay would.
+                        if (window.dropNextSnapshot && !msg.data.state.key) { window.dropNextSnapshot = false; stats.dropped++; return; }
                         stats.snapshots++; stats.bytes += raw.length; stats.largest = Math.max(stats.largest, raw.length);
-                        if (!msg.data.state.worldObjects) stats.compact++;
+                        if (!msg.data.state.key) stats.compact++; else stats.keyframes++;
+                        if (Object.values(msg.data.state.lists || {}).some(list => list.whole)) stats.refreshes = (stats.refreshes || 0) + 1;
                     }
                     return send.call(this, raw);
                 };
@@ -266,8 +302,22 @@ async function main() {
             assert(last.heap < first.heap + 12 * 1024 * 1024, 'retained heap stays bounded after warmup');
             assert(last.sprites <= last.units, 'at most one sprite per active unit');
         }
-        if (relayOnly) assert(samples.at(-1).pages[0].network.compact > 10, 'compact relay snapshots are flowing');
+        if (relayOnly) assert(samples.at(-1).pages[0].network.compact > 10, 'relay snapshots carry only changes');
         else assert(samples.at(-1).pages[0].network.direct > 10, 'direct WebRTC snapshots are flowing');
+
+        if (!lan && relayOnly) {
+            // Only changes travel: a big battle must fit an ordinary home connection.
+            const first = samples[0].pages[0].network, last = samples.at(-1).pages[0].network;
+            const perSecond = (last.bytes - first.bytes) / duration;
+            assert(perSecond < 120 * 1024, `the host sends ${Math.round(perSecond / 1024)} kB a second`);
+            await verifySameWorld(host, guest, 'during a battle');
+            const keyframes = await evaluate(host, 'window.networkStats.keyframes');
+            await evaluate(host, 'window.dropNextSnapshot = true');
+            await delay(3000);
+            assert.equal(await evaluate(host, 'window.networkStats.dropped'), 1);
+            assert(await evaluate(host, 'window.networkStats.keyframes') > keyframes, 'a guest that missed an update asks for a full copy');
+            await verifySameWorld(host, guest, 'after a lost update');
+        }
 
         // A guest that temporarily stops applying snapshots must not accumulate work.
         await evaluate(guest, 'cancelAnimationFrame(__gameFrameId); __gameFrameId=null');

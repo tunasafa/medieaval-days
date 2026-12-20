@@ -42,6 +42,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- online matches send about 95% less: only what changed since the last update, so a big battle no longer stutters on a home connection
+- picking another building in the build menu switches the order to it; the same button again, right-click or Esc cancels, and Esc no longer drops you out of full screen in Chrome, Edge and Brave
 - runs on weaker computers: graphics levels (Auto, High, Balanced, Low, Flat map) under Settings, the flat map when the browser draws without its graphics card, full game speed even at a low frame rate, no more freezes when a building goes up or comes down, and less than half the triangles per picture
 - lifelike portraits of the five leaders on the kingdom cards, and a minimap frame that always fits its map
 - rivers meander and braid, lakes have bays, arms and islets, and the isles have headlands, coves and reefs; no more round or oval water on any map
@@ -159,13 +161,19 @@ CHROME_BIN="/path/to/chrome" SOAK_DIRECT=1 npm run test:multiplayer
 The multiplayer soak starts its own local signaling server and two browser
 windows. It checks real host/guest startup, guest commands, visible armies,
 resource deliveries, retained JavaScript heap, sprite counts, and recovery after
-the guest stops applying snapshots. `PERF_UNIT_SCALE` and `PERF_FRAMES` increase
+the guest stops applying snapshots. Over the relay it also checks that the host
+sends under 120 kB a second, that both players see the same armies, buildings,
+animals and resources, and that a guest who missed an update asks for a full copy
+and gets back in step. `PERF_UNIT_SCALE` and `PERF_FRAMES` increase
 the standalone benchmark's workload. These local measurements do not guarantee
 a frame rate on every device or internet connection.
 
 Deploy both the browser files and `server.js`, and have both players reload
 before starting a new match. The server must include snapshot backpressure and
-heartbeat cleanup. Compact unit snapshots require the updated guest code.
+heartbeat cleanup. Both players need the same game version: the host sends only
+what changed since the last update. Each update names the one it follows. A guest
+who misses one asks for a full copy. Troops, buildings and animals are sent whole
+every ten seconds, and everything every minute.
 
 The host still owns the simulation. Hidden hosting tabs use a timer instead of
 animation frames, but browsers may throttle timers or suspend pages, and a

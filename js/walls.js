@@ -294,6 +294,7 @@ function clearWallPlacement(canvas) {
     gameState.placingWorkerIds = [];
     canvas.classList.remove('placing-building', 'invalid-placement');
     updateWallPreviewHint('');
+    if (typeof syncPlacingTiles === 'function') syncPlacingTiles();
 }
 
 function handleWallPlacementClick(x, y, canvas) {

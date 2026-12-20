@@ -61,6 +61,38 @@ const KINDS = {
     }
 };
 
+// A cousin of the same build, `k` times the size: every place and length scaled together.
+function cousin(kind, k, own) {
+    const s = KINDS[kind], at = list => list.map(v => v * k), points = ([line, radii]) => [line.map(at), at(radii)];
+    const made = { ...s, trunk: s.trunk.map(at), leg: s.leg.map(v => v * Math.sqrt(k)), hoof: s.hoof * k, neck: points(s.neck), head: at(s.head), tail: [...points(s.tail), s.tail[2]] };
+    if (s.mane) made.mane = s.mane.map(at);
+    if (s.nose) made.nose = at(s.nose);
+    if (s.paint) made.paint = (p, n, c) => s.paint(p.map(v => v / k), n, c);
+    return { ...made, ...own };
+}
+// Alpine ibex: grey-brown, a dark stripe down the front of the legs, great ridged horns.
+KINDS.ibex = { ...KINDS.bighorn, coat: 0x8a7a64, dark: 0x4e4436, belly: 0xcfc4ae, legs: 0x3e3428, hair: 0.5,
+    paint: (p, n, c) => { if (p[2] > 21 && p[1] < 32) toward(c, rgb(0xd8ccb6), soft(21, 23, p[2]) * 0.6); if (p[2] < -11.4) toward(c, rgb(0xe6dccb), soft(5.4, 4, hypot(p[0], p[1] - 22.6)) * 0.7); } };
+// Wild goat: smaller, shaggy and dark, with a beard and horns swept back.
+KINDS.goat = cousin('bighorn', 0.86, { coat: 0x6e5a48, dark: 0x3a2c22, belly: 0xa8967e, legs: 0x3a2e24, hair: 1.3, beard: true,
+    paint: (p, n, c) => { if (abs(p[0]) < 1.4 && n[1] > 0.5) toward(c, rgb(0x2a1e16), 0.7); } });
+// Water buffalo: slate grey, sparse coat, wide horns swept out and back.
+KINDS.buffalo = { ...KINDS.aurochs, coat: 0x4a4a48, dark: 0x2a2a2a, belly: 0x5c5a56, legs: 0x3a3836, hair: 0.2, dewlap: false,
+    paint: (p, n, c) => { if (p[1] < 12) toward(c, rgb(0x6a5e50), soft(12, 6, p[1]) * 0.6); }, tail: [[[0, 39.4, -20.4], [0, 34, -22.6], [0.4, 22, -22.8], [0.3, 14, -22]], [0.9, 0.7, 0.6, 1.2], 0x2a2a2a] };
+// Musk ox: a bison's build in a long dark skirt of hair that nearly sweeps the ground.
+KINDS.muskox = cousin('bison', 0.82, { coat: 0x3a2c22, dark: 0x1e1612, belly: 0x2e231b, legs: 0xb8aa94, hair: 1.4, maneColour: 0x2a1f18, maneHair: 2.8, beard: false,
+    paint: (p, n, c) => { if (p[1] > 30 && abs(p[0]) < 5 && p[2] > -6 && p[2] < 4) toward(c, rgb(0x8a7660), 0.55); } });
+// Chamois: a small goat-antelope, dark in coat with a pale face crossed by dark stripes.
+KINDS.chamois = cousin('bighorn', 0.8, { coat: 0x7a5a3e, dark: 0x2e2218, belly: 0x9a7a5a, legs: 0x2a2018, hair: 0.6,
+    paint: (p, n, c) => { if (p[2] > 13.4) { toward(c, rgb(0xe8dcc6), 0.8); if (abs(abs(p[0]) - 1.2) < 0.55) toward(c, rgb(0x1e1812), 0.85); } } });
+// Mouflon: the wild sheep of the islands, fox-red with a pale saddle and white socks.
+KINDS.mouflon = cousin('bighorn', 0.94, { coat: 0x8a4a2a, dark: 0x3a2418, belly: 0xe8dcc8, legs: 0xd8ccb8, hair: 0.4,
+    paint: (p, n, c) => { if (abs(p[0]) > 2.8 && p[2] > -3.4 && p[2] < 3.4 && p[1] > 18 && p[1] < 23) toward(c, rgb(0xe6dcc6), 0.65); if (p[2] < -10.6) toward(c, rgb(0xf0e8d8), 0.8); } });
+// Wapiti: a red deer half as large again, with a dark shaggy neck and a pale rump.
+KINDS.wapiti = cousin('deer', 1.22, { coat: 0xb08a5c, dark: 0x4a3020, belly: 0x6a4a30, legs: 0x4a3424, hair: 0.7, maneColour: 0x4a3020 });
+
+KINDS.muskox.mane = [...KINDS.muskox.mane, [5.2, 17, 0, 3.4, 9, 13], [-5.2, 17, 0, 3.4, 9, 13], [0, 14, 0, 4, 5, 12]];
+
 // ------------------------------------------------------------------ hoofed beasts
 
 function hoofed(f, b, kind) {
@@ -102,10 +134,11 @@ function head(f, b, kind, s, [, y, z], base, dark, shin) {
 }
 
 function horns(f, b, kind, r, y, z) {
-    const tine = (list, radii, seg = 7) => f.rod(list, radii, seg);
+    // A wapiti carries a red deer's antlers half as large again.
+    const q = kind === 'wapiti' ? 1.45 : 1, tine = (list, radii, seg = 7) => f.rod(list, radii.map(v => v * q), seg);
     f.bone(b.horns);
-    if (kind === 'deer') for (const m of [-1, 1]) {
-        const at = (x, up, fw) => [m * x, y + r + up, z + fw]; f.use(0x8d6f4e, 'bark', { jitter: 0.1 }); tine([at(1.1, 0, -0.4), at(3, 5, -2.6), at(6.2, 10.6, -3.6), at(8, 16, -1.4), at(7.4, 20, 1.2)], [0.95, 0.85, 0.75, 0.6, 0.4], 8); f.use(0xcdb48c, 'plain');
+    if (kind === 'deer' || kind === 'wapiti') for (const m of [-1, 1]) {
+        const at = (x, up, fw) => [m * x * q, y + r + up * q, z + fw * q]; f.use(0x8d6f4e, 'bark', { jitter: 0.1 }); tine([at(1.1, 0, -0.4), at(3, 5, -2.6), at(6.2, 10.6, -3.6), at(8, 16, -1.4), at(7.4, 20, 1.2)], [0.95, 0.85, 0.75, 0.6, 0.4], 8); f.use(0xcdb48c, 'plain');
         tine([at(1.7, 1.4, -0.8), at(2.6, 2.4, 3.2), at(2.8, 5.4, 5.6)], [0.6, 0.45, 0.08]); tine([at(3.6, 6, -2.8), at(5.4, 7.4, 1.4), at(5.6, 10, 3.4)], [0.55, 0.4, 0.07]); tine([at(6.6, 12, -3.5), at(9.8, 13.4, -1.4), at(11, 16.4, -0.4)], [0.5, 0.36, 0.07]); tine([at(8, 16, -1.4), at(9.6, 19, -2.6), at(9.6, 22, -3)], [0.5, 0.34, 0.06]); tine([at(7.6, 19, 0.6), at(6.2, 22, 2.6), at(5.2, 23.6, 4.2)], [0.4, 0.3, 0.06]);
     } else if (kind === 'reindeer') for (const m of [-1, 1]) {
         const at = (x, up, fw) => [m * x, y + r + up, z + fw]; f.use(0x9a8468, 'bark', { jitter: 0.1 }); tine([at(1, 0, -0.6), at(3.4, 3.6, -5), at(6.8, 9.4, -7.6), at(8.6, 16, -5.4), at(7.4, 21, -0.6)], [0.9, 0.8, 0.7, 0.62, 0.42], 8); f.use(0xd0bd9a, 'plain');
@@ -122,12 +155,27 @@ function horns(f, b, kind, r, y, z) {
         }
     } else if (kind === 'gazelle') for (const m of [-1, 1]) {
         const at = t => [m * (0.75 + sin(t * PI * 0.9) * 1.9 + t * 0.4), y + r * 0.8 + t * 12.6, z - 0.2 - sin(t * PI * 0.8) * 4.6 + t * t * 2.6], n = 12; f.use(0x2c2320, 'plain').rod(Array.from({ length: n + 1 }, (_, i) => at(i / n)), Array.from({ length: n + 1 }, (_, i) => 0.62 * (1 - i / n * 0.85) * (i % 2 || i > 9 ? 1 : 1.24)), 8);
-    } else if (kind === 'bighorn') for (const m of [-1, 1]) {
+    } else if (kind === 'chamois') for (const m of [-1, 1]) {
+        // Short black horns, straight up and hooked back at the tip
+        f.use(0x1c1814, 'plain').rod([[m * 0.9, y + r * 0.8, z + 0.4], [m * 1.2, y + r + 3.6, z + 0.2], [m * 1.3, y + r + 5.6, z - 0.8], [m * 1.2, y + r + 5.2, z - 2.4]], [0.55, 0.45, 0.3, 0.06], 7);
+    } else if (kind === 'bighorn' || kind === 'mouflon') for (const m of [-1, 1]) {
         // One full curl: back, down, and forward past the jaw
         const n = 22, at = t => { const a = t * 5.1 + 0.5, q = 5 - t * 1.7; return [m * (1.5 + t * 4.4 + sin(t * PI) * 1.4), y + r * 0.5 - 1.6 + sin(a) * q * 1.1 + 1, z - 2.4 + cos(a) * q * -0.98 + 2.6]; };
         f.use(0xb0936a, 'bark', { jitter: 0.08 }).rod(Array.from({ length: n + 1 }, (_, i) => at(i / n)), Array.from({ length: n + 1 }, (_, i) => 2 * (1 - (i / n) ** 1.4 * 0.86) * (i % 2 ? 1.05 : 0.95)), 9);
     } else if (kind === 'bison') for (const m of [-1, 1]) f.use(0x2a231f, 'plain').rod([[m * 3.9, y + 3, z + 1.6], [m * 7.4, y + 3.8, z + 1.8], [m * 8.8, y + 6.6, z + 1.6], [m * 8, y + 9.6, z + 1]], [1.45, 1.2, 0.85, 0.1], 9);
-    else if (kind === 'aurochs') for (const m of [-1, 1]) { const line = [[m * 2.8, y + 3.4, z + 1], [m * 8, y + 4.4, z + 1.2], [m * 12.6, y + 6.6, z + 4.6], [m * 12.4, y + 11, z + 9.4], [m * 9.4, y + 15, z + 11.4]]; f.use(0xe2d5b8, 'plain').rod(line.slice(0, 4), [1.75, 1.5, 1.2, 0.8], 9).use(0x1e1815, 'plain').rod(line.slice(3), [0.8, 0.08], 9); }
+    else if (kind === 'ibex') for (const m of [-1, 1]) {
+        // Scimitars sweeping up and back, knobbed with growth ridges along the front
+        const n = 20, at = t => { const a = t * 1.85; return [m * (1.4 + t * 3.2), y + r * 0.8 + sin(a) * 13.6, z - 0.3 - (1 - cos(a)) * 11.4]; };
+        f.use(0x8c7a5e, 'bark', { jitter: 0.08 }).rod(Array.from({ length: n + 1 }, (_, i) => at(i / n)), Array.from({ length: n + 1 }, (_, i) => 1.7 * (1 - (i / n) ** 1.2 * 0.82) * (i % 2 ? 1.12 : 0.92)), 8);
+    } else if (kind === 'goat') for (const m of [-1, 1]) {
+        const n = 12, at = t => { const a = t * 1.6; return [m * (1 + t * 3.6), y + r * 0.8 + sin(a) * 7.4, z - 0.2 - (1 - cos(a)) * 7]; };
+        f.use(0x5a4a3a, 'bark', { jitter: 0.08 }).rod(Array.from({ length: n + 1 }, (_, i) => at(i / n)), Array.from({ length: n + 1 }, (_, i) => 1.1 * (1 - (i / n) * 0.86)), 7);
+    } else if (kind === 'buffalo') for (const m of [-1, 1]) f.use(0x2e2a26, 'plain').rod([[m * 2.6, y + 3.2, z + 1], [m * 8, y + 3.8, z - 0.4], [m * 13, y + 4.8, z - 4], [m * 15, y + 7.6, z - 9], [m * 13.4, y + 10, z - 13]], [2.2, 2, 1.6, 1, 0.2], 9);
+    else if (kind === 'muskox') for (const m of [-1, 1]) {
+        // A broad boss over the brow, then down past the eye and hooked up at the tip
+        f.use(0xcfc2a8, 'plain').rod([[m * 0.4, y + r * 0.95, z + 0.4], [m * 3.6, y + r * 1.05, z], [m * 6.4, y + r * 0.3, z + 0.6], [m * 7, y - r * 0.8, z + 2]], [2.4, 2.6, 1.9, 1.4], 9)
+            .use(0x2a2420, 'plain').rod([[m * 7, y - r * 0.8, z + 2], [m * 7.8, y - r * 0.6, z + 4.4], [m * 8.8, y + r * 0.1, z + 5]], [1.4, 0.9, 0.15], 7);
+    } else if (kind === 'aurochs') for (const m of [-1, 1]) { const line = [[m * 2.8, y + 3.4, z + 1], [m * 8, y + 4.4, z + 1.2], [m * 12.6, y + 6.6, z + 4.6], [m * 12.4, y + 11, z + 9.4], [m * 9.4, y + 15, z + 11.4]]; f.use(0xe2d5b8, 'plain').rod(line.slice(0, 4), [1.75, 1.5, 1.2, 0.8], 9).use(0x1e1815, 'plain').rod(line.slice(3), [0.8, 0.08], 9); }
 }
 
 // ------------------------------------------------------------------ the inside
@@ -218,8 +266,46 @@ function peafowl(f, b, g) {
     carcass(f, b, { trunk: [[0, 16, 0.4, 3.4, 3.4, 5.4]], girth: g.girth * 0.8, z0: 4.4, z1: -5, top: 19, bottom: 13, neck: [[0, 17, 5], [0, 21.4, 7.2], [0, 25.6, 7.9]], skull: [0, 26.5, 8.2, 1, 2.8, 0.4, 0.3], coatColour: 0x2c5a8a, belly: 0x3f7a4c, ribs: 5, bird: true });
 }
 
+// Fowl on the pheasant's frame: a copper cock pheasant, a red junglefowl with his arched
+// tail, a slate-black capercaillie with his tail spread.
+const FOWL = {
+    pheasant: { body: 0xa8541e, scallop: 0x2a1a10, belly: 0x6a2a14, neck: 0x1f4a3a, ring: 0xece6da, head: 0x1a3a46, face: 0xc0281e, wing: 0x8a6a44, bill: 0xc8b48a, tail: 0xb08a5a, bars: 0x3a2614, tailEnd: [[-1, 15.4, -18], [0, 15.4, -22], [1, 15.4, -18]] },
+    junglefowl: { body: 0x7a3218, scallop: 0x3a160c, belly: 0x1a1a14, neck: 0xd8862a, ring: null, head: 0xb83a1e, face: 0xc8241a, wing: 0x223a2c, bill: 0xb8a070, tail: 0x16302a, bars: null, comb: true, tailEnd: [[-1.6, 21, -9], [0, 22.4, -11], [1.6, 21, -9]], arch: true },
+    capercaillie: { body: 0x2c2c30, scallop: null, belly: 0x1c3a2c, neck: 0x2a2a2e, ring: null, head: 0x26262a, face: null, brow: 0xc8281e, wing: 0x5a4632, bill: 0xd8d0b8, tail: 0x1c1c1e, bars: null, tailEnd: [[-2.8, 16, -10], [-1, 17, -11.4], [1, 17, -11.4], [2.8, 16, -10]], stout: 1.3, beard: true }
+};
+function fowl(f, b, g, type) {
+    const o = FOWL[type], wide = o.stout || 1, feather = (x, y, z) => (noise(x * 2.4, y * 1.5, z * 1.4) - 0.5) * 0.32, shade = (p, n, c) => scaled(c, 0.72 + noise(p[0] * 2, p[1] * 1.6, p[2] * 1.4) * 0.6);
+    f.clay({ colour: o.body, surface: 'fur', cell: 0.26, tris: 1100, blend: 0.8, detail: feather, paint: (p, n, c) => {
+        if (o.scallop) toward(c, rgb(o.scallop), soft(0.12, 0.04, abs(((p[2] * 0.9 + p[1] * 0.4 + 40) % 1.6) / 1.6 - 0.5)) * 0.6);
+        toward(c, rgb(o.belly), type === 'capercaillie' ? soft(1.5, 4.5, p[2]) * soft(10.6, 13.6, p[1]) * 0.9 : soft(-0.2, -0.8, n[1]) * 0.5); shade(p, n, c); } },
+        c => c.orb(b.hide, [0, 12.8, 0.5], [3 * wide, 3, 4.6], { k: 1.2 }).orb(b.hide, [0, 13.1, -3.2], [2.3 * wide, 2.3, 2.9], { k: 1 }).orb(b.hide, [0, 12.8, 3.7], [2.2 * wide, 2.4, 1.9], { k: 0.9 }));
+    f.clay({ colour: o.neck, surface: 'fur', cell: 0.2, tris: 500, blend: 0.5, detail: type === 'junglefowl' ? (x, y, z) => (noise(x * 1.6, y * 0.6, z * 1.6) - 0.4) * 0.8 : feather, paint: (p, n, c) => { if (o.ring && abs(p[1] - 15.2) < 0.45) c.rgb = rgb(o.ring); shade(p, n, c); } },
+        c => c.chain([b.nape, b.nape2], [[0, 13.6, 4], [0, 17.1, 5.8], [0, 20.5, 6.3]], [2 * wide, 1.25 * wide, 0.9 * wide], { k: 0.7 }));
+    f.clay({ colour: o.head, surface: 'fur', cell: 0.15, tris: 320, paint: (p, n, c) => {
+        if (o.face && abs(p[0]) > 0.45 && p[2] > 6.4 && p[1] < 21.6) c.rgb = rgb(o.face);
+        if (o.brow && abs(p[0]) > 0.5 && p[1] > 21.6 && p[1] < 22.2 && p[2] > 6.2) c.rgb = rgb(o.brow); mottle(p, n, c); } }, c => c.orb(b.face, [0, 21.3, 6.7], [0.95, 1, 1.25], { k: 0.5 }));
+    f.bone(b.face).use(o.bill, 'plain').rod([[0, 21.1, 7.7], [0, 20.6, 9.2]], type === 'capercaillie' ? [0.55, 0.12] : [0.4, 0.05], 6).use(0x0e0a08, 'plain').ball(0.82, 21.5, 7.1, 0.18, { seg: 6 }).ball(-0.82, 21.5, 7.1, 0.18, { seg: 6 });
+    if (o.comb) f.bone(b.face).use(0xc8241a, 'plain').box(0, 22.1, 6.9, 0.4, 1.4, 2.2, { taper: 0.6 }).ball(0, 19.9, 7.4, 0.55, { sy: 1.5, seg: 6 });
+    for (const [side, m] of SIDES) {
+        f.clay({ colour: o.wing, surface: 'fur', cell: 0.24, tris: 360, detail: feather, paint: (p, n, c) => { if (type === 'pheasant') toward(c, rgb(0x3a2a1a), soft(0.1, 0.3, abs(((p[2] * 0.8 + 40) % 1) - 0.5)) * 0.5);  shade(p, n, c); } },
+            c => c.orb(b['wing' + side], [m * 2.7 * wide, 13.3, -0.5], [0.75, 2, 3.7], { k: 0.7 }).limb(b['wing' + side], [m * 2.6 * wide, 12.8, -2.7], [m * 2.1, 12.3, -6], 1, 0.35, { k: 0.7 }));
+        const up = b['up' + side], low = b['low' + side], shin = 0x8a7c66;
+        f.clay({ colour: type === 'capercaillie' ? 0x3a3630 : 0x6a4a34, surface: 'fur', cell: 0.22, tris: 140 }, c => c.limb(up, [m * 1.5, 10.4, 0], [m * 1.6, 5.6, -0.5], 1.2, 0.4));
+        f.bone(low).use(shin, 'plain').rod([[m * 1.6, 5.3, -0.5], [m * 1.6, 0.5, 0.2]], [0.34, 0.27], 6); for (const q of [-0.7, 0, 0.7]) f.rod([[m * 1.6, 0.4, 0.2], [m * 1.6 + q, 0.2, 1.9]], [0.26, 0.08], 4);
+    }
+    f.clay({ colour: o.tail, surface: 'fur', cell: 0.2, tris: 520, paint: (p, n, c) => { if (o.bars) toward(c, rgb(o.bars), soft(0.18, 0.06, abs(((-p[2] + 40) % 2.2) / 2.2 - 0.5)) * 0.8); shade(p, n, c); } }, c => {
+        for (const [x, y, z] of o.tailEnd) {
+            const mid = o.arch ? [x * 0.8, y + 1.2, (z - 4.8) * 0.5 - 2] : null;
+            if (mid) c.limb(b.tail, [x * 0.3, 13.6, -4.4], mid, 1.1, 0.7, { k: 0.5, sx: 0.5 }).limb(b.tail, mid, [x, y - 4, z - 2], 0.7, 0.15, { k: 0.5, sx: 0.5 });
+            else c.limb(b.tail, [x * 0.5, 13.4, -4.8], [x, y, z], 0.9, 0.15, { k: 0.5, sx: 0.5 });
+        }
+    });
+    carcass(f, b, { trunk: [[0, 12.8, 0.3, 2.7 * wide, 2.7, 4.3]], girth: g.girth * 0.8, z0: 3.5, z1: -4, top: 15.2, bottom: 10.4, neck: [[0, 13.6, 4], [0, 17.1, 5.8], [0, 20.5, 6.3]], skull: [0, 21.2, 6.6, 0.8, 2.2, 0.3, 0.25], coatColour: o.body, belly: o.belly, ribs: 5, bird: true });
+}
+
 export function wild(f, b, type, g) {
     if (type === 'tortoise') return tortoise(f, b);
+    if (FOWL[type]) return fowl(f, b, g, type);
     if (type === 'ostrich') return ostrich(f, b, g);
     if (type === 'peafowl') return peafowl(f, b, g);
     const flesh = { ...b, body: b.hide, neck: b.nape, skull: b.face };
@@ -230,6 +316,14 @@ export function wild(f, b, type, g) {
     if (type === 'snowBear') {
         beast(f, flesh, 'bear', { coat: 0xece7da, dark: 0xcfc5b0, muzzle: 0xd9d0bc, wild: true });
         return carcass(f, b, { trunk: [[0, 29, 5, 9.4, 10, 12.6], [0, 28, -7, 9.4, 9.4, 12]], girth: g.girth, z0: 14, z1: -18, top: 38, bottom: 18.6, neck: [[0, 33, 16], [0, 33.6, 24]], skull: [0, 34.6, 25, 5, 12, 2.2, 2.6], coatColour: 0xece7da, belly: 0xb8ac96 });
+    }
+    if (type === 'brownBear') {
+        beast(f, flesh, 'bear', { coat: 0x6b4a30, dark: 0x3e2a1c, muzzle: 0x8a6a4a, wild: true });
+        return carcass(f, b, { trunk: [[0, 29, 5, 9.4, 10, 12.6], [0, 28, -7, 9.4, 9.4, 12]], girth: g.girth, z0: 14, z1: -18, top: 38, bottom: 18.6, neck: [[0, 33, 16], [0, 33.6, 24]], skull: [0, 34.6, 25, 5, 12, 2.2, 2.6], coatColour: 0x6b4a30, belly: 0x4a3222 });
+    }
+    if (type === 'wildHorse') {
+        beast(f, flesh, 'horse', { coat: 0xa07a4e, dark: 0x3a2a1e, wild: true });
+        return carcass(f, b, { trunk: [[0, 34.6, 3.5, 7.2, 8.2, 12], [0, 33.8, -5, 7.1, 7.2, 9.5]], girth: g.girth, z0: 14, z1: -16, top: 42.6, bottom: 26.6, neck: [[0, 37, 13], [0, 43.6, 18.6], [0, 48.4, 21.6]], skull: [0, 49, 23.4, 2.6, 9.2, 1.7, 7.4], coatColour: 0xa07a4e, belly: 0xd8c4a0 });
     }
     hoofed(f, b, type);
     const s = KINDS[type], [r, long, snout, drop] = s.head, root = BEASTS[type].head, t = s.trunk;

@@ -192,8 +192,11 @@ function melons(seed, { left = 1 } = {}) {
         for (const t of [0, 2.1]) card(f, 'beech', 0x6d7360, [x + cos(a + t) * s * 0.6, 1, z + sin(a + t) * s * 0.6], unit([cos(a + t), 0.35, sin(a + t)]), [0, 1, 0], 15, 15, { light: () => [0.1, 1, 0.1], droop: 0.2, rows: 2, shade: v => mix(0.6, 1.1, v) }); }); return f.finish();
 }
 
-const GREEN = { temperate: [0x777a64, 0x84866a, 0x676c58], coast: [0x6c735c, 0x7a8064, 0x5c654e], alpine: [0x5d6a64, 0x6b7870, 0x505d58], canyon: [0x8a7a5c, 0x968464, 0x786c52], desert: [0x8e8264, 0x9c8e6c, 0x7e745a], moor: [0x5f6656, 0x6c7060, 0x50584a] };
-const AUTUMN = [0xa8987e, 0xb8a486, 0x94866e], FIR = { temperate: 0x55605a, canyon: 0x6a7058, alpine: 0x4a5754, coast: 0x56645a, desert: 0x6a7058, moor: 0x444f4a };
+const GREEN = { temperate: [0x777a64, 0x84866a, 0x676c58], coast: [0x6c735c, 0x7a8064, 0x5c654e], alpine: [0x5d6a64, 0x6b7870, 0x505d58], canyon: [0x8a7a5c, 0x968464, 0x786c52], desert: [0x8e8264, 0x9c8e6c, 0x7e745a], moor: [0x5f6656, 0x6c7060, 0x50584a],
+    highland: [0x6a7a5c, 0x788668, 0x5e6e52], volcanic: [0x646a52, 0x6e7258, 0x585e4a], ruins: [0x5a7048, 0x667c50, 0x4e6440], autumn: [0x8a7a4c, 0x9a8650, 0x7a6c46], fjord: [0x5c6a56, 0x687660, 0x52604c], farmland: [0x748060, 0x828c66, 0x66724e] };
+const AUTUMN = [0xa8987e, 0xb8a486, 0x94866e], FIR = { temperate: 0x55605a, canyon: 0x6a7058, alpine: 0x4a5754, coast: 0x56645a, desert: 0x6a7058, moor: 0x444f4a, highland: 0x4c5a52, volcanic: 0x4e5650, ruins: 0x55645a, autumn: 0x4e5a50, fjord: 0x46524e, farmland: 0x55605a };
+// Autumn colours: fire-red maples, golden oaks, birches gone yellow
+const RED = [0xb04a2c, 0xc26232, 0x9a3a26], GOLD = [0xc49a3e, 0xb08432, 0xd0aa50], YELLOW = [0xd2b84e, 0xc4a844, 0xdcc460];
 
 // Which plant stands for each resource sprite in each climate.
 const PLANTS = {
@@ -202,11 +205,17 @@ const PLANTS = {
     alpine: { wood1: 'snowpine', wood2: 'pine', wood3: 'snowpine2', wood4: 'pine', tree1: 'snowpine', tree2: 'snowpine2', tree3: 'pine' },
     canyon: { wood1: 'juniper', wood2: 'joshua', wood3: 'cottonwood', wood4: 'juniper2', tree1: 'juniper2', tree2: 'joshua', tree3: 'mesquite' },
     desert: { wood1: 'palm', wood2: 'palm2', wood3: 'acacia', wood4: 'palm', tree1: 'acacia2', tree2: 'dead', tree3: 'palm2' },
-    moor: { wood1: 'pine', wood2: 'oak', wood3: 'dead', wood4: 'oak2', tree1: 'dead', tree2: 'pine', tree3: 'oak2' }
+    moor: { wood1: 'pine', wood2: 'oak', wood3: 'dead', wood4: 'oak2', tree1: 'dead', tree2: 'pine', tree3: 'oak2' },
+    highland: { wood1: 'spruce', wood2: 'birch', wood3: 'pine', wood4: 'birch2', tree1: 'spruce', tree2: 'birch', tree3: 'spruce2' },
+    volcanic: { wood1: 'charred', wood2: 'pine', wood3: 'charred2', wood4: 'pine', tree1: 'charred2', tree2: 'charred', tree3: 'pine' },
+    ruins: { wood1: 'fig', wood2: 'palm', wood3: 'fig2', wood4: 'palm2', tree1: 'fig2', tree2: 'cypress', tree3: 'palm' },
+    autumn: { wood1: 'redmaple', wood2: 'goldoak', wood3: 'goldbirch', wood4: 'redmaple2', tree1: 'redmaple', tree2: 'goldoak', tree3: 'pine' },
+    fjord: { wood1: 'spruce', wood2: 'spruce2', wood3: 'birch', wood4: 'pine', tree1: 'spruce2', tree2: 'birch', tree3: 'spruce' },
+    farmland: { wood1: 'oak', wood2: 'poplar', wood3: 'willow', wood4: 'oak2', tree1: 'oak2', tree2: 'poplar', tree3: 'willow' }
 };
 
-const STONE = { temperate: 0xa39f94, coast: 0xada594, alpine: 0x989fa8, canyon: 0xb06e4a, desert: 0xbf966a, moor: 0x8c9092 };
-const MOSS = { temperate: 0x6b7a3c, coast: 0x6b8040, alpine: 0xe6edf4, canyon: 0xd08a5c, desert: 0xdcb888, moor: 0x56663a };
+const STONE = { temperate: 0xa39f94, coast: 0xada594, alpine: 0x989fa8, canyon: 0xb06e4a, desert: 0xbf966a, moor: 0x8c9092, highland: 0x9a9890, volcanic: 0x4a4644, ruins: 0xb4a888, autumn: 0x9c968a, fjord: 0x8a9098, farmland: 0xa8a090 };
+const MOSS = { temperate: 0x6b7a3c, coast: 0x6b8040, alpine: 0xe6edf4, canyon: 0xd08a5c, desert: 0xdcb888, moor: 0x56663a, highland: 0x6a7a40, volcanic: 0x6c6a66, ruins: 0x4e6a30, autumn: 0x9a6a34, fjord: 0x5a6a3c, farmland: 0x6b7a3c };
 
 export function plantFor(sprite, climate) {
     if (PLANTS[climate][sprite]) return PLANTS[climate][sprite];
@@ -253,6 +262,16 @@ export function natureModel(name, climate, far = false, stage = 0) {
         autumn: () => broadleaf(41, 'maple', AUTUMN, { far, left, bark: 0x75614e }), pine: () => conifer(5, 'fir', FIR[climate], { far, left }),
         snowpine: () => conifer(9, 'snowfir', 0xc2ccd4, { far, left }), snowpine2: () => conifer(17, 'snowfir', 0xb4c0ca, { far, left, height: 128, slim: 1.1 }),
         palm: () => palm(3, { far, left }), palm2: () => palm(19, { far, left }), acacia: () => acacia(5, { far, left }), acacia2: () => acacia(29, { far, left }), juniper: () => juniper(5, { far, left }), juniper2: () => juniper(23, { far, left }), joshua: () => joshua(9, { far, left }), mesquite: () => acacia(13, { far, left }),
+        birch: () => broadleaf(43, 'beech', climate === 'highland' ? [0x7c8a52, 0x8a9658, 0x6e7c4c] : [0x6e7c58, 0x7a865e, 0x627050], { height: 118, spread: 0.72, tall: 1.25, far, left, bark: 0xe2ddd2 }),
+        birch2: () => broadleaf(57, 'beech', [0x8a9658, 0x7c8a52, 0x96a060], { height: 104, spread: 0.66, tall: 1.3, far, left, bark: 0xd8d2c6 }),
+        goldbirch: () => broadleaf(43, 'beech', YELLOW, { height: 118, spread: 0.72, tall: 1.25, far, left, bark: 0xe2ddd2 }),
+        spruce: () => conifer(13, 'fir', FIR[climate], { height: 166, slim: 0.82, far, left, bark: 0x5a4636 }), spruce2: () => conifer(27, 'fir', FIR[climate], { height: 142, slim: 0.9, far, left, bark: 0x5a4636 }),
+        redmaple: () => broadleaf(47, 'maple', RED, { far, left, spread: 1.08, bark: 0x5e4a3e }), redmaple2: () => broadleaf(71, 'maple', [RED[1], GOLD[0], RED[0]], { height: 112, far, left, bark: 0x5e4a3e }),
+        goldoak: () => broadleaf(53, 'oak', GOLD, { spread: 1.16, far, left, bark: 0x7a6650 }),
+        charred: () => deadTree(19, 0x2e2a28, { far, left }), charred2: () => deadTree(37, 0x3a3430, { far, left }),
+        fig: () => broadleaf(61, 'beech', [0x4e6a3c, 0x587444, 0x445e36], { height: 116, spread: 1.4, far, left, bark: 0x8a8478 }), fig2: () => broadleaf(79, 'olive', [0x55703e, 0x4a6436, 0x5e7a46], { height: 104, spread: 1.3, far, left, bark: 0x928a7c }),
+        poplar: () => broadleaf(67, 'beech', [0x6e7c50, 0x7a8658, 0x64724a], { height: 158, spread: 0.46, tall: 0.62, far, left, bark: 0x8a8070 }),
+        willow: () => broadleaf(83, 'willow', [0x7a8a5a, 0x869464, 0x6e7e52], { height: 110, spread: 1.34, far, left, bark: 0x6e604e }),
         cottonwood: () => broadleaf(31, 'beech', [0x9a8c4c, 0xa8954a, 0x8a8450], { spread: 1.05, far, left, bark: 0x9a8a74 }), dead: () => deadTree(11, undefined, { far, left }), cypress: () => cypress(3, { far }), cherry: () => cherry(11, { far }),
         ivy: () => ivy(7), tuft: () => coverModel('tuft', climate), fern: () => coverModel('fern', climate),
         bush0: () => bush(5, 'beech', green, { far, left }), bush1: () => bush(9, 'olive', [green[1], green[2]], { far, flowers: climate === 'moor' ? 0x9a6bb0 : climate === 'desert' ? 0xd8a13e : 0xe9d9a0 }),
@@ -264,7 +283,7 @@ export function natureModel(name, climate, far = false, stage = 0) {
     return make ? make() : boulders(3, stone, { top });
 }
 
-export const plantHeight = { oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100, mesquite: 100, juniper: 96, juniper2: 96, joshua: 118, cottonwood: 124,
+export const plantHeight = { birch: 118, birch2: 104, goldbirch: 118, spruce: 166, spruce2: 142, redmaple: 124, redmaple2: 112, goldoak: 124, charred: 130, charred2: 130, fig: 116, fig2: 104, poplar: 158, willow: 110, cypress: 100, oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100, mesquite: 100, juniper: 96, juniper2: 96, joshua: 118, cottonwood: 124,
     dead: 130, food3: 98, bush0: 30, bush1: 30 };
 
 // ------------------------------------------------------------- ground cover
@@ -281,9 +300,11 @@ function stem(f, points, r, hex, { ribs = 9, rise = 0.17, dome = true } = {}) {
 export function coverModel(name, climate) {
     const f = new Form(name.length * 7 + 3), dry = climate === 'desert' || climate === 'canyon', up = () => [0.05, 1, 0.1];
     const tufts = (picture, hex, n, w, h, { dark = 0.62, bright = 1.06, high = null } = {}) => { for (let i = 0; i < n; i++) { const a = i / n * PI + 0.3, at = [cos(i * 2.4) * w * 0.14, -1, sin(i * 2.4) * w * 0.14]; card(f, picture, hex, at, unit([cos(i * 2.4) * 0.16, 1, sin(i * 2.4) * 0.16]), [sin(a), 0, cos(a)], w * (0.9 + f.random() * 0.2), h * (0.85 + f.random() * 0.3), { light: up, shade: t => mix(dark, bright, t) }); if (high) { tone.set(high); const m = f.color.length; for (let k = m - 18; k < m; k += 3) if (f.uv[(k / 3) * 2 + 1] > 0.5) { f.color[k] = tone.r; f.color[k + 1] = tone.g; f.color[k + 2] = tone.b; } } } };
-    const tint = { temperate: 0x6f6f50, coast: 0x68704c, alpine: 0x8f8a78, canyon: 0xa8916a, desert: 0xb8a27a, moor: 0x5c5c44 }[climate], petals = { temperate: 0xf2ead0, coast: 0xf0a08a, alpine: 0xb9c4ea, canyon: 0xe8a05a, desert: 0xeabf5a, moor: 0xb58ac8 }[climate];
+    const tint = { temperate: 0x6f6f50, coast: 0x68704c, alpine: 0x8f8a78, canyon: 0xa8916a, desert: 0xb8a27a, moor: 0x5c5c44, highland: 0x6c7050, volcanic: 0x6a6a52, ruins: 0x5e6c44, autumn: 0x8a7a4a, fjord: 0x646a4e, farmland: 0x70744e }[climate] || 0x6f6f50,
+        petals = { temperate: 0xf2ead0, coast: 0xf0a08a, alpine: 0xb9c4ea, canyon: 0xe8a05a, desert: 0xeabf5a, moor: 0xb58ac8, highland: 0xe8dcf0, volcanic: 0xd8c86a, ruins: 0xe07a8a, autumn: 0xe8b04a, fjord: 0xb8c4ea, farmland: 0xe8402e }[climate] || 0xf2ead0;
+    if (FIXTURES[name]) { FIXTURES[name](f, climate); return f.finish(); }
     if (name === 'tuft') { tufts(dry || climate === 'alpine' ? 'straw' : 'grass', tint, 3, 20, 15); return f.finish(); }
-    if (name === 'straw') { tufts('straw', { temperate: 0x7c7c66, coast: 0x86846a, alpine: 0x8e8a70, moor: 0x776a4c }[climate] || tint, 3, 22, 21); return f.finish(); }
+    if (name === 'straw') { tufts('straw', { temperate: 0x7c7c66, coast: 0x86846a, alpine: 0x8e8a70, moor: 0x776a4c, autumn: 0x9a7a4a, farmland: 0x8e866a }[climate] || tint, 3, 22, 21); return f.finish(); }
     if (name === 'reed') { tufts('reed', { alpine: 0x8b8f7c }[climate] || 0x86886a, 3, 26, 40); return f.finish(); }
     if (name === 'flower') { tufts('flower', tint, 3, 14, 14, { high: petals }); return f.finish(); }
     if (name === 'fern') { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; card(f, 'palm', 0x68705a, [0, 0, 0], unit([cos(a), 0.95, sin(a)]), [-cos(a), 1, -sin(a)], 7, 19, { rows: 3, droop: 0.5, light: up, shade: t => mix(0.5, 1.05, t) }); } return f.finish(); }
@@ -294,6 +315,82 @@ export function coverModel(name, climate) {
     if (name === 'pear') { const pad = (x, y, z, ry, rz, s, depth) => f.at(x, y, z, () => { f.use(0x7a9455, 'plain', { jitter: 0.12 }).ball(0, 7 * s, 0, 6 * s, { sy: 1.28, sz: 0.3, seg: 10, rings: 7 }); f.use(0xe9dfb8, 'plain'); for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 1.4 + i * 0.6; f.cone(cos(a) * r * s, (7 + sin(a) * r * 1.2) * s, 1.4 * s, 0.35 * s, 2 * s, { seg: 3 }); } if (depth) for (const m of [-1, 1]) pad(m * 3.4 * s, 12 * s, 0, m * 0.7, -m * 0.55, s * 0.78, depth - 1); else f.use(0xc2385a, 'plain').ball(0, 15.4 * s, 0, 1.5 * s, { seg: 6 }); }, { ry, rz }); pad(0, -1, 0, 0.3, 0, 1, 2); pad(9, -1, 6, 1.9, -0.2, 0.85, 1); }
     return f.finish();
 }
+
+// Things that stand in the way on some maps: basalt spires, the stones of a drowned city,
+// hedges and walls between fields. Walls run along x. Nothing in them moves.
+const FIXTURES = {
+    spire(f, climate) {
+        for (let i = 0; i < 7; i++) { const a = i * 2.4, r = i ? 9 + i * 2.2 : 0, h = (i ? 62 - i * 6 : 88) * (0.85 + f.random() * 0.3), w = 6.5 + f.random() * 3;
+            f.use([0x3a3634, 0x2f2c2b, 0x45403c][i % 3], 'rock', { jitter: 0.08 }).cyl(cos(a) * r, -4, sin(a) * r, w, h, { r2: w * 0.9, seg: 6, smooth: false });
+            f.use(0x5a524c, 'rock').cyl(cos(a) * r, h - 4, sin(a) * r, w * 0.9, 2.4, { r2: w * 0.4, seg: 6, smooth: false }); }
+        for (let i = 0; i < 6; i++) crag(f, cos(i * 2.1) * 26, 2, sin(i * 2.1) * 26, 4 + f.random() * 4, 0x3c3836, { detail: 0, cuts: 8 });
+    },
+    column(f) {
+        const stone = 0xd4c8aa;
+        f.use(stone, 'ashlar').box(0, -2, 0, 22, 6, 22).box(0, 4, 0, 18, 4, 18);
+        f.use(stone, 'sandstone', { jitter: 0.06 }).cyl(0, 8, 0, 7.6, 66, { r2: 6.6, seg: 14 });
+        f.use(stone, 'ashlar').cyl(0, 74, 0, 7, 4, { r2: 10.5, seg: 14 }).box(0, 78, 0, 23, 5, 23);
+        f.use(0x5a7238, 'leaf', { jitter: 0.2 }); for (let i = 0; i < 5; i++) { const a = i * 1.3; f.ball(cos(a) * 7.2, 12 + i * 5, sin(a) * 7.2, 3.2, { seg: 6, rings: 4, sy: 1.4 }); }
+    },
+    stump(f) {
+        const stone = 0xcfc2a2;
+        f.use(stone, 'ashlar').box(0, -2, 0, 22, 6, 22).box(0, 4, 0, 18, 4, 18);
+        f.use(stone, 'sandstone').cyl(0, 8, 0, 7.6, 20, { r2: 7.3, seg: 14, cap: false });
+        for (let i = 0; i < 14; i++) { const a = i / 14 * TAU, b = (i + 1) / 14 * TAU, h = 28 + hash(i, 3) * 12; f.tri([cos(a) * 7.3, 28, sin(a) * 7.3], [0, 30, 0], [cos(b) * 7.3, 28, sin(b) * 7.3]).quad([cos(a) * 7.3, 28, sin(a) * 7.3], [cos(b) * 7.3, 28, sin(b) * 7.3], [cos(b) * 7.1, h, sin(b) * 7.1], [cos(a) * 7.1, h, sin(a) * 7.1]); }
+        f.use(stone, 'sandstone').at(16, 4, 6, () => f.cyl(0, -6, 0, 7, 26, { seg: 12 }), { rz: PI / 2, ry: 0.6 });
+    },
+    wallruin(f) {
+        const stone = [0xc8b896, 0xbcae8e, 0xd2c4a4];
+        for (let row = 0; row < 5; row++) for (let k = 0; k < 4; k++) {
+            const h = [44, 38, 26, 30][k] - row * 9; if (h < 8) continue;
+            f.use(stone[(row + k) % 3], 'ashlar', { jitter: 0.07 }).box(-17 + k * 11.5 + (row % 2) * 3, row * 8.6 - 2, (hash(row, k) - 0.5) * 1.4, 11.2, 8.4, 13);
+        }
+        f.use(0x56703a, 'leaf', { jitter: 0.2 }).ball(-12, 34, 4, 6, { seg: 6, rings: 4, sy: 0.6 }).ball(10, 14, -6, 5, { seg: 6, rings: 4, sy: 0.7 });
+        for (let i = 0; i < 4; i++) f.use(stone[i % 3], 'ashlar').at(-20 + i * 13, 1.5, 12 + hash(i, 1) * 6, () => f.box(0, 0, 0, 10, 7, 9), { ry: hash(i, 2) * 1.2 });
+    },
+    drums(f) {
+        const stone = 0xcdc0a0;
+        for (let i = 0; i < 4; i++) f.use(stone, 'sandstone', { jitter: 0.05 }).at(-30 + i * 17, 6.6, sin(i * 1.4) * 4, () => f.cyl(0, -7.5, 0, 7.4, 15, { seg: 14 }), { rz: PI / 2, ry: 0.12 * i });
+        f.use(stone, 'ashlar').at(40, 0, 8, () => f.cyl(0, 0, 0, 7, 4, { r2: 10.5, seg: 14 }).box(0, 4, 0, 23, 5, 23), { rx: 0.25, ry: 0.4 });
+    },
+    arch(f) {
+        const stone = [0xccbe9e, 0xbfb090];
+        for (const x of [-104, 104]) { f.use(stone[0], 'ashlar').box(x, -2, 0, 30, 104, 30).box(x, 102, 0, 36, 7, 34); }
+        for (let i = 0; i < 13; i++) { const a = PI * (i + 0.5) / 13, x = -cos(a) * 92, y = 109 + sin(a) * 62;
+            f.use(stone[i % 2], 'ashlar').at(x, y, 0, () => f.box(0, -9, 0, 22, 18, 26), { rz: a - PI / 2 }); }
+        f.use(stone[1], 'ashlar').box(0, 168, 0, 230, 14, 28, { taper: 0.94 });
+        for (let i = 0; i < 6; i++) crag(f, -40 + i * 19, 1, 24 + hash(i, 4) * 10, 4 + hash(i, 5) * 4, stone[i % 2], { detail: 0, cuts: 7 });
+    },
+    hedge(f) {
+        const green = [0x4e6a34, 0x58743a, 0x46602e];
+        for (let i = 0; i < 4; i++) clump(f, 'beech', green[i % 3], [-16 + i * 10.7, 13 + hash(i, 7) * 3, 0], 12, { crown: [0, 14, 0], size: [24, 14], cards: 7, leaf: 1.5, flat: 1.1, low: -0.3, dark: 0.5 });
+    },
+    drywall(f) {
+        const stone = [0x9a9486, 0x8c8678, 0xa69e8e];
+        f.use(0x7e786c, 'rubble').box(0, -1, 0, 44, 13, 9, { taper: 0.8 });
+        for (let row = 0; row < 3; row++) for (let k = 0; k < 6; k++) crag(f, -20 + k * 8 + (row % 2) * 4 + (hash(row, k) - 0.5) * 2, 2.6 + row * 4.4, (hash(k, row) - 0.5) * 2, 5.4 - row * 0.7, stone[(row + k) % 3], { detail: 0, cuts: 8, sy: 0.7, rough: 0.03 });
+        f.use(0x6b7a3c, 'leaf').ball(-6, 16, 0, 3, { seg: 5, rings: 3, sy: 0.5 });
+    },
+    haystack(f) {
+        f.use(0xc4a456, 'thatch', { jitter: 0.08 }).lathe(0, -2, 0, [[17, 0], [17.5, 8], [15, 17], [9, 25], [2.5, 29], [0, 30]], { seg: 14 });
+        f.use(0x6e5434, 'logs').cyl(0, 28, 0, 0.9, 7, { seg: 5 });
+    },
+    windmill(f) {
+        // A post-and-tower mill: whitewashed tower, a thatched cap, four sails that stand still.
+        f.use(0x7e7466, 'rubble').cyl(0, -4, 0, 33, 10, { r2: 32, seg: 16 });
+        f.use(0xe4ddcc, 'plaster', { jitter: 0.04 }).cyl(0, 6, 0, 30, 82, { r2: 22, seg: 16 });
+        f.use(0x5a4232, 'planks').box(0, 6, 27.5, 13, 22, 6).box(0, 50, 23, 7, 9, 4);
+        f.use(0x8a6e44, 'thatch').lathe(0, 87, 0, [[25, 0], [24, 8], [16, 20], [6, 28], [0, 31]], { seg: 16 });
+        f.use(0x5a4430, 'logs').beam([0, 102, 10], [0, 98, 32], 2.6, 2.2, 7);
+        // The sails lean back into the wind, so that from above they still read as sails.
+        f.at(0, 98, 34, () => { for (let i = 0; i < 4; i++) {
+            const a = i * PI / 2 + 0.35, dx = cos(a), dy = sin(a);
+            f.use(0x5a4430, 'boards').beam([0, 0, 0], [dx * 84, dy * 84, 0], 1.8, 1.4, 5);
+            f.use(0xd8ccb0, 'cloth', { jitter: 0.06 }).at(dx * 50, dy * 50, 1.2, () => f.quad([-33, -11, 0], [33, -11, 0], [33, 11, 0], [-33, 11, 0], true), { rz: a });
+            f.use(0x5a4430, 'boards').at(dx * 50, dy * 50, 2.2, () => { for (let k = 0; k < 5; k++) f.box(-28 + k * 14, -11.5, 0, 1.3, 23, 1.4); f.box(0, 10.6, 0, 66, 1.3, 1.4); f.box(0, -11.9, 0, 66, 1.3, 1.4); }, { rz: a });
+        } }, { rx: 0.85 });
+    }
+};
 
 // A leg of game, as it is carried home. The bone points forwards.
 export function haunchModel() {

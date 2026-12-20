@@ -26,6 +26,18 @@ export const GAME = {
     snowBear: { kind: 'bear', girth: 9.8, low: [-3, 12], height: 46, attack: 'bear', scale: 1.14, seconds: { walk: 1.3, run: 0.75 } },
     tortoise: { kind: 'tortoise', girth: 9, low: [-1, 4], height: 24, scale: 1.1, seconds: { walk: 2, run: 1.5 } },
     ostrich: { bird: true, h: 34, w: 3.5, upper: 17, neck: [0, 41, 8], neck2: [0, 52, 12], head: [0, 64, 12.4], tail: [0, 42, -12], girth: 7.4, height: 70, seconds: { walk: 1.1, run: 0.5 }, sweep: [20, 34], peck: [1.9, 0.5] },
+    ibex: { kind: 'ibex', girth: 5.6, low: [-3.2, 8], height: 44, females: true, seconds: { walk: 1.05, run: 0.6 } },
+    goat: { kind: 'goat', girth: 5, low: [-2.8, 7], height: 38, females: true, seconds: { walk: 0.95, run: 0.55 } },
+    buffalo: { kind: 'buffalo', girth: 9, low: [-7, 10], height: 52, seconds: { walk: 1.4, run: 0.78 } },
+    muskox: { kind: 'muskox', girth: 8.2, low: [-7.4, 5.7], height: 42, seconds: { walk: 1.3, run: 0.72 } },
+    brownBear: { kind: 'bear', girth: 9.8, low: [-3, 12], height: 46, attack: 'bear', scale: 1.1, seconds: { walk: 1.3, run: 0.75 } },
+    wildHorse: { kind: 'horse', girth: 7.2, low: [-7.4, 9.4], height: 56, seconds: { walk: 1.15, run: 0.52 } },
+    pheasant: { bird: true, h: 9.6, w: 1.6, upper: 4.6, neck: [0, 13.9, 4.5], neck2: [0, 17.1, 6.1], head: [0, 20.8, 6.4], tail: [0, 12.8, -4.8], girth: 3.2, height: 24, seconds: { walk: 0.6, run: 0.3 }, sweep: [6.4, 12], peck: [1.5, 0.7] },
+    chamois: { kind: 'chamois', girth: 4.6, low: [-2.6, 6.4], height: 36, seconds: { walk: 0.95, run: 0.52 } },
+    mouflon: { kind: 'mouflon', girth: 5.5, low: [-3, 7.6], height: 40, females: true, seconds: { walk: 1, run: 0.58 } },
+    wapiti: { kind: 'wapiti', girth: 6.4, low: [-4.2, 11], height: 64, females: true, seconds: { walk: 1.25, run: 0.7 } },
+    junglefowl: { bird: true, h: 9.6, w: 1.6, upper: 4.6, neck: [0, 13.9, 4.5], neck2: [0, 17.1, 6.1], head: [0, 20.8, 6.4], tail: [0, 12.8, -4.8], girth: 3.2, height: 24, seconds: { walk: 0.55, run: 0.28 }, sweep: [6.4, 12], peck: [1.3, 0.8] },
+    capercaillie: { bird: true, h: 9.6, w: 1.6, upper: 4.6, neck: [0, 13.9, 4.5], neck2: [0, 17.1, 6.1], head: [0, 20.8, 6.4], tail: [0, 12.8, -4.8], girth: 3.8, height: 24, scale: 1.1, seconds: { walk: 0.8, run: 0.4 }, sweep: [5, 9], peck: [1.6, 0.7] },
     peafowl: { bird: true, h: 12, w: 2, upper: 5.8, neck: [0, 17.4, 5.6], neck2: [0, 21.4, 7.6], head: [0, 26, 8], tail: [0, 16, -6], girth: 4, height: 32, females: true, seconds: { walk: 0.7, run: 0.34 }, sweep: [8, 15], peck: [1.5, 0.7] }
 };
 

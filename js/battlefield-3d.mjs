@@ -966,6 +966,7 @@ function render(inputCanvas, ctx, now) {
     effects.projectiles(onScreen, p => isHumanFaction(p.fromPlayer) && getModifiersForPlayer(p.fromPlayer).projectileFire);
     effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
+    if (gameState.zoomLevel > 0.3) effects.landmarks(focusX, focusY, reach, delta);
     effects.update(now / 1000, delta);
     wakes.update(delta);
     renderer.info.reset();

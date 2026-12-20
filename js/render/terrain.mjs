@@ -3,6 +3,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { GROUND_LAYER, groundScale, TONE_LEVEL } from './surfaces.mjs';
 import { shared, visionPars, occlusionPars, occlusionFragment, attachShared } from './shading.mjs';
 import { coverModel, natureModel, plantHeight } from './nature.mjs';
+import { fallsMesh } from './falls.mjs';
 
 const CHUNK = 512;
 const srgb = hex => new THREE.Color(hex);
@@ -21,7 +22,19 @@ const LAND = {
     desert: { a: ['sand', 0xe2bd82], b: ['beach', 0xd8aa6c], c: ['dirt', 0xcda068], path: ['path', 0xc4a074], rock: ['cliff', 0xb98a5c, 0xd2a474], shore: ['meadow', 0x7f9444], peak: ['sand', 0xefcf96, 150], wood: ['heath', 0xa8964e],
         bed: 0xa8935f, cover: [['tuft', 0.35], ['pebble', 0.28]], bank: 'reed', wild: ['dead', 'acacia'] },
     moor: { a: ['heath', 0x656a3c], b: ['grass', 0x5c6638], c: ['meadow', 0x7c6a50], path: ['path', 0x76654e], rock: ['rock', 0x73777a, 0x595d62], shore: ['litter', 0x5f563c], peak: ['heath', 0x75666f, 120], wood: ['litter', 0x4b432e],
-        bed: 0x4c4c34, cover: [['tuft', 1.3], ['straw', 0.7], ['fern', 0.25], ['flower', 0.5], ['pebble', 0.3]], bank: 'reed', wild: ['pine', 'dead'] }
+        bed: 0x4c4c34, cover: [['tuft', 1.3], ['straw', 0.7], ['fern', 0.25], ['flower', 0.5], ['pebble', 0.3]], bank: 'reed', wild: ['pine', 'dead'] },
+    highland: { a: ['grass', 0x6f8a44], b: ['heath', 0x7e7a48], c: ['meadow', 0x92925a], path: ['path', 0x9a8466], rock: ['rock', 0x8c8a86, 0x6e6c6a], shore: ['gravel', 0x9a9688], peak: ['heath', 0x8a8458, 240], wood: ['litter', 0x5e5236],
+        bed: 0x5e7a6e, cover: [['tuft', 1.6], ['straw', 0.5], ['flower', 0.35], ['fern', 0.2], ['pebble', 0.3]], bank: 'pebble', wild: ['spruce', 'birch'] },
+    volcanic: { a: ['dirt', 0x5e5650], b: ['gravel', 0x4a4440], c: ['heath', 0x6e6c48], path: ['path', 0x847462], rock: ['cliff', 0x423e3c, 0x5c4c42], shore: ['gravel', 0x3e3c3a], peak: ['dirt', 0x8c8884, 330], wood: ['litter', 0x423c32],
+        bed: 0x3a3a36, cover: [['tuft', 0.5], ['pebble', 0.9]], bank: 'pebble', wild: ['charred', 'pine'] },
+    ruins: { a: ['lush', 0x50702e], b: ['grass', 0x64823a], c: ['meadow', 0x8c8a4c], path: ['path', 0xb09a74], rock: ['rock', 0x8c8470, 0x6e6654], shore: ['beach', 0x9a8c6a], peak: ['lush', 0x4c6e2c, 220], wood: ['litter', 0x4e4a2c],
+        bed: 0x6a7a5a, cover: [['tuft', 2], ['fern', 0.5], ['flower', 0.4], ['pebble', 0.1]], bank: 'reed', wild: ['fig', 'palm'], paving: 0xc4b494 },
+    autumn: { a: ['litter', 0xb07a40], b: ['meadow', 0x9e8a48], c: ['grass', 0x7e8a3c], path: ['path', 0x9a7c5c], rock: ['rock', 0x8a8478, 0x6c665c], shore: ['gravel', 0x9a907a], peak: ['heath', 0x8c6a48, 220], wood: ['litter', 0x9a5a2e],
+        bed: 0x5a6a50, cover: [['tuft', 1.2], ['straw', 0.8], ['fern', 0.4], ['flower', 0.2], ['pebble', 0.2]], bank: 'reed', wild: ['redmaple', 'goldoak'] },
+    fjord: { a: ['grass', 0x5f7a40], b: ['heath', 0x6a6c44], c: ['meadow', 0x7e8a5a], path: ['path', 0x8a7a64], rock: ['rock', 0x7c8088, 0x5e626a], shore: ['gravel', 0x8a8a86], peak: ['snow', 0xf0f5fb, 300], wood: ['litter', 0x4e4a34],
+        bed: 0x4c6670, cover: [['tuft', 1.4], ['straw', 0.4], ['fern', 0.3], ['flower', 0.3], ['pebble', 0.4]], bank: 'pebble', wild: ['spruce', 'birch'] },
+    farmland: { a: ['grass', 0x7a9040], b: ['meadow', 0x9a9450], c: ['lush', 0x5e7c34], path: ['path', 0xb09670], rock: ['rock', 0x9a9280, 0x7a7262], shore: ['gravel', 0xa89a7c], peak: ['grass', 0x7a9040, 9999], wood: ['litter', 0x6b5c3c],
+        bed: 0x5f7a5c, cover: [['tuft', 1.8], ['flower', 0.6], ['straw', 0.4], ['pebble', 0.15]], bank: 'reed', wild: ['oak', 'poplar'], paving: 0xa49c8c }
 };
 
 // Sun, sky and water for each climate.
@@ -31,12 +44,19 @@ export const WEATHER = {
     alpine: { sun: 0xfff5e8, power: 2.7, sky: 0xcfe1f5, earth: 0xb9c0c8, ambient: 1.5, zenith: 0x5586c2, horizon: 0xe6eef6, mist: 0x2c3640, shallow: 0x7fb4bd, deep: 0x173f5c, exposure: 0.86, cloud: 0.2, height: 0.62 },
     coast: { sun: 0xfff2d4, power: 3.4, sky: 0xbfe0f4, earth: 0x8a7c55, ambient: 1.15, zenith: 0x3f8fd6, horizon: 0xd9eef2, mist: 0x16364a, shallow: 0x58c4b8, deep: 0x0b4a72, exposure: 0.98, cloud: 0.16, height: 0.95 },
     desert: { sun: 0xffe8bd, power: 3.6, sky: 0xd9e2ea, earth: 0xb98f5d, ambient: 1.05, zenith: 0x5b9bd4, horizon: 0xf3e3c4, mist: 0x3a3026, shallow: 0x6fac96, deep: 0x1f5d62, exposure: 0.9, cloud: 0.06, height: 0.78 },
-    moor: { sun: 0xf0e4d0, power: 2.3, sky: 0xb4c4d0, earth: 0x55503f, ambient: 1.25, zenith: 0x6d8296, horizon: 0xc8d0d0, mist: 0x20272b, shallow: 0x4f6f66, deep: 0x14272e, exposure: 1.08, cloud: 0.34, height: 0.66 }
+    moor: { sun: 0xf0e4d0, power: 2.3, sky: 0xb4c4d0, earth: 0x55503f, ambient: 1.25, zenith: 0x6d8296, horizon: 0xc8d0d0, mist: 0x20272b, shallow: 0x4f6f66, deep: 0x14272e, exposure: 1.08, cloud: 0.34, height: 0.66 },
+    highland: { sun: 0xfff2dc, power: 3.0, sky: 0xc8dcee, earth: 0x7a7458, ambient: 1.2, zenith: 0x5a8ec6, horizon: 0xe2eaee, mist: 0x26323a, shallow: 0x6fa8a0, deep: 0x1a4a5a, exposure: 0.98, cloud: 0.24, height: 0.8 },
+    volcanic: { sun: 0xffd8b0, power: 2.6, sky: 0xb8aea8, earth: 0x4a3c34, ambient: 1.1, zenith: 0x6a6a74, horizon: 0xc8b4a4, mist: 0x2a2220, shallow: 0x5a8a80, deep: 0x1a3a3c, exposure: 1.05, cloud: 0.38, height: 0.6 },
+    ruins: { sun: 0xfff0cc, power: 3.3, sky: 0xc4e0e8, earth: 0x6e7a4a, ambient: 1.15, zenith: 0x4c96c8, horizon: 0xe4eee4, mist: 0x20342c, shallow: 0x5cb0a0, deep: 0x165656, exposure: 0.98, cloud: 0.22, height: 0.86 },
+    autumn: { sun: 0xffe4bc, power: 2.9, sky: 0xd0d8e0, earth: 0x8a6a44, ambient: 1.15, zenith: 0x6a8eb4, horizon: 0xeee0cc, mist: 0x2e2a26, shallow: 0x6a9488, deep: 0x1e4448, exposure: 1.0, cloud: 0.26, height: 0.7 },
+    fjord: { sun: 0xfff4e4, power: 2.6, sky: 0xc2d4e4, earth: 0x5a6050, ambient: 1.3, zenith: 0x5480b0, horizon: 0xdce6ee, mist: 0x1e2a34, shallow: 0x4e8c96, deep: 0x0a3450, exposure: 1.0, cloud: 0.3, height: 0.62 },
+    farmland: { sun: 0xfff0d0, power: 3.2, sky: 0xc6def2, earth: 0x80784e, ambient: 1.15, zenith: 0x5c96cc, horizon: 0xe2ecee, mist: 0x28343a, shallow: 0x6f9f8c, deep: 0x1c4a50, exposure: 1.0, cloud: 0.22, height: 0.88 }
 };
 
 const landPars = /* glsl */`
     uniform sampler2D landMap;
     uniform sampler2D coverMap;
+    uniform sampler2D featureMap;
 `;
 
 export class Landscape {
@@ -54,11 +74,12 @@ export class Landscape {
         this.maps();
         this.makeGround();
         this.makeWater();
+        if (ground.falls?.length) { this.falls = fallsMesh(ground.falls, this.weather); this.group.add(this.falls); }
         this.covers = new Map();
         this.distant = new Map();               // lighter trees for wide views
         const kinds = new Set([...this.look.cover.map(([kind]) => kind), this.look.bank, 'rock']);
         for (const kind of kinds) this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 9000));
-        for (const kind of new Set(ground.thorns.map(thorn => thorn.spriteName))) this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 900, true));
+        for (const kind of new Set(ground.thorns.map(thorn => thorn.spriteName))) if (kind !== 'none') this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 2400, true));
         for (const kind of this.look.wild) { this.covers.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate), 1400, true)); this.distant.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate, true), 1400, true)); }
     }
 
@@ -84,6 +105,11 @@ export class Landscape {
             texture.magFilter = texture.minFilter = THREE.LinearFilter;
             texture.generateMipmaps = false;
         }
+        // Lava, mountain streams, paving and fields, from the land itself: they never change.
+        const features = this.featurePixels = new Uint8Array(nodes * nodeRows * 4), { lava, brook, paved, farm } = this.ground;
+        [lava, brook, paved, farm].forEach((mask, c) => { if (mask) for (let k = 0; k < mask.length; k++) features[k * 4 + c] = mask[k]; });
+        this.featureTexture = new THREE.DataTexture(features, nodes, nodeRows, THREE.RGBAFormat);
+        Object.assign(this.featureTexture, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
         this.half = half;
         this.encode({ i0: 0, i1: nodes - 1, j0: 0, j1: nodeRows - 1 });
         this.ground.footpath.forEach((d, k) => { if (d < 72) this.coverPixels[k * 4 + 3] = 46 * Math.min(1, (72 - d) / 48); });
@@ -136,7 +162,8 @@ export class Landscape {
     }
 
     makeGround() {
-        const { look } = this, uniforms = { landMap: { value: this.landTexture }, coverMap: { value: this.coverTexture },
+        const { look } = this, P = Terrain.PARCEL, uniforms = { landMap: { value: this.landTexture }, coverMap: { value: this.coverTexture }, featureMap: { value: this.featureTexture },
+            pavingTint: { value: srgb(look.paving || look.path[1]) }, shallowTint: { value: srgb(this.weather.shallow) },
             peakLine: { value: look.peak[2] }, rockBand: { value: srgb(look.rock[2]) }, bedColour: { value: srgb(look.bed) }, sunken: { value: this.ground.sea ? 1 : 0 } };
         const names = ['a', 'b', 'c', 'path', 'rock', 'shore', 'peak', 'wood'];
         for (const name of names) {
@@ -161,7 +188,8 @@ export class Landscape {
                 varying vec3 vPlace;
                 uniform sampler2DArray groundTones, groundReliefs;
                 uniform float groundScale[${groundScale.length}];
-                uniform float peakLine, sunken; uniform vec3 rockBand, bedColour;
+                uniform float peakLine, sunken; uniform vec3 rockBand, bedColour, pavingTint, shallowTint;
+                const vec3 CROPS[6] = vec3[6](vec3(0.56, 0.42, 0.14), vec3(0.44, 0.39, 0.16), vec3(0.2, 0.29, 0.08), vec3(0.22, 0.14, 0.08), vec3(0.6, 0.5, 0.08), vec3(0.24, 0.29, 0.1));
                 ${names.map(n => `uniform int ${n}Layer; uniform vec3 ${n}Tint;`).join(' ')}
                 ${landPars}${visionPars}${occlusionPars}
                 vec3 groundTone; vec4 groundRelief; float groundHeight; vec3 groundNormal;
@@ -194,7 +222,8 @@ export class Landscape {
             ` + shader.fragmentShader
                 .replace('#include <color_fragment>', `
                 vec2 at = vPlace.xz, landUv = (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows});
-                vec4 land = texture2D(landMap, landUv), mask = texture2D(coverMap, landUv);
+                vec4 land = texture2D(landMap, landUv), mask = texture2D(coverMap, landUv), feature = texture2D(featureMap, landUv);
+                vec3 lavaGlow = vec3(0.0); float glaze = 0.0;
                 vec3 N = normalize(vec3(-land.b, 1.0, -land.a));
                 float slope = length(land.ba), shoreline = land.g;
                 float broad = mask.b;                                      // the same drifts the plants follow, see drift()
@@ -238,6 +267,55 @@ export class Landscape {
                     groundRelief.b -= rut * 0.12;
                     groundTone *= 1.0 - trodden * 0.1 * (0.5 + broad);
                 }
+                if (feature.a > 0.02) {
+                    // Fields in strips: the same parcels as Terrain.parcel, ploughed one way or the other.
+                    vec2 uv = vec2(at.x * ${Math.cos(P.angle).toFixed(6)} + at.y * ${Math.sin(P.angle).toFixed(6)}, -at.x * ${Math.sin(P.angle).toFixed(6)} + at.y * ${Math.cos(P.angle).toFixed(6)});
+                    float row = floor(uv.y / ${P.depth}.0), shifted = uv.x + mod(row, 2.0) * ${P.width / 2}.0 + row * 137.0, col = floor(shifted / ${P.width}.0);
+                    float h = fract(col * 0.6180339 + row * 0.7548777 + fract(col * row * 0.1234567));
+                    int kind = int(h * 6.0); bool along = fract(h * 7.13) > 0.5;
+                    vec2 inside = vec2(shifted - col * ${P.width}.0, uv.y - row * ${P.depth}.0);
+                    float furrow = sin((along ? inside.x : inside.y) * 0.62), ripe = 0.85 + 0.3 * mistNoise(at / 70.0 + col);
+                    // Stalks and clods: the grain of the ground under it, and a finer one of its own.
+                    float grain = 0.72 + 0.34 * mistNoise(at / 2.2 + float(kind) * 3.0) + 0.18 * speck + 0.14 * fine;
+                    vec3 crop = CROPS[kind] * ripe * grain * (kind == 3 ? 0.8 + 0.35 * furrow : 0.88 + 0.2 * furrow);
+                    crop = mix(crop, groundTone * dot(crop, vec3(0.33)) / max(0.02, dot(groundTone, vec3(0.33))), 0.18);
+                    float w = smoothstep(0.08, 0.6, feature.a + fine * 0.2);
+                    groundTone = mix(groundTone, crop, w);
+                    groundRelief.xy = mix(groundRelief.xy, vec2(0.5) + (along ? vec2(furrow, 0.0) : vec2(0.0, furrow)) * 0.12, w);
+                }
+                if (feature.b > 0.02) {
+                    // Flagstones, worn and broken at the edges, with grass in the joints.
+                    vec2 q = at / vec2(34.0, 24.0); q.x += floor(q.y) * 0.5;
+                    vec2 slab = fract(q), id = floor(q);
+                    float joint = smoothstep(0.0, 0.07, min(min(slab.x, 1.0 - slab.x) * 1.4, min(slab.y, 1.0 - slab.y)));
+                    float shade = 0.8 + 0.32 * fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
+                    float w = smoothstep(0.1, 0.55, feature.b + fine * 0.35 + (mistNoise(at / 46.0) - 0.5) * 0.5);
+                    groundTone = mix(groundTone, mix(groundTone * 0.7, pavingTint * shade * (0.92 + speck * 0.2), joint), w);
+                    groundRelief = mix(groundRelief, vec4(0.5, 0.5, 0.8, 1.0), w * 0.75);
+                }
+                }
+                if (feature.g > 0.02) {
+                    // A mountain stream: shallow, quick water over stones.
+                    float w = smoothstep(0.05, 0.6, feature.g + fine * 0.3), run = mistNoise(at / 13.0 - vec2(0.0, time * 1.4)) * 0.6 + mistNoise(at / 5.0 + vec2(time * 1.1, 0.0)) * 0.4;
+                    groundTone = mix(groundTone, mix(groundTone * 0.45, shallowTint * 0.8, 0.55) + vec3(0.42) * smoothstep(0.62, 0.86, run) * smoothstep(0.4, 0.8, feature.g), w);
+                    glaze = w;
+                }
+                if (feature.r > 0.01) {
+                    // Lava: a black crust over a running glow, bright where it is thick.
+                    // Plates of cooled crust drift slowly; the melt shows through the seams between
+                    // them, and opens into pools where the flow is thickest.
+                    float heat = feature.r;
+                    vec2 drift = at / 52.0 + vec2(time * 0.02, time * 0.008);
+                    float plates = mistNoise(drift) * 0.62 + mistNoise(drift * 2.6 + 5.0) * 0.38, fine2 = mistNoise(at / 15.0 - time * 0.015);
+                    float seam = 1.0 - smoothstep(0.0, 0.055, abs(plates - 0.5)), vein = (1.0 - smoothstep(0.0, 0.04, abs(fine2 - 0.5))) * 0.55;
+                    float molten = smoothstep(0.8, 1.0, heat) * smoothstep(0.6, 0.74, plates), pulse = 0.85 + 0.15 * sin(time * 1.1 + mistNoise(at / 140.0) * 9.0);
+                    float open = max(max(seam, vein) * smoothstep(0.25, 0.75, heat), molten);
+                    groundTone = mix(groundTone, vec3(0.032, 0.027, 0.025) * (0.75 + speck * 1.3 + fine * 0.6), smoothstep(0.02, 0.32, heat));
+                    lavaGlow = mix(vec3(0.85, 0.13, 0.015), vec3(0.82, 0.3, 0.04), molten) * open * pulse;
+                    // The banks glow faintly red from the heat beside them.
+                    lavaGlow += vec3(0.3, 0.05, 0.0) * smoothstep(0.0, 0.25, heat) * (1.0 - smoothstep(0.25, 0.55, heat)) * 0.35;
+                    groundTone = mix(groundTone, lavaGlow * 0.4, open * 0.7);
+                    groundRelief = mix(groundRelief, vec4(0.5, 0.5, 0.95, 1.0), open);
                 }
                 if (steep > 0.004) {
                     vec3 side = pow(abs(N), vec3(3.0)); side /= side.x + side.y + side.z;
@@ -262,7 +340,8 @@ export class Landscape {
                 }
                 groundNormal = normalize(N + vec3(groundRelief.x * 2.0 - 1.0, 0.0, -(groundRelief.y * 2.0 - 1.0)) * mix(0.95, 1.35, steep));
                 diffuseColor.rgb = groundTone;`)
-                .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(groundRelief.b, 0.35, wet * 0.7);')
+                .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(groundRelief.b, 0.35, wet * 0.7), 0.12, glaze);')
+                .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += lavaGlow * 1.5;')
                 .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(groundNormal, 0.0)).xyz);')
                 .replace('#include <aomap_fragment>', occlusionFragment)
                 .replace('#include <opaque_fragment>', 'outgoingLight = applyVision(outgoingLight, vPlace);\n#include <opaque_fragment>');
@@ -314,6 +393,8 @@ export class Landscape {
             const i = Math.floor(x / cell), j = Math.floor(y / cell);
             if (i < 0 || j < 0 || i >= cells || j >= cellRows) continue;
             const shore = Terrain.sample(ground.shore, x, y), steep = ground.blocked[j * cells + i], o = (j * Terrain.nodes + i) * 4;
+            const feature = this.featurePixels;
+            if (feature[o] > 8 || feature[o + 1] > 40 || feature[o + 3] > 90 || (feature[o + 2] > 120 && pick > 0.12)) continue;      // nothing grows on lava, in a stream or a sown field
             if (shore < 6) { if (shore > -22 && this.look.bank === 'reed' && pick < 0.5) add('reed', x, y, 0.8 + random() * 0.5); continue; }
             if (steep) {
                 const height = Terrain.sample(ground.height, x, y);
@@ -341,8 +422,9 @@ export class Landscape {
         }
         // Cacti are solid, so the simulation decides where they stand.
         for (const thorn of ground.thorns) if (Math.floor(thorn.x / CHUNK) === cx && Math.floor(thorn.y / CHUNK) === cy) {
+            if (thorn.spriteName === 'none') continue;
             const c = Math.cos(thorn.spin) * thorn.size, s = Math.sin(thorn.spin) * thorn.size;
-            lists.get(thorn.spriteName).push(c, 0, -s, 0, 0, thorn.size, 0, 0, s, 0, c, 0, thorn.x, Terrain.sample(ground.height, thorn.x, thorn.y) - 0.6, thorn.y, 1);
+            lists.get(thorn.spriteName).push(c, 0, s, 0, 0, thorn.size, 0, 0, -s, 0, c, 0, thorn.x, Terrain.sample(ground.height, thorn.x, thorn.y) - 0.6, thorn.y, 1);
         }
         return new Map([...lists].map(([kind, list]) => [kind, new Float32Array(list)]));
     }

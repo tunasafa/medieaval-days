@@ -189,8 +189,17 @@ export const BEASTS = {
     bighorn: { h: 18.4, l: 10, w: 3.6, neck: [0, 23, 10], head: [0, 33, 16.6], tail: [0, 24, -13] },
     bison: { h: 25, l: 14.5, w: 5.8, neck: [0, 34, 14], head: [0, 29, 24], tail: [0, 34, -19.4] },
     aurochs: { h: 27, l: 15.5, w: 5.6, neck: [0, 36, 16], head: [0, 39, 27], tail: [0, 38.6, -19.6] },
-    tortoise: { h: 7.4, l: 9, w: 9, neck: [0, 10.4, 12], head: [0, 12.6, 18.6], tail: [0, 6.6, -14] }
+    tortoise: { h: 7.4, l: 9, w: 9, neck: [0, 10.4, 12], head: [0, 12.6, 18.6], tail: [0, 6.6, -14] },
+    ibex: { h: 18.4, l: 10, w: 3.6, neck: [0, 23, 10], head: [0, 33, 16.6], tail: [0, 24, -13] },
+    buffalo: { h: 27, l: 15.5, w: 5.6, neck: [0, 36, 16], head: [0, 39, 27], tail: [0, 38.6, -19.6] }
 };
+// Smaller or larger cousins drawn from the same body (scripts/figures/wild.mjs does the same).
+const cousin = (kind, k) => { const b = BEASTS[kind]; return { h: b.h * k, l: b.l * k, w: b.w * k, neck: b.neck.map(v => v * k), head: b.head.map(v => v * k), tail: b.tail.map(v => v * k) }; };
+BEASTS.goat = cousin('bighorn', 0.86);
+BEASTS.muskox = cousin('bison', 0.82);
+BEASTS.chamois = cousin('bighorn', 0.8);
+BEASTS.mouflon = cousin('bighorn', 0.94);
+BEASTS.wapiti = cousin('deer', 1.22);
 
 export function beastBones(rig, kind, parent = null, x = 0, y = 0, z = 0, s = 1, k = '') {
     const b = BEASTS[kind], at = (name, from, px, py, pz) => rig.bone(k + name, from === null ? parent : k + from, x + px * s, y + py * s, z + pz * s);

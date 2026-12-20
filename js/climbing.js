@@ -69,8 +69,9 @@ function slopedConfig(unit, config) {
     unit.__fromX = unit.x;
     unit.__fromY = unit.y;
     if (moved < 0.2 || config.vessel) return config;
-    const pace = walkPace(Terrain.grade(unit.x, unit.y, unit.x + dx / moved * 20, unit.y + dy / moved * 20));
-    return pace < 1 ? { ...config, speed: config.speed * pace } : config;
+    // Paving speeds the walk up, wading a stream slows it (Terrain.pace).
+    const pace = walkPace(Terrain.grade(unit.x, unit.y, unit.x + dx / moved * 20, unit.y + dy / moved * 20)) * Terrain.pace(unit.x, unit.y);
+    return pace !== 1 ? { ...config, speed: config.speed * pace } : config;
 }
 
 // Walk off a spot that has just become a building site, in plain sight and in a straight line.

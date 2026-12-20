@@ -126,8 +126,10 @@ function createWorldObjects() {
     Terrain.settleBuildings();
     addNeutralBridges();
     addStartingResources();
-    scatterResourcesAcrossWorld();
-    scatterDecorationsAcrossWorld({ count: 630, positionFor: Terrain.decorationPosition });
+    // A forest map has more trees to fell, a farmland map fewer.
+    const counts = Terrain.counts();
+    scatterResourcesAcrossWorld(counts.wood ? { woodCount: counts.wood } : {});
+    scatterDecorationsAcrossWorld({ count: counts.decorations || 630, positionFor: Terrain.decorationPosition });
 }
 
 // Roads cross rivers on stone bridges that nobody owns.

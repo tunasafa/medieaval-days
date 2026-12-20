@@ -132,7 +132,7 @@ function getWorldObjectPlacementRect(obj) {
 
 function isOpenGround(x, y) {
     if (typeof Terrain === 'undefined' || !Terrain.active()) return true;
-    return Terrain.isReachable(x, y) && Terrain.roadDistance(x, y) > 130 && !Terrain.thornNear(x, y, 85);
+    return Terrain.isReachable(x, y) && Terrain.roadDistance(x, y) > 130 && !Terrain.thornNear(x, y, 85) && Terrain.unworked(x, y);
 }
 
 function placementRectsOverlap(a, b) {
@@ -182,7 +182,10 @@ function scatterResourcesAcrossWorld(options = {}) {
             const variant = chooseResourceVariant(resourceType);
             const { width, height } = variant;
             const placementRect = getWorldObjectPlacementRect({ type: 'resource', width, height, x: 0, y: 0 });
-            const grove = resourceType === 'wood' && typeof Terrain !== 'undefined' && Terrain.active() &&
+            const valley = typeof Terrain !== 'undefined' && Terrain.active();
+            // Some maps put stone and gold where their story wants them: by the lava, on the heights.
+            const chosen = valley && resourceType !== 'wood' && Terrain.resourceSpot(resourceType);
+            const grove = chosen ? { x: chosen.x - width / 2, y: chosen.y - height / 2 } : resourceType === 'wood' && valley &&
                 Terrain.decorationPosition(width, height);
             const x = Math.floor(grove ? grove.x : Math.random() * (GAME_CONFIG.world.width - width));
             const y = Math.floor(grove ? grove.y : Math.random() * (GAME_CONFIG.world.height - height));

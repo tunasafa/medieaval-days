@@ -69,7 +69,13 @@ const GAME_CONFIG = {
         'frost-peaks': { name: 'Frost Peaks', climate: 'alpine', wildlife: ['reindeer', 'snowBear'], note: 'A snowbound massif with narrow passes and cold lakes.' },
         'emerald-isles': { name: 'Emerald Isles', climate: 'coast', wildlife: ['tortoise', 'peafowl'], note: 'Home islands joined by causeways. Fleets decide it.' },
         'dune-sea': { name: 'Dune Sea', climate: 'desert', wildlife: ['gazelle', 'ostrich'], note: 'Open dunes, rock outcrops and a handful of oases.' },
-        'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', wildlife: ['moose', 'aurochs'], note: 'Dark woods, winding water and old granite tors.' }
+        'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', wildlife: ['moose', 'aurochs'], note: 'Dark woods, winding water and old granite tors.' },
+        'great-waterfall': { name: 'Great Waterfall', climate: 'highland', wildlife: ['ibex', 'chamois'], note: 'A sheer plateau with twin falls in the middle. Few ramps lead up.' },
+        volcano: { name: 'Volcano', climate: 'volcanic', wildlife: ['goat', 'mouflon'], note: 'Lava runs down the mountain between the towns. The gold lies near the heat.' },
+        'sunken-ruins': { name: 'Sunken Ruins', climate: 'ruins', wildlife: ['buffalo', 'junglefowl'], note: 'A drowned city of canals, old streets and colonnades. Fight for the bridges.' },
+        'autumn-forest': { name: 'Autumn Forest', climate: 'autumn', wildlife: ['brownBear', 'wapiti'], note: 'Deep red and gold woods with small clearings. Fell your own way through.' },
+        fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' },
+        'kings-road': { name: "King's Road", climate: 'farmland', wildlife: ['wildHorse', 'pheasant'], note: 'Fields, hedges and windmills along one great paved road. Travel on it is fast.' }
     },
     // Game animals. Speeds are steps per tick, as for units: a villager does 1.5 and
     // cavalry 2.3. `wind` is how many seconds an animal can run flat out before it
@@ -87,7 +93,19 @@ const GAME_CONFIG = {
         gazelle: { name: 'Gazelle', plural: 'Gazelles', health: 24, food: 150, walk: 0.5, run: 2.45, tired: 1.65, wind: 8, wary: 210, herd: [5, 8], count: 42, radius: 16 },
         ostrich: { name: 'Ostrich', plural: 'Ostriches', health: 42, food: 260, walk: 0.5, run: 2.6, tired: 1.7, wind: 9, wary: 190, herd: [2, 4], count: 21, radius: 18 },
         moose: { name: 'Moose', plural: 'Moose', health: 100, food: 520, walk: 0.45, run: 1.85, tired: 1.3, wind: 6, wary: 140, herd: [1, 2], count: 20, radius: 26, attack: 9 },
-        aurochs: { name: 'Aurochs', plural: 'Aurochs', health: 125, food: 600, walk: 0.4, run: 1.5, tired: 1.15, wind: 6, wary: 100, herd: [3, 5], count: 24, radius: 27, attack: 10 }
+        aurochs: { name: 'Aurochs', plural: 'Aurochs', health: 125, food: 600, walk: 0.4, run: 1.5, tired: 1.15, wind: 6, wary: 100, herd: [3, 5], count: 24, radius: 27, attack: 10 },
+        ibex: { name: 'Alpine ibex', plural: 'Ibex', health: 40, food: 240, walk: 0.45, run: 2, tired: 1.35, wind: 7, wary: 170, herd: [3, 6], count: 30, radius: 19 },
+        goat: { name: 'Wild goat', plural: 'Wild goats', health: 30, food: 180, walk: 0.45, run: 1.9, tired: 1.3, wind: 6, wary: 150, herd: [3, 6], count: 33, radius: 17 },
+        buffalo: { name: 'Water buffalo', plural: 'Water buffalo', health: 130, food: 640, walk: 0.38, run: 1.5, tired: 1.15, wind: 6, wary: 90, herd: [3, 5], count: 24, radius: 28, attack: 10 },
+        brownBear: { name: 'Brown bear', plural: 'Brown bears', health: 125, food: 460, walk: 0.5, run: 1.75, tired: 1.2, wind: 6, wary: 0, herd: [1, 1], count: 12, radius: 26, attack: 12 },
+        muskox: { name: 'Musk ox', plural: 'Musk oxen', health: 115, food: 560, walk: 0.38, run: 1.55, tired: 1.15, wind: 6, wary: 110, herd: [4, 7], count: 27, radius: 27, attack: 9 },
+        wildHorse: { name: 'Wild horse', plural: 'Wild horses', health: 70, food: 380, walk: 0.5, run: 2.4, tired: 1.6, wind: 8, wary: 200, herd: [4, 7], count: 30, radius: 24 },
+        pheasant: { name: 'Pheasant', plural: 'Pheasants', health: 10, food: 70, walk: 0.35, run: 1.8, tired: 1.2, wind: 4, wary: 120, herd: [2, 5], count: 40, radius: 12 },
+        chamois: { name: 'Chamois', plural: 'Chamois', health: 30, food: 190, walk: 0.5, run: 2.1, tired: 1.35, wind: 7, wary: 180, herd: [3, 6], count: 33, radius: 17 },
+        mouflon: { name: 'Mouflon', plural: 'Mouflon', health: 36, food: 220, walk: 0.45, run: 1.9, tired: 1.3, wind: 6, wary: 160, herd: [3, 6], count: 33, radius: 19 },
+        wapiti: { name: 'Wapiti', plural: 'Wapiti', health: 55, food: 340, walk: 0.5, run: 2, tired: 1.3, wind: 7, wary: 190, herd: [4, 6], count: 33, radius: 23 },
+        junglefowl: { name: 'Red junglefowl', plural: 'Junglefowl', health: 10, food: 60, walk: 0.35, run: 1.8, tired: 1.2, wind: 4, wary: 110, herd: [3, 6], count: 42, radius: 12 },
+        capercaillie: { name: 'Capercaillie', plural: 'Capercaillie', health: 14, food: 90, walk: 0.32, run: 1.7, tired: 1.15, wind: 4, wary: 120, herd: [2, 4], count: 36, radius: 13 }
     },
     defaultMap: 'river-valley',
     climates: {
@@ -96,7 +114,13 @@ const GAME_CONFIG = {
         alpine: { map: { low: [130, 138, 112], high: [206, 214, 220], shore: [152, 154, 148], rock: [104, 108, 116], road: [158, 146, 126], peak: [240, 245, 250], shallow: [124, 168, 182], deep: [42, 84, 112] } },
         coast: { map: { low: [92, 134, 62], high: [78, 110, 56], shore: [218, 200, 148], rock: [124, 118, 102], road: [198, 172, 120], shallow: [72, 178, 172], deep: [18, 82, 122] } },
         desert: { map: { low: [214, 182, 124], high: [222, 190, 134], shore: [114, 136, 68], rock: [162, 122, 84], road: [196, 160, 108], shallow: [82, 158, 148], deep: [30, 96, 112] } },
-        moor: { map: { low: [84, 92, 60], high: [112, 98, 88], shore: [98, 88, 62], rock: [106, 108, 110], road: [134, 112, 82], shallow: [72, 104, 98], deep: [26, 50, 60] } }
+        moor: { map: { low: [84, 92, 60], high: [112, 98, 88], shore: [98, 88, 62], rock: [106, 108, 110], road: [134, 112, 82], shallow: [72, 104, 98], deep: [26, 50, 60] } },
+        highland: { map: { low: [96, 118, 64], high: [124, 110, 92], shore: [150, 140, 104], rock: [120, 118, 112], road: [150, 128, 96], shallow: [80, 140, 132], deep: [28, 70, 84] } },
+        volcanic: { map: { low: [76, 70, 62], high: [92, 86, 80], shore: [58, 56, 54], rock: [46, 42, 40], road: [112, 100, 90], peak: [128, 122, 116], shallow: [80, 130, 120], deep: [26, 60, 66] } },
+        ruins: { map: { low: [88, 124, 60], high: [100, 128, 64], shore: [160, 148, 112], rock: [150, 134, 104], road: [176, 158, 120], paving: [196, 182, 150], shallow: [78, 150, 138], deep: [26, 84, 88] } },
+        autumn: { map: { low: [150, 104, 52], high: [142, 112, 62], shore: [140, 128, 100], rock: [128, 122, 112], road: [140, 114, 86], shallow: [84, 120, 108], deep: [30, 56, 62] } },
+        fjord: { map: { low: [84, 112, 66], high: [96, 104, 78], shore: [130, 130, 122], rock: [112, 116, 120], road: [134, 122, 102], peak: [236, 242, 248], shallow: [66, 128, 132], deep: [12, 54, 80] } },
+        farmland: { map: { low: [128, 142, 72], high: [120, 140, 70], shore: [160, 150, 120], rock: [140, 134, 118], road: [176, 150, 112], paving: [168, 160, 146], shallow: [88, 148, 140], deep: [34, 82, 104] } }
     },
     units: {
         villager: {

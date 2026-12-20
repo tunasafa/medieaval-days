@@ -11,7 +11,7 @@ const SPRITES = 4600, CHIPS = 460, MARKS = 220, STUCK = 180;
 const PUFF = 0, FIRE = 1, BURST = 2, SPARK = 3, DROP = 4, GLOW = 5, MOTE = 6, STREAK = 7;
 const SCORCH = 0, CRATER = 1, FOAM = 2, RIPPLE = 3, HALO = 4, STAIN = 5;
 // Dust has the colour of the soil it comes from.
-const SOIL = { temperate: 0xa8936d, canyon: 0xc58e5e, alpine: 0xdde5ee, coast: 0xcbb98c, desert: 0xdcc08c, moor: 0x8d8068 };
+const SOIL = { temperate: 0xa8936d, canyon: 0xc58e5e, alpine: 0xdde5ee, coast: 0xcbb98c, desert: 0xdcc08c, moor: 0x8d8068, highland: 0x9c8e6c, volcanic: 0x5a524c, ruins: 0xa89470, autumn: 0x9a7a52, fjord: 0x8a8270, farmland: 0xa8936d };
 const { sin, cos, PI, min, max, random: chance, hypot, exp, floor } = Math;
 const random = (a, b) => a + chance() * (b - a), smooth = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -363,8 +363,28 @@ export class Effects {
         const near = min(reach, 1500), at = () => [x + random(-near, near), z + random(-near, near)], area = min(1, (near / 900) ** 2);
         if (this.climate === 'alpine') for (let i = this.often(95 * area, delta); i--;) { const [px, pz] = at(); this.sprite(MOTE, px, this.ground(px, pz) + random(120, 260), pz, { vx: random(6, 30), vy: random(-56, -34), vz: random(0, 16), life: random(2.6, 4.4), size: random(2, 4.4), colour: 0xf4f8fc, alpha: 0.85, erode: 1, drag: 0, fadeIn: 0.1, floor: true }); }
         else if (this.climate === 'desert' || this.climate === 'canyon') for (let i = this.often((this.climate === 'desert' ? 5 : 2.4) * area, delta); i--;) { const [px, pz] = at(); if (!this.wet(px, pz)) this.sprite(PUFF, px, this.ground(px, pz) + 10, pz, { vx: random(60, 110), vy: random(0, 5), vz: random(18, 40), life: random(2.4, 4), size: random(34, 64), grow: 90, wide: 2.2, colour: this.soil, alpha: 0.2, erode: 0.5, drag: 0.05, fadeIn: 0.3 }); }
+        else if (this.climate === 'volcanic') for (let i = this.often(9 * area, delta); i--;) { const [px, pz] = at(); this.sprite(MOTE, px, this.ground(px, pz) + random(60, 200), pz, { vx: random(4, 16), vy: random(-14, -6), vz: random(-4, 8), life: random(4, 7), size: random(1.4, 2.6), colour: 0x7a7470, alpha: 0.6, erode: 0.8, drag: 0, fadeIn: 0.2, floor: true }); }
+        else if (this.climate === 'autumn') for (let i = this.often(4 * area, delta); i--;) { const [px, pz] = at(); if (Terrain.forest(px, pz) > 0.45) this.sprite(MOTE, px, this.ground(px, pz) + random(70, 130), pz, { vx: random(6, 22), vy: random(-20, -11), vz: random(-6, 10), life: random(4, 7), size: random(2.2, 3.4), colour: [0xc0582a, 0xd09038, 0xa8402a][i % 3], alpha: 0.9, erode: 0, drag: 0, fadeIn: 0.15, floor: true }); }
+        else if (this.climate === 'fjord') for (let i = this.often(1.4 * area, delta); i--;) { const [px, pz] = at(); if (this.wet(px, pz)) this.sprite(PUFF, px, 12, pz, { vx: random(6, 16), vz: random(2, 7), life: random(8, 12), size: random(150, 240), grow: 80, wide: 2.1, colour: 0xc4ccd2, alpha: 0.14, erode: 0.4, drag: 0, fadeIn: 0.35 }); }
         else if (this.climate === 'moor') for (let i = this.often(1.6 * area, delta); i--;) { const [px, pz] = at(); this.sprite(PUFF, px, this.ground(px, pz) + 14, pz, { vx: random(6, 16), vz: random(2, 7), life: random(7, 11), size: random(130, 210), grow: 70, wide: 1.9, colour: 0xb4bfc0, alpha: 0.16, erode: 0.4, drag: 0, fadeIn: 0.35 }); }
         else for (let i = this.often(5 * area, delta); i--;) { const [px, pz] = at(); if (!this.wet(px, pz)) this.sprite(MOTE, px, this.ground(px, pz) + random(10, 70), pz, { vx: random(4, 18), vy: random(-3, 6), vz: random(-5, 9), life: random(3, 6), size: random(1.1, 2), colour: 0xfff3c4, alpha: 0.6, erode: 0.7, drag: 0, fadeIn: 0.3 }); }
+    }
+
+    // What the land itself gives off: smoke and sparks over the vents and lava, spray where
+    // the falls come down. Only what is in view, and sparingly.
+    landmarks(x, z, reach, delta) {
+        const ground = Terrain.data, near = min(reach, 1800) + 400;
+        for (const vent of ground?.vents || []) {
+            if (hypot(vent.x - x, vent.y - z) > near) continue;
+            const size = vent.size, top = this.ground(vent.x, vent.y);
+            for (let i = this.often(2.4 * size, delta); i--;) this.sprite(PUFF, vent.x + random(-40, 40) * size, top + 20 + random(0, 40), vent.y + random(-40, 40) * size, { vx: random(6, 18), vy: random(40, 70), vz: random(-3, 6), life: random(7, 10), size: random(50, 90) * size, grow: 120 * size, colour: [0x6e6660, 0x5a524c, 0x847a72][i % 3], alpha: 0.22, erode: 0.45, drag: 0.08, fadeIn: 0.3 });
+            for (let i = this.often(3 * size, delta); i--;) this.sprite(SPARK, vent.x + random(-60, 60) * size, top + 6, vent.y + random(-60, 60) * size, { vx: random(-14, 14), vy: random(40, 110), vz: random(-14, 14), life: random(0.9, 1.8), size: random(1.2, 2.2), colour: 0xff8a3a, boost: 2.2, trail: 0.1, drag: 0.4 });
+        }
+        for (const fall of ground?.falls || []) {
+            const fx = fall.foot.x, fz = fall.foot.y;
+            if (hypot(fx - x, fz - z) > near) continue;
+            for (let i = this.often(2.6, delta); i--;) this.sprite(PUFF, fx + random(-1, 1) * fall.width * 0.5, 4, fz + random(-1, 1) * fall.width * 0.4, { vx: random(-6, 10), vy: random(12, 26), vz: random(-6, 8), life: random(2.2, 3.4), size: random(36, 66), grow: 70, colour: 0xe8eef0, alpha: 0.26, erode: 0.5, drag: 0.2, fadeIn: 0.15 });
+        }
     }
 
     // ------------------------------------------------------------- every frame

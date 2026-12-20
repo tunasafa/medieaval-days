@@ -172,6 +172,203 @@ const Terrain = (() => {
         return { at, river, lake, isle, bay, local };
     }
 
+    // ---- Features ---------------------------------------------------------------
+    // Lava, mountain streams, paving and fields are masks over the height nodes, 0 to 255.
+    // Every machine derives them from the map, the seed and the towns, like the ground itself.
+    const fract = value => value - Math.floor(value);
+
+    // Points every `step` along a line of { x, y, r }, the width following along.
+    function along(line, step = 24) {
+        const points = [line[0]];
+        for (let i = 1; i < line.length; i++) {
+            const a = line[i - 1], b = line[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / step));
+            for (let s = 1; s <= n; s++) points.push({ x: mix(a.x, b.x, s / n), y: mix(a.y, b.y, s / n), r: mix(a.r || 0, b.r || 0, s / n) });
+        }
+        return points;
+    }
+
+    // Everything within each point's width at full strength, fading out over `soft`.
+    function band(mask, line, soft = 40, strength = 255) {
+        for (const p of along(line, 20)) {
+            const reach = p.r + soft;
+            for (let j = Math.max(0, Math.floor((p.y - reach) / cell)); j <= Math.min(cellRows, Math.ceil((p.y + reach) / cell)); j++) {
+                for (let i = Math.max(0, Math.floor((p.x - reach) / cell)); i <= Math.min(cells, Math.ceil((p.x + reach) / cell)); i++) {
+                    const k = j * nodes + i, value = strength * (1 - ease(p.r, reach, Math.hypot(i * cell - p.x, j * cell - p.y)));
+                    if (value > mask[k]) mask[k] = value;
+                }
+            }
+        }
+    }
+
+    // A bed along a line that never runs uphill, `depth` under the ground it follows.
+    function channel(height, line, depth, soft = 90) {
+        const points = along(line, 20), closest = new Map();
+        let level = Infinity;
+        const bed = points.map(p => (level = Math.min(level, sample(height, p.x, p.y))));
+        points.forEach((p, n) => {
+            const reach = p.r + soft;
+            for (let j = Math.max(0, Math.floor((p.y - reach) / cell)); j <= Math.min(cellRows, Math.ceil((p.y + reach) / cell)); j++) {
+                for (let i = Math.max(0, Math.floor((p.x - reach) / cell)); i <= Math.min(cells, Math.ceil((p.x + reach) / cell)); i++) {
+                    const k = j * nodes + i, d = Math.hypot(i * cell - p.x, j * cell - p.y);
+                    if (d < reach && !(closest.get(k)?.d <= d)) closest.set(k, { d, level: bed[n], r: p.r });
+                }
+            }
+        });
+        for (const [k, { d, level: low, r }] of closest) height[k] = Math.min(height[k], mix(low - depth, height[k], ease(r * 0.6, r + soft, d)));
+    }
+
+    // Sunken Ruins: the old city is laid out on a grid, turned a little off north.
+    let city = null, heads = [];
+    function cityFrame(at) {
+        const { width: w, height: h } = GAME_CONFIG.world, S = 1250, turn = 0.2, u = [Math.cos(turn), Math.sin(turn)], v = [-Math.sin(turn), Math.cos(turn)];
+        const [cx, cy] = at(0.5, 0.5), [ux, uy] = at(0.5 + u[0] * 1000 / w, 0.5 + u[1] * 1000 / h), [vx, vy] = at(0.5 + v[0] * 1000 / w, 0.5 + v[1] * 1000 / h);
+        return { S, u, v, cx, cy, wu: [(ux - cx) / 1000, (uy - cy) / 1000], wv: [(vx - cx) / 1000, (vy - cy) / 1000], wet: new Set() };
+    }
+    const cityAt = (x, y, frame = city) => ({ a: (x - frame.cx) * frame.wu[0] + (y - frame.cy) * frame.wu[1], b: (x - frame.cx) * frame.wv[0] + (y - frame.cy) * frame.wv[1] });
+    const cityPoint = (a, b, r = 0, frame = city) => ({ x: frame.cx + a * frame.wu[0] + b * frame.wv[0], y: frame.cy + a * frame.wu[1] + b * frame.wv[1], r });
+    // Each piece of a grid line, between two crossings: [kind, line, step] and its two ends.
+    function cityStreets(frame) {
+        const { S } = frame, list = [];
+        for (let line = -3; line <= 3; line++) for (let step = -4; step < 4; step++) list.push({ key: ['a', line, step].join(), from: [step * S, line * S], to: [(step + 1) * S, line * S], across: 'b' });
+        for (let line = -4; line <= 4; line++) for (let step = -3; step < 3; step++) list.push({ key: ['b', line, step].join(), from: [line * S, step * S], to: [line * S, (step + 1) * S], across: 'a' });
+        for (const piece of list) piece.middle = [(piece.from[0] + piece.to[0]) / 2, (piece.from[1] + piece.to[1]) / 2];
+        return list;
+    }
+
+    // King's Road: fields lie in a staggered grid of strips, turned a little off the axes. The
+    // ground shader works out the same parcels from the same numbers.
+    const PARCEL = { angle: 0.13, width: 760, depth: 540, kinds: 6 };
+    function parcel(x, y) {
+        const { angle, width, depth, kinds } = PARCEL, c = Math.cos(angle), s = Math.sin(angle), u = x * c + y * s, v = -x * s + y * c;
+        const row = Math.floor(v / depth), shifted = u + (row & 1) * width * 0.5 + row * 137, col = Math.floor(shifted / width);
+        const hash = fract(col * 0.6180339 + row * 0.7548777 + fract(col * row * 0.1234567));       // small numbers: the GPU gets the same answer
+        return { col, row, kind: Math.floor(hash * kinds), along: fract(hash * 7.13) > 0.5, fu: shifted - col * width, fv: v - row * depth };
+    }
+
+    function forestAt(ground, x, y) {
+        const own = recipes[ground.map].forest, n = ground.noise;
+        return own ? own(n, x, y) : clamp01(n.fbm(x / 1500 + 31, y / 1500 - 12, 3) * 1.7 + n.fbm(x / 430, y / 430, 2) * 0.5 + 0.34);
+    }
+
+    function plantFields(ground) {
+        const farm = ground.farm = new Uint8Array(nodes * nodeRows);
+        for (let j = 0; j <= cellRows; j++) for (let i = 0; i <= cells; i++) {
+            const k = j * nodes + i, x = i * cell, y = j * cell, c = Math.min(cellRows - 1, j) * cells + Math.min(cells - 1, i);
+            if (ground.shore[k] < 70 || ground.roadDistance[k] < roadHalf + 26 || edgeDistance(x, y) < 300 || ground.slopes[c] > 0.24 || ground.blocked[c]) continue;
+            if (ground.towns.some(t => Math.hypot(x - t.x, y - t.y) < townReach + 220)) continue;
+            const p = parcel(x, y), wood = forestAt(ground, x, y);
+            if (p.kind === 5 || wood > 0.56) continue;          // rough meadow and copses
+            const edge = Math.min(p.fu, PARCEL.width - p.fu, p.fv, PARCEL.depth - p.fv);       // a grass headland round every field
+            farm[k] = 255 * ease(8, 38, edge) * (1 - ease(0.38, 0.56, wood)) * ease(roadHalf + 26, roadHalf + 80, ground.roadDistance[k]);
+        }
+    }
+
+    // Hedges and dry-stone walls along the field edges, each with a gap for the carts, and
+    // windmills on the rises.
+    function farmFixtures({ ground, random, fits, put }) {
+        const { angle, width, depth, kinds } = PARCEL, c = Math.cos(angle), s = Math.sin(angle), world = (u, v) => ({ x: u * c - v * s, y: u * s + v * c });
+        const field = (x, y) => sample(ground.farm, x, y);
+        for (let row = -6; row < 32; row++) for (let col = -8; col < 42; col++) {
+            const u0 = col * width - (row & 1) * width * 0.5 - row * 137, v0 = row * depth;
+            for (const [a, b, nx, ny] of [[[u0, v0], [u0 + width, v0], -s, c], [[u0, v0], [u0, v0 + depth], c, s]]) {
+                const p = world(...a), q = world(...b), mx = (p.x + q.x) / 2, my = (p.y + q.y) / 2, pick = random();
+                if (mx < 0 || my < 0 || mx > GAME_CONFIG.world.width || my > GAME_CONFIG.world.height) continue;
+                if (Math.max(field(mx + nx * 80, my + ny * 80), field(mx - nx * 80, my - ny * 80)) < 170) continue;
+                const kind = pick < 0.22 ? 'hedge' : pick < 0.32 ? 'drywall' : null;
+                if (!kind) continue;
+                const length = Math.hypot(q.x - p.x, q.y - p.y), steps = Math.floor(length / 40), gate = Math.floor(random() * steps), spin = Math.atan2(q.y - p.y, q.x - p.x);
+                for (let t = 0; t < steps; t++) {
+                    if (Math.abs(t - gate) < 2) continue;
+                    const f = (t + 0.5) / steps, x = p.x + (q.x - p.x) * f, y = p.y + (q.y - p.y) * f;
+                    if (fits(x, y, { room: 30, road: 140 })) put(kind, x, y, 0.92 + random() * 0.16, spin + (random() - 0.5) * 0.08, kind === 'hedge' ? 17 : 15);
+                }
+            }
+        }
+        const rises = [];
+        for (let i = 0; i < 900; i++) {
+            const x = 600 + random() * (GAME_CONFIG.world.width - 1200), y = 600 + random() * (GAME_CONFIG.world.height - 1200), h = sample(ground.height, x, y);
+            let around = 0;
+            for (let a = 0; a < 8; a++) around += sample(ground.height, x + Math.cos(a * 0.785) * 420, y + Math.sin(a * 0.785) * 420) / 8;
+            if (field(x + 140, y) + field(x - 140, y) > 200) rises.push({ x, y, rise: h - around });
+        }
+        rises.sort((a, b) => b.rise - a.rise);
+        let mills = 0;
+        for (const { x, y } of rises) {
+            if (mills >= 9) break;
+            if (ground.fixtures.some(f => f.spriteName === 'windmill' && Math.hypot(f.x - x, f.y - y) < 2600) || !fits(x, y, { room: 110, road: 160 })) continue;
+            put('windmill', x, y, 1.45, random() * 6.283, 52);
+            mills++;
+        }
+        for (let i = 0, made = 0; i < 2000 && made < 90; i++) {
+            const x = random() * GAME_CONFIG.world.width, y = random() * GAME_CONFIG.world.height, p = parcel(x, y);
+            if (p.kind !== 0 || field(x, y) < 220 || !fits(x, y, { room: 70, road: 140 })) continue;
+            put('haystack', x, y, 0.85 + random() * 0.35, random() * 6.283, 14);
+            made++;
+        }
+    }
+
+    // Colonnades along the dry streets, the walls of houses inside the blocks, arches, a ring
+    // of columns round the temple on its island, and fallen drums in the squares.
+    function ruinsFixtures({ ground, random, fits, put }) {
+        const frame = ground.city, { S, wet } = frame, at = (a, b) => cityPoint(a, b, 0, frame);
+        const spin = { a: Math.atan2(frame.wu[1], frame.wu[0]), b: Math.atan2(frame.wv[1], frame.wv[0]) };
+        const place = (kind, a, b, size, turn, radius, options = {}) => { const p = at(a, b); if (fits(p.x, p.y, { room: 60, road: 70, shore: 40, ...options })) { put(kind, p.x, p.y, size, turn, radius); return true; } return false; };
+        const lagoon = (a, b) => Math.hypot(a, b) < S * 1.55;
+        for (const street of cityStreets(frame)) {
+            if (wet.has(street.key) || lagoon(...street.middle)) continue;
+            const alongA = street.across === 'b';
+            if (random() < 0.3) {
+                const [a, b] = street.middle, o = 104;
+                const [pa, pb] = alongA ? [[a, b - o], [a, b + o]] : [[a - o, b], [a + o, b]];
+                if (place('none', ...pa, 1, 0, 16) && place('none', ...pb, 1, 0, 16)) { const p = at(a, b); put('arch', p.x, p.y, 1, alongA ? spin.b : spin.a, 0); }
+            }
+        }
+        for (const street of cityStreets(frame)) {
+            if (wet.has(street.key) || lagoon(...street.middle)) continue;
+            const alongA = street.across === 'b', length = S, turn = alongA ? spin.a : spin.b;
+            for (let t = 170; t < length - 170; t += 112) for (const side of [-1, 1]) {
+                if (random() > 0.72) continue;
+                const a = alongA ? street.from[0] + t : street.from[0] + side * 112, b = alongA ? street.from[1] + side * 112 : street.from[1] + t;
+                place(random() < 0.32 ? 'stump' : 'column', a, b, 0.9 + random() * 0.25, random() * 6.283, 11);
+            }
+        }
+        for (let j = -4; j < 4; j++) for (let i = -3; i < 3; i++) {
+            const a0 = (j + 0.5) * S, b0 = (i + 0.5) * S;
+            if (lagoon(a0, b0) || random() > 0.75) continue;
+            const w = 360 + random() * 220, d = 280 + random() * 170, ca = a0 + (random() - 0.5) * 300, cb = b0 + (random() - 0.5) * 300, door = Math.floor(random() * 4);
+            [[[ca - w / 2, cb - d / 2], [ca + w / 2, cb - d / 2]], [[ca + w / 2, cb - d / 2], [ca + w / 2, cb + d / 2]], [[ca + w / 2, cb + d / 2], [ca - w / 2, cb + d / 2]], [[ca - w / 2, cb + d / 2], [ca - w / 2, cb - d / 2]]].forEach(([p, q], side) => {
+                const length = Math.hypot(q[0] - p[0], q[1] - p[1]), steps = Math.floor(length / 46), turn = side % 2 ? spin.b : spin.a;
+                for (let t = 0; t < steps; t++) {
+                    if ((side === door && Math.abs(t - steps / 2) < 1.5) || random() > 0.68) continue;
+                    const f = (t + 0.5) / steps;
+                    place('wallruin', mix(p[0], q[0], f), mix(p[1], q[1], f), 0.85 + random() * 0.3, turn + (random() < 0.5 ? Math.PI : 0), 16, { room: 34 });
+                }
+            });
+            if (random() < 0.4) place('drums', ca + (random() - 0.5) * w * 0.5, cb + (random() - 0.5) * d * 0.5, 0.9 + random() * 0.3, random() * 6.283, 26);
+        }
+        for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; place(i % 5 === 2 ? 'stump' : 'column', Math.cos(a) * 250, Math.sin(a) * 190, 1.15, a, 12, { room: 40, anywhere: true, road: 0 }); }
+        for (const [a, b, turn] of [[-120, 0, 0], [120, 0, 0], [0, -80, 1], [0, 80, 1]]) place('wallruin', a, b, 1.1, turn ? spin.b : spin.a, 16, { room: 34, anywhere: true, road: 0 });
+    }
+
+    // Resources that each map puts where its story needs them; null leaves it to chance.
+    function highGround(ground, random, above, share) {
+        if (random() > share) return null;
+        for (let i = 0; i < 60; i++) {
+            const x = random() * GAME_CONFIG.world.width, y = random() * GAME_CONFIG.world.height;
+            if (sample(ground.height, x, y) > above && isReachable(x, y)) return { x, y };
+        }
+        return null;
+    }
+    function nearLava(ground, random, share) {
+        if (random() > share || !ground.lavaEdge?.length) return null;
+        const [x, y] = ground.lavaEdge[Math.floor(random() * ground.lavaEdge.length)], a = random() * 6.283, d = 90 + random() * 260;
+        return { x: x + Math.cos(a) * d, y: y + Math.sin(a) * d };
+    }
+    function inCity(ground, random, share) {
+        if (random() > share) return null;
+        return cityPoint((random() * 2 - 1) * 5000, (random() * 2 - 1) * 3700, 0, ground.city);
+    }
+
     // Each recipe shapes the raw land before water, roads and towns are cut in.
     // s is the distance to the shore: positive on land, negative in water.
     const tors = [[0.545, 0.315, 1700, 1150, 380], [0.29, 0.645, 1450, 980, 300], [0.685, 0.60, 1250, 1120, 280], [0.82, 0.24, 1350, 900, 260]];
@@ -339,7 +536,265 @@ const Terrain = (() => {
                 return plain + 12 + n.fbm(x / 1400, y / 1400, 4) * 72 + tor * (0.35 + n.ridged(x / 1100, y / 1100, 5)) +
                     downs * n.ridged(x / 2300, y / 2300, 4) * 170;
             }
+        },
+        'great-waterfall': {
+            seeds: [218003, 7741, 90481, 330517],
+            // A table of rock fills the middle. A stream crosses it and drops off its edge in two
+            // falls into a pool cut back into the cliff; the river leaves the pool through a gorge.
+            water({ river, lake }) {
+                lake([[0.44, 0.70, 250], [0.47, 0.712, 500], [0.515, 0.72, 610], [0.56, 0.715, 470], [0.59, 0.70, 210]], [[0.515, 0.72, 470], [0.526, 0.765, 260]]);
+                river([[0.526, 0.76, 165], [0.535, 0.83, 175], [0.57, 0.9, 185], [0.6, 0.97, 195], [0.61, 1.04, 205]], { wave: 2500, swing: 340, loop: 0.7, isles: [[0.7, 360]] });
+                river([[-0.04, 0.2, 115], [0.08, 0.24, 120], [0.16, 0.34, 130], [0.21, 0.5, 135], [0.25, 0.66, 140], [0.3, 0.82, 145], [0.33, 1.04, 150]], { wave: 2300, swing: 420, loop: 0.8 });
+                lake([[0.79, 0.16, 110], [0.815, 0.185, 290], [0.845, 0.2, 220], [0.865, 0.23, 90]]);
+                lake([[0.8, 0.8, 90], [0.825, 0.83, 240], [0.855, 0.84, 150]]);
+            },
+            warps: [[1300, 120], [480, 44]], coast: [[420, 30], [180, 22], [95, 11]],
+            // Near the falls and down the gorge the rock breaks off sheer into the water.
+            lip(x, y, s, at) {
+                const near = Math.min(...[[0.515, 0.715], [0.524, 0.76], [0.532, 0.8]].map(([u, v]) => { const [px, py] = at(u, v); return Math.hypot(x - px, y - py); }));
+                return mix(3.4, 0.6, ease(900, 1500, near));
+            },
+            land(n, x, y, s, at) {
+                const [cx, cy] = at(0.5, 0.45), ry = (y - cy) * (at(0, 1)[1] > at(0, 0)[1] ? 1 : -1) > 0 ? 4600 : 3500;
+                const ramp = Math.max(...[[0.29, 0.56], [0.69, 0.33], [0.44, 0.19], [0.66, 0.66]].map(([u, v]) => { const [px, py] = at(u, v); return 1 - ease(250, 1100, Math.hypot(x - px, y - py)); }));
+                const e = Math.hypot((x - cx) / 4300, (y - cy) / ry) + n.fbm(x / 1900 + 3, y / 1900 - 1, 3) * 0.13 + n.fbm(x / 520, y / 520, 2) * 0.025;
+                const w = mix(0.04, 0.24, ramp), table = ease(1 + w * 0.25, 1 - w, e);
+                const low = plain + 22 + n.fbm(x / 2300, y / 2300, 4) * 80 + n.fbm(x / 640, y / 640, 3) * 18 + ease(0.2, 0.6, n.fbm(x / 3000 + 7, y / 3000, 3) + 0.1) * n.ridged(x / 1800, y / 1800, 5) * 230;
+                const top = plain + 282 + n.fbm(x / 2600 - 4, y / 2600, 3) * 38 + n.ridged(x / 1300, y / 1300, 4) * 42;
+                return mix(low, top, table);
+            },
+            // The stream and its falls are read off the finished ground.
+            finish(kit) {
+                const { at } = kit, line = list => list.map(([u, v, r]) => { const [x, y] = at(u, v); return { x, y, r }; });
+                for (const list of [[[0.478, 0.27, 50], [0.47, 0.33, 88], [0.495, 0.42, 105], [0.5, 0.5, 112], [0.508, 0.58, 118], [0.514, 0.64, 122], [0.516, 0.70, 122]],
+                    [[0.506, 0.56, 70], [0.484, 0.6, 78], [0.47, 0.645, 84], [0.468, 0.70, 84]]]) kit.stream(line(list));
+            },
+            place: { gold: (ground, random) => highGround(ground, random, 230, 0.5), stone: (ground, random) => highGround(ground, random, 230, 0.3) }
+        },
+        volcano: {
+            seeds: [661207, 30449, 17713, 909091],
+            // Warm lakes in old craters, far from the mountain.
+            water({ lake }) {
+                lake([[0.18, 0.22, 90], [0.2, 0.25, 300], [0.24, 0.27, 350], [0.27, 0.255, 190]], [[0.22, 0.26, 240], [0.21, 0.31, 120]]);
+                lake([[0.76, 0.73, 100], [0.79, 0.76, 320], [0.83, 0.77, 270], [0.85, 0.8, 110]]);
+                lake([[0.8, 0.2, 80], [0.82, 0.22, 200], [0.84, 0.21, 90]]);
+                lake([[0.2, 0.78, 70], [0.22, 0.8, 190], [0.24, 0.79, 80]]);
+            },
+            warps: [[1200, 120], [440, 48]], coast: [[380, 34], [170, 22], [90, 10]],
+            lip: () => 0.8,
+            land(n, x, y, s, at) {
+                const [cx, cy] = at(0.5, 0.5), r = Math.hypot(x - cx, (y - cy) * 1.05) * (1 + n.fbm(x / 2200 + 3, y / 2200 - 5, 3) * 0.16);
+                const cone = 560 * (1 - ease(950, 4700, r)) ** 1.55, bowl = ease(1000, 760, r) * (cone - 330);
+                const gullies = n.ridged(x / 760 + 4, y / 760, 4) * 70 * ease(4800, 1500, r) * ease(700, 1300, r);
+                const cinder = lumps([[0.27, 0.62, 700, 640, 150], [0.7, 0.3, 640, 600, 130], [0.64, 0.8, 560, 520, 110], [0.33, 0.24, 520, 480, 100]].map(([u, v, ...size]) => [...at(u, v), ...size]))(x, y);
+                const fields = n.ridged(x / 2400 + 9, y / 2400, 4) * 90 * ease(5200, 8000, r);
+                return plain + 16 + n.fbm(x / 1600, y / 1600, 4) * 46 + cone - bowl + gullies + cinder + fields;
+            },
+            // Lava fills the crater and pours out between the towns, each flow down its own side.
+            shape(kit) {
+                const { height, noise: n, at, towns, lava, band } = kit, [cx, cy] = at(0.5, 0.5), TAU = Math.PI * 2;
+                band(lava, [{ x: cx, y: cy, r: 600 }, { x: cx + 1, y: cy, r: 600 }], 110);
+                const angles = towns.map(t => Math.atan2(t.y - cy, t.x - cx)).sort((a, b) => a - b), ways = [];
+                angles.forEach((a, i) => {
+                    let b = angles[(i + 1) % angles.length]; if (b <= a) b += TAU;
+                    const gap = b - a, mid = (a + b) / 2;
+                    if (gap > 2.2) ways.push([mid - gap * 0.16, 1], [mid + gap * 0.17, 0.8]); else ways.push([mid, 1]);
+                });
+                ways.forEach(([angle, reach], i) => {
+                    let x = cx + Math.cos(angle) * 380, y = cy + Math.sin(angle) * 380, dx = Math.cos(angle), dy = Math.sin(angle), turn = 0;
+                    const line = [{ x, y, r: 160 }], length = (3600 + 900 * n.at(i * 3.1, 2.2)) * reach;
+                    for (let s = 0; s < length; s += 40) {
+                        const gx = sample(height, x + 48, y) - sample(height, x - 48, y), gy = sample(height, x, y + 48) - sample(height, x, y - 48), g = Math.hypot(gx, gy) || 1;
+                        // Straight out through the rim, then wherever the slope leads.
+                        const follow = 0.2 * ease(1100, 1500, s);
+                        turn = n.at(s / 800 + i * 7.3, 1.7) * 0.5;
+                        let nx = dx * (1 - follow) - gx / g * follow, ny = dy * (1 - follow) - gy / g * follow;
+                        [nx, ny] = [nx * Math.cos(turn * 0.12) - ny * Math.sin(turn * 0.12), nx * Math.sin(turn * 0.12) + ny * Math.cos(turn * 0.12)];
+                        const l = Math.hypot(nx, ny); dx = nx / l; dy = ny / l; x += dx * 40; y += dy * 40;
+                        if (towns.some(t => Math.hypot(x - t.x, y - t.y) < 2700) || edgeDistance(x, y) < 2100) break;
+                        line.push({ x, y, r: s < 900 ? 150 : 105 + 40 * n.at(s / 520, i * 2.1) });
+                    }
+                    const end = line[line.length - 1], before = line[Math.max(0, line.length - 8)];
+                    const fx = end.x - before.x, fy = end.y - before.y, fl = Math.hypot(fx, fy) || 1;
+                    for (let k = 1; k <= 6; k++) line.push({ x: end.x + fx / fl * k * 60, y: end.y + fy / fl * k * 60, r: 130 + k * 24 + 40 * n.at(k, i) });
+                    band(lava, line, 70);
+                    kit.channel(line, 9, 120);
+                    kit.vents.push({ x: end.x, y: end.y, size: 0.5 });
+                });
+                kit.vents.push({ x: cx, y: cy, size: 1.6 });
+            },
+            fixtures({ ground, random, fits, put }) {
+                for (let g = 0; g < 70; g++) {
+                    const x0 = random() * GAME_CONFIG.world.width, y0 = random() * GAME_CONFIG.world.height;
+                    for (let i = 0, count = 1 + Math.floor(random() * 3); i < count; i++) {
+                        const a = random() * 6.283, d = i ? 70 + random() * 80 : 0, x = x0 + Math.cos(a) * d, y = y0 + Math.sin(a) * d, size = 0.8 + random() * 0.6;
+                        if (fits(x, y, { room: 100 })) put('spire', x, y, size, random() * 6.283, 20 * size);
+                    }
+                }
+            },
+            place: { gold: (ground, random) => nearLava(ground, random, 0.6), stone: (ground, random) => nearLava(ground, random, 0.25) }
+        },
+        'sunken-ruins': {
+            seeds: [140701, 5503, 77291, 260009],
+            // An old city sinking into a lagoon: straight canals between the blocks, a drowned
+            // forum round a temple island, and the river that flooded it all.
+            water({ river, lake, isle, at }, w, h, towns, n) {
+                const frame = cityFrame(at), { S } = frame, share = (a, b) => [0.5 + (a * frame.u[0] + b * frame.v[0]) / w, 0.5 + (a * frame.u[1] + b * frame.v[1]) / h];
+                for (const piece of cityStreets(frame)) {
+                    const [kind, line] = piece.key.split(','), spine = kind === 'b' && +line === 0, centre = Math.hypot(...piece.middle) < S * 1.6;
+                    if (spine || (!centre && n.random() < 0.34)) frame.wet.add(piece.key);
+                }
+                // Neighbouring wet pieces of one grid line become one canal.
+                for (const [kind, lines, steps] of [['a', [-3, 3], [-4, 3]], ['b', [-4, 4], [-3, 2]]]) for (let line = lines[0]; line <= lines[1]; line++) {
+                    let start = null;
+                    for (let t = steps[0]; t <= steps[1] + 1; t++) {
+                        const on = t <= steps[1] && frame.wet.has([kind, line, t].join());
+                        if (on && start === null) start = t;
+                        if (on || start === null) continue;
+                        const points = [];
+                        for (let q = start; q <= t; q++) points.push([...(kind === 'a' ? share(q * S, line * S) : share(line * S, q * S)), 72 + 26 * n.at(line * 3.1 + q, kind === 'a' ? 1.3 : 5.7)]);
+                        river(points, { wave: 99999, swing: 0, loop: 0 });
+                        start = null;
+                    }
+                }
+                city = frame;
+                const [mx, my] = share(0, 0);
+                lake([[mx - 0.03, my, 760], [mx + 0.03, my, 760]], [[mx, my - 0.035, 640], [mx, my + 0.035, 640]]);
+                isle([[mx - 0.008, my, 330], [mx + 0.008, my, 330]]);
+                const [tx, ty] = share(0, -3 * S), [bx, by] = share(0, 3 * S);
+                river([[tx + 0.03, -0.04, 140], [tx + 0.01, (ty - 0.04) / 2, 150], [tx, ty, 150]], { wave: 2300, swing: 380, loop: 0.7 });
+                river([[bx, by, 150], [bx - 0.01, (by + 1.04) / 2, 155], [bx - 0.03, 1.04, 160]], { wave: 2300, swing: 380, loop: 0.7 });
+                lake([[0.12, 0.22, 80], [0.14, 0.25, 230], [0.17, 0.26, 120]]);
+                lake([[0.86, 0.76, 80], [0.88, 0.79, 230], [0.9, 0.8, 110]]);
+            },
+            warps: [[1800, 50], [600, 16]], coast: [[260, 10], [120, 6], [60, 3]],
+            lip: () => 0.9,
+            land(n, x, y) {
+                const { a, b } = cityAt(x, y), inside = ease(5800, 4900, Math.abs(a)) * ease(4500, 3700, Math.abs(b));
+                const wild = plain + 26 + n.fbm(x / 2000, y / 2000, 4) * 86 + ease(0.12, 0.5, n.fbm(x / 3000 + 5, y / 3000, 3) + 0.2) * n.ridged(x / 1600, y / 1600, 5) * 230;
+                return mix(wild, plain + 10 + n.fbm(x / 1400, y / 1400, 3) * 14, inside);
+            },
+            finish(kit) {
+                const { S, wet } = city;
+                for (const piece of cityStreets(city)) if (!wet.has(piece.key) && Math.hypot(...piece.middle) > S * 1.5) kit.pave([cityPoint(...piece.from, 62), cityPoint(...piece.to, 62)]);
+                for (let line = -3; line <= 3; line++) for (let step = -4; step <= 4; step++) {
+                    if (((line * 7 + step * 3) % 4 + 4) % 4 === 0 && Math.hypot(step, line) > 1.5) kit.pave([cityPoint(step * S, line * S, 230), cityPoint(step * S + 1, line * S, 230)]);
+                }
+                kit.pave([cityPoint(-40, 0, 300), cityPoint(40, 0, 300)]);
+            },
+            fixtures: ruinsFixtures,
+            place: { stone: (ground, random) => inCity(ground, random, 0.45), gold: (ground, random) => inCity(ground, random, 0.2) }
+        },
+        'autumn-forest': {
+            seeds: [83117, 411, 52009, 700001],
+            // A brown river through the woods and still ponds in the clearings.
+            water({ river, lake }) {
+                river([[-0.04, 0.36, 110], [0.12, 0.4, 118], [0.27, 0.33, 124], [0.42, 0.42, 130], [0.55, 0.56, 138], [0.7, 0.6, 140], [0.84, 0.72, 145], [1.04, 0.74, 150]],
+                    { wave: 2400, swing: 460, loop: 0.9, isles: [[0.45, 380]] });
+                lake([[0.3, 0.68, 90], [0.32, 0.7, 230], [0.35, 0.71, 140]]);
+                lake([[0.66, 0.26, 100], [0.69, 0.28, 250], [0.72, 0.27, 120]]);
+                lake([[0.5, 0.83, 70], [0.52, 0.85, 170], [0.54, 0.845, 80]]);
+            },
+            warps: [[1200, 130], [460, 50]], coast: [[380, 32], [170, 24], [90, 12]],
+            land(n, x, y, s, at) {
+                const tor = lumps([[0.4, 0.2, 900, 760, 220], [0.62, 0.78, 820, 700, 200], [0.2, 0.62, 700, 600, 160], [0.8, 0.4, 760, 640, 180]].map(([u, v, ...size]) => [...at(u, v), ...size]))(x, y);
+                return plain + 22 + n.fbm(x / 2100, y / 2100, 4) * 100 + n.fbm(x / 620, y / 620, 3) * 20 + ease(0.12, 0.5, n.fbm(x / 2800 + 2, y / 2800, 3) + 0.15) * n.ridged(x / 1700, y / 1700, 5) * 240 + tor * (0.5 + n.ridged(x / 900, y / 900, 4));
+            },
+            // Thick woods everywhere but in the glades.
+            forest(n, x, y) {
+                const glade = ease(-0.18, -0.4, n.fbm(x / 1700 + 90, y / 1700, 3));
+                return clamp01(n.fbm(x / 1300 + 31, y / 1300 - 12, 3) * 1.4 + n.fbm(x / 380, y / 380, 2) * 0.45 + 0.7) * (1 - glade);
+            },
+            counts: { wood: 860, decorations: 1120 }
+        },
+        fjords: {
+            seeds: [990119, 3301, 61403, 1207],
+            sea: true,
+            // High country cut by long narrow arms of the sea, one between every two towns,
+            // with skerries at their mouths.
+            water({ isle, bay, local }, w, h, towns, n) {
+                isle([[0.1, 0.5, 3000], [0.3, 0.5, 4400], [0.5, 0.5, 4800], [0.7, 0.5, 4400], [0.9, 0.5, 3000]], [[0.5, 0.08, 2600], [0.5, 0.3, 4200], [0.5, 0.7, 4200], [0.5, 0.92, 2600]]);
+                for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) isle([[mix(0.08, 0.92, u), mix(0.1, 0.9, v), 1700], [mix(0.2, 0.8, u), mix(0.22, 0.78, v), 2600]]);
+                const cx = w / 2, cy = h / 2, angles = towns.map(t => Math.atan2(t.y - cy, t.x - cx)).sort((a, b) => a - b), ways = [];
+                angles.forEach((a, i) => {
+                    let b = angles[(i + 1) % angles.length]; if (b <= a) b += Math.PI * 2;
+                    const gap = b - a, mid = (a + b) / 2;
+                    if (gap > 2.4) ways.push(mid - gap * 0.2, mid + gap * 0.2); else ways.push(mid);
+                });
+                heads = [];
+                ways.forEach((angle, i) => {
+                    const dx = Math.cos(angle), dy = Math.sin(angle), out = Math.min(dx ? (dx > 0 ? w - cx : cx) / Math.abs(dx) : Infinity, dy ? (dy > 0 ? h - cy : cy) / Math.abs(dy) : Infinity);
+                    const mouth = { x: cx + dx * (out + 200), y: cy + dy * (out + 200) }, length = out + 200 - Math.max(2700, out * 0.33), phase = n.at(i * 4.7, 2.3) * 3, sway = 380 + 220 * n.at(i * 2.2, 9.1);
+                    const arm = [];
+                    for (let a = 0; a <= length; a += 500) arm.push([a, Math.sin(a / 1700 + phase) * sway * ease(0, 1400, a), mix(420, 170, a / length)]);
+                    local('bay', mouth, angle + Math.PI, 1, arm);
+                    const at = arm[Math.round(arm.length * 0.5)], side = n.at(i * 6.1, 3.3) > 0 ? 1 : -1;
+                    local('bay', mouth, angle + Math.PI, 1, [[at[0], at[1], 230], [at[0] + 500, at[1] + side * 700, 200], [at[0] + 900, at[1] + side * 1500, 130]]);
+                    const turn = angle + Math.PI, end = arm[arm.length - 1];
+                    heads.push({ x: mouth.x + end[0] * Math.cos(turn) - end[1] * Math.sin(turn), y: mouth.y + end[0] * Math.sin(turn) + end[1] * Math.cos(turn) });
+                });
+                for (let i = 0; i < 22; i++) {
+                    const edge = Math.floor(n.random() * 4), t = 0.08 + 0.84 * n.random(), along = 380 + n.random() * 520;
+                    const x = edge < 2 ? t * w : edge === 2 ? along : w - along, y = edge >= 2 ? t * h : edge === 0 ? along : h - along, r = 70 + n.random() ** 2 * 160;
+                    local('isle', { x, y }, n.random() * 6.283, 1, [[-r * 1.4, 0, r * 0.5], [0, 0, r], [r * 1.5, r * 0.3, r * 0.45]]);
+                }
+            },
+            warps: [[2400, 260], [900, 130], [360, 46]], coast: [[560, 60], [240, 40], [110, 16]],
+            // Cliffs straight out of the water, except at the heads of the fjords and below the towns.
+            lip(x, y, s, at, n, towns) {
+                const low = Math.min(...heads.map(p => Math.hypot(x - p.x, y - p.y) - 900), ...towns.map(t => Math.hypot(x - t.x, y - t.y) - 2600));
+                return mix(0.55, mix(2.2, 3.6, ease(-0.2, 0.3, n.fbm(x / 2400 + 7, y / 2400, 3))), ease(0, 900, low));
+            },
+            land(n, x, y, s) {
+                const inland = ease(30, 380, s);
+                return plain + 30 + inland * (150 + n.fbm(x / 1800, y / 1800, 4) * 60) + ease(0.05, 0.45, n.fbm(x / 2600 + 3, y / 2600 - 2, 3) + 0.1) * ease(600, 2400, s) * n.ridged(x / 1500, y / 1500, 6) * 420 + n.fbm(x / 520, y / 520, 3) * 14;
+            },
+            // Streams fall off the highest cliffs into the fjords.
+            finish(kit) {
+                const { height, shore, towns, ground } = kit, found = [];
+                for (let j = 8; j < cellRows - 8; j += 3) for (let i = 8; i < cells - 8; i += 3) {
+                    const k = j * nodes + i, s = shore[k];
+                    if (s < 0 || s > 40) continue;
+                    const x = i * cell, y = j * cell, gx = sample(shore, x + 40, y) - sample(shore, x - 40, y), gy = sample(shore, x, y + 40) - sample(shore, x, y - 40), g = Math.hypot(gx, gy) || 1;
+                    const ux = gx / g, uy = gy / g, top = sample(height, x + ux * 260, y + uy * 260);
+                    if (top < 190 || sample(height, x + ux * 700, y + uy * 700) < top - 40) continue;
+                    if (towns.some(t => Math.hypot(t.x - x, t.y - y) < 3200) || heads.some(p => Math.hypot(p.x - x, p.y - y) < 1500)) continue;
+                    found.push({ x, y, ux, uy, top });
+                }
+                found.sort((a, b) => b.top - a.top);
+                const chosen = [];
+                for (const spot of found) if (chosen.length < 7 && chosen.every(o => Math.hypot(o.x - spot.x, o.y - spot.y) > 2600)) chosen.push(spot);
+                for (const { x, y, ux, uy } of chosen) {
+                    const r = 34 + 14 * Math.abs(kit.noise.at(x / 900, y / 900)), line = [];
+                    for (let d = 900; d >= -160; d -= 60) line.push({ x: x + ux * d + uy * Math.sin(d / 260) * 50, y: y + uy * d - ux * Math.sin(d / 260) * 50, r });
+                    kit.stream(line);
+                }
+            }
+        },
+        'kings-road': {
+            seeds: [455003, 21017, 8803, 172219],
+            // A slow river and a mill stream with its pond. Everything else is farmland.
+            water({ river, lake }) {
+                river([[0.62, -0.04, 115], [0.61, 0.14, 125], [0.575, 0.3, 135], [0.6, 0.46, 140], [0.57, 0.62, 145], [0.6, 0.8, 150], [0.58, 1.04, 160]], { wave: 2700, swing: 440, loop: 0.6 });
+                river([[0.24, -0.04, 70], [0.27, 0.14, 75], [0.32, 0.27, 80], [0.395, 0.345, 85]], { wave: 1500, swing: 220, loop: 0.5 });
+                lake([[0.39, 0.35, 120], [0.415, 0.365, 250], [0.44, 0.36, 140]]);
+            },
+            warps: [[1500, 130], [520, 46]], coast: [[460, 30], [190, 22], [95, 11]],
+            // The great road runs from one end of the land to the other.
+            highway: [[-0.05, 0.5], [0.1, 0.5], [0.22, 0.47], [0.36, 0.52], [0.5, 0.5], [0.64, 0.46], [0.78, 0.52], [0.9, 0.5], [1.05, 0.5]],
+            land(n, x, y) {
+                return plain + 18 + n.fbm(x / 2800, y / 2800, 4) * 55 + n.fbm(x / 800, y / 800, 3) * 12 + ease(0.15, 0.55, n.fbm(x / 2400 + 4, y / 2400, 3) + 0.1) * n.ridged(x / 2000, y / 2000, 5) * 150;
+            },
+            // Copses between the fields, not forests.
+            forest(n, x, y) {
+                return clamp01(n.fbm(x / 1100 + 31, y / 1100 - 12, 3) * 2.1 - 0.2 + n.fbm(x / 380, y / 380, 2) * 0.4);
+            },
+            finish(kit) { kit.pave(kit.highwayLine.map(p => ({ ...p, r: 112 })), 34); },
+            dress: plantFields,
+            fixtures: farmFixtures,
+            counts: { wood: 430 }
         }
+
     };
 
     // Replace the analytic shore distance with a bilinear grid. Gameplay samples
@@ -420,7 +875,7 @@ const Terrain = (() => {
 
     // Coarse A* over the raw land. Roads avoid climbs and deep water and join
     // each other, so every seed ends up with a few natural passes.
-    function planRoads(height, shore, towns, sea) {
+    function planRoads(height, shore, towns, sea, avoid = null, highway = null) {
         const step = 4, size = Math.floor(cells / step) + 1, rows = Math.floor(cellRows / step) + 1, span = step * cell;
         const at = (i, j) => Math.min(cellRows, j * step) * nodes + Math.min(cells, i * step);
         const used = new Uint8Array(size * rows);
@@ -444,6 +899,7 @@ const Terrain = (() => {
                         const x = i + dx, y = j + dy;
                         if ((!dx && !dy) || x < 1 || y < 1 || x >= size - 1 || y >= rows - 1) continue;
                         if (edgeDistance(x * span, y * span) < 420) continue;
+                        if (avoid && avoid[at(x, y)] > 40) continue;
                         const next = y * size + x, length = dx && dy ? 1.414 : 1;
                         const climb = Math.abs(height[at(x, y)] - height[at(i, j)]) / (length * span);
                         const s = shore[at(x, y)];
@@ -480,6 +936,14 @@ const Terrain = (() => {
             }
             roads.push(line);
         };
+        // A great road laid down first: the others join it where they can.
+        if (highway) {
+            roads.push(highway);
+            for (const p of highway) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+                const i = Math.round(p.x / span) + dx, j = Math.round(p.y / span) + dy;
+                if (i >= 0 && j >= 0 && i < size && j < rows) used[j * size + i] = 1;
+            }
+        }
         if (sea) for (const town of towns) connect(town, middle);
         else towns.forEach((town, i) => { if (i || towns.length > 2) connect(town, towns[(i + 1) % towns.length]); else connect(town, towns[1]); });
         return roads;
@@ -523,6 +987,8 @@ const Terrain = (() => {
         const noise = new FieldNoise(seed);
         const towns = townSites(townCount);
         const water = new WaterField({ seed, worldWidth: width, worldHeight: depth });
+        city = null;
+        heads = [];
         water.layoutName = map;
         water.flowAngle = 0.28;
         water.warps = recipe.warps;
@@ -538,7 +1004,7 @@ const Terrain = (() => {
         const height = new Float32Array(nodes * nodeRows);
         for (let j = 0; j < nodeRows; j++) for (let i = 0; i < nodes; i++) {
             const x = i * cell, y = j * cell, k = j * nodes + i;
-            let land = recipe.land(noise, x, y, shore[k], draw.at);
+            let land = recipe.land(noise, x, y, shore[k], draw.at, towns);
             // The land closes in around the battlefield instead of ending in a void.
             const edge = edgeDistance(x, y);
             if (!recipe.sea && edge < 430) {
@@ -547,6 +1013,10 @@ const Terrain = (() => {
             }
             height[k] = land;
         }
+
+        const lava = recipe.shape ? new Uint8Array(nodes * nodeRows) : null;
+        const kit = { map, height, shore, noise, at: draw.at, towns, lava, vents: [], falls: [], band, along, channel: (line, sink, soft) => channel(height, line, sink, soft) };
+        recipe.shape?.(kit);
 
         // Level the starting towns at their own average height.
         const levels = towns.map(town => {
@@ -570,7 +1040,9 @@ const Terrain = (() => {
         });
         settleTowns();
 
-        const roads = planRoads(height, shore, towns, recipe.sea).map(resample);
+        const highway = recipe.highway ? splinePolyline(recipe.highway.map(([u, v]) => { const [x, y] = draw.at(u, v); return { x, y, r: 0 }; }), 12) : null;
+        const roads = planRoads(height, shore, towns, recipe.sea, lava, highway).map(resample);
+        kit.highwayLine = highway ? roads[0] : null;
 
         // Decide every river crossing now, so both players derive the same fords.
         const crossings = [], passedOver = [];
@@ -661,11 +1133,16 @@ const Terrain = (() => {
                 const reef = recipe.sea ? ease(0.17, 0.36, noise.fbm(x / 1500 + 77, y / 1500 - 41, 4)) * 104 : 0;
                 height[k] = -2.5 - Math.min(fall, (recipe.sea ? 130 : 92) - reef);
             } else {
-                const lip = map === 'red-canyon' ? 1 : 0.6, bank = mix(s * 0.15, Math.min(s * 0.63, 40 + s * 0.16), broken) + Math.max(0, s - mix(110, 64, broken)) * lip;
+                const lip = recipe.lip ? recipe.lip(x, y, s, draw.at, noise, towns) : map === 'red-canyon' ? 1 : 0.6, bank = mix(s * 0.15, Math.min(s * 0.63, 40 + s * 0.16), broken) + Math.max(0, s - mix(110, 64, broken)) * lip;
                 const floor = Math.min(plain - 6, mix(s * 0.12, s * 0.5, broken));
                 height[k] = Math.max(floor, Math.min(height[k], bank));
             }
         }
+
+        // Streams over the high ground, their falls, and paving, read off the finished land.
+        const brook = new Uint8Array(nodes * nodeRows), paved = new Uint8Array(nodes * nodeRows);
+        Object.assign(kit, { brook, paved, pave: (line, soft = 30) => band(paved, line, soft), stream: line => stream(kit, line) });
+        recipe.finish?.(kit);
 
         const inTown = (x, y) => towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 60);
         const trailDistance = new Float32Array(nodes * nodeRows).fill(1e9), trodden = trailDistance.slice();
@@ -675,6 +1152,7 @@ const Terrain = (() => {
             for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) {
                 const k = j * nodes + i, a = height[k], b = height[k + 1], c = height[k + nodes], d = height[k + nodes + 1];
                 const slope = slopes[j * cells + i] = Math.hypot((b + d - a - c) / 2, (c + d - a - b) / 2) / cell;
+                if (lava && lava[k] > 100) { steep[j * cells + i] = 1; continue; }
                 if (slope <= steepest || shore[k] < 24 || roadDistance[k] < roadHalf + 46 || trailDistance[k] < trailHalf + 6 || inTown((i + 0.5) * cell, (j + 0.5) * cell)) continue;
                 steep[j * cells + i] = 1;
             }
@@ -692,7 +1170,7 @@ const Terrain = (() => {
         const trails = [];
         // A trail can open one height and lead to the next, so look again after each round.
         for (let round = 0; round < 3; round++) {
-            const added = planTrails(height, shore, blocked, reachable, inTown);
+            const added = planTrails(height, shore, blocked, reachable, inTown, lava);
             if (!added.length) break;
             for (const trail of added) carveTrail(trail, height, shore, roadDistance, trailDistance, trodden, inTown);
             trails.push(...added);
@@ -703,10 +1181,29 @@ const Terrain = (() => {
         const footpath = new Uint8Array(trodden.length);
         for (let k = 0; k < trodden.length; k++) footpath[k] = Math.min(255, trodden[k]);
 
-        field = { key, map, seed, townCount, towns, roads, crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer: findSheer(height, blocked), water, noise,
-            sea: !!recipe.sea, settled: new Set(), climate: GAME_CONFIG.maps[map].climate };
+        const sheer = findSheer(height, blocked), some = mask => mask && mask.some(value => value) ? mask : null;
+        if (lava) for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) if (lava[j * nodes + i] > 100) sheer[j * cells + i] = 1;
+        field = { key, map, seed, townCount, towns, roads, crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer, water, noise,
+            sea: !!recipe.sea, settled: new Set(), climate: GAME_CONFIG.maps[map].climate,
+            lava, brook: some(brook), paved: some(paved), farm: null, falls: kit.falls, vents: kit.vents, city, counts: recipe.counts || null };
+        recipe.dress?.(field);
+        // Paving speeds people up, wading through a stream slows them down.
+        if (field.brook || field.paved) {
+            const pace = field.pace = new Float32Array(cells * cellRows);
+            for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) {
+                const k = j * nodes + i;
+                pace[j * cells + i] = 1 + 0.3 * (field.paved ? field.paved[k] / 255 : 0) - 0.4 * (field.brook ? field.brook[k] / 255 : 0);
+            }
+        }
+        if (lava) {
+            field.lavaEdge = [];
+            for (let j = 4; j < cellRows - 4; j += 2) for (let i = 4; i < cells - 4; i += 2) {
+                if (lava[j * nodes + i] || !reachable[j * cells + i]) continue;
+                if ([[4, 0], [-4, 0], [0, 4], [0, -4]].some(([u, v]) => lava[(j + v) * nodes + i + u] > 100)) field.lavaEdge.push([i * cell, j * cell]);
+            }
+        }
         field.thorns = growThorns(field, seed);
-        const inTheWay = shutters(field, field.thorns);
+        const inTheWay = shutters(field, field.thorns.filter(thorn => thorn.radius > 0));
         if (inTheWay.size) field.thorns = field.thorns.filter(thorn => !inTheWay.has(thorn));
         revision++;
         changes.length = 0;
@@ -719,27 +1216,53 @@ const Terrain = (() => {
     function growThorns(ground, seed) {
         let state = (seed * 2654435761 ^ 0x9e3779b9) >>> 0;
         const random = () => { state = Math.imul(state ^ state >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return ((state ^ state >>> 13) >>> 0) / 4294967296; };
-        const thorns = [], taken = new Map(), spot = 110, key = (x, y) => Math.floor(y / spot) * 1024 + Math.floor(x / spot);
-        const fits = (x, y) => {
+        const thorns = ground.fixtures = [], taken = new Map(), spot = 110, key = (x, y) => Math.floor(y / spot) * 1024 + Math.floor(x / spot);
+        // `room` is the least distance to the next one, at most `spot`.
+        const fits = (x, y, { room = spot, road = 120, shore = 90, town = townReach + 160, anywhere = false } = {}) => {
             const i = Math.floor(x / cell), j = Math.floor(y / cell), k = j * cells + i;
-            if (i < 1 || j < 1 || i >= cells - 1 || j >= cellRows - 1 || !ground.reachable[k] || edgeDistance(x, y) < 90) return false;
-            if ([0, 1, -1, cells, -cells].some(d => ground.blocked[k + d]) || sample(ground.shore, x, y) < 90 || Math.min(sample(ground.roadDistance, x, y), sample(ground.footpath, x, y)) < 120) return false;
-            if (ground.towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 160)) return false;
-            for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const other of taken.get(key(x + u * spot, y + v * spot)) || []) if (Math.hypot(other.x - x, other.y - y) < spot) return false;
+            if (i < 1 || j < 1 || i >= cells - 1 || j >= cellRows - 1 || (!anywhere && !ground.reachable[k]) || edgeDistance(x, y) < 90) return false;
+            if ([0, 1, -1, cells, -cells].some(d => ground.blocked[k + d]) || sample(ground.shore, x, y) < shore || (road && Math.min(sample(ground.roadDistance, x, y), sample(ground.footpath, x, y)) < road)) return false;
+            if ((ground.lava && sample(ground.lava, x, y) > 8) || (ground.brook && sample(ground.brook, x, y) > 8)) return false;
+            if (ground.towns.some(t => Math.hypot(x - t.x, y - t.y) < town)) return false;
+            for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const other of taken.get(key(x + u * spot, y + v * spot)) || []) if (Math.hypot(other.x - x, other.y - y) < room) return false;
             return true;
         };
+        const put = (spriteName, x, y, size, spin, radius) => {
+            const thorn = { type: 'decoration', spriteName, size, spin, radius, width: 0, height: 0, x, y };
+            thorns.push(thorn);
+            if (taken.has(key(x, y))) taken.get(key(x, y)).push(thorn); else taken.set(key(x, y), [thorn]);
+            return thorn;
+        };
+        const own = recipes[ground.map].fixtures;
+        if (own) { own({ ground, random, fits, put }); return thorns; }
         for (let n = 0; n < (THORN_GROUPS[ground.climate] || 0); n++) {
             const x0 = random() * GAME_CONFIG.world.width, y0 = random() * GAME_CONFIG.world.height, kind = Math.floor(random() * 3);
             for (let i = 0, count = 1 + Math.floor(random() * 4); i < count; i++) {
                 const away = i ? 110 + random() * 130 : 0, turn = random() * 6.283, x = x0 + Math.cos(turn) * away, y = y0 + Math.sin(turn) * away;
                 const [spriteName, girth] = THORNS[i && random() < 0.4 ? Math.floor(random() * 3) : kind], size = 0.85 + random() * 0.5, spin = random() * 6.283;
-                if (!fits(x, y)) continue;
-                const thorn = { type: 'decoration', spriteName, size, spin, radius: girth * size, width: 0, height: 0, x, y };
-                thorns.push(thorn);
-                if (taken.has(key(x, y))) taken.get(key(x, y)).push(thorn); else taken.set(key(x, y), [thorn]);
+                if (fits(x, y)) put(spriteName, x, y, size, spin, girth * size);
             }
         }
         return thorns;
+    }
+
+    // A mountain stream: band and bed over the high ground, then a fall wherever the ground
+    // drops away under it, down to the water below.
+    function stream(kit, line) {
+        const { height, shore } = kit, points = along(line, 24);
+        let lip = -1;
+        for (let i = 0; i < points.length - 1; i++) {
+            const here = sample(height, points[i].x, points[i].y), ahead = sample(height, points[i + 1].x, points[i + 1].y);
+            if (ahead < here - 22 || sample(shore, points[i + 1].x, points[i + 1].y) < 0) { lip = i; break; }
+        }
+        if (lip < 2) return;
+        const upper = points.slice(0, lip + 1), p = points[lip], q = points[Math.max(0, lip - 5)], l = Math.hypot(p.x - q.x, p.y - q.y) || 1, dx = (p.x - q.x) / l, dy = (p.y - q.y) / l;
+        let foot = null;
+        for (let d = 16; d < 900 && !foot; d += 16) if (sample(shore, p.x + dx * d, p.y + dy * d) < -14) foot = { x: p.x + dx * d, y: p.y + dy * d };
+        if (!foot || sample(height, p.x, p.y) < 60) return;
+        band(kit.brook, upper, 26);
+        channel(height, upper, 10, 50);
+        kit.falls.push({ x: p.x, y: p.y, dx, dy, width: p.r * 2, top: sample(height, p.x, p.y) + 2, foot });
     }
 
     // Which of these solid things ({ x, y, radius }, middle of each) shut off a piece of country?
@@ -796,7 +1319,21 @@ const Terrain = (() => {
     }
 
     const thorns = () => active() ? field.thorns : [];
-    const thornNear = (x, y, reach) => thorns().some(thorn => Math.abs(thorn.x - x) < reach && Math.abs(thorn.y - y) < reach);
+    // Thousands of hedge and wall stones on some maps: look only in the buckets nearby.
+    let thornBuckets = null, bucketedFor = null;
+    const BUCKET = 256;
+    function thornNear(x, y, reach) {
+        const list = thorns();
+        if (list.length < 400) return list.some(thorn => Math.abs(thorn.x - x) < reach && Math.abs(thorn.y - y) < reach);
+        if (bucketedFor !== list) {
+            thornBuckets = new Map(); bucketedFor = list;
+            for (const thorn of list) { const key = Math.floor(thorn.y / BUCKET) * 4096 + Math.floor(thorn.x / BUCKET); if (thornBuckets.has(key)) thornBuckets.get(key).push(thorn); else thornBuckets.set(key, [thorn]); }
+        }
+        for (let j = Math.floor((y - reach) / BUCKET); j <= Math.floor((y + reach) / BUCKET); j++) for (let i = Math.floor((x - reach) / BUCKET); i <= Math.floor((x + reach) / BUCKET); i++) {
+            for (const thorn of thornBuckets.get(j * 4096 + i) || []) if (Math.abs(thorn.x - x) < reach && Math.abs(thorn.y - y) < reach) return true;
+        }
+        return false;
+    }
 
     // Builders dig up whatever grows on their plot.
     function uproot({ x, y, width, height }, margin = 30) {
@@ -814,10 +1351,10 @@ const Terrain = (() => {
     // the height, pays for every bit of climb with the length of path that climb needs, and
     // so prefers natural shoulders and long traverses to a straight cut through the wall.
     const trailHalf = 60, trailGrade = 0.4, smallHeight = 90, largeHeight = 320;
-    function planTrails(height, shore, blocked, reachable, inTown) {
+    function planTrails(height, shore, blocked, reachable, inTown, lava = null) {
         const total = cells * cellRows, dry = k => {
             const i = k % cells, j = k / cells | 0;
-            return shore[j * nodes + i] >= 120 && edgeDistance((i + 0.5) * cell, (j + 0.5) * cell) > 110;
+            return shore[j * nodes + i] >= 120 && edgeDistance((i + 0.5) * cell, (j + 0.5) * cell) > 110 && !(lava && lava[j * nodes + i] > 30);
         };
         const level = k => { const n = (k / cells | 0) * nodes + k % cells; return (height[n] + height[n + 1] + height[n + nodes] + height[n + nodes + 1]) / 4; };
         // How many cells of open ground lie between here and the nearest cliff.
@@ -1072,7 +1609,8 @@ const Terrain = (() => {
         if (intersectsCliff(rect.x, rect.y, rect.width, rect.height)) return false;
         let low = Infinity, high = -Infinity;
         for (let v = 0; v <= 4; v++) for (let u = 0; u <= 4; u++) {
-            const h = sample(field.height, rect.x + rect.width * u / 4, rect.y + rect.height * v / 4);
+            const px = rect.x + rect.width * u / 4, py = rect.y + rect.height * v / 4, h = sample(field.height, px, py);
+            if ((field.brook && sample(field.brook, px, py) > 20) || (field.lava && sample(field.lava, px, py) > 20)) return false;
             low = Math.min(low, h);
             high = Math.max(high, h);
         }
@@ -1110,10 +1648,25 @@ const Terrain = (() => {
 
     // Woodland gathers in belts instead of a uniform scatter.
     function forest(x, y) {
-        if (!active()) return 0;
-        const n = field.noise;
-        return clamp01(n.fbm(x / 1500 + 31, y / 1500 - 12, 3) * 1.7 + n.fbm(x / 430, y / 430, 2) * 0.5 + 0.34);
+        return active() ? forestAt(field, x, y) : 0;
     }
+
+    // Where a map wants a resource of its own choosing, or null.
+    function resourceSpot(type) {
+        const own = active() && recipes[field.map].place?.[type];
+        return own ? own(field, Math.random) : null;
+    }
+    const counts = () => active() && field.counts || {};
+
+    // How much faster than usual one walks here: paving helps, a stream holds one back.
+    function pace(x, y) {
+        if (!active() || !field.pace) return 1;
+        const i = Math.floor(x / cell), j = Math.floor(y / cell);
+        return i >= 0 && j >= 0 && i < cells && j < cellRows ? field.pace[j * cells + i] : 1;
+    }
+    const hot = (x, y) => active() && field.lava ? sample(field.lava, x, y) / 255 : 0;
+    // Free of lava, streams, paving and sown fields: somewhere a tree or a rock may lie.
+    const unworked = (x, y) => !active() || ![field.lava, field.brook, field.paved, field.farm].some(mask => mask && sample(mask, x, y) > 60);
 
     function decorationPosition(width, height) {
         let best = null, score = -1;
@@ -1149,8 +1702,12 @@ const Terrain = (() => {
                 color = mixColor(color, palette.road, (1 - ease(20, 76, sample(ground.roadDistance, x, y))) * 0.8);
                 color = mixColor(color, palette.rock, ease(0.42, 0.85, slope));
                 if (palette.peak) color = mixColor(color, palette.peak, ease(300, 420, h));
+                if (ground.farm) { const crop = sample(ground.farm, x, y) / 255; if (crop > 0.04) color = mixColor(color, CROPS[parcel(x, y).kind], ease(0.1, 0.8, crop) * 0.85); }
+                if (ground.paved) { const stone = sample(ground.paved, x, y) / 255; if (stone > 0.04) color = mixColor(color, palette.paving || palette.road, ease(0.1, 0.7, stone) * 0.85); }
+                if (ground.brook) { const wet = sample(ground.brook, x, y) / 255; if (wet > 0.04) color = mixColor(color, palette.shallow, ease(0.1, 0.7, wet)); }
                 const light = 1 + Math.max(-0.42, Math.min(0.36, (dx * 0.55 - dy * 0.8) / cell * -0.42));
                 color = color.map(value => value * light);
+                if (ground.lava) { const heat = sample(ground.lava, x, y) / 255; if (heat > 0.02) color = mixColor(mixColor(color, [34, 28, 26], ease(0.02, 0.3, heat)), [238, 106, 34], ease(0.5, 0.9, heat)); }
             }
             const o = (j * width + i) * 4;
             image.data[o] = color[0];
@@ -1161,6 +1718,9 @@ const Terrain = (() => {
         ctx.putImageData(image, 0, 0);
         return canvas;
     }
+
+    // Wheat, barley, pasture, ploughland and rapeseed on the map; the battlefield has its own.
+    const CROPS = [[206, 176, 92], [176, 168, 100], [118, 146, 70], [128, 100, 70], [214, 192, 72], [130, 140, 80]];
 
     const sheets = new Map();
     let sheetKey = '';
@@ -1194,7 +1754,7 @@ const Terrain = (() => {
     }
 
     return { cell, nodes, nodeRows, cells, cellRows, steepest, climbHeight, recipes, build, active, elevation, cliffWithin, sheerWithin, isCliffCell, cliffDistances, grade, intersectsCliff, isReachable, roadDistance,
-        flatGround, settle, settleBuildings, forest, thorns, thornNear, shutters, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, sample,
+        flatGround, settle, settleBuildings, forest, resourceSpot, counts, pace, hot, unworked, parcel, PARCEL, thorns, thornNear, shutters, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, sample,
         get data() { return field; }, get revision() { return revision; }, get changes() { return changes; } };
 })();
 

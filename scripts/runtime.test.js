@@ -372,7 +372,7 @@ test('every map is deterministic, keeps all towns connected and blocks movement 
         result.passable = Terrain.shutters(Terrain.data, Terrain.thorns()).size === 0;          // no row of cacti closes a valley
         return result;
     }))`, context));
-    assert.equal(report.length, 6);
+    assert.equal(report.length, 12);
     for (const { map, ...entry } of report) assert.deepEqual(entry, { towns: 2, reachable: true, cliff: true, relief: true, water: true, same: true, passable: true }, map);
 });
 test('woods never shut off a valley, marchers do not drive idle soldiers along, and crowds all hand in their loads', () => {

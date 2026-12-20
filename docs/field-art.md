@@ -42,6 +42,12 @@ Each building shows its trade: bays and a drill yard for the barracks, butts and
 | Emerald Isles | Wooded islands joined by stone bridges, best held by a fleet | Giant tortoises, peafowl |
 | Dune Sea | Dunes and sandstone outcrops around an oasis, with cacti | Gazelles, ostriches |
 | Blackwood Moor | Heather hills, dark woods and tarns | Moose, aurochs |
+| Great Waterfall | A sheer plateau with a few ramps, two streams falling into a pool and a gorge below; spruce and birch | Ibex, chamois |
+| Volcano | An ash-grey cone with a lava lake, lava flows between the towns, basalt spires and charred trees | Wild goats, mouflon |
+| Sunken Ruins | A drowned city on a turned grid: canals, paved streets, colonnades, walls and arches, and a temple island in a lagoon; jungle round about | Water buffalo, red junglefowl |
+| Autumn Forest | Red maples, golden oaks and birches with small glades, ponds and a meandering river | Brown bears, wapiti |
+| Fjords | High land cut by long arms of the sea, skerries offshore, falls over the sea cliffs, snow on the peaks | Musk oxen, capercaillie |
+| King's Road | Fields in strips, hedges, dry-stone walls, windmills and haystacks along one great paved road | Wild horses, pheasants |
 
 Heights are real, and every town is connected to every other by land or bridge. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
 
@@ -61,9 +67,22 @@ Nobody hops up a cliff. Troops have three ways up, and the route finder weighs t
 | Night Court | Night Gondola, the fastest | People on foot |
 | Warlike Clan | Log Incline | Everyone, also riders and engines |
 
+### What the newer maps add
+
+A recipe in `js/terrain.js` may go beyond water and heights:
+
+- `shape(kit)` works on the raw land before the towns are levelled. The volcano draws its lava there: `kit.band(kit.lava, line)` marks it and `kit.channel(line, depth)` cuts a bed that never runs uphill.
+- `finish(kit)` runs once the roads and banks are cut. `kit.stream(line)` lays a mountain stream that ends in a waterfall where the ground drops away to water below. `kit.pave(line)` lays flagstones.
+- `lip(...)` sets how steep the banks are, `forest(n, x, y)` where woods grow, `dress(field)` adds fields (King's Road), and `fixtures({ ground, random, fits, put })` sets the solid ruins, hedges, walls, windmills or spires in place of cacti.
+- `place: { gold, stone }` puts those resources where the map wants them, `counts` changes how many trees there are, and `highway` lays one great road before the others.
+
+Lava, streams, paving and fields are masks over the height nodes (`field.lava`, `brook`, `paved`, `farm`). Lava is solid ground nobody can cross and glows in the ground shader. Paving makes walkers 30% faster and a stream 40% slower (`Terrain.pace`, used by `slopedConfig` in `js/climbing.js` and by the route costs). Fields follow `Terrain.parcel`, and the ground shader works out the same parcels. Waterfalls are one mesh with a moving picture (`js/render/falls.mjs`). Smoke, sparks and spray over vents and falls in view come from `landmarks` in `js/render/effects.mjs`.
+
 ## Wild animals
 
-Herds roam the whole map, graze, and run from people (`js/wildlife.js`; numbers in `GAME_CONFIG.wildlife`). Right-click one to hunt it. A hunter has to keep up with it: villagers can run down slow or tired game, but gazelles and ostriches need riders or archers. Bison, snow bears, moose and aurochs fight back and kill a lone villager. The carcass lies where it fell. Villagers cut it up load by load, carry the meat home and leave the bones. New herds wander in later. Animals only move the way they face: they turn first, each kind at its own pace, and then walk.
+Herds roam the whole map, graze, and run from people (`js/wildlife.js`; numbers in `GAME_CONFIG.wildlife`). Right-click one to hunt it. A hunter has to keep up with it: villagers can run down slow or tired game, but gazelles, ostriches, chamois and wild horses need riders or archers. Bison, snow bears, moose, aurochs, water buffalo, brown bears and musk oxen fight back and kill a lone villager. The carcass lies where it fell. Villagers cut it up load by load, carry the meat home and leave the bones. New herds wander in later. Animals only move the way they face: they turn first, each kind at its own pace, and then walk.
+
+Every map has its own two species; no two maps share one. Some bodies are cousins of others, scaled as a whole (`cousin` in `scripts/figures/wild.mjs` and `js/render/rig.mjs`): the goat, chamois and mouflon are built on the bighorn, the musk ox on the bison, the wapiti on the red deer. The three fowl share the pheasant's frame (`FOWL`).
 
 A new map names its two species in `wildlife: [...]` in `js/config.js`. A new species needs numbers there, a body in `scripts/figures/wild.mjs` (bake with `node scripts/bake-figures.mjs wild <species>`), and movements in `js/render/wild.mjs`.
 

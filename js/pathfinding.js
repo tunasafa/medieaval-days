@@ -207,12 +207,14 @@ class PathfindingGrid {
 
         // Ground too steep to climb.
         if (typeof Terrain !== 'undefined' && Terrain.active()) {
-            const distances = Terrain.cliffDistances(), sheer = Terrain.cliffDistances('sheer'), slopes = Terrain.data?.slopes;
+            const distances = Terrain.cliffDistances(), sheer = Terrain.cliffDistances('sheer'), slopes = Terrain.data?.slopes, pace = Terrain.data?.pace;
             for (let y = 0; y < this.height; y++) for (let x = 0; x < this.width; x++) {
                 const distanceSq = distances[y * this.width + x];
                 const cell = this.grid[y][x];
                 // Going uphill takes longer, so a level way round is worth a few more steps.
                 if (slopes && !cell.isBridge) cell.cost += Math.min(0.7, slopes[y * this.width + x]) * 0.9;
+                // Paving is quicker, a stream slower: the same rule the walkers follow (climbing.js).
+                if (pace) cell.cost /= pace[y * this.width + x];
                 if (distanceSq === Infinity || cell.isBridge) continue;
                 cell.solidDistanceSq = cell.cliffSq = distanceSq;
                 cell.sheerSq = sheer[y * this.width + x];

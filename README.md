@@ -42,6 +42,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- six new maps, twelve in all: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (see [Maps](#maps))
+- twelve new kinds of game, so no two maps share an animal: ibex, chamois, wild goat, mouflon, water buffalo, red junglefowl, brown bear, wapiti, musk ox, capercaillie, wild horse and pheasant
 - online matches send about 95% less: only what changed since the last update, so a big battle no longer stutters on a home connection
 - picking another building in the build menu switches the order to it; the same button again, right-click or Esc cancels, and Esc no longer drops you out of full screen in Chrome, Edge and Brave
 - runs on weaker computers: graphics levels (Auto, High, Balanced, Low, Flat map) under Settings, the flat map when the browser draws without its graphics card, full game speed even at a low frame rate, no more freezes when a building goes up or comes down, and less than half the triangles per picture
@@ -105,6 +107,27 @@ The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. I
 Troops reach high ground on foot: round by a slope or a mountain trail, or hand over hand where the step is no more than about twice their height. Riders and engines must go round. At the university every civilization can research its own lift, such as the Treadwheel Crane or the Night Gondola. Villagers build its two stations, one at the foot of a cliff and one on top, and have to walk or climb to both.
 
 Ships steer round each other, pass on the right, and lie side by side when sent to the same place.
+
+## Maps
+
+Each map has its own ground, trees, weather and two kinds of game.
+
+| Map | What it is like | Game |
+| --- | --- | --- |
+| River Valley | Green hills split by a forked river. Hold the bridges. | red deer, wild boar |
+| Red Canyon | Stepped mesas above a deep river gorge. Few ways down. | bison, bighorn |
+| Frost Peaks | A snowbound massif with narrow passes and cold lakes. | reindeer, snow bear |
+| Emerald Isles | Home islands joined by causeways. Fleets decide it. | giant tortoise, peafowl |
+| Dune Sea | Open dunes, rock outcrops and a handful of oases. | gazelle, ostrich |
+| Blackwood Moor | Dark woods, winding water and old granite tors. | moose, aurochs |
+| Great Waterfall | A sheer plateau in the middle with two waterfalls into a pool. Only a few ramps lead up, and the high ground holds the best gold and stone. | ibex, chamois |
+| Volcano | Lava runs down the mountain between the towns. Nobody can cross it, and the gold lies close to the heat. Smoke and sparks rise from the vents. | wild goat, mouflon |
+| Sunken Ruins | A drowned city of straight canals, paved streets, colonnades and a temple island. Paving is quicker to walk on. | water buffalo, red junglefowl |
+| Autumn Forest | Red and gold woods with small clearings, with more wood than any other map. Fell your own way through. | brown bear, wapiti |
+| Fjords | High country cut by long arms of the sea, with falls over the cliffs. Ships can land troops far inland. | musk ox, capercaillie |
+| King's Road | Fields, hedges, stone walls and windmills along one great paved road. Travel on it is fast, so it is easy to raid. | wild horse, pheasant |
+
+Mountain streams on Great Waterfall and Fjords slow walkers down.
 
 ## Gathering and hunting
 

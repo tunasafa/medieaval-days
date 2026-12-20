@@ -103,7 +103,7 @@ const Wildlife = (() => {
     // ---- Moving -------------------------------------------------------------
 
     // How far an animal turns in one step: light game whirls round, a tortoise takes its time.
-    const TURN = { tortoise: [0.016, 0.022], bison: [0.035, 0.07], aurochs: [0.035, 0.07], snowBear: [0.04, 0.08], moose: [0.04, 0.08], boar: [0.06, 0.13], peafowl: [0.09, 0.18] };
+    const TURN = { tortoise: [0.016, 0.022], bison: [0.035, 0.07], aurochs: [0.035, 0.07], snowBear: [0.04, 0.08], moose: [0.04, 0.08], boar: [0.06, 0.13], peafowl: [0.09, 0.18], pheasant: [0.09, 0.18], junglefowl: [0.09, 0.18], capercaillie: [0.08, 0.16], buffalo: [0.035, 0.07], muskox: [0.035, 0.07], brownBear: [0.04, 0.08] };
     const bend = angle => Math.atan2(Math.sin(angle), Math.cos(angle));
 
     // Make for a direction, round whatever is in the way. An animal only ever goes where its

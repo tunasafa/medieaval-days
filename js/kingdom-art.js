@@ -20,12 +20,15 @@ const KingdomArt = (() => {
     const sheetType = type => standIns[type] || type;
     // Printed by scripts/bake-field-wild.js: width in world units, and how far below its middle a picture stands.
     const wild = {
-        deer:[88,0.232], boar:[77,0.185], bison:[85,0.232], bighorn:[71,0.232], reindeer:[85,0.232],
-        snowBear:[100,0.208], tortoise:[69,0.15], peafowl:[70,0.18], gazelle:[71,0.232], ostrich:[119,0.232],
-        moose:[112,0.232], aurochs:[88,0.232], cactus:[80.2,0.3], pear:[39.4,0.3], barrel:[42.5,0.153],
-        juniper:[132.3,0.3], juniper2:[133.3,0.3], joshua:[144.2,0.3], mesquite:[156.5,0.3], cottonwood:[182.5,0.3]
+        deer:[88, 0.232], boar:[77, 0.185], bison:[85, 0.232], bighorn:[71, 0.232], reindeer:[85, 0.232], snowBear:[100, 0.208],
+        tortoise:[69, 0.15], peafowl:[70, 0.18], gazelle:[71, 0.232], ostrich:[119, 0.232], moose:[112, 0.232], aurochs:[88, 0.232],
+        ibex:[75, 0.232], goat:[65, 0.232], buffalo:[88, 0.232], brownBear:[96, 0.208], muskox:[73, 0.227], wildHorse:[95, 0.232],
+        pheasant:[41, 0.232], chamois:[61, 0.232], mouflon:[68, 0.232], wapiti:[109, 0.232], junglefowl:[41, 0.232], capercaillie:[45, 0.229],
+        cactus:[80.2, 0.3], pear:[39.4, 0.3], barrel:[42.5, 0.153], juniper:[132.3, 0.3], juniper2:[133.3, 0.3], joshua:[144.2, 0.3],
+        mesquite:[156.5, 0.3], cottonwood:[182.5, 0.3]
     };
-    const game = Object.keys(wild).slice(0,12), dryPlants = Object.keys(wild).slice(12);
+    // Game animals come first in the sheet, one row each; the dry plants share the last row.
+    const GAME_ROWS = 24, game = Object.keys(wild).slice(0,GAME_ROWS), dryPlants = Object.keys(wild).slice(GAME_ROWS);
     const canyonTrees = { wood1:'juniper',wood2:'joshua',wood3:'cottonwood',wood4:'juniper2',tree1:'juniper2',tree2:'joshua',tree3:'mesquite' };
     const portraits = new Map();
     const actors = new WeakMap();
@@ -227,7 +230,20 @@ const KingdomArt = (() => {
         game.indexOf(carcass.species),wild[carcass.species],x,y,{ mirror:carcass.animalId%2===1 });
 
     function drawPlant(ctx,name,x,y,scale=1) {
+        if (!wild[name]) return drawFixture(ctx,name,x,y,scale);
         return drawWild(ctx,dryPlants.indexOf(name),game.length,wild[name],x,y,{ scale });
+    }
+
+    // Ruins, hedges, walls and spires have no painted sprite: a plain shape from above.
+    const FIXTURE_LOOK = { column:['#d4c8aa',9], stump:['#c8bb9c',9], wallruin:['#bcae8e',14], drums:['#cdc0a0',18], arch:['#c6b898',16], hedge:['#4e6a34',16], drywall:['#948e80',13], haystack:['#c4a456',16], windmill:['#e4ddcc',30], spire:['#3a3634',18] };
+    function drawFixture(ctx,name,x,y,scale) {
+        const look = FIXTURE_LOOK[name];
+        if (!look) return false;
+        ctx.save();
+        ctx.fillStyle = look[0]; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x,y,look[1]*scale,0,Math.PI*2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+        return true;
     }
 
     // Trees that belong to a dry climate, in the same footprint as the painted ones

@@ -72,7 +72,7 @@ const ProjectileSystem = (function () {
             x: fromUnit.x, y: fromUnit.y, startX: fromUnit.x, startY: fromUnit.y, targetX: tx, targetY: ty,
             totalDist, traveled: 0, speed: finalSpeed, vx: dx / totalDist * finalSpeed, vy: dy / totalDist * finalSpeed,
             type: projType, config, target, damage, fromPlayer: fromUnit.player, angle: Math.atan2(dy, dx),
-            trail: [], arcOffset: 0, height: options.firingHeight || unitConfig?.crewHeight || 22, alive: true, attackerType: options.type ? null : fromUnit.type,
+            trail: [], arcOffset: 0, height: options.firingHeight || unitConfig?.crewHeight || 22, alive: true, attackerType: options.type ? null : fromUnit.type, shooter: options.volley || options.type ? null : fromUnit,
             blast: unitConfig?.splash ? { splash: unitConfig.splash, burn: unitConfig.burn } : null
         };
         if (options.firingHeight || unitConfig?.crewHeight) proj.firingHeight = options.firingHeight || unitConfig.crewHeight;
@@ -85,7 +85,7 @@ const ProjectileSystem = (function () {
         if (shot?.attackerType && typeof strikeDamage === 'function') {
             damage = strikeDamage({ type: shot.attackerType, player: shot.fromPlayer }, target, damage);
         }
-        wound(target, damage);
+        wound(target, damage, shot?.shooter);
     }
 
     function blastNavalBomb(bomb) {
@@ -126,6 +126,8 @@ const ProjectileSystem = (function () {
             p.trail.push({ x: p.x, y: p.y - p.arcOffset });
             if (p.trail.length > p.config.trailLength) p.trail.shift();
 
+            // Game keeps running while the arrow flies.
+            if (p.target?.player === 'wild' && p.target.health > 0) { p.targetX = p.target.x; p.targetY = p.target.y; }
             p.traveled += p.speed * dtSec;
             const t = Math.min(1, p.traveled / p.totalDist);
             const arc = 4 * t * (1 - t);

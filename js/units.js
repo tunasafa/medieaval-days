@@ -612,6 +612,39 @@ function planResourceDelivery(unit, building) {
     return true;
 }
 
+// Finished houses take in goods as well as the town center.
+const DROP_OFF_BUILDINGS = new Set(['town-center', 'house']);
+function acceptsDeliveries(building, owner) {
+    return DROP_OFF_BUILDINGS.has(building?.type) && building.player === owner && building.health > 0 && !building.underConstruction;
+}
+
+// Plan the shortest way home. The nearest roof may stand across a river, so the
+// next ones are tried while they could still be closer on foot.
+function planNearestDelivery(unit) {
+    const choices = getBuildingsForPlayer(unit.player).filter(building => acceptsDeliveries(building, unit.player))
+        .map(building => ({ building, away: getBuildingBoundaryDistance(unit.x, unit.y, building) }))
+        .sort((a, b) => a.away - b.away);
+    let best = null, shortest = Infinity, planned = null;
+    for (const { building, away } of choices.slice(0, 3)) {
+        if (away >= shortest) break;
+        planned = building;
+        if (!planResourceDelivery(unit, building)) continue;
+        let length = 0, from = unit;
+        for (const point of unit.returnPath) { length += Math.hypot(point.x - from.x, point.y - from.y); from = point; }
+        if (length < shortest) { best = building; shortest = length; }
+        if (shortest < away * 1.5 + 150) break;
+    }
+    best ||= choices[0]?.building || null;
+    if (best && best !== planned) planResourceDelivery(unit, best);
+    return best;
+}
+
+// Stay with the chosen building for the whole trip, unless it falls.
+function getDeliveryBuilding(unit) {
+    const chosen = unit.returnPlanBuildingId != null && findBuildingById(unit.returnPlanBuildingId);
+    return acceptsDeliveries(chosen, unit.player) ? chosen : planNearestDelivery(unit);
+}
+
 function monitorResourceDeliveryProgress(unit, building, deltaTime) {
     const moved = Math.hypot(unit.x - (unit._returnLastX ?? unit.x), unit.y - (unit._returnLastY ?? unit.y));
     unit._returnLastX = unit.x;
@@ -661,9 +694,11 @@ function updateUnits(deltaTime) {
 
 function updateUnit(unit, deltaTime) {
     if (unit.garrisonTargetId != null && typeof boardDefenseTower === 'function' && boardDefenseTower(unit)) return;
-    const config = typeof getEffectiveUnitConfig === 'function'
+    let config = typeof getEffectiveUnitConfig === 'function'
         ? getEffectiveUnitConfig(unit)
         : GAME_CONFIG.units[unit.type];
+    const hunting = unit.state === 'attacking' && unit.target?.player === 'wild';
+    if (hunting) config = Wildlife.huntingConfig(unit, config);
     const carryCapacity = typeof getUnitCarryCapacity === 'function'
         ? getUnitCarryCapacity(unit)
         : 25;
@@ -1064,6 +1099,10 @@ function updateUnit(unit, deltaTime) {
             finishUnitAttack(unit, config, outsideGuard);
             return;
         }
+        if (hunting && Wildlife.losesHeart(unit, deltaTime)) {
+            finishUnitAttack(unit, config, true);
+            return;
+        }
         const buildingTarget = !!(target?.width && target?.height);
         const groundPlan = buildingTarget && getBuildingGroundParts(target);
         const attackPoint = buildingTarget ? closestBuildingGroundPoint(unit.x, unit.y, target) : bombardPoint || target;
@@ -1079,11 +1118,14 @@ function updateUnit(unit, deltaTime) {
             const startY = unit.y;
             // Use pathfinding for approaching targets when attacking
             unit.attackPathTimer = (unit.attackPathTimer || 0) + deltaTime;
-            const needsAttackPath = !unit.attackPath || unit.attackPath.length === 0;
-            const attackRetryDelay = unit.attackPathFailed ? (unit.attackPathRetryDelay || 4500) : 0;
+            // Game turns and doubles back: with open ground between them, run straight at it.
+            const runsAt = hunting && distance < 320 && pathfinder?.hasTerrainFootprintLineOfSight(unit.x, unit.y, tx, ty, unit);
+            if (runsAt) unit.attackPath = null;
+            const needsAttackPath = !runsAt && (!unit.attackPath || unit.attackPath.length === 0);
+            const attackRetryDelay = hunting ? 600 : unit.attackPathFailed ? (unit.attackPathRetryDelay || 4500) : 0;
             const targetMoved = unit.attackPathGoal && getCombatDistance(unit.attackPathGoal, attackPoint) > 48;
             if ((needsAttackPath && unit.attackPathTimer >= attackRetryDelay) ||
-                (!needsAttackPath && unit.attackPathTimer > (targetMoved ? 800 : 3000))) {
+                (!needsAttackPath && !runsAt && unit.attackPathTimer > (targetMoved ? 800 : 3000))) {
                 let approach = groundPlan && !config.vessel ? getDropOffPointOutside(unit, target,
                     Math.max(getTerrainClearanceRadius(unit) + 3, Math.min(64, config.attackRange * 0.65))) : attackPoint;
                 if (config.vessel) {
@@ -1092,14 +1134,14 @@ function updateUnit(unit, deltaTime) {
                     const firingPosition = { x: unit.x + dx * approachFraction, y: unit.y + dy * approachFraction };
                     if (validateTerrainMovement(unit, firingPosition.x, firingPosition.y)) approach = firingPosition;
                 }
-                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit);
+                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit, hunting);
                 unit.attackPath = nextPath?.slice(1);
                 unit.attackPathGoal = { x: tx, y: ty };
                 unit.attackPathTimer = 0;
                 unit.attackPathFailed = !unit.attackPath?.length;
                 if (unit.attackPathFailed) {
                     unit.attackPathFailCount = (unit.attackPathFailCount || 0) + 1;
-                    unit.attackPathRetryDelay = Math.min(15000, 3500 + unit.attackPathFailCount * 2200) + Math.random() * 1200;
+                    unit.attackPathRetryDelay = hunting ? 700 : Math.min(15000, 3500 + unit.attackPathFailCount * 2200) + Math.random() * 1200;
                 } else {
                     unit.attackPathFailCount = 0;
                     unit.attackPathRetryDelay = 0;
@@ -1178,8 +1220,10 @@ function updateUnit(unit, deltaTime) {
                 }
             } else {
                 // Fallback to direct movement if pathfinding fails
-                const tentativeX = unit.x + (dx / distance) * config.speed;
-                const tentativeY = unit.y + (dy / distance) * config.speed;
+                const aim = hunting && !runsAt ? Wildlife.track(unit) : attackPoint;
+                const aimDistance = aim === attackPoint ? distance : Math.hypot(aim.x - unit.x, aim.y - unit.y) || 1;
+                const tentativeX = unit.x + (aim.x - unit.x) / aimDistance * config.speed;
+                const tentativeY = unit.y + (aim.y - unit.y) / aimDistance * config.speed;
 
                 const isValidMove = canTakeNavigationStep(unit, tentativeX, tentativeY);
 
@@ -1220,7 +1264,7 @@ function updateUnit(unit, deltaTime) {
                     if (typeof ParticleSystem !== 'undefined' && !buildingTarget) {
                         ParticleSystem.emitHitSpark(target.x, target.y);
                     }
-                    if (target.health <= 0) finishUnitAttack(unit, config);
+                    if (target.health <= 0 && unit.target === target) finishUnitAttack(unit, config);
                 }
             }
         }
@@ -1411,22 +1455,18 @@ function updateUnit(unit, deltaTime) {
                 unit.returnPathFailed = false;
                 unit.returnPathFailCount = 0;
                 unit.returnPathRetryDelay = 0;
-                const tc = getBuildingsForPlayer(unit.player).find(b => b.type === 'town-center');
-                if (tc) {
-                    // Keep a handle to resume the exact same resource afterwards
-                    unit.returnResource = unit.targetResource;
-                    unit.returnGatherOffset = unit.gatherOffset;
-                    // Select one pathable receiving point and keep it stable for
-                    // this delivery. Recomputing a point from the unit's current
-                    // position makes the target chase the villager around corners.
-                    planResourceDelivery(unit, tc);
-                }
+                // Keep a handle to resume the exact same resource afterwards
+                unit.returnResource = unit.targetResource;
+                unit.returnGatherOffset = unit.gatherOffset;
+                // Select one pathable receiving point and keep it stable for
+                // this delivery. Recomputing a point from the unit's current
+                // position makes the target chase the villager around corners.
+                planNearestDelivery(unit);
             }
         }
     } else if (unit.state === 'returning') {
         // Keep one stable, pathable delivery plan until the carrier arrives.
-        const tc = getBuildingsForPlayer(unit.player).find(b => b.type === 'town-center');
-        if (tc && unit.returnPlanBuildingId !== tc.id) planResourceDelivery(unit, tc);
+        const home = getDeliveryBuilding(unit);
         let targetX = unit.dropOffX;
         let targetY = unit.dropOffY;
 
@@ -1473,11 +1513,11 @@ function updateUnit(unit, deltaTime) {
             return;
         }
 
-        if (tc && isValidResourceDeliveryPosition(unit, tc)) {
+        if (home && isValidResourceDeliveryPosition(unit, home)) {
             targetX = unit.x;
             targetY = unit.y;
         }
-        monitorResourceDeliveryProgress(unit, tc, deltaTime);
+        monitorResourceDeliveryProgress(unit, home, deltaTime);
         const dx = targetX - unit.x;
         const dy = targetY - unit.y;
         const distance = Math.sqrt(dx * dx + dy * dy);

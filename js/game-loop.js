@@ -83,6 +83,7 @@ function gameLoop(timestamp) {
         if (typeof updateResearchQueues === 'function') updateResearchQueues(SIMULATION_STEP_MS);
         updateUnits(SIMULATION_STEP_MS);
         if (typeof updateSupportEffects === 'function') updateSupportEffects(SIMULATION_STEP_MS);
+        Wildlife.update(SIMULATION_STEP_MS);
         if (typeof updateDefenseTowers === 'function') updateDefenseTowers();
         if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.update(SIMULATION_STEP_MS);
         if (typeof AIManager !== 'undefined') AIManager.tick(SIMULATION_STEP_MS);

@@ -69,7 +69,7 @@ export function beast(f, b, kind, o = {}) {
         });
         f.clay({ colour: DARKS.boar, surface: 'fur', cell: 0.48, tris: 700, detail: coat(1.4, 1.6) }, c => { for (let i = 0; i < 13; i++) { const z = 21 - i * 2.8, y = 30.4 + sin(min(1, i / 4) * PI / 2) * 5.6 - max(0, i - 4) * 0.72; c.limb(i < 3 ? b.neck : b.body, [0, y - 1.6, z], [(i % 3 - 1) * 0.6, y + 2.6 - i * 0.08, z - 2.8], 1.5, 0.2, { k: 0.5 }); } });
         f.bone(b.skull).use(0xf2ead4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 2.3, 17, 29.8], [m * 4.9, 16.6, 31.8], [m * 6.3, 19.2, 33], [m * 6, 23.4, 32.2], [m * 4.7, 26, 30.6]], [1.1, 1.05, 0.85, 0.5, 0.06], 8).rod([[m * 2.2, 19, 30.4], [m * 4.1, 20.4, 31.4], [m * 4.5, 22.6, 31.2]], [0.8, 0.6, 0.08], 7);
-        eye(3.75, 25.2, 27.9, 0.62, 0xe8502c, 0.5); tail(f, b, [[0, 28, -18.6], [0, 26, -21.6], [0.6, 20, -21.6], [0.4, 16.6, -20.8]], [0.8, 0.6, 0.6, 0.9], rgb(DARKS.boar));
+        eye(3.75, 25.2, 27.9, 0.62, o.wild ? 0x140d0a : 0xe8502c, o.wild ? 0 : 0.5); tail(f, b, [[0, 28, -18.6], [0, 26, -21.6], [0.6, 20, -21.6], [0.4, 16.6, -20.8]], [0.8, 0.6, 0.6, 0.9], rgb(DARKS.boar));
     } else if (kind === 'wolf') {
         f.clay({ colour: base, surface: 'fur', cell: 0.56, tris: 2600, blend: 1.8, detail: coat(1.4, 1.25), paint: hide(0.35, 11) }, c => {
             c.orb(b.body, [0, 28, 6], [6, 7.8, 10], { k: 3 }).orb(b.body, [0, 27.6, -6], [5, 5.6, 10], { k: 3 }).orb(b.body, [0, 28.2, -13], [5.2, 6, 6], { k: 2.5 }).orb(b.body, [0, 32, 8], [4, 4.4, 7], { k: 2.5 });
@@ -99,7 +99,7 @@ export function beast(f, b, kind, o = {}) {
             c.above([0, 1, 0], 0, 0.3).limb(b.neck, [0, 33.6, 12], [0, 34, 22], 8.2, 6.6, { k: 3 });
         });
         for (const [s, m] of SIDES) for (const [end, z] of [['F', 23], ['B', -9]]) { f.bone(part('low', s, end)).use(0xd8ccb0, 'plain'); for (let i = -2; i <= 2; i++) f.rod([[m * 8.2 + i * 1.35, 1.7, z - abs(i) * 0.45], [m * 8.2 + i * 1.5, 1.5, z + 1.8 - abs(i) * 0.45], [m * 8.2 + i * 1.5, 0.3, z + 3 - abs(i) * 0.45]], [0.5, 0.4, 0.06], 6); }
-        f.clay({ colour: base, surface: 'fur', cell: 0.46, tris: 1400, blend: 1.4, detail: (x, y, z) => z > 31.5 ? 0 : coat(1.1, 1.4)(x, y, z), paint: (p, n, c) => { hide(0, 0)(p, n, c); toward(c, rgb(0xa98a62), soft(29, 33, p[2]) * 0.8); if (p[2] > 37.6 && p[1] > 31.6) c.rgb = [0.01, 0.008, 0.008]; if (p[2] > 32 && abs(p[1] - 30.4) < 0.3) scaled(c, 0.25); } }, c => {
+        f.clay({ colour: base, surface: 'fur', cell: 0.46, tris: 1400, blend: 1.4, detail: (x, y, z) => z > 31.5 ? 0 : coat(1.1, 1.4)(x, y, z), paint: (p, n, c) => { hide(0, 0)(p, n, c); toward(c, rgb(o.muzzle || 0xa98a62), soft(29, 33, p[2]) * 0.8); if (p[2] > 37.6 && p[1] > 31.6) c.rgb = [0.01, 0.008, 0.008]; if (p[2] > 32 && abs(p[1] - 30.4) < 0.3) scaled(c, 0.25); } }, c => {
             c.orb(b.skull, [0, 35.6, 25], [6, 5.8, 6], { k: 2.2 }).orb(b.skull, [0, 38, 27.6], [3.6, 2.4, 3], { k: 1.6 }).limb(b.skull, [0, 33.4, 29.4], [0, 32.4, 36.2], 3.5, 2.3, { k: 1.8 }).orb(b.skull, [0, 33, 38], [1.5, 1.15, 1], { k: 0.5 }).limb(b.skull, [0, 30.4, 28], [0, 29.4, 34.8], 2.5, 1.5, { k: 0.5 });
             for (const m of [-1, 1]) c.orb(b.skull, [m * 4.4, 33.4, 25.6], [2.8, 3.6, 3.6], { k: 1.8 }).orb(b.skull, [m * 4.7, 40.8, 23.8], [2.3, 2.4, 1.3], { k: 0.8 }).orb(b.skull, [m * 4.8, 40.9, 25.1], [1.3, 1.4, 0.7], { cut: true, k: 0.3 }).limb(b.skull, [m * 1.4, 37.6, 30.6], [m * 3.6, 37.7, 28.8], 0.9, 0.8, { k: 0.8 });
         });

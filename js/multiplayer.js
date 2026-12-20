@@ -786,7 +786,7 @@ const Multiplayer = (() => {
             deserializeState(state);
             if (Number.isSafeInteger(state.sequence)) sendGameplayMessage({ type: 'snapshot-ack', sequence: state.sequence });
         }
-        for (const units of [gameState.units, gameState.enemyUnits]) {
+        for (const units of [gameState.units, gameState.enemyUnits, gameState.wildlife]) {
             for (const unit of units) {
                 if (unit.__snapshotAt == null) continue;
                 const t = Math.max(0, Math.min(1, (now - unit.__snapshotAt) / TICK_MS));
@@ -932,6 +932,7 @@ const Multiplayer = (() => {
                 return guestKnownBridges.has(object.id);
             }).map(object =>
                 object.type === 'resource' && !resourceVisible(object) ? { ...object, amount: undefined } : object) : undefined,
+            wildlife: Wildlife.snapshot(visible),
             resourceAmounts: (gameState.worldObjects || [])
                 .filter(obj => obj.type === 'resource' && resourceVisible(obj)).map(obj => [obj.id, obj.amount]),
             gameTime: gameState.gameTime,
@@ -1059,6 +1060,7 @@ const Multiplayer = (() => {
         mergeEntityArray(gameState.buildings, state.buildings);
         mergeEntityArray(gameState.enemyUnits, state.enemyUnits);
         mergeEntityArray(gameState.enemyBuildings, state.enemyBuildings);
+        mergeEntityArray(gameState.wildlife, state.wildlife && Wildlife.receive(state.wildlife));
         const selectedIds = new Set(gameState.selectedUnits.map(unit => unit.id));
         gameState.selectedUnits = getAllUnits().filter(unit => selectedIds.has(unit.id));
         for (const unit of gameState.selectedUnits) unit.isSelected = true;
@@ -1149,7 +1151,7 @@ const Multiplayer = (() => {
         const resourceById = new Map();
         const allUnits = typeof getAllUnits === 'function' ? getAllUnits() : [...gameState.units, ...gameState.enemyUnits];
         const allBuildings = typeof getAllBuildings === 'function' ? getAllBuildings() : [...gameState.buildings, ...gameState.enemyBuildings];
-        [...allUnits, ...allBuildings].forEach(entity => entityById.set(entity.id, entity));
+        [...allUnits, ...allBuildings, ...gameState.wildlife].forEach(entity => entityById.set(entity.id, entity));
         (gameState.worldObjects || []).forEach(obj => {
             if (obj.id != null) resourceById.set(obj.id, obj);
         });
@@ -1187,7 +1189,7 @@ const Multiplayer = (() => {
             const unit = findUnitById(id);
             if (unit) return unit;
         }
-        return typeof findBuildingById === 'function' ? findBuildingById(id) : null;
+        return Wildlife.find(id) || (typeof findBuildingById === 'function' ? findBuildingById(id) : null);
     }
 
     function issueMoveCommand(units, targetX, targetY) {

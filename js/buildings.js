@@ -617,7 +617,7 @@ function canPlaceBuilding(type, x, y) {
 
 
     for (const obj of gameState.worldObjects) {
-        if (obj.type === 'resource') {
+        if (obj.type === 'resource' && obj.amount !== 0) {
             if (!(proposedX + config.width <= obj.x || proposedX >= obj.x + obj.width ||
                   proposedY + config.height <= obj.y || proposedY >= obj.y + obj.height)) {
                 return false;
@@ -715,7 +715,7 @@ function canPlaceGroundPlan(parts, type) {
             }
             if ((getBuildingGroundParts(building) || [building]).some(other => placementRectsOverlap(part, other))) return false;
         }
-        if (gameState.worldObjects.some(object => (object.type === 'resource' || object.type === 'obstacle') &&
+        if (gameState.worldObjects.some(object => occupiesGround(object) &&
             placementRectsOverlap(part, object))) return false;
         const tileSize = tilemap?.tileSize || GAME_CONFIG.terrain.tileSize;
         const margin = type === 'navy' ? 50 : 0;

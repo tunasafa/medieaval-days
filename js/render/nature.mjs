@@ -99,6 +99,37 @@ function acacia(seed, { far = false, left = 1 } = {}) {
     return f.finish();
 }
 
+// Canyon juniper: a twisted, half-stripped trunk under dense, dusty, dark sprays
+function juniper(seed, { far = false, left = 1 } = {}) {
+    const f = new Form(seed), bark = 0x9c7a5e, crown = [0, 54, 0], size = [40, 40], turn = f.random() * 6, lean = seed % 2 ? 7 : -6;
+    limb(f, bark, [[0, -5, 0], [lean * 0.7, 10, 3], [lean * -0.3, 24, -2], [lean * 0.6, 44, 1]], 8.2, 4.4, far ? 5 : 9);
+    axeCut(f, left, 0.8, 0.6, 7.6, 8);
+    if (!far) for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.5; limb(f, bark, [[cos(a) * 3, 8, sin(a) * 3], [cos(a) * 9, 2, sin(a) * 9], [cos(a) * 17, -4, sin(a) * 17]], 3.8, 1, 5); }
+    // One branch the sun has bleached bare
+    limb(f, 0xbfae98, [[lean * 0.2, 22, 0], [-lean * 2.4, 38, 8], [-lean * 3, 52, 15], [-lean * 4.4, 66, 17]], 3, 0.6, 5);
+    const tints = [0x8b8474, 0x979080, 0x7d7868], places = [[0, 78, 0, 17], ...Array.from({ length: 5 }, (_, i) => { const a = turn + i * TAU / 5 + f.random() * 0.5; return [cos(a) * 23, 42 + f.random() * 13, sin(a) * 23, 17 + f.random() * 4]; }), ...Array.from({ length: 4 }, (_, i) => { const a = turn + 0.6 + i * TAU / 4 + f.random() * 0.4; return [cos(a) * 14, 62 + f.random() * 8, sin(a) * 14, 16 + f.random() * 3]; })];
+    places.forEach(([x, y, z, r], i) => f.keep(i >= Math.round(places.length * (1 - left) * 0.9), () => { if (!far) limb(f, bark, bent([lean * 0.4, 28 + i % 3 * 5, 0], [x * 0.85, y - 4, z * 0.85], 3, 3), 2.8, 0.9, 5); clump(f, 'olive', tints[i % 3], [x, y, z], r, { crown, size, cards: far ? 6 : 17, leaf: far ? 1.8 : 1.35, flat: 0.86, low: -0.65, dark: 0.5, core: !far }); }));
+    return f.finish();
+}
+
+// Joshua tree: shaggy forked arms, each ending in a ball of stiff green daggers
+function joshua(seed, { far = false, left = 1 } = {}) {
+    const f = new Form(seed), bark = 0x8f7a60, tips = [], crown = [0, 78, 0];
+    const arm = (a, way, length, r, depth) => {
+        const mid = add(a, way, length * 0.5), end = add(mid, unit(add(way, [0, 1, 0], 0.5)), length * 0.5); limb(f, bark, [a, mid, end], r, r * 0.82, far ? 5 : 8);
+        if (!far) for (let i = 0; i < 5; i++) { const t = (i + 0.5) / 5, p = a.map((v, c) => mix(v, end[c], t)), b = i * 2.4; card(f, 'straw', 0x9a8562, [p[0] + cos(b) * r * 0.7, p[1] + 3, p[2] + sin(b) * r * 0.7], unit([cos(b) * 0.5, -1, sin(b) * 0.5]), [cos(b), 0.3, sin(b)], r * 2.6, r * 2.5, { light: () => [cos(b), 0.5, sin(b)], shade: v => mix(0.9, 0.6, v) }); }
+        if (!depth) { tips.push([end, unit(sub(end, mid))]); return; }
+        const turn = f.random() * 6; for (let i = 0; i < 2 + (depth > 1 ? 1 : 0); i++) { const b = turn + i * TAU / (depth > 1 ? 3 : 2) + f.random() * 0.4; arm(end, unit([cos(b) * 0.8, 0.75 + f.random() * 0.4, sin(b) * 0.8]), length * (0.56 + f.random() * 0.2), r * 0.8, depth - 1); }
+    };
+    arm([0, -5, 0], [0.08, 1, 0.04], 46, 7.4, 2);
+    axeCut(f, left, 0.3, 0.2, 7.2, 8);
+    tips.forEach(([p, way], i) => f.keep((i * 4 % tips.length + 0.5) / tips.length < left, () => {
+        const n = far ? 7 : 24; for (let k = 0; k < n; k++) { const e = 1 - 1.5 * (k + 0.5) / n, s = sqrt(max(0, 1 - e * e)), b = k * 2.39996 + i, d = unit(add([cos(b) * s, e, sin(b) * s], way, 0.5)), across = unit(cross(d, [0.3, 1, 0.2])); card(f, 'reed', [0x7d9468, 0x8ba072, 0x6f865c][k % 3], p, d, unit(cross(across, d)), far ? 15 : 9, 21 * (0.85 + f.random() * 0.3), { light: q => [(q[0] - p[0]) / 20, (q[1] - p[1]) / 20 + 0.4, (q[2] - p[2]) / 20], shade: v => mix(0.5, 1.14, v) }); }
+        if (i % 3 === 0) f.use(0xe9e3cc, 'plain').cone(p[0] + way[0] * 10, p[1] + 8, p[2] + way[2] * 10, 3.6, 13, { seg: 7 });
+    }));
+    return f.finish();
+}
+
 function deadTree(seed, bark = 0x8c8478, { far = false, left = 1 } = {}) {
     const f = new Form(seed), least = (far ? 2 : 4) * (1 - left) * 1.2, grow = (a, length, r, way, depth) => {
         const n = 3, pts = [a]; let d = way; for (let i = 0; i < n; i++) { d = unit(add(d, [f.random() - 0.5, f.random() * 0.3 - 0.06, f.random() - 0.5], 0.42)); pts.push(add(pts[i], d, length / n)); }
@@ -169,7 +200,7 @@ const PLANTS = {
     temperate: { wood1: 'oak', wood2: 'pine', wood3: 'autumn', wood4: 'oak2', tree1: 'oak2', tree2: 'pine', tree3: 'oak' },
     coast: { wood1: 'palm', wood2: 'oak', wood3: 'palm2', wood4: 'oak2', tree1: 'palm', tree2: 'palm2', tree3: 'oak2' },
     alpine: { wood1: 'snowpine', wood2: 'pine', wood3: 'snowpine2', wood4: 'pine', tree1: 'snowpine', tree2: 'snowpine2', tree3: 'pine' },
-    canyon: { wood1: 'acacia', wood2: 'pine', wood3: 'acacia2', wood4: 'acacia', tree1: 'acacia2', tree2: 'dead', tree3: 'acacia' },
+    canyon: { wood1: 'juniper', wood2: 'joshua', wood3: 'cottonwood', wood4: 'juniper2', tree1: 'juniper2', tree2: 'joshua', tree3: 'mesquite' },
     desert: { wood1: 'palm', wood2: 'palm2', wood3: 'acacia', wood4: 'palm', tree1: 'acacia2', tree2: 'dead', tree3: 'palm2' },
     moor: { wood1: 'pine', wood2: 'oak', wood3: 'dead', wood4: 'oak2', tree1: 'dead', tree2: 'pine', tree3: 'oak2' }
 };
@@ -187,6 +218,13 @@ export function plantFor(sprite, climate) {
 function cypress(seed, { far = false } = {}) {
     const f = new Form(seed), H = 100; limb(f, 0x6b5442, [[0, -4, 0], [0, 14, 0], [0, 40, 0]], 3.6, 2, 6);
     for (let i = 0; i < (far ? 5 : 9); i++) { const t = i / (far ? 4 : 8), r = 15 * sin(PI * mix(0.2, 0.97, t) ** 0.8) + 1.5; clump(f, 'olive', [0x55684a, 0x4c6044, 0x5e7050][i % 3], [0, mix(12, 91, t), 0], r, { crown: [0, 48, 0], size: [15, 50], cards: far ? 5 : 14, leaf: far ? 1.8 : 1.5, flat: 1.25, low: -0.7, dark: 0.62, core: !far }); }
+    return f.finish();
+}
+
+// Ivy on a wall that faces +z: thick at the foot, feeling its way up in a few long arms
+function ivy(seed) {
+    const f = new Form(seed); for (let i = 0; i < 64; i++) { const arm = i % 4, t = (i >> 2) / 15, x = (arm - 1.5) * 15 + sin(t * 5 + arm * 2) * 8 * t + (f.random() - 0.5) * 20 * (1 - t * 0.7), y = 2 + t * (46 + arm % 3 * 17), a = f.random() * TAU, s = mix(19, 10, t);
+        card(f, i % 3 ? 'beech' : 'maple', [0x35543f, 0x2c4a3a, 0x40583c, 0x5c3436][i % 9 === 4 ? 3 : i % 3], [x, y, 1.2 + f.random() * 2.4], unit([cos(a) * 0.7, -0.55, 0.28]), [0, 0.35, 1], s, s * 0.95, { light: p => [(p[0] - x) / 14, 0.5, 1], shade: v => mix(0.55, 1.1, v) * mix(0.72, 1.05, t), bend: 0.1 }); }
     return f.finish();
 }
 
@@ -214,7 +252,9 @@ export function natureModel(name, climate, far = false, stage = 0) {
         oak: () => broadleaf(7, 'oak', green, { far, left }), oak2: () => broadleaf(23, 'beech', [green[1], green[0], green[2]], { spread: 1.14, far, left, bark: 0x8f8578 }),
         autumn: () => broadleaf(41, 'maple', AUTUMN, { far, left, bark: 0x75614e }), pine: () => conifer(5, 'fir', FIR[climate], { far, left }),
         snowpine: () => conifer(9, 'snowfir', 0xc2ccd4, { far, left }), snowpine2: () => conifer(17, 'snowfir', 0xb4c0ca, { far, left, height: 128, slim: 1.1 }),
-        palm: () => palm(3, { far, left }), palm2: () => palm(19, { far, left }), acacia: () => acacia(5, { far, left }), acacia2: () => acacia(29, { far, left }), dead: () => deadTree(11, undefined, { far, left }), cypress: () => cypress(3, { far }), cherry: () => cherry(11, { far }),
+        palm: () => palm(3, { far, left }), palm2: () => palm(19, { far, left }), acacia: () => acacia(5, { far, left }), acacia2: () => acacia(29, { far, left }), juniper: () => juniper(5, { far, left }), juniper2: () => juniper(23, { far, left }), joshua: () => joshua(9, { far, left }), mesquite: () => acacia(13, { far, left }),
+        cottonwood: () => broadleaf(31, 'beech', [0x9a8c4c, 0xa8954a, 0x8a8450], { spread: 1.05, far, left, bark: 0x9a8a74 }), dead: () => deadTree(11, undefined, { far, left }), cypress: () => cypress(3, { far }), cherry: () => cherry(11, { far }),
+        ivy: () => ivy(7), tuft: () => coverModel('tuft', climate), fern: () => coverModel('fern', climate),
         bush0: () => bush(5, 'beech', green, { far, left }), bush1: () => bush(9, 'olive', [green[1], green[2]], { far, flowers: climate === 'moor' ? 0x9a6bb0 : climate === 'desert' ? 0xd8a13e : 0xe9d9a0 }),
         food1: () => bush(13, 'olive', green, { berries: 0xb3263a, size: 1.25, far, left }), food2: () => melons(7, { left }), food3: () => broadleaf(61, 'beech', green, { height: 92, spread: 1.15, fruit: 0xc23a2a, far, left }),
         food4: () => grain(5, { left }), food5: () => mushrooms(7, { left }),
@@ -224,7 +264,7 @@ export function natureModel(name, climate, far = false, stage = 0) {
     return make ? make() : boulders(3, stone, { top });
 }
 
-export const plantHeight = { oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100,
+export const plantHeight = { oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100, mesquite: 100, juniper: 96, juniper2: 96, joshua: 118, cottonwood: 124,
     dead: 130, food3: 98, bush0: 30, bush1: 30 };
 
 // ------------------------------------------------------------- ground cover
@@ -252,5 +292,12 @@ export function coverModel(name, climate) {
     if (name === 'cactus') { const g = 0x64824c; stem(f, [[0, -3, 0], [0, 18, 0], [0.4, 38, 0], [0, 54, 0]], 6, g); for (const [s, y, h, a] of [[1, 20, 24, 0.3], [-1, 28, 17, 0.1], [1, 33, 9, 2]]) { const c = cos(a) * s, d = sin(a) * s; stem(f, [[c * 4, y, d * 4], [c * 11, y + 1.5, d * 11], [c * 14, y + 6, d * 14], [c * 14.4, y + h, d * 14.4]], 3.9, g, { ribs: 7 }); } f.use(0xe8d9a8, 'plain'); for (let i = 0; i < 4; i++) f.cone(cos(i * 1.7) * 2.4, 58, sin(i * 1.7) * 2.4, 1.6, 3, { seg: 6 }); }
     if (name === 'barrel') { for (const [x, z, r] of [[0, 0, 8], [12, 5, 5.6], [-7, 11, 4.4]]) { stem(f, [[x, -2, z], [x, r * 0.5, z], [x, r * 1.1, z]], r, 0x6d8a4e, { ribs: 11, rise: 0.2 }); f.use(0xd9563a, 'plain'); for (let i = 0; i < 5; i++) f.cone(x + cos(i * 1.26) * r * 0.36, r * 1.72, z + sin(i * 1.26) * r * 0.36, r * 0.16, r * 0.34, { seg: 5 }); } }
     if (name === 'pear') { const pad = (x, y, z, ry, rz, s, depth) => f.at(x, y, z, () => { f.use(0x7a9455, 'plain', { jitter: 0.12 }).ball(0, 7 * s, 0, 6 * s, { sy: 1.28, sz: 0.3, seg: 10, rings: 7 }); f.use(0xe9dfb8, 'plain'); for (let i = 0; i < 7; i++) { const a = i * 2.4, r = 1.4 + i * 0.6; f.cone(cos(a) * r * s, (7 + sin(a) * r * 1.2) * s, 1.4 * s, 0.35 * s, 2 * s, { seg: 3 }); } if (depth) for (const m of [-1, 1]) pad(m * 3.4 * s, 12 * s, 0, m * 0.7, -m * 0.55, s * 0.78, depth - 1); else f.use(0xc2385a, 'plain').ball(0, 15.4 * s, 0, 1.5 * s, { seg: 6 }); }, { ry, rz }); pad(0, -1, 0, 0.3, 0, 1, 2); pad(9, -1, 6, 1.9, -0.2, 0.85, 1); }
+    return f.finish();
+}
+
+// A leg of game, as it is carried home. The bone points forwards.
+export function haunchModel() {
+    const f = new Form(5); f.use(0x9c3a2e, 'leather', { jitter: 0.14 }).ball(0, 0, -3, 5, { sy: 0.8, sz: 1.35, seg: 10, rings: 7 }).ball(0, 0.2, 3, 3.1, { sy: 0.9, sz: 1.5, seg: 9, rings: 6 });
+    f.use(0xe6c9ae, 'leather').ball(1.4, 1.6, -4.4, 3.4, { sy: 0.7, sz: 1.4, seg: 8, rings: 5 }).use(0xe6dcc2, 'plain').beam([0, 0, 5], [0, 0.4, 11], 1, 0.8, 6).ball(0.8, 0.4, 11.4, 1.2, { seg: 6 }).ball(-0.8, 0.4, 11.4, 1.2, { seg: 6 }).ball(0, 0, -9.4, 1.5, { seg: 6 });
     return f.finish();
 }

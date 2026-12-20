@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { workshop, sculptures } from './workshop.mjs';
 import { Rig, TAU, BEASTS, RIDE, ramp, keys, personBones, personIdle, personWalk, personStride, personAttack, personWork, personFall, beastBones, beastGait, beastStride, beastIdle, beastAttack, beastFall } from './rig.mjs';
+import { describeGame, isGame } from './wild.mjs';
 
 const { sin, cos, PI, abs, max, min } = Math;
 const METAL = 0xaeb4bb, GOLD = 0xe6a032, IRON = 0x6f757d, BLACK = 0x2a2a31, STEEL = 0xb6bcc4;
@@ -114,6 +115,10 @@ function foot(people, type) {
     };
     if (worker) {
         for (const kind of ['chop', 'mine', 'hammer', 'reap']) clips[kind] = { seconds: { chop: 1, mine: 1.15, hammer: 0.75, reap: 1.5 }[kind], pose: t => shown(personWork(kind, t), TOOLS[kind]) };
+        // Hunting with the axe, kneeling over the kill, and a haunch of meat on the shoulder
+        clips.hunt = { seconds: 1.1, pose: t => shown(personAttack('swing', 'arms', t), 'toolAxe') };
+        clips.butcher = { seconds: 1.6, pose: t => shown(personWork('butcher', t), 'toolSickle') };
+        clips.haul = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [-2.2, 0, 0.25], handR: [-1.75] }) };
         const up = people === 'emirate' ? { armR: [-2.7, 0, 0.1], handR: [-0.5] } : people === 'warlike-clan' ? { armR: [-2.1, 0, 0.3], handR: [-1.5], armL: [-2.1, 0, 0.3], handL: [-1.5] } : {};
         clips.carry = { seconds: 0.95, pose: t => { const p = personWalk('arms', t, { run: 0.1, lean: people === 'emirate' ? 0.02 : 0.24 }); return shown({ ...p, ...up }, 'toolSack'); } };
     }
@@ -300,7 +305,7 @@ function frozen(geometry, { data, width }, row) {
 }
 
 export function describeFigure(type, people) {
-    return YARD[people]?.includes(type) ? yardThing(type, people) : VESSELS.has(type) ? ship(people, type) : type === 'cavalry' ? mounted(people) : type === 'vehicle' ? vehicles[people]() : type === 'catapult' ? SIEGE[people]() : type === 'ballista' ? boltThrower(people) : foot(people, type);
+    return isGame(type) && people.startsWith('wild-') ? describeGame(type) : YARD[people]?.includes(type) ? yardThing(type, people) : VESSELS.has(type) ? ship(people, type) : type === 'cavalry' ? mounted(people) : type === 'vehicle' ? vehicles[people]() : type === 'catapult' ? SIEGE[people]() : type === 'ballista' ? boltThrower(people) : foot(people, type);
 }
 
 // Rig, clips and measures at once; `geometry` and `distant` when its file has arrived.
@@ -318,7 +323,7 @@ export function figureModel(type, people) {
 
 // ---------------------------------------------------------------- performance
 
-const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food' };
+const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'run', 'f.walk', 'f.run']);
 const turnTo = (from, to, amount) => { let gap = (to - from) % TAU; if (gap > PI) gap -= TAU; if (gap < -PI) gap += TAU; return from + gap * min(1, amount); };
 
 // Turns what the simulation says about a unit into a clip, a phase and a pose.
@@ -329,7 +334,7 @@ export class Performer {
 
     play(name, figure, phase = null) {
         if (!figure.rows[name]) name = name === 'die' ? 'die' : 'idle';
-        if (this.clip !== name) { this.before = this.row; this.blend = 0; this.clip = name; if (phase !== null) this.phase = phase; else if (name !== 'walk' && name !== 'carry') this.phase = 0; }
+        if (this.clip !== name) { this.before = this.row; this.blend = 0; this.clip = name; if (phase !== null) this.phase = phase; else if (!STRIDES.has(name)) this.phase = 0; }
     }
 
     step(now, delta, x, z, effects) {
@@ -360,14 +365,17 @@ export class Performer {
             this.tiltX += (-Math.atan(rise(s, c)) * figure.tilt - this.tiltX) * k; this.tiltZ += (Math.atan(rise(c, -s)) * figure.tilt * 0.7 - this.tiltZ) * k;
         }
         let impact = null; const last = this.phase;
-        if (moving) {
-            const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); this.play(laden ? 'carry' : 'walk', figure);
+        if (state === 'gathering' && unit.targetResource) this.meat = !!unit.targetResource.species;
+        this.hauling = false;
+        if (figure.wild) this.roam(now, delta, figure, effects, moving, moved);
+        else if (moving) {
+            const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); this.hauling = !!(laden && this.meat); this.play(this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
             this.phase += moved / ((laden && figure.carryStride || figure.stride) * (figure.scale || 1)); this.travel(now, delta, figure, effects);
         } else if (state === 'attacking') {
             const { reloadMs } = getCivilizationModifiedUnit(unit.type, unit.player), reload = reloadMs || 1000, since = unit.lastAttack == null ? now - (this.began ??= now) : (gameState.gameTime ?? now) - unit.lastAttack;
-            this.play('attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';
+            this.play(unit.target?.player === 'wild' && figure.rows.hunt ? 'hunt' : 'attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';
         } else {
-            const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : wood ? 'chop' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : 'idle';
+            const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : wood ? 'chop' : target?.species ? 'butcher' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : 'idle';
             this.play(name, figure); this.phase += delta / figure.rows[this.clip][2]; if (this.phase >= 1 && STRIKES[this.clip]) impact = this.clip; if (this.clip === 'work' && last < 0.55 && this.phase >= 0.55) effects.ripple(x + cos(this.heading) * 26, z - sin(this.heading) * 26, 8, 26, 0.7);
         }
         if (state !== 'attacking') this.began = undefined;
@@ -377,6 +385,23 @@ export class Performer {
         const cargo = unit.cargo?.length || 0; if (cargo !== this.cargo) { this.cargo = cargo; effects.ripple(x, z, 30, 50); }
     }
 
+    // Game: grazes, looks about, walks and runs. The gait follows the speed over ground.
+    roam(now, delta, figure, effects, moving, moved) {
+        const { unit } = this, { state } = unit, hen = figure.females && unit.id % 3 !== 0, name = clip => hen && figure.rows['f.' + clip] ? 'f.' + clip : clip;
+        if (moving) {
+            const size = figure.scale || 1, run = this.speed > (this.clip.endsWith('run') ? 74 : 92); this.play(name(run ? 'run' : 'walk'), figure);
+            this.phase += moved / ((run ? figure.runStride : figure.stride) * size); if (run) this.travel(now, delta, figure, effects);
+            return;
+        }
+        if (state === 'attacking') {
+            const since = (gameState.gameTime ?? now) - (unit.lastAttack ?? -1e9); this.play(name('attack'), figure);
+            this.phase = since > 1500 * 1.6 ? 0.55 : (max(0, since) % 1500) / 1500; return;
+        }
+        // A cock shows his train now and then.
+        const show = figure.rows.display && !hen && (now / 1000 + unit.id * 7.3) % 46 < 8;
+        this.play(show ? 'display' : name(state === 'graze' ? 'graze' : 'idle'), figure); this.phase += delta / figure.rows[this.clip][2];
+    }
+
     strike(kind, target, now, effects) {
         const px = this.x + sin(this.heading) * 21, pz = this.z + cos(this.heading) * 21, y = this.y;
         if (kind === 'stomp') { effects.dust(px, pz, { count: 12, size: 20, spread: 24 }); effects.debris(px, y + 4, pz, { count: 6, speed: 90, size: 3.4, dusty: true, colour: effects.soil.getHex() }); return; }
@@ -384,6 +409,7 @@ export class Performer {
         if (kind === 'chop') { effects.debris(px, y + 17, pz, { count: 9, speed: 72, size: 2.6, stretch: 2.4, colour: 0xcaa06a, spread: 3 }); if (target) { KingdomArt.strikeTree(target, now, this.heading); effects.leaves(target.x + (target.width || 0) / 2, y + 62, target.y + (target.height || 0) / 2, { count: 5 }); } }
         if (kind === 'mine') { const gold = target?.resourceType === 'gold'; effects.sparks(px, y + 12, pz, { count: 7, speed: 85 }); effects.debris(px, y + 12, pz, { count: 8, speed: 68, size: 2.7, spread: 3, colour: gold ? 0xf0c040 : 0x9d988c }); effects.strikePuff(px, y + 10, pz, 0xb9b0a0, 8); }
         if (kind === 'hammer') { effects.sparks(px, y + 15, pz, { count: 5, speed: 62 }); effects.debris(px, y + 15, pz, { count: 3, speed: 52, size: 2.2, stretch: 2, colour: 0xb08a58, spread: 3 }); effects.dust(px, pz, { count: 2, size: 8, spread: 7 }); }
+        if (kind === 'butcher') { effects.drops(px, y + 10, pz, { count: 5, speed: 34, up: 46, colour: 0x7a1712, size: 1.5, alpha: 0.8 }); effects.debris(px, y + 9, pz, { count: 2, speed: 34, size: 1.8, colour: 0x9c3a2e, spread: 4 }); }
         if (kind === 'reap') effects.debris(px, y + 10, pz, { count: 6, speed: 46, size: 2, stretch: 2, colour: 0x86a848, spread: 6 });
     }
 

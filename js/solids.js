@@ -12,6 +12,7 @@ const SOLID_LEFT = [1, 0.84, 0.68, 0.5];
 const solidWears = object => /^(stone|gold|food1)/.test(object.spriteName || '');
 
 function solidRadius(object) {
+    if (object.radius) return object.radius;          // a cactus: js/terrain.js
     const share = SOLID_SHARE[object.spriteName];
     if (!share || (object.type !== 'resource' && object.type !== 'decoration')) return 0;
     if (object.type === 'resource' && !(object.amount > 0)) return 0;
@@ -29,7 +30,7 @@ function solidsAround(x, y) {
     const objects = gameState.worldObjects || NO_SOLIDS;
     if (__solids.source !== objects || __solids.length !== objects.length) {
         Object.assign(__solids, { source: objects, length: objects.length, cells: new Map() });
-        if (onAuthoredMap()) for (const object of objects) {
+        if (onAuthoredMap()) for (const object of [...objects, ...Terrain.thorns()]) {
             const radius = solidRadius(object);
             if (!radius) continue;
             const solid = { object, x: object.x + object.width / 2, y: object.y + object.height / 2, radius };
@@ -103,11 +104,12 @@ function clearSolid(object) {
 // A place beside the resource where this worker can stand and reach it, away from its other workers.
 function findWorkSpot(unit, resource) {
     const x = resource.x + resource.width / 2, y = resource.y + resource.height / 2, radius = solidRadius(resource);
+    const body = resource.species ? Wildlife.speciesOf(resource.species).radius * 0.8 : 0;
     const taken = getAllUnits().filter(other => other !== unit && other.workSpotOf === resource.id && other.gatherOffset &&
         (other.targetResource === resource || other.returnResource === resource));
     const towards = Math.atan2(unit.y - y, unit.x - x);
     let best = null, bestCost = Infinity;
-    for (const ring of radius ? [radius + SOLID_BODY + 4, radius + SOLID_BODY + 14] : [16, 34]) {
+    for (const ring of radius ? [radius + SOLID_BODY + 4, radius + SOLID_BODY + 14] : body ? [body + 10, body + 24] : [16, 34]) {
         for (let i = 0; i < 16; i++) {
             const angle = towards + i * Math.PI / 8, dx = Math.cos(angle) * ring, dy = Math.sin(angle) * ring;
             const crowd = taken.filter(other => Math.hypot(other.gatherOffset.dx - dx, other.gatherOffset.dy - dy) < 22).length;

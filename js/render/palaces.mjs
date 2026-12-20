@@ -1,4 +1,5 @@
 import { door, rack, stall, paving, banner, torch, garden, tree, beast, campfire, emblem, tent, logPile, barrel } from './props.mjs';
+import { slopes, slates, lancet, corbels, crockets, gargoyle, raven, hipCourses, courses, knotwork } from './ornament.mjs';
 
 // The seat of each people: five palaces on one ground plan, because that belongs to the game
 // rules (BUILDING_GROUND_PLANS in js/utilities.js). Main palace at the back, two long wings,
@@ -162,57 +163,140 @@ export function ironPalace(f, { r, IRON, GLOW }) {
 // ------------------------------------------------------------- Night Court: a cathedral with a throne
 
 export function nightPalace(f, { n, NIGHT, arch, GLOW }) {
-    const stone = NIGHT.stone, trim = NIGHT.trim;
-    f.use(0x585866, 'ashlar').box(0, -5, 70, 650, 8.4, 350); f.use(0x8a8796, 'flagstone').box(0, -5, 150, 130, 9.2, 330);
-    f.use(0x4d4d5c, 'rubble').box(0, -8, -255, 594, 32, 304).use(trim, 'ashlar').box(0, 21, -255, 600, 4, 310); stairs(f, 168, 24, trim); carpet(f, 44, 24, 300);
+    const stone = NIGHT.stone, trim = NIGHT.trim, dark = 0x55535f, silver = 0xc9cbd8, lead = 0x23242b;
+    const spire = (x, z, w, h, high, o = {}) => { n.spire(f, x, z, w, h, high, { team: 0.16, ...o }); const y = (o.y || 0) + h; crockets(f, x, y + 5, z, w, high, trim, GLOW); f.faces(x, z, w, w, length => corbels(f, length, y - 6, trim, { pitch: 8 })); };
+    const roofed = (x, y, z, w, h, d, o, rows) => slopes(f, x, y, z, w, h, d, o, (W, L) => slates(f, W, L, { rows }));
+    // A pierced parapet: posts, a rail, and crosses between them
+    const parapet = (x, y, z, length) => { const m = Math.round(length / 15); f.use(trim, 'ashlar').box(x, y, z, length, 2.6, 5).box(x, y + 12, z, length, 2.8, 5.6); for (let i = 0; i <= m; i++) f.box(x + (i / m - 0.5) * length, y + 2, z, 3, 10.4, 4); for (let i = 0; i < m; i++) { const u = x + ((i + 0.5) / m - 0.5) * length; for (const q of SIDES) f.beam([u - 5.4, y + 7.4 - q * 4, z], [u + 5.4, y + 7.4 + q * 4, z], 1.1, 1.1, 4); } };
+
+    // The court is laid in two stones, with a paler walk from the gate to the stairs
+    f.use(0x4c4b58, 'ashlar').box(0, -5, 70, 650, 8.2, 350); f.use(0x8a8796, 'flagstone').box(0, -5, 150, 130, 9.2, 330);
+    for (let j = 0; j < 11; j++) for (let i = 0; i < 20; i++) { const x = -308 + i * 32.4, z = -82 + j * 31; if (Math.abs(x) < 78 || z < -44 && Math.abs(x) < 110) continue; f.use((i + j) % 2 ? 0x77748a : 0x3c3b48, 'flagstone', { jitter: 0.14 }).quad([x - 15.4, 3.7, z + 14.7], [x + 15.4, 3.7, z + 14.7], [x + 15.4, 3.7, z - 14.7], [x - 15.4, 3.7, z - 14.7]); }
+    for (const s of SIDES) f.use(trim, 'ashlar').box(s * 69, -4, 120, 6, 10, 250);
+    f.use(dark, 'rubble').box(0, -8, -255, 594, 32, 304).use(trim, 'ashlar').box(0, 21, -255, 600, 4, 310); stairs(f, 168, 24, trim); carpet(f, 44, 24, 300);
     // Long nave, transept to the court and a low aisle all round
-    n.nave(f, 0, -262, 540, 112, 154, 118, { fly: true, bays: 12, team: 0.3, y: 22 }); n.nave(f, 0, -230, 128, 220, 168, 128, { turn: true, bays: 5, team: 0.4, y: 22 });
-    for (const s of SIDES) for (const z of [-366, -158]) { f.use(stone, 'ashlar').box(s * 176, 20, z, 214, 58, 62).use(NIGHT.roof, 'slate', { team: 0.3 }).hip(s * 176, 78, z, 214, 34, 62, { over: 6 }); for (let i = 0; i < 5; i++) { f.at(s * 176 + (i - 2) * 41, 22, z + (z < -300 ? -31 : 31), () => arch(f, 0, 12, 0, 14, 36, trim, i % 2 ? NIGHT.glow : GLOW, { glow: 0.8, point: 0.42 }), { ry: z < -300 ? PI : 0 }); n.pinnacle(f, s * 176 + (i - 2) * 41 + 20, 76, z + (z < -300 ? -30 : 30), 0.9); } }
-    n.spire(f, 0, -262, 84, 330, 188, { flag: true, y: 20 });                                  // the great spire
-    for (const s of SIDES) { n.spire(f, s * 90, -136, 48, 250, 138, { flag: true, y: 20 }); n.spire(f, s * 262, -262, 54, 214, 120, { y: 20 }); }
-    // West front: three portals under a great rose
-    door(f, 0, -117, 54, 92, NIGHT, { arch: 0.5, frame: 11, y: 24 }); for (const s of SIDES) arch(f, s * 45, 24, -117, 18, 58, trim, 0x1a1722, { glow: 0, point: 0.5, rim: 5 });
-    f.at(0, 168, -118, () => { f.use(trim, 'ashlar').at(0, 0, 0, () => f.cyl(0, 0, 0, 39, 5, { seg: 28 }), { rx: PI / 2 }).use(NIGHT.glow, 'glass', { glow: 0.9 }).at(0, 0, 2, () => f.cyl(0, 0, 0, 33, 5, { seg: 28 }), { rx: PI / 2 }); f.use(trim, 'ashlar'); for (let i = 0; i < 6; i++) f.at(0, 0, 7.4, () => f.box(0, -33, 0, 2.6, 66, 1.6), { rz: i * PI / 6 }); f.at(0, 0, 4, () => f.cyl(0, 0, 0, 10, 5, { seg: 12 }), { rx: PI / 2 }); });
+    n.nave(f, 0, -262, 540, 112, 154, 118, { fly: true, bays: 12, team: 0.1, y: 22 }); roofed(0, 176, -262, 540, 118, 112, { over: 6, thick: 4 }, [0.22, 0.48, 0.74]);
+    n.nave(f, 0, -230, 128, 220, 168, 128, { turn: true, bays: 5, team: 0.14, y: 22 }); roofed(0, 190, -230, 128, 128, 220, { over: 6, thick: 4, turn: true }, [0.3, 0.6]);
+    for (const s of SIDES) for (const z of [-366, -158]) {
+        const out = z < -300 ? PI : 0, front = z + (out ? -31 : 31);
+        f.use(stone, 'ashlar').box(s * 176, 20, z, 214, 58, 62).use(NIGHT.roof, 'slate', { team: 0.12 }).hip(s * 176, 78, z, 214, 34, 62, { over: 6 });
+        f.at(s * 176, 0, front, () => { corbels(f, 214, 71, trim, { pitch: 10 }); f.use(trim, 'ashlar').box(0, 30, 0, 216, 2.6, 4); for (let i = 0; i < 5; i++) { const u = (i - 2) * 41; lancet(f, u, 35, 0, 14, 33, trim, i % 2 ? NIGHT.glow : GLOW); f.use(stone, 'ashlar').box(u + 20, 20, 3, 7, 48, 9).use(trim, 'ashlar').box(u + 20, 50, 3.4, 8.4, 2.4, 10.4); } }, { ry: out });
+        for (let i = 0; i < 5; i++) n.pinnacle(f, s * 176 + (i - 2) * 41 + 20, 76, z + (out ? -30 : 30), 0.9);
+    }
+    // The great spire stands on an open lantern of arches
+    spire(0, -262, 84, 330, 188, { flag: true, y: 20 }); f.faces(0, -262, 84, 84, () => { for (const u of [-27, 27]) lancet(f, u, 262, 0, 13, 66, trim, NIGHT.glow, { glow: 0.8 }); parapet(0, 356, 4, 92); });
+    for (const i of [0, 1, 2, 3]) { const q = i * PI / 2 + PI / 4; gargoyle(f, sin(q) * 60, 344, -262 + cos(q) * 60, q, 1.5); }
+    for (const s of SIDES) { spire(s * 90, -136, 48, 250, 138, { flag: true, y: 20 }); spire(s * 262, -262, 54, 214, 120, { y: 20 }); gargoyle(f, s * 112, 262, -114, s * PI / 4, 1.1); gargoyle(f, s * 68, 262, -113, -s * PI / 5, 1.1); }
+    // West front: three portals in stepped frames under a great rose, and the crescent of the house
+    for (let i = 0; i < 3; i++) arch(f, 0, 24, -121 + i * 1.6, 72 - i * 8, 118 - i * 8, i % 2 ? trim : dark, 0x1a1722, { glow: 0, point: 0.5, rim: 5 });
+    door(f, 0, -115, 50, 88, NIGHT, { arch: 0.5, frame: 7, y: 24 }); f.use(silver, 'metal'); for (const s of SIDES) for (const y of [46, 74]) f.curve([[s * 4, y, -109], [s * 12, y + 5, -109], [s * 18, y, -109], [s * 14, y - 5, -109]], 0.9, 0.6, 4);
+    for (const s of SIDES) { arch(f, s * 49, 24, -117, 18, 58, trim, 0x1a1722, { glow: 0, point: 0.5, rim: 5 }); f.use(trim, 'ashlar').box(s * 49, 26, -110, 14, 6, 9).guest('statue:archer', s * 49, 32, -109, { s: 0.72 }); }
+    f.at(0, 176, -118, () => {
+        f.use(trim, 'ashlar').at(0, 0, 0, () => f.cyl(0, 0, 0, 41, 6, { seg: 32 }), { rx: PI / 2 }).use(dark, 'ashlar').at(0, 0, 1, () => f.cyl(0, 0, 0, 36.5, 6, { seg: 32 }), { rx: PI / 2 }).use(NIGHT.glow, 'glass', { glow: 0.7 }).at(0, 0, 2, () => f.cyl(0, 0, 0, 33, 6, { seg: 28 }), { rx: PI / 2 });
+        f.use(trim, 'ashlar'); for (let i = 0; i < 12; i++) { const q = i * PI / 6, at = (r, t) => [cos(t) * r, sin(t) * r, 8.6]; f.beam(at(9, q), at(33, q), 1.2, 1.2, 4).beam(at(24, q), at(31, q + PI / 12), 1, 1, 4).beam(at(31, q + PI / 12), at(24, q + PI / 6), 1, 1, 4); }
+        f.at(0, 0, 5, () => f.cyl(0, 0, 0, 10, 5, { seg: 14 }), { rx: PI / 2 }).use(GLOW, 'glass', { glow: 0.8 }).at(0, 0, 6, () => f.cyl(0, 0, 0, 7, 5, { seg: 12 }), { rx: PI / 2 });
+    });
+    f.use(silver, 'metal'); emblem(f, { ...NIGHT, sign: silver }, 0, 238, -116.5, 13); f.at(0, 0, -119, () => corbels(f, 124, 218, trim, { pitch: 11 })); f.use(trim, 'ashlar').box(0, 124, -117, 124, 3, 6);
+
     for (const s of SIDES) {
-        n.spire(f, s * 388, -350, 104, 216, 150, { flag: true }); n.spire(f, s * 388, 250, 98, 132, 124, { flag: true });
+        spire(s * 388, -350, 104, 216, 150, { flag: true }); spire(s * 388, 250, 98, 132, 124, { flag: true });
+        for (const [z, w, h] of [[-350, 104, 216], [250, 98, 132]]) { f.faces(s * 388, z, w, w, () => { for (const u of [-0.27, 0.27]) lancet(f, u * w, h * 0.06, 0, 9, h * 0.15, trim, 0x1c1a24, { glow: 0, hood: false }); f.use(trim, 'ashlar').box(0, h * 0.48, 1, w + 5, 3, 6); corbels(f, w, h * 0.43, trim, { pitch: 10 }); }); for (const i of [0, 1, 2, 3]) { const q = i * PI / 2 + PI / 4; gargoyle(f, s * 388 + sin(q) * w * 0.7, h - 4, z + cos(q) * w * 0.7, q, 1.25); } }
         // Cloister wings: lancets outside, dark arches on the court, a forest of pinnacles
-        f.use(stone, 'ashlar').box(s * 394, -8, -58, 104, 92, 440).use(trim, 'ashlar').box(s * 394, 78, -58, 110, 5, 444).use(NIGHT.roof, 'slate', { team: 0.3 }).gable(s * 394, 84, -58, 104, 76, 440, { turn: true, over: 7, thick: 4 }); f.use(stone, 'ashlar').gableWall(s * 394, 84, -58, 104, 76, 438, { turn: true }).use(0x23242b, 'metal').box(s * 394, 162, -58, 3, 4, 440); for (let z = -270; z < 160; z += 18) f.cone(s * 394, 165, z, 1.8, 10, { seg: 4 });
-        for (let i = 0; i < 10; i++) { const z = -264 + i * 45.6; f.at(s * 341, 0, z + 22, () => { if (i < 9) arch(f, 0, 3, 0, 30, 62, trim, 0x211f2a, { glow: 0, point: 0.5, rim: 5 }); }, { ry: -s * PI / 2 }); f.at(s * 447, 0, z + 22, () => { if (i < 9) arch(f, 0, 22, 0, 14, 48, trim, i % 3 === 1 ? NIGHT.glow : GLOW, { glow: 0.8, point: 0.42 }); }, { ry: s * PI / 2 }); f.use(stone, 'ashlar').box(s * 449, -8, z, 16, 68, 9); n.pinnacle(f, s * 450, 58, z, 1); n.pinnacle(f, s * 344, 80, z, 0.85); }
-        f.use(stone, 'ashlar').box(s * 214, -8, 250, 226, 66, 28).use(trim, 'ashlar').box(s * 214, 54, 250, 230, 5, 33); for (let i = 0; i < 6; i++) n.pinnacle(f, s * (124 + i * 38), 58, 250, 1); for (let i = 0; i < 5; i++) arch(f, s * (144 + i * 38), 8, 264.6, 18, 40, trim, 0x2a2834, { glow: 0, point: 0.45 });
-        n.spire(f, s * 116, 250, 38, 122, 74);
-        for (const z of [0, 92, 178]) n.statue(f, s * 92, z, 1.4); n.lamp(f, s * 72, 46, 58); n.lamp(f, s * 72, 214, 58); for (const [x, z, t] of [[196, 8, 1.8], [282, 120, 1.6], [176, 196, 1.5]]) tree(f, s * x, z, 'dead', t);
-        hedges(f, s * 226, 66, 130, 92, 0x343a3a); garden(f, s * 226, 66, 108, 70, [0x7a3a8c, 0x3f5233, 0x5a2a4a]); banner(f, s * 128, 0, 212, NIGHT, { h: 104, w: 28, ry: s > 0 ? 0 : PI }); for (const [x, z, t] of [[286, -40, 0.1], [306, -24, -0.12], [270, -20, 0.05]]) n.grave(f, s * x, z, t);
+        f.use(stone, 'ashlar').box(s * 394, -8, -58, 104, 92, 440).use(trim, 'ashlar').box(s * 394, 78, -58, 110, 5, 444).use(NIGHT.roof, 'slate', { team: 0.1 }).gable(s * 394, 84, -58, 104, 76, 440, { turn: true, over: 7, thick: 4 }); roofed(s * 394, 84, -58, 104, 76, 440, { over: 7, thick: 4, turn: true }, [0.3, 0.66]); f.use(stone, 'ashlar').gableWall(s * 394, 84, -58, 104, 76, 438, { turn: true }).use(lead, 'metal').box(s * 394, 162, -58, 3, 4, 440); for (let z = -270; z < 160; z += 18) f.cone(s * 394, 165, z, 1.8, 10, { seg: 4 });
+        // Dormers with lit lancets, every one under its own little gable
+        for (const q of SIDES) for (let i = 0; i < 6; i++) f.at(s * 394 + q * 33, 101, -232 + i * 70, () => { f.use(stone, 'ashlar').box(0, -4, 0, 17, 26, 17).gableWall(0, 22, 0, 17, 17, 17, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.5 }).gable(0, 22, -4, 17, 17, 26, { turn: true, over: 3, thick: 2 }); lancet(f, 0, 1, 8.6, 7, 23, trim, GLOW, { hood: false }); f.use(trim, 'ashlar').cone(0, 41, 8, 1.6, 8, { seg: 4 }); }, { ry: q * PI / 2 });
+        for (let i = 0; i < 10; i++) { const z = -264 + i * 45.6; f.at(s * 341, 0, z + 22, () => { if (i < 9) { arch(f, 0, 3, 0, 30, 62, trim, 0x211f2a, { glow: 0, point: 0.5, rim: 5 }); f.use(trim, 'ashlar').cyl(0, 3, 3, 1.7, 36, { seg: 6 }).box(0, 38, 3, 5, 3, 5).beam([0, 41, 3], [-11, 53, 3], 1.4, 1.2, 4).beam([0, 41, 3], [11, 53, 3], 1.4, 1.2, 4).ball(0, 53, 3, 3, { sz: 0.5, seg: 8 }); } }, { ry: -s * PI / 2 }); f.at(s * 447, 0, z + 22, () => { if (i < 9) lancet(f, 0, 22, 0, 14, 48, trim, i % 3 === 1 ? NIGHT.glow : GLOW); }, { ry: s * PI / 2 }); f.use(stone, 'ashlar').box(s * 449, -8, z, 16, 68, 9).use(trim, 'ashlar').box(s * 450, 30, z, 17, 2.6, 10.6).box(s * 450, 57, z, 17, 2.6, 10.6); n.pinnacle(f, s * 450, 58, z, 1); n.pinnacle(f, s * 344, 80, z, 0.85); }
+        for (const q of SIDES) f.at(s * 394 + q * 52, 0, -58, () => corbels(f, 436, 72, trim, { pitch: 11 }), { ry: q * PI / 2 });
+        // Front wall: blind arches, colours of the house between them, a pierced parapet
+        f.use(stone, 'ashlar').box(s * 214, -8, 250, 226, 66, 28).use(dark, 'rubble').box(s * 214, -8, 250, 228, 17, 33).use(trim, 'ashlar').box(s * 214, 54, 250, 230, 5, 33); for (const z of [236, 264]) parapet(s * 214, 59, z, 214); for (let i = 0; i < 6; i++) n.pinnacle(f, s * (124 + i * 38), 58, 250, 1.1);
+        for (let i = 0; i < 5; i++) { const u = s * (144 + i * 38); arch(f, u, 10, 264.6, 18, 38, trim, 0x2a2834, { glow: 0, point: 0.45 }); if (i % 2) { f.use(0xffffff, 'cloth', { team: 1 }).quad([u - 7, 14, 267.6], [u + 7, 14, 267.6], [u + 7, 43, 267.2], [u - 7, 43, 267.2], true).tri([u - 7, 14, 267.6], [u, 8, 267.8], [u + 7, 14, 267.6]); f.use(silver, 'metal'); emblem(f, { ...NIGHT, sign: silver }, u, 31, 268.4, 4.6); } } f.at(s * 214, 0, 264, () => corbels(f, 224, 48, trim, { pitch: 10 }));
+        spire(s * 116, 250, 38, 122, 74); raven(f, s * 162, 74, 264, 0.6 * s, 1.5); raven(f, s * 208, 74, 236, 2 * s, 1.4); raven(f, s * 98, 64, 92, -s, 1.4);
+        for (const z of [0, 92, 178]) n.statue(f, s * 92, z, 1.4); n.lamp(f, s * 72, 46, 58); n.lamp(f, s * 72, 214, 58); for (const [x, z, t] of [[196, -14, 1.7], [296, 138, 1.5], [176, 206, 1.4]]) tree(f, s * x, z, 'dead', t);
+        // A rose garden behind clipped hedges and an iron fence, with an obelisk in the middle
+        hedges(f, s * 226, 66, 136, 98, 0x343a3a); garden(f, s * 190, 66, 46, 74, [0x8e1f3c, 0x3f5233, 0x6a2a8c]); garden(f, s * 262, 66, 46, 74, [0x6a2a8c, 0x3f5233, 0x8e1f3c]); f.use(0x6d6a78, 'gravel').box(s * 226, -4, 66, 24, 8.4, 82);
+        f.use(trim, 'ashlar').box(s * 226, 0, 66, 20, 9, 20).box(s * 226, 9, 66, 15, 4, 15).use(dark, 'ashlar').box(s * 226, 13, 66, 11, 54, 11, { taper: 0.62 }).use(silver, 'metal').cone(s * 226, 67, 66, 4.6, 10, { seg: 4 }); f.use(lead, 'metal'); for (const q of SIDES) { for (let u = -70; u <= 70; u += 7) f.box(s * 226 + u, 8, 66 + q * 57, 1, 13, 1).cone(s * 226 + u, 21, 66 + q * 57, 1.2, 4, { seg: 4 }); f.box(s * 226, 17, 66 + q * 57, 142, 1.3, 1.3); }
+        banner(f, s * 128, 0, 212, NIGHT, { h: 104, w: 28, ry: s > 0 ? 0 : PI }); for (const [x, z, t] of [[286, -40, 0.1], [306, -24, -0.12], [270, -20, 0.05], [294, 0, -0.06]]) n.grave(f, s * x, z, t);
+        // Iron candle stands by the stairs, ivy on the old walls
+        for (const z of [-30, 20]) { f.use(lead, 'metal').cyl(s * 52, 3, z, 4.6, 2, { seg: 8 }).cyl(s * 52, 4, z, 1.1, 32, { seg: 6 }).beam([s * 52 - 9, 35, z], [s * 52 + 9, 35, z], 0.9, 0.9, 5); for (const u of [-9, 0, 9]) f.use(0xe6dfcc, 'plain').cyl(s * 52 + u, 36, z, 1.4, 8 - Math.abs(u) * 0.3, { seg: 6 }).use(0xffb04a, 'plain', { glow: 1 }).cone(s * 52 + u, 44 - Math.abs(u) * 0.3, z, 1.2, 4, { seg: 5 }); }
+        for (const [x, z, r, t] of [[s * 284, 266, 0, 0.62], [s * 170, 266, 0, 0.5], [s * 446, -196, s * PI / 2, 0.95], [s * 446, 72, s * PI / 2, 1.1], [s * 437, -318, s * PI / 2, 1.35], [s * 366, 301, 0, 1.1], [s * 422, 301, 0, 0.8], [s * 120, -124, 0, 1], [s * 278, -124, 0, 0.72], [s * 341, -86, -s * PI / 2, 0.8], [s * 341, 96, -s * PI / 2, 0.9]]) f.guest('plant:ivy', x, z === -124 ? 22 : 0, z + (z === 266 ? 1 : 0), { ry: r, s: t });
     }
     // Pointed arch over the gate
-    f.use(stone, 'ashlar').box(0, 100, 250, 200, 16, 22, { bottom: true }).gableWall(0, 116, 250, 196, 52, 20, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.4 }).gable(0, 116, 250, 196, 52, 20, { turn: true, over: 7, thick: 4 }).use(NIGHT.glow, 'glass', { glow: 0.8 }).at(0, 134, 260.6, () => f.cyl(0, 0, 0, 13, 2, { seg: 14 }), { rx: PI / 2 }); n.pinnacle(f, 0, 168, 250, 1.2);
-    fountain(f, trim, 'ashlar', 0x4a3f78); f.guest('statue:elite', 0, 58, 95, { s: 1.05 });
+    f.use(stone, 'ashlar').box(0, 100, 250, 200, 16, 22, { bottom: true }).gableWall(0, 116, 250, 196, 52, 20, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.3 }).gable(0, 116, 250, 196, 52, 20, { turn: true, over: 7, thick: 4 }).use(trim, 'ashlar').at(0, 134, 260, () => f.cyl(0, 0, 0, 16, 2, { seg: 18 }), { rx: PI / 2 }).use(NIGHT.glow, 'glass', { glow: 0.7 }).at(0, 134, 260.8, () => f.cyl(0, 0, 0, 13, 2, { seg: 16 }), { rx: PI / 2 }); n.pinnacle(f, 0, 168, 250, 1.2); f.use(trim, 'ashlar'); for (let i = 0; i < 4; i++) f.at(0, 134, 263.2, () => f.box(0, -13, 0, 1.6, 26, 1), { rz: i * PI / 4 });
+    for (const s of SIDES) { for (let i = 1; i < 6; i++) f.cone(s * (98 - i * 17) , 120 + i * 9.2 + 6, 258, 2, 8, { seg: 4 }); f.use(silver, 'metal'); emblem(f, { ...NIGHT, sign: silver }, s * 52, 122, 261.6, 7); f.use(trim, 'ashlar'); }
+    fountain(f, trim, 'ashlar', 0x4a3f78); f.guest('statue:elite', 0, 58, 95, { s: 1.05 }); for (let i = 0; i < 4; i++) f.at(0, 0, 95, () => gargoyle(f, 0, 12, 33, 0, 0.62, trim), { ry: i * PI / 2 + PI / 4 });
 }
 
 // ------------------------------------------------------------- Warlike Clan: the hall of the high chief
 
 export function clanPalace(f, { c, CLAN }) {
-    const { timber, trim, roof } = CLAN;
-    const stakes = (x0, z0, x1, z1, h) => { const L = Math.hypot(x1 - x0, z1 - z0), m = Math.round(L / 10.4); for (let i = 0; i <= m; i++) { const t = i / m, top = h + i * 7 % 13; f.use(timber, 'logs', { jitter: 0.15 }).cyl(x0 + (x1 - x0) * t, -8, z0 + (z1 - z0) * t, 6, top + 8, { seg: 6, cap: false }).cone(x0 + (x1 - x0) * t, top, z0 + (z1 - z0) * t, 6, 15, { seg: 6 }); } };
-    f.use(0x8a7350, 'dirt').box(0, -5, 70, 660, 7.6, 360); f.use(0x9a8f7c, 'cobble').box(0, -5, 150, 110, 9, 320);
-    // An earthwork faced with boulders, steps of split stone
-    f.use(0x525a34, 'turf').box(0, -8, -255, 600, 46, 306, { taper: 0.93 }); for (let i = 0; i < 22; i++) { const u = -286 + i * 27.2; if (Math.abs(u) > 96) f.use(CLAN.stone, 'rock', { jitter: 0.12 }).ball(u, 6, -106 - i % 3 * 4, 14 + i * 5 % 7, { seg: 7, flat: true, lump: 0.1 }); }
-    stairs(f, 160, 36, 0x9a8f7c, 'rock', { rail: timber });
-    // The great hall, and over its heart a tower of roofs like scales
-    c.longhouse(f, 0, -262, 500, 178, 66, 112, { y: 34, smoke: false }); c.longhouse(f, 0, -190, 150, 150, 84, 96, { turn: true, y: 34, smoke: false });
-    const tier = (y, w, h, high, team) => { f.use(timber, 'logs').box(0, y, -272, w, h, w); f.faces(0, -272, w, w, length => { for (let u = -length / 2; u <= length / 2 + 1; u += length / 4) f.use(0x53391f, 'logs').cyl(u, y, 1, 4.4, h, { seg: 7 }); for (let i = 0; i < 4; i++) f.use([0xffffff, 0xc9a24c][i % 2], 'planks', { team: i % 2 ? 0 : 1 }).at(-length / 2 + (i + 0.5) * length / 4, y + h * 0.5, 2, () => f.cyl(0, 0, 0, Math.min(10, length / 10), 3, { seg: 12 }), { rx: PI / 2 }); }); f.use(roof, 'thatch', { team }).hip(0, y + h, -272, w, high, w, { over: 24, ridge: 0.3, thick: 9 }); for (const a of SIDES) for (const b of SIDES) c.dragon(f, a * (w / 2 + 14), y + h - 4, -272 + b * (w / 2 + 14), 1.15, -Math.atan2(b, a)); };
-    tier(176, 168, 54, 62, 0.45); tier(262, 116, 50, 54, 0.08); tier(340, 72, 42, 74, 0.55);
-    f.use(CLAN.bone, 'plain'); for (const s of SIDES) f.curve([[0, 446, -272], [s * 18, 460, -272], [s * 30, 484, -272], [s * 24, 506, -272]], 5, 1, 7); f.use(timber, 'logs').cyl(0, 440, -272, 5, 30, { seg: 7 });
-    door(f, 0, -113, 58, 78, CLAN, { arch: 0.2, frame: 10, y: 36 }); c.skull(f, 0, 152, -108, 4.2); for (const s of SIDES) { f.use(CLAN.bone, 'plain').curve([[s * 52, 34, -100], [s * 66, 78, -92], [s * 52, 118, -88], [s * 22, 138, -90]], 7, 2, 8); }
+    const { timber, trim } = CLAN, dusky = 0x53391f, gold = 0xd9a440, rope = 0xc2ac7c, woods = [timber, 0x5c4028, 0x7a583a, 0x634a30];
+    const shield = (x, y, z, r, i) => f.at(x, y, z, () => { f.use([0xffffff, 0xc9a24c, 0x7a3a2a][i % 3], 'planks', { team: i % 3 ? 0 : 1 }).cyl(0, 0, 0, r, 2.4, { seg: 11 }).use([0x3a2c22, 0x7a3a2a, 0xe0cfa4][i % 3], 'planks'); for (const q of [0, PI / 2]) f.at(0, 2.8, 0, () => f.quad([-r * 0.86, 0, r * 0.17], [r * 0.86, 0, r * 0.17], [r * 0.86, 0, -r * 0.17], [-r * 0.86, 0, -r * 0.17]), { ry: q + i }); f.use(0x8a8d90, 'metal').cone(0, 2.4, 0, r * 0.3, r * 0.2, { seg: 6 }); f.use(0x8a7a5c, 'metal').cyl(0, 0.3, 0, r * 1.06, 1.6, { seg: 11, cap: false }); }, { rx: PI / 2 });
+    // Stakes of every age, tied with two ropes
+    const stakes = (x0, z0, x1, z1, h) => { const L = Math.hypot(x1 - x0, z1 - z0), m = Math.round(L / 10.4), at = (t, y, out) => [x0 + (x1 - x0) * t + (z1 - z0) / L * out, y, z0 + (z1 - z0) * t - (x1 - x0) / L * out]; for (let i = 0; i <= m; i++) { const t = i / m, top = h + i * 7 % 13, r = 5.6 + i * 3 % 4 * 0.35; f.use(woods[i * 7 % 4], 'logs', { jitter: 0.16 }).cyl(...at(t, -8, 0), r, top + 8, { seg: 6, cap: false }).use(0xa98658, 'planks', { jitter: 0.12 }).cone(...at(t, top, 0), r, 15, { seg: 6 }); } for (const y of [0.3, 0.74]) for (const q of SIDES) f.use(rope, 'cloth').curve(Array.from({ length: Math.round(m / 3) + 1 }, (_, i) => at(Math.min(1, i * 3 / m), h * y + (i % 2) * 2, q * 6.4)), 1.3, 1.3, 4); };
+    // A lodge of sewn hides over a bent ridge, its poles crossing at either end
+    const lodge = (x, z, s, ry, k) => f.at(x, 0, z, () => {
+        const hides = [0xa07a4e, 0x8a6238, 0xb99a6a, 0x74502e], spot = (u, v, q) => [q * (24 * (1 - v) ** 1.25 + 0.4), 36 * v - sin(u * PI) * 3.4 * v, (u - 0.5) * 50 + (v < 0.01 ? (u * 10 % 2 - 1) * 1.6 : 0)];
+        for (const q of SIDES) for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { const own = i === 2, p = (a, b) => spot((i + a) / 5, (j + b) / 4, q); f.use(own ? 0xffffff : hides[(i * 3 + j + k) % 4], own ? 'cloth' : 'leather', { team: own ? 0.9 : 0, jitter: 0.1 }).quad(p(0, 0), p(1, 0), p(1, 1), p(0, 1), true); }
+        f.use(0xe0d2ac, 'cloth'); for (const q of SIDES) { for (let i = 1; i < 5; i++) f.curve([0, 0.34, 0.67, 1].map(v => { const p = spot(i / 5, v, q); return [p[0] + q * 0.6, p[1] + 0.4, p[2]]; }), 0.55, 0.55, 4); f.use(dusky, 'logs'); for (const e of [0, 1]) f.beam([q * 25, -2, (e - 0.5) * 51], [q * -9, 48, (e - 0.5) * 51], 1.7, 1.2, 6); f.use(0xe0d2ac, 'cloth'); for (const u of [0.1, 0.5, 0.9]) f.beam(spot(u, 0.05, q), [q * 37, 0, (u - 0.5) * 60], 0.4, 0.4, 4); }
+        f.use(hides[k % 4], 'fur'); for (const q of SIDES) f.quad([q * 23, 0, 25], [q * 7, 0, 25.6], [q * 1, 33, 25.4], [q * 1, 33, 25], true); f.use(0x1d1510, 'plain').tri([-9, 0, 24.6], [9, 0, 24.6], [0, 30, 24.6]); f.use(0xb99a6a, 'fur').quad([-23, 0, -25], [23, 0, -25], [0, 35, -25], [0, 35, -25], true); c.skull(f, 0, 40, 27, 0.75);
+    }, { s, ry });
+    // Benches and a long table after a feast
+    const feast = (x, z, ry, length) => f.at(x, 0, z, () => { f.use(0x8d6a42, 'planks').box(0, 14, 0, length, 3, 17, { bottom: true }).use(dusky, 'logs'); for (const s of SIDES) f.beam([s * length * 0.38, -1, -7], [s * length * 0.38, 14, 6], 1.8, 1.8, 6).beam([s * length * 0.38, -1, 7], [s * length * 0.38, 14, -6], 1.8, 1.8, 6).use(0x7a583a, 'planks').box(0, 7, s * 17, length * 0.94, 2.4, 7, { bottom: true }).use(dusky, 'logs'); for (const s of SIDES) for (const q of SIDES) f.cyl(s * length * 0.36, -1, q * 17, 1.7, 8, { seg: 6 });
+        for (let i = 0; i < 7; i++) { const u = (i / 6 - 0.5) * length * 0.84, v = i % 2 ? 4.6 : -4.6; if (i % 3 === 0) f.use(0x9c5a32, 'leather').ball(u, 19, v * 0.4, 3.6, { sx: 1.5, sy: 0.8, seg: 8 }).use(CLAN.bone, 'plain').beam([u + 4, 19, v * 0.4], [u + 9, 20, v * 0.4], 0.8, 0.8, 5); else f.use(0x6a4526, 'planks').cyl(u, 17, v, 1.8, 4.4, { seg: 7 }).use(0xe8e0cc, 'plain').cyl(u, 21, v, 1.6, 0.8, { seg: 7 }).use(0x9a8360, 'planks').cyl(u + 4, 17, -v, 3, 0.8, { seg: 9 }); } }, { ry });
+
+    f.use(0x7a6444, 'dirt').box(0, -5, 70, 660, 7.6, 360); f.use(0x9a8f7c, 'cobble').box(0, -5, 150, 110, 9, 320);
+    // Trodden straw, and split logs laid over the mud to every door
+    for (let i = 0; i < 26; i++) { const s = SIDES[i % 2], q = f.random() * PI; f.use(0xb99a58, 'thatch', { jitter: 0.14 }).at(s * (90 + f.random() * 220), 2.9 + i * 0.02, -70 + f.random() * 290, () => f.quad([-13, 0, 6], [12, 0, 9], [15, 0, -5], [-9, 0, -8]), { ry: q }); }
+    for (const s of SIDES) for (let i = 0; i < 17; i++) f.use(woods[i % 4], 'planks', { jitter: 0.14 }).box(s * (72 + i * 15), -1, 120 + i % 3 * 1.6, 13, 5.4, 34 + i * 5 % 6);
+    // An earthwork held by a wall of boulders, grown over, with steps of split stone
+    f.use(0x5f6a3a, 'turf').box(0, -8, -255, 600, 46, 306, { taper: 0.93 });
+    const bank = (length, gap, draw) => { for (let j = 0; j < 2; j++) for (let i = 0, m = Math.round(length / 25); i < m; i++) { const u = (i + 0.5 + j * 0.5) / m * length - length / 2; if (Math.abs(u) < gap || Math.abs(u) > length / 2 - 8) continue; draw(u, 5 + j * 15, j, 15 - j * 3 + i * 5 % 6); } };
+    f.faces(0, -255, 600, 306, (length, side) => bank(length, side ? 0 : 100, (u, y, j, r) => f.use([CLAN.stone, 0x8f897c, 0x6c675e][(u + 999 | 0) % 3], 'rock', { jitter: 0.14 }).ball(u, y, -4 - j * 7, r, { seg: 6, sy: 0.78, flat: true, lump: 0.14 })));
+    for (let i = 0; i < 46; i++) { const side = i % 4, u = (i * 0.618 % 1 - 0.5), at = side % 2 ? [(side === 1 ? 1 : -1) * 287, u * 280 - 255] : [u * 560, side ? -401 : -110]; if (side === 0 && Math.abs(at[0]) < 104) continue; f.guest(i % 5 ? 'plant:tuft' : 'plant:fern', at[0], 36, at[1], { ry: i, s: 1.2 + i % 3 * 0.3 }); }
+    stairs(f, 160, 36, 0x9a8f7c, 'rock', { rail: timber }); for (const s of SIDES) { f.use(dusky, 'logs').cyl(s * 86, -4, -42, 6.5, 44, { seg: 8 }).use(gold, 'metal').cyl(s * 86, 30, -42, 7.4, 3, { seg: 8 }); c.skull(f, s * 86, 48, -40, 1.5); }
+
+    // The great hall, and over its heart a tower of shingled roofs like scales, as on a stave church
+    c.longhouse(f, 0, -262, 500, 178, 66, 112, { y: 34, smoke: false, fine: true, team: 0 }); c.longhouse(f, 0, -190, 150, 150, 84, 96, { turn: true, y: 34, smoke: false, fine: true, team: 0 });
+    const tier = (y, w, h, high, team) => {
+        f.use(timber, 'planks').box(0, y, -272, w, h, w); f.faces(0, -272, w, w, length => {
+            for (let u = -length / 2; u <= length / 2 + 1; u += length / 4) f.use(dusky, 'logs').cyl(u, y, 1, 4.4, h, { seg: 8 }).use(gold, 'metal').cyl(u, y + h * 0.16, 1, 5, 2, { seg: 8 }).cyl(u, y + h * 0.8, 1, 5, 2, { seg: 8 });
+            for (let i = 0; i < 4; i++) shield(-length / 2 + (i + 0.5) * length / 4, y + h * 0.5, 2, Math.min(10, length / 10), i + w % 3);
+            f.use(0x3a271a, 'planks').box(0, y + h - 9, 2.6, length + 6, 9, 4); knotwork(f, -length / 2, y + h - 4.5, length / 2, y + h - 4.5, 5, 7, gold, 0.8);
+        });
+        f.use(0x4a3524, 'shingle').hip(0, y + h, -272, w, high, w, { over: 24, ridge: 0, thick: 7 });
+        hipCourses(f, 0, y + h, -272, w, high, { over: 24, thick: 7, surface: 'shingle', tints: [0x6a4c34, 0x5a3f2b, 0x775840, 0x51402f], moss: 0.05, drop: 0.5, step: 10, rise: 3 });
+        // The owner's colour runs along every eave and up every hip
+        f.faces(0, -272, w + 48, w + 48, length => { f.use(0xffffff, 'planks', { team: 0.95 }).box(0, y + h - 1, 0, length, 7, 3.4).use(gold, 'metal').box(0, y + h + 6, 0, length, 1.6, 4); for (let u = -length / 2 + 8; u < length / 2; u += 13) f.use(0xffffff, 'planks', { team: 0.95 }).tri([u - 5, y + h, 0.6], [u, y + h - 9, 0.6], [u + 5, y + h, 0.6]).tri([u + 5, y + h, 0.4], [u, y + h - 9, 0.4], [u - 5, y + h, 0.4]); });
+        for (const a of SIDES) for (const b of SIDES) { f.use(0xffffff, 'planks', { team: team }).beam([a * (w / 2 + 24), y + h + 8, -272 + b * (w / 2 + 24)], [a * 2, y + h + high + 8, -272 + b * 2], 3.2, 2.2, 6); c.dragon(f, a * (w / 2 + 14), y + h - 4, -272 + b * (w / 2 + 14), 1.15, -Math.atan2(b, a), gold); }
+    };
+    tier(176, 168, 54, 62, 0.9); tier(262, 116, 50, 54, 0.9); tier(340, 72, 42, 74, 0.9);
+    f.use(CLAN.bone, 'plaster'); for (const s of SIDES) f.curve([[0, 446, -272], [s * 12, 452, -272], [s * 22, 464, -272], [s * 29, 482, -272], [s * 26, 504, -272]], 5, 0.8, 9); f.use(timber, 'logs').cyl(0, 440, -272, 5, 30, { seg: 7 }).use(gold, 'metal').ball(0, 472, -272, 5, { seg: 8 });
+
+    // The chief's door: carved posts wound with gold, mammoth tusks, a bull's skull above
+    door(f, 0, -113, 58, 78, CLAN, { arch: 0.2, frame: 10, y: 36 }); knotwork(f, -34, 40, -34, 112, -108, 8, gold, 1); knotwork(f, 34, 40, 34, 112, -108, 8, gold, 1); c.skull(f, 0, 150, -105, 3.4);
     for (const s of SIDES) {
+        for (let i = 0, tusk = [[52, 34, -98], [63, 58, -93], [66, 84, -89], [58, 108, -86], [42, 126, -85], [24, 134, -87]]; i < 5; i++) { const [p, q] = [tusk[i], tusk[i + 1]], r = i => 7 * (1 - i / 5.6); f.use([0xd9c9a0, 0xe2d5b2, 0xe8dec4, 0xeee6d2, 0xf2ecdc][i], 'plaster').beam([s * p[0], p[1], p[2]], [s * q[0], q[1], q[2]], r(i), r(i + 1), 10); } f.use(gold, 'metal').cyl(s * 52, 34, -98, 8.6, 5, { seg: 10 });
+        f.use(dusky, 'logs').cyl(s * 60, 34, -114, 6, 92, { seg: 8 }); shield(s * 46, 160, -107, 8, 0); for (const u of [104, 226]) { f.use(0x8a6238, 'fur').quad([s * u - 12, 54, -166], [s * u + 12, 54, -166], [s * u + 9, 92, -168], [s * u - 9, 92, -168], true); }
+
         c.palisade(f, s * 388, -350, 66, 78); c.watch(f, s * 388, -350, 88, 186); f.use(CLAN.stone, 'rubble').box(s * 388, -8, 250, 136, 36, 136, { taper: 0.9 }); c.watch(f, s * 388, 250, 92, 146);
+        for (const [z, w, h] of [[-350, 88, 186], [250, 92, 146]]) {
+            hipCourses(f, s * 388, h + 42, z, w, w * 0.6, { over: 11, thick: 5, ridge: 0 }); f.faces(s * 388, z, w * 1.16, w * 1.16, length => { for (let i = 0; i < 4; i++) shield((i - 1.5) * length / 4.4, h + 12, 4, 9.4, i + (z > 0)); f.use(rope, 'cloth').curve([0, 1, 2, 3, 4, 5, 6].map(i => [(i / 6 - 0.5) * length, h - 6 - (i % 2) * 7, 2]), 1, 1, 5); });
+            f.use(dusky, 'logs').cyl(s * 388, h + 42 + w * 0.6, z, 2.4, 22, { seg: 6 }); c.skull(f, s * 388, h + 66 + w * 0.6, z + 1, 1.3); f.use(0xffffff, 'cloth', { team: 1 }).quad([s * 388 - 13, h - 44, z + w * 0.6], [s * 388 + 13, h - 44, z + w * 0.6], [s * 388 + 13, h - 2, z + w * 0.585], [s * 388 - 13, h - 2, z + w * 0.585], true); f.at(0, h - 22, z + w * 0.6 + 1.4, () => emblem(f, { ...CLAN, sign: gold }, s * 388, 0, 0, 8));
+        }
+        for (let i = 0; i < 12; i++) { const q = i / 12 * PI * 2; f.use([CLAN.stone, 0x8f897c][i % 2], 'rock', { jitter: 0.14 }).ball(s * 388 + cos(q) * 76, 2, 250 + sin(q) * 76, 8 + i * 5 % 6, { seg: 7, sy: 0.8, flat: true, lump: 0.14 }); }
         // Feasting halls down both sides, backed by the outer palisade
-        c.longhouse(f, s * 388, -58, 88, 400, 40, 78, { turn: true, smoke: false, team: 0.2 }); stakes(s * 452, -280, s * 452, 180, 70);
-        stakes(s * 106, 250, s * 322, 250, 68); f.use(0x53391f, 'logs').at(s * 214, 46, 242, () => f.cyl(0, -108, 0, 4, 216, { seg: 6 }), { rz: PI / 2 }); for (let i = 0; i < 4; i++) c.skull(f, s * (140 + i * 48), 84, 252, 1.1);
+        c.longhouse(f, s * 388, -58, 88, 400, 40, 78, { turn: true, smoke: false, team: 0, fine: true }); for (const z of [-170, 40]) { f.use(dusky, 'planks').box(s * 388, 112, z, 20, 20, 22).use(CLAN.roof, 'thatch').gable(s * 388, 132, z, 22, 12, 24, { turn: true, over: 6, thick: 4 }); f.vent(s * 388, 142, z, 'smoke', 1.4); } stakes(s * 452, -280, s * 452, 180, 70);
+        stakes(s * 106, 250, s * 322, 250, 68); for (let i = 0; i < 4; i++) c.skull(f, s * (140 + i * 48), 88, 253, 1.2); for (let i = 0; i < 3; i++) shield(s * (164 + i * 48), 42, 258, 13, i);
         // Gate posts carved as totems; war trophies and cooking fires inside
         c.totem(f, s * 108, 250, 150); c.totem(f, s * 112, -40, 132); c.totem(f, s * 100, 178, 104); banner(f, s * 132, 0, 208, CLAN, { h: 100, w: 28, ry: s > 0 ? 0 : PI }); torch(f, s * 84, 0, 272, 46); f.vent(s * 84, 52, 272, 'torch', 2); torch(f, s * 78, 0, -30, 46); f.vent(s * 78, 52, -30, 'torch', 2);
-        tent(f, s * 196, -24, CLAN, 1.5, -s * 0.4); tent(f, s * 262, 64, CLAN, 1.35, -s * 0.8); c.hides(f, s * 170, 92, s * 0.5); c.hides(f, s * 300, 170, s * 1.2); rack(f, s * 190, 160, CLAN, { kind: 'axe' }); rack(f, s * 246, 190, CLAN); logPile(f, s * 300, 12, 60, 1.4, 4); barrel(f, s * 152, 44, 10, 22); barrel(f, s * 168, 34, 10, 22); beast(f, s * 226, 128, 'bear', s * 0.8, 1.2);
+        lodge(s * 196, -28, 1.35, -s * 0.4, 0); lodge(s * 278, 52, 1.2, -s * 0.9, 2); feast(s * 196, 62, s * 0.15, 78); c.hides(f, s * 306, 170, s * 1.2); c.hides(f, s * 318, 118, s * 1.4); rack(f, s * 156, 222, CLAN, { kind: 'axe' }); rack(f, s * 262, 222, CLAN); logPile(f, s * 300, -62, 60, 1.4, 4); barrel(f, s * 142, 34, 10, 22); barrel(f, s * 156, 24, 10, 22); barrel(f, s * 148, 28, 8, 15, 22); beast(f, s * 246, 160, 'bear', s * 0.8, 1.2);
+        // A war drum, and the block where arguments end
+        f.use(0x6a4526, 'planks').lathe(s * 178, 0, 168, [[15, 0], [18, 10], [15, 21]], { seg: 14 }).use(0xe0cfa4, 'leather').cyl(s * 178, 21, 168, 15.4, 1.2, { seg: 14 }).use(0xffffff, 'cloth', { team: 1 }).cyl(s * 178, 8, 168, 18.4, 4.6, { seg: 14, cap: false }); f.use(0x7a583a, 'logs').cyl(s * 308, -1, 10, 10, 15, { seg: 9 }).use(0x8a6339, 'planks').beam([s * 308, 16, 10], [s * 308 + 15, 34, 16], 1.1, 1, 5).use(0xc9d0d6, 'metal').box(s * 308 - 1, 14, 10, 8, 7, 1.6, { taper: 0.6 });
+        for (const [x, z] of [[330, 206], [322, -90], [126, -72], [330, 74], [214, 238]]) f.guest('plant:tuft', s * x, 2, z, { ry: x, s: 1.4 });
     }
-    f.use(timber, 'logs').at(0, 112, 250, () => f.cyl(0, -124, 0, 8, 248, { seg: 8, bottom: true }), { rz: PI / 2 }); f.at(0, 126, 250, () => f.cyl(0, -112, 0, 6, 224, { seg: 8, bottom: true }), { rz: PI / 2 }); c.skull(f, 0, 134, 258, 3); for (const s of SIDES) f.use(0xffffff, 'cloth', { team: 1 }).quad([s * 62 - 17, 92, 258], [s * 62 + 17, 92, 258], [s * 62 + 17, 118, 258], [s * 62 - 17, 118, 258], true);
-    // The moot fire in a ring of standing stones
-    f.at(0, 0, 95, () => f.ringOf(12, 44, i => f.use(CLAN.stone, 'rock', { jitter: 0.12 }).box(0, -6, 0, 9, 24 + i % 3 * 8, 15, { taper: 0.76 }))); campfire(f, 0, 95, 28, true); f.vent(0, 10, 95, 'fire', 9); f.vent(0, 40, 95, 'smoke', 3);
+    f.use(timber, 'logs').at(0, 112, 250, () => f.cyl(0, -124, 0, 8, 248, { seg: 10, bottom: true }), { rz: PI / 2 }); f.at(0, 126, 250, () => f.cyl(0, -112, 0, 6, 224, { seg: 10, bottom: true }), { rz: PI / 2 }); f.use(rope, 'cloth'); for (let u = -100; u <= 100; u += 25) f.at(u, 119, 250, () => f.cyl(0, -1.5, 0, 15, 3, { seg: 9, cap: false }), { rz: PI / 2, sz: 0.62 }); knotwork(f, -86, 112, -24, 112, 258.4, 8, gold, 1); knotwork(f, 24, 112, 86, 112, 258.4, 8, gold, 1); c.skull(f, 0, 134, 260, 2.5);
+    for (const s of SIDES) { f.use(0xffffff, 'cloth', { team: 1 }).quad([s * 62 - 17, 78, 258], [s * 62 + 17, 78, 258], [s * 62 + 17, 108, 257.4], [s * 62 - 17, 108, 257.4], true).tri([s * 62 - 17, 78, 258], [s * 62, 68, 258.4], [s * 62 + 17, 78, 258]); emblem(f, { ...CLAN, sign: gold }, s * 62, 92, 259.4, 8); }
+    // The moot fire in a ring of standing stones, a boar on the spit
+    f.at(0, 0, 95, () => { f.ringOf(12, 46, i => { f.use([CLAN.stone, 0x8f897c, 0x6c675e][i % 3], 'rock', { jitter: 0.14 }).box(0, -6, 0, 9, 24 + i % 3 * 8, 15, { taper: 0.72, dx: i % 2 * 2 - 1 }).use(0xb5402c, 'plain').box(-4.2, 9, 0, 0.8, 8, 1.6).box(-4.2, 12, 0, 0.8, 1.6, 6); }); f.use(dusky, 'logs'); for (const s of SIDES) f.beam([s * 27, -2, -7], [s * 24, 42, 1], 1.7, 1.5, 6).beam([s * 27, -2, 7], [s * 24, 42, -1], 1.7, 1.5, 6); f.use(0x3a3632, 'metal').beam([-31, 39, 0], [31, 39, 0], 1.1, 1.1, 6).use(0x8a4a26, 'leather').ball(0, 38, 0, 7.6, { sx: 1.8, seg: 12 }).ball(14, 38, 0, 4.8, { sx: 1.3, seg: 9 }); for (const [x, z] of [[-9, 4], [-9, -4], [9, 4], [9, -4]]) f.beam([x, 35, z], [x * 1.3, 27, z * 1.2], 2, 1.1, 6); });
+    campfire(f, 0, 95, 24, true); f.vent(0, 10, 95, 'fire', 9); f.vent(0, 52, 95, 'smoke', 3);
 }

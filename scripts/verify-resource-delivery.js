@@ -108,6 +108,21 @@ console.log('\n[2] A batch of carriers all completes delivery');
     ok(invalid === 0, 'delivery recovery never violates terrain', `invalid=${invalid}`);
 }
 
+console.log('\n[3] A finished house of your own is a shorter way home');
+{
+    const carrier = `{ id: 'c', type: 'villager', player: 'player', x: 3300, y: 2000, prevX: 3300, prevY: 2000, health: 25, state: 'returning', target: null,
+        gatheredAmount: 25, gatherType: 'wood', anim: { action: 'idle', direction: 'west', frame: 0, elapsed: 0 } }`;
+    const house = (owner, building) => `gameState.${owner === 'player' ? 'buildings' : 'enemyBuildings'}.push({ id: 'h', type: 'house', player: '${owner}', x: 3000, y: 1920,
+        width: 200, height: 160, health: 300, maxHealth: 300, underConstruction: ${building} })`;
+    for (const [label, owner, building, expected] of [['a load goes to the nearest house', 'player', false, 'h'], ['an unfinished house takes nothing', 'player', true, 'tc'], ['nobody delivers to a rival', 'enemy-1', false, 'tc']]) {
+        const ctx = makeContext();
+        run(ctx, house(owner, building) + `; gameState.units.push(${carrier})`);
+        const chosen = run(ctx, 'getDeliveryBuilding(gameState.units[0])?.id');
+        run(ctx, 'for (let t = 0; t < 2400; t++) updateUnits(16);');
+        ok(chosen === expected && ctx.gameState.resources.wood === 25, label, `to ${chosen}, wood=${ctx.gameState.resources.wood}`);
+    }
+}
+
 console.log('\n============================================================');
 console.log(`  ${pass} passed, ${fail} failed`);
 console.log('============================================================');

@@ -13,13 +13,13 @@ const LAND = {
     temperate: { a: ['grass', 0x71873c], b: ['meadow', 0x8e8c4c], c: ['lush', 0x55742f], path: ['path', 0xa58c66], rock: ['rock', 0x8f8a7c, 0x746e60], shore: ['gravel', 0xa89a7c], peak: ['heath', 0x8a8458, 250], wood: ['litter', 0x6b5c3c],
         bed: 0x5f7a5c, cover: [['tuft', 1.9], ['straw', 0.3], ['flower', 0.4], ['fern', 0.14], ['pebble', 0.2]], bank: 'reed', wild: ['oak', 'pine', 'oak2'] },
     canyon: { a: ['dirt', 0xc48a5e], b: ['sand', 0xd09464], c: ['meadow', 0xa48c50], path: ['path', 0xcfa27a], rock: ['cliff', 0xbe6c44, 0xd8905e], shore: ['meadow', 0x86904c], peak: ['dirt', 0xd09a68, 190], wood: ['heath', 0x9a8448],
-        bed: 0x8a6a4c, cover: [['tuft', 0.7], ['pebble', 0.6], ['cactus', 0.045], ['pear', 0.05], ['barrel', 0.03]], bank: 'reed', wild: ['acacia', 'dead'] },
+        bed: 0x8a6a4c, cover: [['tuft', 0.7], ['pebble', 0.6]], bank: 'reed', wild: ['juniper', 'dead'] },
     alpine: { a: ['thaw', 0xc3cbc4], b: ['snow', 0xe9eff6], c: ['meadow', 0x8c9870], path: ['path', 0x94836c], rock: ['rock', 0x9a9c9e, 0x7c8086], shore: ['gravel', 0x9b9e9a], peak: ['snow', 0xf2f7fd, 150], wood: ['litter', 0x6a6450],
         bed: 0x647a80, cover: [['tuft', 0.9], ['pebble', 0.6]], bank: 'pebble', wild: ['snowpine', 'snowpine2'] },
     coast: { a: ['lush', 0x5c7c38], b: ['grass', 0x7c9148], c: ['meadow', 0x979654], path: ['path', 0xc8ae84], rock: ['rock', 0x988e78, 0x7c735f], shore: ['beach', 0xead6a4], peak: ['lush', 0x53703a, 160], wood: ['litter', 0x645a34],
         bed: 0xc9b98a, cover: [['tuft', 1.9], ['fern', 0.2], ['flower', 0.55], ['pebble', 0.15]], bank: 'pebble', wild: ['palm', 'oak'] },
     desert: { a: ['sand', 0xe2bd82], b: ['beach', 0xd8aa6c], c: ['dirt', 0xcda068], path: ['path', 0xc4a074], rock: ['cliff', 0xb98a5c, 0xd2a474], shore: ['meadow', 0x7f9444], peak: ['sand', 0xefcf96, 150], wood: ['heath', 0xa8964e],
-        bed: 0xa8935f, cover: [['tuft', 0.35], ['pebble', 0.28], ['cactus', 0.05], ['pear', 0.04], ['barrel', 0.04]], bank: 'reed', wild: ['dead', 'acacia'] },
+        bed: 0xa8935f, cover: [['tuft', 0.35], ['pebble', 0.28]], bank: 'reed', wild: ['dead', 'acacia'] },
     moor: { a: ['heath', 0x656a3c], b: ['grass', 0x5c6638], c: ['meadow', 0x7c6a50], path: ['path', 0x76654e], rock: ['rock', 0x73777a, 0x595d62], shore: ['litter', 0x5f563c], peak: ['heath', 0x75666f, 120], wood: ['litter', 0x4b432e],
         bed: 0x4c4c34, cover: [['tuft', 1.3], ['straw', 0.7], ['fern', 0.25], ['flower', 0.5], ['pebble', 0.3]], bank: 'reed', wild: ['pine', 'dead'] }
 };
@@ -58,6 +58,7 @@ export class Landscape {
         this.distant = new Map();               // lighter trees for wide views
         const kinds = new Set([...this.look.cover.map(([kind]) => kind), this.look.bank, 'rock']);
         for (const kind of kinds) this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 9000));
+        for (const kind of new Set(ground.thorns.map(thorn => thorn.spriteName))) this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 900, true));
         for (const kind of this.look.wild) { this.covers.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate), 1400, true)); this.distant.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate, true), 1400, true)); }
     }
 
@@ -323,7 +324,7 @@ export class Landscape {
             let at = pick * 3.2;
             for (let [kind, share] of this.look.cover) {
                 if (at < share) {
-                    const grows = !['pebble', 'cactus', 'pear', 'barrel'].includes(kind); if (grows && thick < 0.36 + random() * 0.16) break;
+                    const grows = kind !== 'pebble'; if (grows && thick < 0.36 + random() * 0.16) break;
                     if (wood && kind === 'tuft' && this.covers.has('fern')) kind = random() < 0.4 ? 'fern' : random() < 0.5 ? 'straw' : kind;
                     add(kind, x, y, 0.55 + random() * 0.5);
                     if (grows && kind !== 'fern') for (let i = 0; i < 3 + thick * 5; i++) { const a = random() * 6.283, r = 8 + random() * 30; add(i === 1 && kind === 'flower' ? 'tuft' : kind, x + Math.cos(a) * r, y + Math.sin(a) * r, (0.5 + random() * 0.55) * (1 - r / 90)); }
@@ -331,6 +332,11 @@ export class Landscape {
                 }
                 at -= share;
             }
+        }
+        // Cacti are solid, so the simulation decides where they stand.
+        for (const thorn of ground.thorns) if (Math.floor(thorn.x / CHUNK) === cx && Math.floor(thorn.y / CHUNK) === cy) {
+            const c = Math.cos(thorn.spin) * thorn.size, s = Math.sin(thorn.spin) * thorn.size;
+            lists.get(thorn.spriteName).push(c, 0, -s, 0, 0, thorn.size, 0, 0, s, 0, c, 0, thorn.x, Terrain.sample(ground.height, thorn.x, thorn.y) - 0.6, thorn.y, 1);
         }
         return new Map([...lists].map(([kind, list]) => [kind, new Float32Array(list)]));
     }

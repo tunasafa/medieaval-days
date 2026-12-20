@@ -1,5 +1,6 @@
 // Sculpts every unit and writes assets/figures/<people>.bin.
 //   SHARP_FROM=<package.json next to meshoptimizer> node scripts/bake-figures.mjs [people,…] [type,…] [--style=name] [--out=folder]
+// Game animals have a file each, so that a match loads only its own two: `wild [species,…]`.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fork } from 'node:child_process';
@@ -12,16 +13,18 @@ import { beast } from './figures/beasts.mjs';
 import { yardThing } from './figures/yard.mjs';
 import { ship } from './figures/ships.mjs';
 import { engine } from './figures/engines.mjs';
+import { wild } from './figures/wild.mjs';
 
-Object.assign(workshop, { form: seed => new Clay(seed), person, weapon, shield, beast, ship, engine, yard: yardThing, ready: true });
-const { describeFigure, YARD } = await import('../js/render/figures.mjs');
+Object.assign(workshop, { form: seed => new Clay(seed), person, weapon, shield, beast, ship, engine, yard: yardThing, wild, ready: true });
+const { describeFigure, YARD } = await import('../js/render/figures.mjs'), { GAME } = await import('../js/render/wild.mjs');
 
 const PEOPLES = ['kingdom', 'emirate', 'iron-host', 'night-court', 'warlike-clan'];
 const TYPES = ['villager', 'militia', 'warrior', 'axeman', 'archer', 'crossbowman', 'elite', 'cavalry', 'vehicle', 'ballista', 'catapult', 'fishingBoat', 'transportSmall', 'transportLarge', 'warship', 'mount', 'tusker', 'engine', 'dummy', 'sheep', 'hen'];
 const STYLES = { heroic: {}, natural: { head: 0.84, hand: 0.95, limb: 0.92, gear: 0.88 }, bold: { head: 1.16, hand: 1.4, limb: 1.12, gear: 1.3 } };
-const option = name => process.argv.find(v => v.startsWith(`--${name}=`))?.split('=')[1], plain = process.argv.slice(2).filter(v => !v.startsWith('--'));
+const option = name => process.argv.find(v => v.startsWith(`--${name}=`))?.split('=')[1], plain = process.argv.slice(2).filter(v => !v.startsWith('--')), game = plain[0] === 'wild';
+const species = game ? plain[1]?.split(',') || Object.keys(GAME) : []; if (game) plain[1] = undefined;
 Object.assign(look, STYLES[option('style') || 'heroic']);
-const out = option('out') || 'assets/figures', peoples = plain[0] && plain[0] !== 'all' ? plain[0].split(',') : PEOPLES, types = plain[1] ? plain[1].split(',') : TYPES;
+const out = option('out') || 'assets/figures', peoples = game ? species.map(type => 'wild-' + type) : plain[0] && plain[0] !== 'all' ? plain[0].split(',') : PEOPLES, types = plain[1] ? plain[1].split(',') : TYPES;
 mkdirSync(out, { recursive: true });
 
 if (process.env.FIGURE_WORKER) {
@@ -32,13 +35,13 @@ if (process.env.FIGURE_WORKER) {
     });
     process.send({ ready: true });
 } else {
-    const jobs = peoples.flatMap(people => types.filter(type => TYPES.indexOf(type) < 15 || YARD[people].includes(type)).map(type => ({ people, type }))), done = Object.fromEntries(peoples.map(p => [p, {}])), total = jobs.length; let finished = 0;
+    const jobs = game ? species.map(type => ({ people: 'wild-' + type, type })) : peoples.flatMap(people => types.filter(type => TYPES.indexOf(type) < 15 || YARD[people].includes(type)).map(type => ({ people, type }))), done = Object.fromEntries(peoples.map(p => [p, {}])), total = jobs.length; let finished = 0;
     jobs.sort((a, b) => (b.type === 'cavalry' || b.type === 'catapult' ? 1 : 0) - (a.type === 'cavalry' || a.type === 'catapult' ? 1 : 0));
     // FIGURE_CACHE=<folder> keeps every figure, so that a later run can bake just a few.
     const cache = process.env.FIGURE_CACHE, kept = people => cache && existsSync(`${cache}/${people}.figures`) ? deserialize(readFileSync(`${cache}/${people}.figures`)) : {};
     const save = () => {
         for (const people of peoples) {
-            const all = { ...(plain[1] ? kept(people) : {}), ...done[people] }, ordered = Object.fromEntries(TYPES.filter(t => all[t]).map(t => [t, all[t]])), file = gzipSync(bundle(ordered), { level: 9 });
+            const all = { ...(plain[1] ? kept(people) : {}), ...done[people] }, ordered = game ? all : Object.fromEntries(TYPES.filter(t => all[t]).map(t => [t, all[t]])), file = gzipSync(bundle(ordered), { level: 9 });
             if (cache) { mkdirSync(cache, { recursive: true }); writeFileSync(`${cache}/${people}.figures`, serialize(ordered)); }
             writeFileSync(`${out}/${people}.bin`, file); console.log(`${people}.bin ${(file.length / 1024).toFixed(0)} KB, ${Object.keys(ordered).length} figures`);
         }

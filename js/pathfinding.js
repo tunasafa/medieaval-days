@@ -278,7 +278,7 @@ class PathfindingGrid {
     _stampObjects(x0, y0, x1, y1) {
         const reach = this.cellSize * 2, size = this.cellSize;
         for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) this.grid[y][x].objectGap = Infinity;
-        for (const object of gameState.worldObjects) {
+        for (const object of [...gameState.worldObjects, ...Terrain.thorns()]) {
             const radius = solidRadius(object);
             if (!radius) continue;
             const cx = object.x + object.width / 2, cy = object.y + object.height / 2, far = radius + reach;

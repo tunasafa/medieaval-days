@@ -147,6 +147,10 @@ export function personWork(kind, t) {
         [0.68, { ...rest, ...low, hips: [0, -0.5, 0, 0, -0.8, -1], chest: [0, -0.8, 0], armR: [-1.4, -0.9, 0.6], handR: [-1.3], armL: [-1.5, -0.5, 0.4], handL: [-0.8] }], [1, { ...rest, ...low, hips: [0, 0.5, 0, 0, -1.8, 1], chest: [0.35, 0.6, 0], armR: [-1.1, 0.55, 0], handR: [-0.25], armL: [-1.1, 0.1, 0.3], handL: [-0.5] }]], t);
     if (kind === 'mine') { const hit = { ...rest, ...low, hips: [0, 0, 0, 0, -3, 1.5], chest: [0.75, 0, 0], armR: [-0.95, -0.35, 0], handR: [-0.2], armL: [-0.95, 0.5, 0], handL: [-0.25, 0.2], head: [-0.3] }; return keys([[0, hit], [0.14, { ...hit, chest: [0.66, 0, 0], armR: [-1.05, -0.35, 0], armL: [-1.05, 0.5, 0] }], [0.66, { ...rest, ...low, chest: [-0.28, 0, 0], armR: [-2.9, -0.2, 0.1], handR: [-0.9], armL: [-2.8, 0.35, -0.1], handL: [-0.9, 0.2], hips: [0, 0, 0, 0, -0.4, -1] }], [1, hit]], t); }
     if (kind === 'hammer') { const hit = { ...rest, ...low, hips: [0, 0.2, 0, 0, -2.4, 1], chest: [0.36, 0.3, 0], armR: [-1.1, 0.1, 0], handR: [-0.35], armL: [-0.9, 0.1, 0], handL: [-0.6] }; return keys([[0, hit], [0.15, { ...hit, armR: [-1.35, 0.1, 0], handR: [-0.5] }], [0.6, { ...hit, chest: [0.14, -0.1, 0], armR: [-2.1, 0, 0.2], handR: [-1.3] }], [1, hit]], t); }
+    if (kind === 'butcher') {                                                   // down on one knee: long pulls with the knife, then a tug at the cut
+        const saw = sin(t * TAU * 3) * (1 - ramp(0.62, 0.7, t)), tug = ramp(0.7, 0.78, t) - ramp(0.9, 1, t);
+        return { ...rest, hips: [0.12 - tug * 0.2, saw * 0.05, 0, 0, -9.6, -1], chest: [0.72 - tug * 0.4, saw * 0.12, 0], head: [-0.2], legR: [0.2, 0, 0.14], shinR: [1.5], legL: [-1.5, 0, -0.16], shinL: [1.52], armR: [-0.85 + saw * 0.3 - tug * 0.2, 0.15, 0.05], handR: [-0.45 - saw * 0.35], armL: [-1.05 + tug * 0.35, -0.25, 0], handL: [-0.3 - tug * 0.9], cape: [0.2] };
+    }
     const a = sin(t * TAU), b = cos(t * TAU);                                  // reap: bent low, both hands busy
     return { ...rest, hips: [0.25, 0, 0, 0, -6.5, -2], chest: [0.85, a * 0.2, 0], head: [-0.45], legR: [0.15, 0, 0.1], legL: [-0.95, 0, -0.1], shinR: [0.95], shinL: [1.0], armR: [-0.95 + a * 0.35, 0.1, 0], handR: [-0.5 - b * 0.4], armL: [-0.95 - a * 0.35, -0.1, 0], handL: [-0.5 + b * 0.4], cape: [0.2] };
 }
@@ -168,7 +172,16 @@ export const BEASTS = {
     boar: { h: 19, l: 13, w: 6, neck: [0, 24, 13], head: [0, 23, 22], tail: [0, 27, -19] },
     wolf: { h: 25, l: 15, w: 4.4, neck: [0, 29, 14], head: [0, 34, 22], tail: [0, 28, -18] },
     bear: { h: 23, l: 16, w: 7.6, neck: [0, 32, 16], head: [0, 33, 25], tail: [0, 30, -21] },
-    elephant: { h: 37, l: 22, w: 12, neck: [0, 56, 25], head: [0, 56, 32], tail: [0, 54, -32] }
+    elephant: { h: 37, l: 22, w: 12, neck: [0, 56, 25], head: [0, 56, 32], tail: [0, 54, -32] },
+    // Game: js/render/wild.mjs
+    deer: { h: 25, l: 11.5, w: 3.4, neck: [0, 28, 11], head: [0, 43, 18], tail: [0, 29, -14.4] },
+    reindeer: { h: 22, l: 12, w: 3.9, neck: [0, 26.4, 12], head: [0, 33, 21.5], tail: [0, 27, -15] },
+    moose: { h: 36, l: 15, w: 4.8, neck: [0, 41, 14], head: [0, 49, 25], tail: [0, 39, -18.6] },
+    gazelle: { h: 19, l: 8.6, w: 2.3, neck: [0, 21.6, 8.4], head: [0, 33.6, 13.4], tail: [0, 22, -10.8] },
+    bighorn: { h: 18.4, l: 10, w: 3.6, neck: [0, 23, 10], head: [0, 33, 16.6], tail: [0, 24, -13] },
+    bison: { h: 25, l: 14.5, w: 5.8, neck: [0, 34, 14], head: [0, 29, 24], tail: [0, 34, -19.4] },
+    aurochs: { h: 27, l: 15.5, w: 5.6, neck: [0, 36, 16], head: [0, 39, 27], tail: [0, 38.6, -19.6] },
+    tortoise: { h: 7.4, l: 9, w: 9, neck: [0, 10.4, 12], head: [0, 12.6, 18.6], tail: [0, 6.6, -14] }
 };
 
 export function beastBones(rig, kind, parent = null, x = 0, y = 0, z = 0, s = 1, k = '') {
@@ -184,6 +197,8 @@ export function beastBones(rig, kind, parent = null, x = 0, y = 0, z = 0, s = 1,
 export function gaitOf(kind, speed) {
     const { h } = BEASTS[kind];
     if (kind === 'elephant') return { sweep: h * 0.8, duty: 0.62, lift: 5, falls: { BL: 0, FL: 0.24, BR: 0.5, FR: 0.74 }, pitch: 0.012, bounce: 0.5, sink: 1.2 };
+    if (kind === 'tortoise') return { sweep: 7, duty: 0.66, lift: 1.6, falls: { BL: 0, FL: 0.24, BR: 0.5, FR: 0.74 }, pitch: 0.02, bounce: 0.3, sink: 0.5 };
+    if (speed < 0.2) return { sweep: h * 0.66, duty: 0.63, lift: h * 0.12, falls: { BL: 0, FL: 0.22, BR: 0.5, FR: 0.72 }, pitch: 0.014, bounce: h * 0.012, sink: h * 0.03 };
     if (speed < 0.6) return { sweep: h * 0.74, duty: 0.5, lift: h * 0.17, falls: { BL: 0, FR: 0.03, BR: 0.5, FL: 0.53 }, pitch: 0.02, bounce: h * 0.03, sink: h * 0.05 };
     const bear = kind === 'bear';
     return { sweep: h * (bear ? 0.92 : 0.96), duty: bear ? 0.34 : 0.3, lift: h * 0.26, falls: { BL: 0, BR: 0.1, FL: 0.44, FR: 0.55 }, pitch: bear ? 0.13 : 0.09, bounce: h * 0.055, sink: h * 0.06 };

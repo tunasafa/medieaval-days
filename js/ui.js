@@ -172,6 +172,7 @@ function getUnitTooltipHTML(unitType) {
         `Cost: ${cost || 'Free'}`
     ];
     if (unitType === 'villager') parts.push(`Carry: ${getUnitCarryCapacity({ type: unitType, player: getLocalPlayerId() })}`);
+    if (unitType === 'villager') parts.push('Right-click an animal to hunt it, or a carcass to cut it up.');
     if (base.capacity) parts.push(`Capacity: ${base.capacity}`);
     if (unitType === 'warship') parts.push('Shift + right-click to bombard a point.');
     return parts.filter(Boolean).join('<br>');
@@ -186,6 +187,7 @@ function getBuildingTooltipHTML(buildingType) {
     return [
         `<strong>${buildingName(buildingType)}</strong>`,
         `HP: ${maxHealth || 0}`,
+        buildingType === 'house' ? `Room for ${cfg.population} more people. Workers also bring food, wood, stone and gold here, so build houses close to the work.` : '',
         cfg.buildTime ? `Build: ${cfg.buildTime}s with 1 villager` : '',
         cfg.buildTime ? `Workers: ${GAME_CONFIG.construction?.minWorkers || 1}-${GAME_CONFIG.construction?.maxWorkers || 4}` : '',
         `Cost: ${cost || 'Free'}`
@@ -851,7 +853,8 @@ function updateSoloSetup() {
     document.getElementById('solo-rivals').textContent =
         `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}.`;
     document.getElementById('solo-creed').textContent = CIVILIZATIONS[player].creed;
-    document.getElementById('solo-map-note').textContent = GAME_CONFIG.maps[getSelectedMap()].note;
+    const map = GAME_CONFIG.maps[getSelectedMap()];
+    document.getElementById('solo-map-note').textContent = `${map.note} Game: ${map.wildlife.map(type => GAME_CONFIG.wildlife[type].plural.toLowerCase()).join(' and ')}.`;
     const label = document.getElementById('enemy-count-label');
     if (label) label.textContent = `${count} ${count === 1 ? 'Enemy' : 'Enemies'}`;
 }

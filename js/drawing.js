@@ -453,26 +453,34 @@ function drawWorldObjects(ctx) {
     const viewH = GAME_CONFIG.canvas.height / zoom;
 
     const valleyArt = typeof Terrain !== 'undefined' && Terrain.active() && typeof KingdomArt !== 'undefined';
-    const now = performance.now();
+    const now = performance.now(), climate = valleyArt ? Terrain.data?.climate : null;
+    if (valleyArt) for (const thorn of Terrain.thorns()) {
+        const x = thorn.x - gameState.camera.x, y = thorn.y - gameState.camera.y;
+        if (x > -60 && x < viewW + 60 && y > -60 && y < viewH + 90) KingdomArt.drawPlant(ctx, thorn.spriteName, x, y, thorn.size);
+    }
     gameState.worldObjects.forEach(obj => {
         const drawX = obj.x - gameState.camera.x;
         const drawY = obj.y - gameState.camera.y;
         if (drawX + obj.width < 0 || drawX > viewW ||
             drawY + obj.height < 0 || drawY > viewH) return;
 
+        if (obj.species) {
+            if (typeof KingdomArt !== 'undefined') KingdomArt.drawCarcass(ctx, obj, drawX + obj.width / 2, drawY + obj.height / 2);
+            return;
+        }
         const tree = valleyArt && KingdomArt.treePose(obj,now);
         if (obj.type === 'resource' && obj.amount <= 0 && !tree) return;
         if (tree) {
             ctx.save();
             ctx.translate(drawX + obj.width/2,drawY + obj.height);
             ctx.rotate(-tree.angle);
-            KingdomArt.drawObject(ctx,obj.spriteName,-obj.width/2,-obj.height,obj.width,obj.height);
+            KingdomArt.drawTree(ctx,obj.spriteName,climate,-obj.width/2,-obj.height,obj.width,obj.height);
             ctx.restore();
             return;
         }
         // The flat view has one picture of each, so a used-up heap is drawn smaller.
         const left = [1, 0.86, 0.72, 0.55][resourceStage(obj)];
-        if (valleyArt && obj.spriteName && KingdomArt.drawObject(ctx, obj.spriteName, drawX + obj.width * (1 - left) / 2,
+        if (valleyArt && obj.spriteName && KingdomArt.drawTree(ctx, obj.spriteName, climate, drawX + obj.width * (1 - left) / 2,
             drawY + obj.height * (1 - left) * 0.8, obj.width * left, obj.height * left)) return;
 
     if (obj.type === 'resource') {
@@ -532,6 +540,16 @@ function drawUnits(ctx) {
     syncOverlayToCanvas();
     const allUnits = getAllUnits();
     const now = performance.now();
+    for (const animal of gameState.wildlife || []) {
+        if (!canPlayerSeeEntity(animal)) continue;
+        const x = animal.x - gameState.camera.x, y = animal.y - gameState.camera.y;
+        KingdomArt.drawAnimal(ctx, animal, x, y, now);
+        if (animal.health >= animal.maxHealth) continue;
+        ctx.fillStyle = 'rgba(20,14,8,.7)';
+        ctx.fillRect(x - 17, y - 52, 34, 5);
+        ctx.fillStyle = '#d9a441';
+        ctx.fillRect(x - 16, y - 51, 32 * Math.max(0, animal.health / animal.maxHealth), 3);
+    }
     for (const unit of allUnits) {
         if (isUnitOnBattlefield(unit) && (isLocalPlayerEntity(unit) ||
             typeof canPlayerSeeEnemyUnit !== 'function' || canPlayerSeeEnemyUnit(unit))) {

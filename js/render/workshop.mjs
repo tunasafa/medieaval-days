@@ -7,7 +7,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 
 const blank = () => { const form = new Proxy({ state: {} }, { get: (own, name) => name in own ? own[name] : name === 'at' || name === 'faces' || name === 'ringOf' ? () => form : () => form }); return form; };
 
-export const workshop = { form: blank, person() {}, weapon() {}, shield() {}, beast() {}, ship() {}, engine() {}, yard() {}, ready: false };
+export const workshop = { form: blank, person() {}, weapon() {}, shield() {}, beast() {}, ship() {}, engine() {}, yard() {}, wild() {}, ready: false };
 
 const files = new Map();
 

@@ -34,16 +34,22 @@ Each building shows its trade: bays and a drill yard for the barracks, butts and
 
 ## Maps
 
-| Map | Land |
-| --- | --- |
-| River Valley | A river between meadows and rocky hills |
-| Red Canyon | Stepped mesas, dry gulches and a river in the gorge |
-| Frost Peaks | A snowbound massif with lakes and passes |
-| Emerald Isles | Wooded islands joined by stone bridges, best held by a fleet |
-| Dune Sea | Dunes and sandstone outcrops around an oasis |
-| Blackwood Moor | Heather hills, dark woods and tarns |
+| Map | Land | Game |
+| --- | --- | --- |
+| River Valley | A river between meadows and rocky hills | Deer, wild boar |
+| Red Canyon | Stepped mesas, dry gulches and a river in the gorge, with junipers, Joshua trees and cacti | Bison, bighorn sheep |
+| Frost Peaks | A snowbound massif with lakes and passes | Reindeer, snow bears |
+| Emerald Isles | Wooded islands joined by stone bridges, best held by a fleet | Giant tortoises, peafowl |
+| Dune Sea | Dunes and sandstone outcrops around an oasis, with cacti | Gazelles, ostriches |
+| Blackwood Moor | Heather hills, dark woods and tarns | Moose, aurochs |
 
 Heights are real. Steep ground blocks walking, building and walls, and every town is connected to every other by land or bridge. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
+
+## Wild animals
+
+Herds roam the whole map, graze, and run from people (`js/wildlife.js`; numbers in `GAME_CONFIG.wildlife`). Right-click one to hunt it. A hunter has to keep up with it: villagers can run down slow or tired game, but gazelles and ostriches need riders or archers. Bison, snow bears, moose and aurochs fight back and kill a lone villager. The carcass lies where it fell. Villagers cut it up load by load, carry the meat home and leave the bones. New herds wander in later.
+
+A new map names its two species in `wildlife: [...]` in `js/config.js`. A new species needs numbers there, a body in `scripts/figures/wild.mjs` (bake with `node scripts/bake-figures.mjs wild <species>`), and movements in `js/render/wild.mjs`.
 
 ## Where things live
 
@@ -51,7 +57,9 @@ Heights are real. Steep ground blocks walking, building and walls, and every tow
 | --- | --- |
 | `js/terrain.js` | Map recipes, heights, cliffs, water and roads for the simulation |
 | `js/render/terrain.mjs` | Ground, water, ground cover, sun and sky for each climate |
+| `js/wildlife.js`, `js/render/wild.mjs` | Herds and hunting; how the animals move, fall and are cut up |
 | `js/render/palaces.mjs` | The five town centers |
+| `js/render/ornament.mjs` | Patterned roofs, thatch, window tracery and carving for the palaces |
 | `js/render/architecture.mjs`, `props.mjs` | The other buildings in five styles, walls, gates, bridges, scaffolds and rubble |
 | `js/render/figures.mjs`, `bodies.mjs`, `rig.mjs` | Costumes, animals and engines, body parts, and bone animation |
 | `js/render/effects.mjs` | Projectiles, smoke, fire, dust, splashes, debris and collapses |
@@ -68,13 +76,13 @@ Objects of one kind share one draw call, and figures are animated on the graphic
 
 ## Browsers without 3D
 
-Browsers without WebGL 2, and games opened directly from a file, use a flat Canvas view. Its building sheets come from the 3D models through `node scripts/bake-field-buildings.js`. Its troops are the older painted sheets, where cavalry, elites and vehicles borrow the nearest painting.
+Browsers without WebGL 2, and games opened directly from a file, use a flat Canvas view. Its building sheets come from the 3D models through `node scripts/bake-field-buildings.js`, its animals and dry-country plants through `node scripts/bake-field-wild.js`. Its troops are the older painted sheets, where cavalry, elites and vehicles borrow the nearest painting.
 
 `node scripts/check-field.js` tests models, picking, gates, felling and crowds in a real browser. Add `FIELD_PROOF=/tmp/field` to save the pictures on this page.
 
 ## Solid objects and running cost
 
-- Trees, rocks and ore are solid (`js/solids.js`). Routes go round them, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
+- Trees, rocks, ore and cacti are solid (`js/solids.js`). Cacti grow from the map seed (`growThorns` in `js/terrain.js`) and make way for buildings. Routes go round them, and workers take a free place beside them. Crops can be walked through. A spent tree or mine opens its ground again.
 - Every resource shows how much is left in four stages (`resourceStage` in `js/resources.js`, `LEFT` in `js/render/nature.mjs`). Rocks and ore also take up less ground. Spent ones disappear, trees fall, and the workers go on to the next one nearby. A tree holds 300–500 wood.
 - Plants stand still. The view is drawn 60 times a second while it moves and about 30 at rest (`framePace` in `js/game-loop.js`), with at most 3.1 million pixels (`PIXEL_BUDGET` in `js/battlefield-3d.mjs`).
 - Figures have a fine and a light shape. The fine one is only for close views of small groups.

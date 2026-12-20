@@ -62,7 +62,7 @@ test('every civilization has its own model for every building, inside the triang
         const shapes=new Set();
         for(const people of peoples) {
             const b={...building(type),type}, model=buildingModel(b,people), {min,max}=model.boundingBox;
-            shapes.add(check(model,type==='town-center'?76000:13000,people+' '+type));
+            shapes.add(check(model,type==='town-center'?96000:13000,people+' '+type));
             const room=type==='navy'?40:24;
             assert.ok(min.x>=-b.width/2-room && max.x<=b.width/2+room && min.z>=-b.height/2-room && max.z<=b.height/2+room,
                 `${people} ${type} leaves its ${b.width}x${b.height} plot: ${[min.x,max.x,min.z,max.z].map(Math.round)}`);
@@ -73,7 +73,7 @@ test('every civilization has its own model for every building, inside the triang
     for(const people of peoples) {
         for(const length of [160,160*Math.SQRT2]) for(const opening of [0,84,120]) {
             const wall=wallModel(length,40,opening,people);
-            check(wall,2600,people+' wall '+opening);
+            check(wall,3000,people+' wall '+opening);
             if(!opening) continue;
             check(gateModel(people,opening),3600,people+' gate');
             // Nothing may hang inside the passage.

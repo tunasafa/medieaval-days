@@ -3,7 +3,7 @@ import { shared, prepareShading, modelMaterial, skyEnvironment } from './render/
 import { Landscape, WEATHER } from './render/terrain.mjs';
 import { Occlusion } from './render/occlusion.mjs';
 import { surfacesReady, LAYER } from './render/surfaces.mjs';
-import { natureModel, plantFor, plantHeight } from './render/nature.mjs';
+import { natureModel, coverModel, haunchModel, plantFor, plantHeight } from './render/nature.mjs';
 import { Effects } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
@@ -483,6 +483,7 @@ function settleLosses(now) {
     for (const [id, performer] of performers) {
         if (performer.seen === now) continue;
         const { unit } = performer;
+        if (unit.player === 'wild') { performers.delete(id); continue; }          // drawn on as a carcass
         const away = unit.state === 'embarked' || unit.state === 'garrisoned';
         const died = client ? !findUnitById(id) && performer.hurt && FogOfWar.isVisible(performer.x, performer.z) : unit.health <= 0 && !away;
         if (died && performer.visible) corpses.push({ performer, at: now });
@@ -523,6 +524,46 @@ function lightFigures() {
     return gameState.zoomLevel * resolution < (figuresBefore > 60 ? 9 : 1.4);
 }
 
+// Where a load rests on someone's right shoulder
+function shoulder({ x, y, z, heading, phase }) {
+    const s = Math.sin(heading), c = Math.cos(heading);
+    dummy.position.set(x - c * 5.4 + s * 1.5, y + 37 + Math.cos(phase * 12.566) * 0.7, z + s * 5.4 + c * 1.5);
+    dummy.rotation.set(0.2, heading + 0.25, 0, 'YXZ');
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    dummy.rotation.order = 'XYZ';
+    return dummy.matrix;
+}
+
+// Fallen game: it goes down, is cut up as the meat is carried off, and the bones stay.
+const carcasses = new Map();
+function drawCarcasses(now, delta, draw, hoverDistance) {
+    for (const object of gameState.worldObjects) {
+        if (!object.species || object.amount === undefined) continue;
+        const x = object.x + object.width / 2, z = object.y + object.height / 2;
+        if (!onScreen(x, z) || !FogOfWar.isExplored(x, z)) continue;
+        const figure = figureModel(object.species, 'wild-' + object.species), age = ((gameState.gameTime || 0) - object.diedAt) / 1000;
+        let body = carcasses.get(object.id);
+        if (!body) {
+            const last = performers.get(object.animalId), heading = last ? last.heading : Math.PI / 2 - object.heading;
+            body = { people: 'wild-' + object.species, unit: { id: object.animalId, type: object.species, player: 'wild' }, x, z, y: Terrain.elevation(x, z), heading, tiltX: last?.tiltX || 0, tiltZ: last?.tiltZ || 0, jolt: 0, row: 0, before: last?.row || 0, blend: 0, cut: 1 - object.amount / object.fullAmount, fresh: age < 1.2 };
+            carcasses.set(object.id, body);
+        }
+        const hen = figure.females && object.animalId % 3 !== 0 ? 'f.' : '', cut = 1 - object.amount / object.fullAmount;
+        body.cut += Math.min(cut - body.cut, delta * 0.25);
+        const [start, frames, seconds] = figure.rows[hen + (body.cut > 0 ? 'cut' : 'die')], size = figure.scale || 1;
+        if (body.fresh && age > seconds * 0.6) { body.fresh = false; effects.billow(x, z, 9, { count: 8, size: 10 * size, speed: 55, alpha: 0.5, life: 1 }); }
+        if (cut > 0.05 && cut < 1 && !body.stained) { body.stained = true; effects.mark(5, x, z, 64 * size, { life: 60, strength: 0.8 }); }
+        body.blend = body.cut > 0 ? 1 : Math.min(1, Math.max(0, age) / 0.12);
+        body.row = start + Math.min(0.9999, body.cut > 0 ? body.cut : Math.max(0, age) / seconds) * frames;
+        draw(body, body.unit, 0);
+        if (!hoverPoint || gameState.placingBuilding || gameState.isSelecting) continue;
+        const spot = project(x, z, body.y + 8), distance = (spot.x - hoverPoint.x) ** 2 + (spot.y - hoverPoint.y) ** 2;
+        if (distance < hoverDistance) { hoverDistance = distance; hoveredUnit = { text: Wildlife.label(object), x, z, height: body.y + 34 }; }
+    }
+    if (carcasses.size > 200) carcasses.clear();
+}
+
 function drawUnits(now, delta) {
     let hoverDistance = 26 ** 2;
     const draw = (performer, unit, dead) => {
@@ -539,11 +580,12 @@ function drawUnits(now, delta) {
         put(batch, dummy.matrix, teamTone(unit), dead ? 0 : performer.jolt ** 2 * 0.2, performer.row, performer.before, performer.blend, 0);
         return figure.height * (figure.scale || 1);
     };
-    for (const unit of getAllUnits()) {
-        if (!isUnitOnBattlefield(unit) || !canPlayerSeeEntity(unit)) continue;
+    for (const unit of [...getAllUnits(), ...(gameState.wildlife || [])]) {
+        const wild = unit.player === 'wild';
+        if ((!wild && !isUnitOnBattlefield(unit)) || !canPlayerSeeEntity(unit)) continue;
         const x = unit.__renderX ?? unit.x, z = unit.__renderY ?? unit.y, shown = onScreen(x, z);
         let performer = performers.get(unit.id);
-        if (!performer) performers.set(unit.id, performer = new Performer(unit, getCivilizationId(unit.player)));
+        if (!performer) performers.set(unit.id, performer = new Performer(unit, wild ? 'wild-' + unit.type : getCivilizationId(unit.player)));
         performer.unit = unit;
         performer.seen = now;
         performer.visible = shown;
@@ -556,11 +598,13 @@ function drawUnits(now, delta) {
         if (unit.isSelected) ring(x, z, radius * 2.5, radius * 2.5, 0xe2f7a0);
         if (hoverPoint && !gameState.placingBuilding && !gameState.isSelecting) {
             const body = project(x, z, y + height * 0.5), distance = (body.x - hoverPoint.x) ** 2 + (body.y - hoverPoint.y) ** 2;
-            if (distance < hoverDistance) { hoverDistance = distance; hoveredUnit = { unit, x, z, height: y + height + 10 }; }
+            if (distance < hoverDistance) { hoverDistance = distance; hoveredUnit = { text: wild ? Wildlife.label(unit) : `${getFactionName(unit)} · ${unitName(unit.type, unit.player)}`, x, z, height: y + height + 10 }; }
         }
-        if (unit.isSelected || unit.health < getEffectiveUnitConfig(unit).maxHealth - 0.5) bars.push({ entity: unit, x, z, height: y, modelHeight: height, building: false });
+        if (performer.hauling) put(batchFor('haunch', haunchModel, solidMaterial, 32), shoulder(performer));
+        if (unit.isSelected || unit.health < (wild ? unit.maxHealth : getEffectiveUnitConfig(unit).maxHealth) - 0.5) bars.push({ entity: unit, x, z, height: y, modelHeight: height, building: false });
         if (unit.type === 'vehicle' && unit.isSelected) { const { aura } = getEffectiveUnitConfig(unit); if (aura) ring(x, z, aura * 2, aura * 2, 0x9fd8e8); }
     }
+    drawCarcasses(now, delta, draw, hoverDistance);
     for (let i = corpses.length - 1; i >= 0; i--) {
         const { performer, at } = corpses[i], age = (now - at) / 1000;
         if (age > 11) { corpses.splice(i, 1); continue; }
@@ -674,7 +718,7 @@ function drawOverlay(ctx) {
         }
         const marker = project(x, z, height + (modelHeight || 60) + 10);
         const width = entity.wallFootprint ? THREE.MathUtils.clamp(WALL_SPACING * zoom * Math.sin(pitch) - 6, 14, 50) : building ? 52 : 30;
-        const max = building ? entity.maxHealth || getBuildingConfig(entity.type).maxHealth : getEffectiveUnitConfig(entity).maxHealth;
+        const max = entity.player === 'wild' ? entity.maxHealth : building ? entity.maxHealth || getBuildingConfig(entity.type).maxHealth : getEffectiveUnitConfig(entity).maxHealth;
         const value = entity.underConstruction && !entity.wallFootprint ? getConstructionProgressPct(entity) / 100 : THREE.MathUtils.clamp(entity.health / max, 0, 1);
         ctx.fillStyle = 'rgba(20, 22, 18, 0.82)';
         ctx.fillRect(marker.x - width / 2, marker.y, width, 5);
@@ -694,7 +738,7 @@ function drawOverlay(ctx) {
     }
     ParticleSystem.draw(ctx, null, (x, y) => onScreen(x, y) && FogOfWar.isVisible(x, y) ? project(x, y, Terrain.elevation(x, y) + 52) : null);
     if (hoveredUnit) {
-        const { unit, x, z, height } = hoveredUnit, marker = project(x, z, height), text = `${getFactionName(unit)} · ${unitName(unit.type, unit.player)}`;
+        const { text, x, z, height } = hoveredUnit, marker = project(x, z, height);
         ctx.save();
         ctx.font = '12px system-ui';
         const width = Math.ceil(ctx.measureText(text).width) + 18;
@@ -834,7 +878,7 @@ function entityAt(x, y) {
         if (object.type !== 'resource' || !(object.amount > 0)) continue;
         const ox = object.x + object.width / 2, oz = object.y + object.height / 2;
         if (!onScreen(ox, oz) || !FogOfWar.isExplored(ox, oz)) continue;
-        const ground = Terrain.elevation(ox, oz), tall = plantHeight[plantFor(object.spriteName, Terrain.data.climate)] ? object.height * 0.85 : object.height * 0.32;
+        const ground = Terrain.elevation(ox, oz), tall = object.species ? 16 : plantHeight[plantFor(object.spriteName, Terrain.data.climate)] ? object.height * 0.85 : object.height * 0.32;
         if (near(project(ox, oz, ground + 8), project(ox, oz, ground + tall), Math.max(9, object.width * 0.3 * zoom))) offer(object, depth(ox, ground + 10, oz));
     }
     return best;
@@ -883,10 +927,8 @@ function groundViewRadius() {
 // Render one model on its own, for the command panel.
 const studio = { scene: null, portraits: new Map() };
 const refreshPortraits = () => { studio.portraits.clear(); if (typeof drawUIIcons === 'function') drawUIIcons(); };
-function portrait(kind, type, owner, size = 144) {
-    if (!renderer) return null;
-    const people = getCivilizationId(owner), hex = getFactionColor(owner), key = [kind, type, people, hex, size].join();
-    if (studio.portraits.has(key)) return studio.portraits.get(key);
+// Photograph one mesh against nothing. The camera looks down by `lift` and sees `half` either way.
+function photograph(mesh, half, tall, lift, size) {
     if (!studio.scene) {
         studio.scene = new THREE.Scene();
         studio.scene.environment = skyEnvironment(renderer, { zenith: 0x8fb0d0, horizon: 0xfaf2e0, ground: 0x8a7a60 });
@@ -898,14 +940,7 @@ function portrait(kind, type, owner, size = 144) {
         studio.clear = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
         studio.clear.needsUpdate = true;
     }
-    const config = getBuildingConfig(type), figure = kind === 'unit' ? figureModel(type, people) : null;
-    if (figure && !figure.geometry) { figure.ready.then(refreshPortraits, () => {}); return null; }
-    const source = figure ? figure.geometry : type === 'cityWall' ? wallModel(160, 40, 0, people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
-    const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
-    put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
     studio.scene.add(mesh);
-    const box = source.boundingBox, tall = figure ? figure.height : box.max.y, wide = figure ? Math.max(figure.height, (figure.radius || 18) * 2.3) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
-    const lift = figure ? 0.3 : 0.62, half = figure ? wide * 0.63 : Math.max((wide + tall * 0.5) * 0.49, tall * 0.43 + wide * 0.46);
     Object.assign(studio.camera, { left: -half, right: half, top: half, bottom: -half });
     studio.camera.updateProjectionMatrix();
     studio.camera.position.set(Math.sin(0.72) * Math.cos(lift) * 1500, Math.sin(lift) * 1500 + tall * 0.45, Math.cos(0.72) * Math.cos(lift) * 1500);
@@ -942,12 +977,38 @@ function portrait(kind, type, owner, size = 144) {
         image.data[to + 3] = pixels[from + 3];
     }
     ctx.putImageData(image, 0, 0);
+    return canvas;
+}
+
+function portrait(kind, type, owner, size = 144) {
+    if (!renderer) return null;
+    const people = getCivilizationId(owner), hex = getFactionColor(owner), key = [kind, type, people, hex, size].join();
+    if (studio.portraits.has(key)) return studio.portraits.get(key);
+    const config = getBuildingConfig(type), figure = kind === 'unit' ? figureModel(type, people) : null;
+    if (figure && !figure.geometry) { figure.ready.then(refreshPortraits, () => {}); return null; }
+    const source = figure ? figure.geometry : type === 'cityWall' ? wallModel(160, 40, 0, people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
+    const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
+    put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
+    const box = source.boundingBox, tall = figure ? figure.height : box.max.y, wide = figure ? Math.max(figure.height, (figure.radius || 18) * 2.3) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z);
+    const lift = figure ? 0.3 : 0.62, half = figure ? wide * 0.63 : Math.max((wide + tall * 0.5) * 0.49, tall * 0.43 + wide * 0.46);
+    const canvas = photograph(mesh, half, tall, lift, size);
     studio.portraits.set(key, canvas);
     return canvas;
 }
 
+// Game and desert plants for the flat view's sheet (scripts/bake-field-wild.js). `span` is the width of
+// the picture in world units, `foot` how far below its middle the ground lies, as a share of that width.
+async function still(type, { row = 'idle', at = 0, turn = 2.1, climate = null } = {}) {
+    const figure = climate ? null : await figureModel(type, 'wild-' + type).ready, source = climate ? (type in plantHeight ? natureModel : coverModel)(type, climate) : figure.geometry, scale = figure?.scale || 1;
+    if (!source.boundingBox) source.computeBoundingBox();
+    const box = source.boundingBox, mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : plantMaterial, 1), [start, frames] = figure ? figure.rows[row] : [0, 1];
+    put(mesh, setPlace(0, 0, 0, turn), white, 0, figure ? start + Math.min(0.9999, at) * frames : 0, 0, 1);
+    const tall = figure ? figure.height : box.max.y, half = figure ? Math.max(figure.height * (type === 'peafowl' ? 1.1 : 0.85), figure.radius * 1.75) : Math.max(box.max.x, -box.min.x, tall * 0.62) * 1.06, lift = 0.5;
+    return { canvas: photograph(mesh, half, tall, lift, 144), span: half * 2 * scale, foot: tall * 0.45 * Math.cos(lift) / (half * 2) };
+}
+
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
-    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius, portrait,
+    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundViewRadius, portrait, still,
     stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, b.count])) }),
     viewKey: () => `${yaw},${pitch}`,

@@ -69,6 +69,7 @@ function takeFromResource(resource, load) {
 // Once a tree or mine is spent, its workers go on to the next one near it.
 const NEXT_RESOURCE_RANGE = 1400;
 function moveToNextResource(unit, spent, type) {
+    if (spent.species && Wildlife.nextHunt(unit, spent)) return true;
     const from = { x: spent.x + spent.width / 2, y: spent.y + spent.height / 2 }, next = findNearestResource(from, type);
     Object.assign(unit, { workSpotOf: null, gatherOffset: null, gatherPath: null, gatherPathTimer: 0, gatherPathFailed: false, gatherPathFailCount: 0, gatherPathRetryDelay: 0, atWork: false });
     if (!next || getDistance(from, { x: next.x + next.width / 2, y: next.y + next.height / 2 }) > NEXT_RESOURCE_RANGE) {
@@ -131,7 +132,7 @@ function getWorldObjectPlacementRect(obj) {
 
 function isOpenGround(x, y) {
     if (typeof Terrain === 'undefined' || !Terrain.active()) return true;
-    return Terrain.isReachable(x, y) && Terrain.roadDistance(x, y) > 130;
+    return Terrain.isReachable(x, y) && Terrain.roadDistance(x, y) > 130 && !Terrain.thornNear(x, y, 85);
 }
 
 function placementRectsOverlap(a, b) {
@@ -321,10 +322,16 @@ function scatterDecorationsAcrossWorld(options = {}) {
 
 // Builders clear the shrubs and trees that nobody harvests before they lay a foundation.
 function clearDecorations(building, margin = 24) {
-    const kept = gameState.worldObjects.filter(object => object.type !== 'decoration' ||
+    if (typeof Terrain !== 'undefined') Terrain.uproot(building);
+    const kept = gameState.worldObjects.filter(object => (object.type !== 'decoration' && !(object.species && object.amount === 0)) ||
         object.x + object.width / 2 < building.x - margin || object.x + object.width / 2 > building.x + building.width + margin ||
         object.y + object.height / 2 < building.y - margin || object.y + object.height / 2 > building.y + building.height + margin);
     if (kept.length !== gameState.worldObjects.length) gameState.worldObjects = kept;
+}
+
+// Felled trees, empty mines and picked bones leave the ground free.
+function occupiesGround(object) {
+    return object.type === 'obstacle' || (object.type === 'resource' && object.amount !== 0);
 }
 
 // Ensure resources and decorations never end up in water; relocate if possible, remove otherwise

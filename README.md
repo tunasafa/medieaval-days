@@ -91,6 +91,12 @@ Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom a
 
 The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. It needs WebGL 2 and a web server or the LAN launcher. A game opened directly from a file uses a simpler flat view. See [battlefield art](docs/field-art.md) for previews and the code layout.
 
+## Gathering and hunting
+
+Villagers bring their loads to the town center or to the nearest finished house, whichever is the shorter walk, so a house beside a forest or mine saves time.
+
+Every map has two kinds of wild animals. Right-click one with villagers, riders or archers to hunt it, then let villagers cut up the carcass for food. Point at an animal to see how much food it holds, and whether it fights back or is too fast for villagers.
+
 ## Game audio
 
 [Listen to all five civilizations and six alerts](docs/audio-preview.mp3). In **Options** or the in-game **Settings**, choose a civilization under **Preview voices from** and press **Play** beside **Unit voices**. Effects, alerts and voices have separate volume controls. See [Game audio](docs/audio.md) for the listening guide, event rules and rebuild steps.

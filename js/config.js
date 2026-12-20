@@ -64,12 +64,30 @@ const GAME_CONFIG = {
     // Battlefields. js/terrain.js holds the recipe for each id. Colours are the
     // ones used on the minimap, the map picker and the Canvas2D battlefield.
     maps: {
-        'river-valley': { name: 'River Valley', climate: 'temperate', note: 'Green hills split by a forked river. Hold the bridges.' },
-        'red-canyon': { name: 'Red Canyon', climate: 'canyon', note: 'Stepped mesas above a deep river gorge. Few ways down.' },
-        'frost-peaks': { name: 'Frost Peaks', climate: 'alpine', note: 'A snowbound massif with narrow passes and cold lakes.' },
-        'emerald-isles': { name: 'Emerald Isles', climate: 'coast', note: 'Home islands joined by causeways. Fleets decide it.' },
-        'dune-sea': { name: 'Dune Sea', climate: 'desert', note: 'Open dunes, rock outcrops and a handful of oases.' },
-        'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', note: 'Dark woods, winding water and old granite tors.' }
+        'river-valley': { name: 'River Valley', climate: 'temperate', wildlife: ['deer', 'boar'], note: 'Green hills split by a forked river. Hold the bridges.' },
+        'red-canyon': { name: 'Red Canyon', climate: 'canyon', wildlife: ['bison', 'bighorn'], note: 'Stepped mesas above a deep river gorge. Few ways down.' },
+        'frost-peaks': { name: 'Frost Peaks', climate: 'alpine', wildlife: ['reindeer', 'snowBear'], note: 'A snowbound massif with narrow passes and cold lakes.' },
+        'emerald-isles': { name: 'Emerald Isles', climate: 'coast', wildlife: ['tortoise', 'peafowl'], note: 'Home islands joined by causeways. Fleets decide it.' },
+        'dune-sea': { name: 'Dune Sea', climate: 'desert', wildlife: ['gazelle', 'ostrich'], note: 'Open dunes, rock outcrops and a handful of oases.' },
+        'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', wildlife: ['moose', 'aurochs'], note: 'Dark woods, winding water and old granite tors.' }
+    },
+    // Game animals. Speeds are steps per tick, as for units: a villager does 1.5 and
+    // cavalry 2.3. `wind` is how many seconds an animal can run flat out before it
+    // slows to `tired`. Those with an attack turn on whoever wounds them.
+    // `wary` is how close people may come, `herd` how many keep together.
+    wildlife: {
+        deer: { name: 'Red deer', plural: 'Red deer', health: 30, food: 220, walk: 0.5, run: 2.1, tired: 1.3, wind: 6, wary: 190, herd: [4, 6], count: 24, radius: 20 },
+        boar: { name: 'Wild boar', plural: 'Wild boar', health: 48, food: 260, walk: 0.45, run: 1.75, tired: 1.25, wind: 6, wary: 110, herd: [1, 3], count: 13, radius: 18, attack: 4 },
+        bison: { name: 'Bison', plural: 'Bison', health: 120, food: 620, walk: 0.4, run: 1.65, tired: 1.2, wind: 7, wary: 130, herd: [4, 7], count: 20, radius: 28, attack: 9 },
+        bighorn: { name: 'Bighorn sheep', plural: 'Bighorn sheep', health: 36, food: 200, walk: 0.45, run: 1.95, tired: 1.3, wind: 6, wary: 180, herd: [3, 5], count: 18, radius: 18 },
+        reindeer: { name: 'Reindeer', plural: 'Reindeer', health: 38, food: 260, walk: 0.5, run: 1.9, tired: 1.3, wind: 7, wary: 170, herd: [5, 8], count: 26, radius: 20 },
+        snowBear: { name: 'Snow bear', plural: 'Snow bears', health: 130, food: 480, walk: 0.5, run: 1.7, tired: 1.2, wind: 6, wary: 0, herd: [1, 1], count: 8, radius: 27, attack: 12 },
+        tortoise: { name: 'Giant tortoise', plural: 'Giant tortoises', health: 80, food: 240, walk: 0.16, run: 0.3, tired: 0.2, wind: 8, wary: 60, herd: [1, 3], count: 14, radius: 18, armor: 2 },
+        peafowl: { name: 'Peafowl', plural: 'Peafowl', health: 14, food: 90, walk: 0.35, run: 1.75, tired: 1.2, wind: 4, wary: 130, herd: [3, 6], count: 24, radius: 13 },
+        gazelle: { name: 'Gazelle', plural: 'Gazelles', health: 24, food: 150, walk: 0.5, run: 2.45, tired: 1.65, wind: 8, wary: 210, herd: [5, 8], count: 28, radius: 16 },
+        ostrich: { name: 'Ostrich', plural: 'Ostriches', health: 42, food: 260, walk: 0.5, run: 2.6, tired: 1.7, wind: 9, wary: 190, herd: [2, 4], count: 14, radius: 18 },
+        moose: { name: 'Moose', plural: 'Moose', health: 100, food: 520, walk: 0.45, run: 1.85, tired: 1.3, wind: 6, wary: 140, herd: [1, 2], count: 13, radius: 26, attack: 9 },
+        aurochs: { name: 'Aurochs', plural: 'Aurochs', health: 125, food: 600, walk: 0.4, run: 1.5, tired: 1.15, wind: 6, wary: 100, herd: [3, 5], count: 16, radius: 27, attack: 10 }
     },
     defaultMap: 'river-valley',
     climates: {

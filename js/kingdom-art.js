@@ -18,6 +18,15 @@ const KingdomArt = (() => {
     // borrow the closest painting there.
     const standIns = { cavalry:'axeman', elite:'warrior', vehicle:'ballista' };
     const sheetType = type => standIns[type] || type;
+    // Printed by scripts/bake-field-wild.js: width in world units, and how far below its middle a picture stands.
+    const wild = {
+        deer:[88,0.232], boar:[77,0.185], bison:[85,0.232], bighorn:[71,0.232], reindeer:[85,0.232],
+        snowBear:[100,0.208], tortoise:[69,0.15], peafowl:[70,0.18], gazelle:[71,0.232], ostrich:[119,0.232],
+        moose:[112,0.232], aurochs:[88,0.232], cactus:[80.2,0.3], pear:[39.4,0.3], barrel:[42.5,0.153],
+        juniper:[132.3,0.3], juniper2:[133.3,0.3], joshua:[144.2,0.3], mesquite:[156.5,0.3], cottonwood:[182.5,0.3]
+    };
+    const game = Object.keys(wild).slice(0,12), dryPlants = Object.keys(wild).slice(12);
+    const canyonTrees = { wood1:'juniper',wood2:'joshua',wood3:'cottonwood',wood4:'juniper2',tree1:'juniper2',tree2:'joshua',tree3:'mesquite' };
     const portraits = new Map();
     const actors = new WeakMap();
     const trees = new WeakMap();
@@ -190,6 +199,42 @@ const KingdomArt = (() => {
         return true;
     }
 
+    function drawWild(ctx,column,row,[span,foot],x,y,{ scale=1,mirror=false }={}) {
+        const sheet = image('field/wild'), size = span*scale;
+        if (!sheet) return false;
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.translate(x,y);
+        if (mirror) ctx.scale(-1,1);
+        ctx.drawImage(sheet,column*128,row*128,128,128,-size/2,-size*(0.5+foot),size,size);
+        ctx.restore();
+        return true;
+    }
+
+    function drawAnimal(ctx,animal,x,y,now) {
+        // Guests get no heading, so it is read from the last step.
+        let actor = actors.get(animal);
+        if (!actor) actors.set(animal,actor = { x:animal.x,mirror:animal.id%2===1 });
+        if (Math.abs(animal.x-actor.x)>1.5) { actor.mirror = animal.x<actor.x; actor.x = animal.x; }
+        const beat = Math.floor(now/(animal.state==='run'?130:260)+animal.id)%2;
+        const column = animal.state==='graze'?1:animal.state==='walk'?2+beat:animal.state==='run'||animal.state==='attacking'?(beat?4:2):0;
+        return drawWild(ctx,column,game.indexOf(animal.type),wild[animal.type],x,y,{ mirror:actor.mirror });
+    }
+
+    // Whole, opened, or picked clean
+    const drawCarcass = (ctx,carcass,x,y) => drawWild(ctx,carcass.amount<=0?7:carcass.amount<carcass.fullAmount*0.75?6:5,
+        game.indexOf(carcass.species),wild[carcass.species],x,y,{ mirror:carcass.animalId%2===1 });
+
+    function drawPlant(ctx,name,x,y,scale=1) {
+        return drawWild(ctx,dryPlants.indexOf(name),game.length,wild[name],x,y,{ scale });
+    }
+
+    // Trees that belong to a dry climate, in the same footprint as the painted ones
+    function drawTree(ctx,name,climate,x,y,width,height) {
+        const plant = climate==='canyon' && canyonTrees[name];
+        return plant ? drawPlant(ctx,plant,x+width/2,y+height,height/100) : drawObject(ctx,name,x,y,width,height);
+    }
+
     function drawBuilding(ctx,type,owner,width,height,opacity=1) {
         const i = buildings.indexOf(type==='townCenter'?'town-center':type);
         const atlas = image('field/'+styleFor(owner)+'-buildings');
@@ -241,7 +286,7 @@ const KingdomArt = (() => {
         ctx.drawImage(atlas,...rect,-size/2,-size*anchor-recoil*4,size,size);
         return true;
     }
-    return { image,portrait,drawObject,drawBuilding,drawWall,drawUnit,styleFor,pose,cell,scenery,treePose,strikeTree,frameRect,types };
+    return { image,portrait,drawObject,drawAnimal,drawCarcass,drawPlant,drawTree,drawBuilding,drawWall,drawUnit,styleFor,pose,cell,scenery,treePose,strikeTree,frameRect,types };
 })();
 
 if (typeof module !== 'undefined') module.exports = KingdomArt;

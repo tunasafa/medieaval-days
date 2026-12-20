@@ -249,6 +249,7 @@ function strikeDamage(attacker, target, attack, config = getEffectiveUnitConfig(
 
 function wound(target, damage, attacker) {
     if (!(target.health > 0)) return;
+    if (target.player === 'wild') { Wildlife.hurt(target, damage, attacker); return; }
     target.health -= damage;
     target.lastHurt = gameState.gameTime || 0;
     if (damage > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);

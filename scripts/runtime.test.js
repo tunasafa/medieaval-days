@@ -24,7 +24,7 @@ test('simulation runs at the same speed at 30, 60 and 144 Hz, with bounded resum
         const context = load(['js/config.js', 'js/game-state.js', 'js/game-loop.js'], {
             performance:{now:() => 0}, requestAnimationFrame:() => 1, cancelAnimationFrame:() => {},
             document:{addEventListener:() => {},getElementById:() => ({getContext:() => new Proxy({}, {get:() => () => {}})})},
-            window:{devicePixelRatio:1}, tilemap:{draw:() => {}}, updateUnits:() => ticks++,
+            window:{devicePixelRatio:1}, tilemap:{draw:() => {}}, updateUnits:() => ticks++, Wildlife:{update:() => {}},
             checkWinConditions:() => {}, drawWorldObjects:() => {}, drawBuildings:() => {}, drawUnits:() => {},
             drawPlacingBuilding:() => {}, drawMinimap:() => {}, updateUI:() => {}, updateTrainingQueueUI:() => {}
         });
@@ -798,6 +798,61 @@ test('trees, boulders and ore are solid, workers get a place beside them, and sp
     assert.ok(result.apart >= 22);
     assert.equal(result.opened, true);
     assert.equal(result.straight, 2);
+});
+
+test('cacti are solid, keep clear of the towns and give way to a building', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js']);
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'red-canyon';
+        const build = () => buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'red-canyon', seed: Terrain.recipes['red-canyon'].seeds[0], towns: 2 });
+        gameState.waterField = build();
+        const thorns = Terrain.thorns(), probe = { type: 'villager', player: 'player' }, spots = thorns.map(t => t.x + ',' + t.y).join();
+        const walkable = thorns.filter(t => validateTerrainMovement(probe, t.x, t.y)).length;
+        const inTown = thorns.filter(t => Terrain.data.towns.some(town => Math.hypot(town.x - t.x, town.y - t.y) < 420)).length;
+        const { x, y } = thorns[0];
+        Terrain.uproot({ x: x - 80, y: y - 80, width: 160, height: 160 });
+        const opened = validateTerrainMovement(probe, x, y) && !Terrain.thornNear(x, y, 60), left = Terrain.thorns().length;
+        gameState.waterField = buildWorldWaterField({ worldWidth: 16000, worldHeight: 16000, layout: 'river-valley', seed: Terrain.recipes['river-valley'].seeds[0], towns: 2 });
+        const valley = Terrain.thorns().length;
+        gameState.waterField = build();
+        const same = Terrain.thorns().map(t => t.x + ',' + t.y).join() === spots;
+        return JSON.stringify({ many: thorns.length > 300, walkable, inTown, opened, cleared: left < thorns.length, same, valley });
+    })()`, context));
+    assert.deepEqual(result, { many: true, walkable: 0, inTown: 0, opened: true, cleared: true, same: true, valley: 0 });
+});
+
+test('every map has two kinds of game that can be hunted, butchered and left as bones', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/ai.js', 'js/wildlife.js'], {
+        tilemap: null, showNotification() {}, canPlayerSeeEntity: () => true, isPointInWater: () => false, isPointOnBridge: () => false,
+        performance: { now: () => 0 }, document: { getElementById: () => null, querySelector: () => null }, updateSelectionInfo() {}, isEnemyFaction: unit => unit?.player && unit.player !== 'player'
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        const maps = Object.values(GAME_CONFIG.maps), kinds = maps.flatMap(map => map.wildlife);
+        gameState.waterLayout = 'river-valley';
+        Terrain.active = () => false; Terrain.cliffWithin = () => false;
+        isTerrainFootprintAllowedForUnit = () => true;
+        gameState.worldObjects = []; gameState.enemyUnits = []; gameState.units = []; gameState.enemyBuildings = [];
+        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: 7700, y: 7700, width: 600, height: 600, health: 1000, maxHealth: 1000 }];
+        gameState.resources = { food: 0, wood: 0, stone: 0, gold: 0 };
+        initializePathfinding();
+        Wildlife.populate();
+        const all = gameState.wildlife, herds = new Set(all.map(a => a.type)).size, near = all.filter(a => Math.hypot(a.x - 8000, a.y - 8000) < 500).length;
+        const before = all.map(a => [a.x, a.y]);
+        const run = seconds => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); Wildlife.update(1000 / 60); } };
+        run(40);
+        const roaming = all.filter((a, i) => Math.hypot(a.x - before[i][0], a.y - before[i][1]) > 30).length / all.length;
+        // Three villagers beside one deer
+        gameState.wildlife = gameState.wildlife.filter(a => a.type === 'deer').slice(0, 1);
+        const deer = gameState.wildlife[0]; Object.assign(deer, { x: 8000, y: 8800 });
+        for (let i = 0; i < 3; i++) gameState.units.push({ id: 'v' + i, type: 'villager', player: 'player', x: 7900 + i * 100, y: 8880, prevX: 0, prevY: 0, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } });
+        for (const unit of gameState.units) assignAttackTarget(unit, deer);
+        for (let i = 0; i < 120 && gameState.wildlife.length; i++) run(1);
+        const carcass = gameState.worldObjects.find(Wildlife.isCarcass), full = carcass?.fullAmount;
+        for (let i = 0; i < 240 && carcass && (carcass.amount > 0 || gameState.units.some(u => u.gatheredAmount > 0)); i++) run(1);
+        return JSON.stringify({ two: maps.every(map => map.wildlife.length === 2), differ: new Set(kinds).size === kinds.length, known: kinds.every(kind => GAME_CONFIG.wildlife[kind]),
+            herds, near, roams: roaming > 0.5, caught: !gameState.wildlife.length, species: carcass?.species, eaten: gameState.resources.food === full, bones: gameState.worldObjects.includes(carcass) && carcass.amount === 0 });
+    })()`, context));
+    assert.deepEqual(result, { two: true, differ: true, known: true, herds: 2, near: 0, roams: true, caught: true, species: 'deer', eaten: true, bones: true });
 });
 
 test('the LAN server hands out every kind of file the game loads', () => {

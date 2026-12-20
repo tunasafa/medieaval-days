@@ -518,9 +518,53 @@ const Terrain = (() => {
         const reachable = floodFrom(towns[0], blocked, shore, crossings);
         field = { key, map, seed, townCount, towns, roads, crossings, height, shore, roadDistance, blocked, reachable, water, noise,
             sea: !!recipe.sea, settled: new Set(), climate: GAME_CONFIG.maps[map].climate };
+        field.thorns = growThorns(field, seed);
         revision++;
         changes.length = 0;
         return field;
+    }
+
+    // Cacti stand in loose groups on dry ground. They grow from the seed alone, so every
+    // machine in a match has the same ones without sending them. Units walk around them.
+    const THORNS = [['cactus', 12], ['pear', 13], ['barrel', 12]], THORN_GROUPS = { canyon: 620, desert: 560 };
+    function growThorns(ground, seed) {
+        let state = (seed * 2654435761 ^ 0x9e3779b9) >>> 0;
+        const random = () => { state = Math.imul(state ^ state >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return ((state ^ state >>> 13) >>> 0) / 4294967296; };
+        const thorns = [], taken = new Map(), spot = 110, key = (x, y) => Math.floor(y / spot) * 1024 + Math.floor(x / spot);
+        const fits = (x, y) => {
+            const i = Math.floor(x / cell), j = Math.floor(y / cell), k = j * cells + i;
+            if (i < 1 || j < 1 || i >= cells - 1 || j >= cells - 1 || !ground.reachable[k] || Math.hypot(x - center, y - center) > radius - 90) return false;
+            if ([0, 1, -1, cells, -cells].some(d => ground.blocked[k + d]) || sample(ground.shore, x, y) < 90 || sample(ground.roadDistance, x, y) < 120) return false;
+            if (ground.towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 160)) return false;
+            for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) for (const other of taken.get(key(x + u * spot, y + v * spot)) || []) if (Math.hypot(other.x - x, other.y - y) < spot) return false;
+            return true;
+        };
+        for (let n = 0; n < (THORN_GROUPS[ground.climate] || 0); n++) {
+            const angle = random() * Math.PI * 2, reach = Math.sqrt(random()) * radius, x0 = center + Math.cos(angle) * reach, y0 = center + Math.sin(angle) * reach, kind = Math.floor(random() * 3);
+            for (let i = 0, count = 1 + Math.floor(random() * 4); i < count; i++) {
+                const away = i ? 110 + random() * 130 : 0, turn = random() * 6.283, x = x0 + Math.cos(turn) * away, y = y0 + Math.sin(turn) * away;
+                const [spriteName, girth] = THORNS[i && random() < 0.4 ? Math.floor(random() * 3) : kind], size = 0.85 + random() * 0.5, spin = random() * 6.283;
+                if (!fits(x, y)) continue;
+                const thorn = { type: 'decoration', spriteName, size, spin, radius: girth * size, width: 0, height: 0, x, y };
+                thorns.push(thorn);
+                if (taken.has(key(x, y))) taken.get(key(x, y)).push(thorn); else taken.set(key(x, y), [thorn]);
+            }
+        }
+        return thorns;
+    }
+
+    const thorns = () => active() ? field.thorns : [];
+    const thornNear = (x, y, reach) => thorns().some(thorn => Math.abs(thorn.x - x) < reach && Math.abs(thorn.y - y) < reach);
+
+    // Builders dig up whatever grows on their plot.
+    function uproot({ x, y, width, height }, margin = 30) {
+        if (!active()) return;
+        const kept = field.thorns.filter(thorn => thorn.x < x - margin || thorn.x > x + width + margin || thorn.y < y - margin || thorn.y > y + height + margin);
+        if (kept.length === field.thorns.length) return;
+        field.thorns = kept;
+        if (typeof forgetSolids === 'function') forgetSolids();
+        changes.push({ i0: Math.max(0, Math.floor((x - margin) / cell)), i1: Math.min(cells, Math.ceil((x + width + margin) / cell)),
+            j0: Math.max(0, Math.floor((y - margin) / cell)), j1: Math.min(cells, Math.ceil((y + height + margin) / cell)) });
     }
 
     function floodFrom(town, blocked, shore, crossings) {
@@ -652,6 +696,7 @@ const Terrain = (() => {
     function settle(building) {
         if (!active() || building.wallFootprint || field.settled.has(building.id)) return;
         field.settled.add(building.id);
+        uproot(building);
         const { x, y, width, height: deep } = building;
         let sum = 0, count = 0;
         for (let v = 0; v <= 4; v++) for (let u = 0; u <= 4; u++) {
@@ -763,7 +808,7 @@ const Terrain = (() => {
     }
 
     return { cell, nodes, cells, steepest, recipes, build, active, elevation, cliffWithin, isCliffCell, cliffDistances, intersectsCliff, isReachable, roadDistance,
-        flatGround, settle, settleBuildings, forest, decorationPosition, paint, drawFlat, chooseSeed, preview, townCenters, sample,
+        flatGround, settle, settleBuildings, forest, thorns, thornNear, uproot, decorationPosition, paint, drawFlat, chooseSeed, preview, townCenters, sample,
         get data() { return field; }, get revision() { return revision; }, get changes() { return changes; } };
 })();
 

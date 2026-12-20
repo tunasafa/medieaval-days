@@ -49,6 +49,7 @@ async function initGame() {
     if (typeof FogOfWar !== 'undefined') {
         FogOfWar.init(GAME_CONFIG.world.width, GAME_CONFIG.world.height);
     }
+    Wildlife.populate();
     setupEventListeners();
     const playerTC = (typeof getBuildingsForPlayer === 'function' ? getBuildingsForPlayer('player') : gameState.buildings)
         .find(b => b.type === 'town-center' && b.player === 'player');

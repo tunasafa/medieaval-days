@@ -52,6 +52,7 @@ function assignAttackTarget(unit, target) {
     unit.bombardPoint = null;
     unit.state = 'attacking';
     unit.target = target;
+    unit.huntMs = 0;
     unit.targetPoint = target && target.width && target.height
         ? getCombatCenter(target)
         : undefined;

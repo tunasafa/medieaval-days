@@ -670,9 +670,11 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         (typeof canPlayerSeeEnemyBuilding !== 'function' || canPlayerSeeEnemyBuilding(building)) &&
         (picked === building || pointOnBuildingGround(x, y, building))
     );
-    const enemyTarget = enemyUnit || enemyBuilding;
+    const game = !enemyUnit && !enemyBuilding && Wildlife.at(x, y, picked);
+    const enemyTarget = enemyUnit || enemyBuilding || game;
     if (enemyTarget) {
         if (typeof SFX !== 'undefined') SFX.speak('attack');
+        const order = game ? `Hunting: ${Wildlife.label(game)}.` : 'Attack command issued!';
         // Multiplayer client: send ATTACK command to host
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
             Multiplayer.sendCommand({
@@ -680,11 +682,11 @@ function handleRightClick(x, y, picked = null, bombard = false) {
                 unitIds: gameState.selectedUnits.map(u => u.id),
                 targetId: enemyTarget.id
             });
-            showNotification('Attack command issued!');
+            showNotification(order);
             return;
         }
         gameState.selectedUnits.forEach(unit => assignAttackTarget(unit, enemyTarget));
-        showNotification('Attack command issued!');
+        showNotification(order);
         return;
     }
     const resource = picked?.type === 'resource' ? picked : gameState.worldObjects.find(obj =>

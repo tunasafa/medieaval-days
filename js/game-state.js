@@ -18,6 +18,7 @@ const gameState = {
     enemyUnits: [],
     enemyBuildings: [],
     worldObjects: [],
+    wildlife: [],
     waterField: null,
     waterLayout: null,
     waterSeed: null,

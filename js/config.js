@@ -71,7 +71,7 @@ const GAME_CONFIG = {
         'dune-sea': { name: 'Dune Sea', climate: 'desert', wildlife: ['gazelle', 'ostrich'], note: 'Open dunes, rock outcrops and a handful of oases.' },
         'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', wildlife: ['moose', 'aurochs'], note: 'Dark woods, winding water and old granite tors.' },
         'great-waterfall': { name: 'Great Waterfall', climate: 'highland', wildlife: ['ibex', 'chamois'], note: 'A great fall pours off a high plateau into a lake. The river below has no bridges: build your own.' },
-        volcano: { name: 'Volcano', climate: 'volcanic', wildlife: ['goat', 'mouflon'], note: 'Lava wells up in the crater and runs down every side of the mountain. Old cold flows can be crossed; live lava cannot. The gold lies near the heat.' },
+        volcano: { name: 'Volcano', climate: 'volcanic', wildlife: ['goat', 'mouflon'], note: 'Lava wells up in the crater and runs down every side of the mountain. Ridges between the flows lead up to flat shelves you can build on. Old cold flows can be crossed; live lava cannot. The gold lies near the heat.' },
         'sunken-ruins': { name: 'Sunken Ruins', climate: 'ruins', wildlife: ['buffalo', 'junglefowl'], note: 'A drowned city of canals, old streets and colonnades. Fight for the bridges.' },
         'autumn-forest': { name: 'Autumn Forest', climate: 'autumn', wildlife: ['brownBear', 'wapiti'], note: 'Deep red and gold woods cut by a river with no bridges. Fell your own way through and build your own crossings.' },
         fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' }

@@ -282,19 +282,22 @@ const Terrain = (() => {
         }
     }
 
-    // Where the Great Waterfall's table stands: a top corner, so its fall pours towards the
-    // viewer, or the middle of the top edge when towns hold both corners. world(a, b) measures
-    // from there in shares of the map, across and down; share(a, b) gives the same point in the
-    // drawing's own shares, which the seed mirrors.
-    function topAnchor(w, h, towns, [flipX, flipY]) {
-        const options = [{ x0: 0, sx: 1, corner: 1 }, { x0: w, sx: -1, corner: 1 }, { x0: w / 2, sx: flipX ? -1 : 1, corner: 0 }].map((o, order) => {
-            const px = o.x0 + o.sx * 0.12 * w, py = 0.14 * h;
-            return { ...o, rank: Math.min(...towns.map(t => Math.hypot(t.x - px, t.y - py))) + o.corner * 3000 + (o.corner && (o.x0 > 0) === flipX ? 1 : 0) };
-        });
-        const { x0, sx } = options.sort((a, b) => b.rank - a.rank)[0];
-        const world = (a, b) => [x0 + sx * a * w, b * h];
-        const share = (a, b) => { const [x, y] = world(a, b), u = x / w, v = y / h; return [flipX ? 1 - u : u, flipY ? 1 - v : v]; };
-        return { world, share };
+    // Where the Great Waterfall's brink stands, and its frame: u runs downstream towards the
+    // viewer (the camera looks from the south-east), v across. The top left corner if no town
+    // holds it, else the top or the left edge, whichever is farther from the towns.
+    function fallAnchor(w, h, towns, [flipX, flipY]) {
+        const spots = [[2600, 2600, 1], [w * 0.3, 2500, 0], [w * 0.42, 2500, 0], [w * 0.55, 2500, 0], [2500, h * 0.4, 0], [2500, h * 0.55, 0]];
+        const room = ([x, y, corner]) => { const clear = Math.min(...towns.map(t => Math.hypot(t.x - x, t.y - y))); return clear + (corner && clear > 3800 ? 2500 : 0); };
+        const [fx, fy] = spots.map(spot => [spot[0], spot[1], room(spot)]).sort((a, b) => b[2] - a[2])[0];
+        const d = Math.SQRT1_2;
+        const world = (u, v) => [fx + (u + v) * d, fy + (u - v) * d];
+        const toShare = (x, y) => { const a = x / w, b = y / h; return [flipX ? 1 - a : a, flipY ? 1 - b : b]; };
+        return {
+            world, share: (u, v) => toShare(...world(u, v)),
+            frame: (x, y) => ({ u: ((x - fx) + (y - fy)) * d, v: ((x - fx) - (y - fy)) * d }),
+            // A place in shares of the map, turned so that it keeps away from the fall.
+            far: (a, b) => toShare(fx < w / 3 && fy < h / 3 ? a * w : (1 - a) * w, b * h)
+        };
     }
 
     // ---- Features ---------------------------------------------------------------
@@ -733,41 +736,44 @@ const Terrain = (() => {
             // A broad river comes in over its edge from beyond the map and soon pours over the
             // brink in one great fall, straight towards the viewer, into a lake; from the lake it
             // winds on across the low country. Nobody has bridged it yet.
+            // Everything is laid out from the brink of the fall: u runs downstream, towards the
+            // viewer (the camera looks from the south-east), v across.
             water({ river, lake, flip }, w, h, towns) {
-                corner = topAnchor(w, h, towns, flip);
-                const C = list => list.map(([a, b, r]) => [...corner.share(a, b), r]);
-                lake(C([[0.118, 0.183, 230], [0.13, 0.203, 520], [0.147, 0.218, 570], [0.164, 0.231, 430], [0.175, 0.241, 200]]), C([[0.147, 0.218, 400], [0.133, 0.234, 260], [0.12, 0.245, 140]]));
-                river(C([[0.172, 0.238, 175], [0.24, 0.31, 180], [0.33, 0.4, 186], [0.48, 0.51, 190], [0.58, 0.57, 194], [0.67, 0.65, 198], [0.74, 0.76, 202], [0.78, 0.88, 206], [0.8, 1.04, 210]]), { wave: 2600, swing: 380, loop: 0.75, isles: [[0.55, 360]] });
-                lake(C([[0.6, 0.16, 110], [0.625, 0.185, 280], [0.655, 0.2, 210], [0.675, 0.23, 90]]));
-                lake(C([[0.12, 0.74, 90], [0.145, 0.77, 230], [0.175, 0.78, 140]]));
+                corner = fallAnchor(w, h, towns, flip);
+                const C = list => list.map(([u, v, r]) => [...corner.share(u, v), r]);
+                lake(C([[180, 0, 240], [450, 0, 520], [750, -60, 580], [1000, -150, 440], [1180, -200, 200]]), C([[750, -60, 420], [850, 250, 280], [950, 380, 150]]));
+                river(C([[1250, -250, 175], [2600, -520, 180], [4300, -200, 186], [6000, 300, 190], [7700, 650, 194], [9400, 300, 198], [11200, -300, 202], [13200, 0, 206], [15500, 200, 208], [19500, 0, 210]]), { wave: 2600, swing: 380, loop: 0.75, isles: [[0.45, 360]] });
+                lake([[0.6, 0.16, 110], [0.625, 0.185, 280], [0.655, 0.2, 210], [0.675, 0.23, 90]].map(([a, b, r]) => [...corner.far(a, b), r]));
+                lake([[0.12, 0.74, 90], [0.145, 0.77, 230], [0.175, 0.78, 140]].map(([a, b, r]) => [...corner.far(a, b), r]));
             },
             warps: [[1300, 120], [480, 44]], coast: [[420, 30], [180, 22], [95, 11]],
             // Round the lake below the fall the rock breaks off sheer into the water.
             lip(x, y) {
-                const [fx, fy] = corner.world(0.112, 0.15), [lx, ly] = corner.world(0.144, 0.214);
+                const [fx, fy] = corner.world(0, 0), [lx, ly] = corner.world(750, -60);
                 return mix(3.6, 0.7, ease(900, 1700, Math.min(Math.hypot(x - fx, y - fy), Math.hypot(x - lx, y - ly) + 300)));
             },
+            // The table is a long oval behind the fall, so its rim runs straight across the view
+            // where the river goes over, and nothing stands between the fall and the viewer.
             land(n, x, y, s) {
-                const [cx, cy] = corner.world(0, 0), [fx, fy] = corner.world(0.106, 0.14), R = 3100;
-                // The edge of the table, pushed back where the river has worn a bay into it.
-                const ramp = Math.max(...[[0.168, 0.035], [0.035, 0.185]].map(([a, b]) => { const [px, py] = corner.world(a, b); return 1 - ease(250, 1150, Math.hypot(x - px, y - py)); }));
-                const bay = 0.09 * Math.exp(-((Math.hypot(x - fx, y - fy) / 560) ** 2));
-                // Near the fall the edge keeps its place, so that the lake always lies at its foot.
-                const calm = ease(600, 1800, Math.hypot(x - fx, y - fy)), e = Math.hypot(x - cx, y - cy) / R + bay + (n.fbm(x / 1900 + 3, y / 1900 - 1, 3) * 0.1 + n.fbm(x / 520, y / 520, 2) * 0.025) * calm;
+                const [fx, fy] = corner.world(0, 0), { u, v } = corner.frame(x, y), Ru = 2600, Rv = 4600;
+                const ramp = Math.max(...[[-440, 2600], [-440, -2600]].map(([a, b]) => { const [px, py] = corner.world(a, b); return 1 - ease(250, 1150, Math.hypot(x - px, y - py)); }));
+                const calm = ease(700, 2000, Math.hypot(x - fx, y - fy));
+                const e = Math.hypot((u + Ru) / Ru, v / Rv) + (n.fbm(x / 1900 + 3, y / 1900 - 1, 3) * 0.1 + n.fbm(x / 520, y / 520, 2) * 0.025) * calm;
                 // Beside the fall the table runs right out to the lake, so the water drops straight into it.
-                const near = 1 - ease(900, 1700, Math.hypot(x - fx, y - fy)), wide = mix(0.03, 0.22, ramp);
-                const table = Math.max(ease(1 + wide * 0.25, 1 - wide, e), near * ease(60, 200, s) * ease(1.3, 1.15, e));
+                const near = 1 - ease(700, 1400, Math.hypot(x - fx, y - fy)), wide = mix(0.03, 0.22, ramp);
+                const table = Math.max(ease(1 + wide * 0.25, 1 - wide, e), near * ease(60, 200, s) * ease(1.22, 1.08, e));
                 const low = plain + 22 + n.fbm(x / 2300, y / 2300, 4) * 80 + n.fbm(x / 640, y / 640, 3) * 18 + ease(0.2, 0.6, n.fbm(x / 3000 + 7, y / 3000, 3) + 0.1) * n.ridged(x / 1800, y / 1800, 5) * 230;
-                const top = plain + 286 + n.fbm(x / 2600 - 4, y / 2600, 3) * 26 + n.ridged(x / 1300, y / 1300, 4) * 30;
+                const top = plain + 380 + n.fbm(x / 2600 - 4, y / 2600, 3) * 24 + n.ridged(x / 1300, y / 1300, 4) * 26;
                 return mix(low, top, table);
             },
             // The river comes in through a cleft in the hills at the edge of the map, so it seems
-            // to come from far away; read off the finished ground, it falls where the land drops.
+            // to come from far away, and runs straight for the brink; read off the finished
+            // ground, it falls where the land drops.
             finish(kit) {
-                const line = [[0.06, -0.03, 170], [0.068, 0.025, 200], [0.08, 0.068, 230], [0.092, 0.1, 250], [0.105, 0.128, 258], [0.118, 0.153, 255], [0.132, 0.178, 245]]
+                const line = [[-4200, 0, 170], [-3400, 60, 200], [-2700, -40, 230], [-1900, 70, 250], [-1100, -30, 258], [-400, 0, 255], [300, 0, 245]]
                     .map(([a, b, r]) => { const [x, y] = corner.world(a, b); return { x, y, r }; });
-                const { height } = kit, [px, py] = corner.world(0.075, 0.07), level = sample(height, px, py);
-                for (const p of along(line.slice(0, 3), 32)) {
+                const { height } = kit, [px, py] = corner.world(-2500, 0), level = sample(height, px, py);
+                for (const p of along(line.slice(0, 4), 32)) {
                     const reach = p.r + 260;
                     for (let j = Math.max(0, Math.floor((p.y - reach) / cell)); j <= Math.min(cellRows, Math.ceil((p.y + reach) / cell)); j++)
                         for (let i = Math.max(0, Math.floor((p.x - reach) / cell)); i <= Math.min(cells, Math.ceil((p.x + reach) / cell)); i++) {
@@ -777,7 +783,7 @@ const Terrain = (() => {
                 }
                 kit.stream(line);
             },
-            place: { gold: (ground, random) => highGround(ground, random, 230, 0.5), stone: (ground, random) => highGround(ground, random, 230, 0.3) }
+            place: { gold: (ground, random) => highGround(ground, random, 300, 0.5), stone: (ground, random) => highGround(ground, random, 300, 0.3) }
         },
         volcano: {
             seeds: [661207, 30449, 17713, 909091],
@@ -827,11 +833,32 @@ const Terrain = (() => {
                         if (w > 0) height[k] = mix(height[k], Math.min(height[k], sillAt(along)), w);
                     }
                 }
+                // Between each two saddles a low ridge runs down the mountain, which the lava parts
+                // round, so there is always a dry way up; on the ridges, flat shelves to build on.
+                const ridges = ways.map((w, i) => (w + ways[(i + 1) % count] + (i + 1 === count ? TAU : 0)) / 2), R = 4700;
+                const shelves = ridges.flatMap((a, i) => (i % 2 ? [1750, 3000] : [2300, 3500]).map(d => ({ x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d })));
+                const shelfLevel = shelves.map(p => sample(height, p.x, p.y) + 14);
+                const toRidge = (x, y) => {
+                    const ox = x - cx, oy = y - cy, d = Math.hypot(ox, oy);
+                    let side = Infinity;
+                    for (const a of ridges) { const along = ox * Math.cos(a) + oy * Math.sin(a); if (along > 0) side = Math.min(side, Math.abs(ox * Math.sin(a) - oy * Math.cos(a))); }
+                    return { d, side };
+                };
+                for (let j = 0; j < nodeRows; j++) for (let i = 0; i < nodes; i++) {
+                    const x = i * cell, y = j * cell, k = j * nodes + i, { d, side } = toRidge(x, y);
+                    if (d < 600 || d > R + 600) continue;
+                    height[k] += 40 * (1 - ease(100, 360, side)) * ease(600, 900, d) * (1 - ease(R - 400, R + 600, d));
+                    shelves.forEach((p, s) => {
+                        const w = 1 - ease(260, 680, Math.hypot(x - p.x, y - p.y));
+                        if (w > 0) height[k] = mix(height[k], shelfLevel[s], w);
+                    });
+                }
                 const flank = count => Array.from({ length: count }, (_, i) => {
                     const a = n.at(i * 3.7 + count, 4.1) * Math.PI + i * TAU / count, d = 1700 + 900 * Math.abs(n.at(i * 1.3, count * 2.9));
                     return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, rate: 1.6 };
                 });
-                const guard = (x, y) => 60 * (1 - ease(2300, 3100, Math.min(...towns.map(t => Math.hypot(x - t.x, y - t.y))))) + 60 * (1 - ease(1300, 2000, edgeDistance(x, y)));
+                const guard = (x, y) => 60 * (1 - ease(2300, 3100, Math.min(...towns.map(t => Math.hypot(x - t.x, y - t.y))))) + 60 * (1 - ease(1300, 2000, edgeDistance(x, y)))
+                    + 80 * (1 - ease(300, 480, Math.min(...shelves.map(p => Math.hypot(x - p.x, y - p.y)))));
                 eruption(kit, [
                     { steps: 400, sources: flank(4) },
                     { steps: 750, sources: [], lake: { x: cx, y: cy, r: 400, level } }

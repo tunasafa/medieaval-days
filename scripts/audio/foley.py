@@ -84,7 +84,6 @@ def brown(seconds, cutoff):
 K = 'kenney-rpg/OGG/'
 MW = 'metal-wood/'
 R80 = 'rpg80/'
-CR = 'creature80/'
 WOW = 'weapon-on-weapon/'
 WT = 'weapon-textures/'
 AMB = 'australwaves/AustralWaves_CC0_Ambience_Pack/'
@@ -158,21 +157,81 @@ def work():
     return clips
 
 
+NPS = 'nps/'
+COM = 'commons/'
+
+
+def press(pcm, drive):
+    """Soft compression, so sparse clicks and taps carry as well as a call."""
+    pcm = pcm / np.max(abs(pcm))
+    return np.tanh(drive * pcm) / np.tanh(drive)
+
+
+def snort(seed):
+    """A nasal alarm blast: a short burst of real breath noise through a nose-like band."""
+    hiss = shape(read(COM + 'Alligatorhiss.ogg')[round((4 + seed) * RATE):round((4.4 + seed) * RATE)], hp=500, lp=3200)
+    env = np.exp(-np.linspace(0, 7, len(hiss))) * np.minimum(1, np.linspace(0, 40, len(hiss)))
+    blast = hiss * env
+    return mix((blast, 0, 1), (blast[:len(blast) * 2 // 3], .26 + .05 * seed, .6))
+
+
 def wild():
+    """Real recordings of each kind of game and of the wild animals heard in the distance."""
     clips = {}
-    clips['roar.0'] = take('bear/ogg/bear_01.ogg')
-    clips['roar.1'] = take('bear/ogg/bear_02.ogg')
-    clips['bellow.0'] = take('camel/ogg/camel_01.ogg', length=2.2, rate=.8)
-    clips['bellow.1'] = take(CR + 'grunt_01.ogg', rate=.62, lp=2500)
-    clips['grunt.0'] = take(CR + 'grunt_02.ogg', rate=.85)
-    clips['grunt.1'] = take(CR + 'grunt_04.ogg', rate=.9)
-    clips['bleat.0'] = take(CR + 'cute_03.ogg', rate=.8)
-    clips['bleat.1'] = take(CR + 'cute_02.ogg', rate=.75)
-    clips['cry.0'] = take(CR + 'hurt_01.ogg', rate=.9)
-    clips['cry.1'] = take(CR + 'hurt_03.ogg', rate=.8)
-    birds = read('birds/birds-isaiah658_0.ogg')
-    for i, (a, b) in enumerate(((1.46, 3.2), (8.19, 9.68), (12.52, 13.92))):
-        clips[f'bird.{i}'] = trim(birds[round(a * RATE):round(b * RATE)].copy())
+    # Bears: grizzlies in Yellowstone.
+    for i, (at, length) in enumerate(((31.1, 2.0), (66.2, 3.0), (88.4, 3.0))):
+        clips[f'bear.{i}'] = press(take(NPS + 'yell-YELLGrizzlyBearVocalizations20160520Android1.mp3', at, length, hp=60), 2)
+    # Wild cattle: bison bulls in the rut.
+    clips['bison.0'] = take(NPS + 'yell-YELLMM8K2005914Bison.mp3', 1.3, 1.7, hp=40)
+    clips['bison.1'] = take(NPS + 'yell-YELLMM8K2005918Bison.mp3', 5.8, 1.8, hp=40)
+    clips['bison.2'] = take(NPS + 'yell-YELLMM8K2005918Bison.mp3', 8.6, 1.8, hp=40)
+    # Wapiti bugle; red deer and moose bellow lower, reindeer grunt.
+    clips['bugle.0'] = take(NPS + 'yell-ElkBugle1.mp3', 2.0, 3.7, hp=150)
+    clips['bugle.1'] = take(NPS + 'yell-ElkBugle2.mp3', 1.6, 3.7, hp=150)
+    clips['stag.0'] = take(COM + 'Elkbellow.ogg', 0, 2.6, rate=.82, hp=60)
+    clips['stag.1'] = take(COM + 'Elkbellow.ogg', 2.5, 3.0, rate=.9, hp=60)
+    clips['moose.0'] = take(COM + 'Elkbellow.ogg', 0, 2.6, rate=.66, lp=1600)
+    clips['moose.1'] = take(NPS + 'yell-YELLMM8K2005914Bison.mp3', 4.9, 1.0, rate=1.15, lp=1400)
+    clips['reindeer.0'] = take(COM + 'Pig grunt - Erdie.ogg', rate=.6, lp=1800)
+    clips['reindeer.1'] = take(NPS + 'yell-YELLMM8K2005914Bison.mp3', 4.9, 1.0, rate=1.35, lp=2200)
+    # Boar: a wild boar growling and a pig's grunt brought down.
+    clips['boar.0'] = take(COM + 'Boar.Grwls(1).ogg', .3, 1.4)
+    clips['boar.1'] = take(COM + 'Boar.Grwls(1).ogg', 4.1, 1.4)
+    clips['boar.2'] = take(COM + 'Pig grunt - Erdie.ogg', rate=.78, lp=3000)
+    # Goats and wild sheep.
+    for i, clip in enumerate(hits(COM + 'Herd of goats bleating.ogg', 3, gap=.35, length=1.1, hp=150)):
+        clips[f'goat.{i}'] = clip
+    clips['goat.3'] = take(COM + 'Goat in Antefasy.wav', hp=150)
+    clips['sheep.0'] = take(COM + 'Sheep bleat.ogg', rate=.95, hp=120)
+    clips['sheep.1'] = take(COM + 'Goat in Antefasy.wav', rate=.8, hp=100)
+    # Birds of the hunt.
+    clips['peafowl.0'] = take(COM + 'Pavo cristatus (call).ogg', .55, 1.1)
+    clips['peafowl.1'] = take(COM + 'Pavo cristatus (call).ogg', 6.05, 1.1)
+    clips['peafowl.2'] = take(COM + 'Indian Peafowl.ogg', 12.8, 1.4)
+    for i, clip in enumerate(hits(COM + 'Greyjunglefowl.ogg', 2, gap=.6, length=1.8, hp=250)):
+        clips[f'junglefowl.{i}'] = clip
+    clips['capercaillie.0'] = press(take(COM + 'Auerhahn.ogg', 2.0, 3.0, hp=300), 6)
+    clips['capercaillie.1'] = press(take(COM + 'Auerhahn.ogg', 9.0, 3.0, hp=300), 6)
+    # An ostrich booms low; a tortoise hisses; a gazelle snorts.
+    clips['ostrich.0'] = take(COM + 'Alligatorbellow1.ogg', 1.3, 2.5, rate=1.25, hp=45, lp=700, gain=1.6)
+    clips['ostrich.1'] = take(COM + 'Alligatorbellow1.ogg', 13.0, 2.5, rate=1.3, hp=45, lp=700, gain=1.6)
+    clips['tortoise.0'] = take(COM + 'Alligatorhiss.ogg', 5.0, 1.4, rate=1.2, hp=500)
+    clips['tortoise.1'] = take(COM + 'Alligatorhiss.ogg', 8.0, 1.1, rate=1.3, hp=600)
+    clips['gazelle.0'] = snort(0)
+    clips['gazelle.1'] = snort(1.5)
+    # Calls of the wild from far off, one family per kind of place.
+    clips['wolf.0'] = take(COM + 'Wolf howls.ogg', 2.0, 3.7, hp=150)
+    clips['wolf.1'] = take(COM + 'Wolf howls.ogg', 14.0, 3.7, hp=150)
+    clips['coyote.0'] = take(NPS + 'yell-Coyotes.mp3', 20.5, 3.7, hp=200)
+    clips['raven.0'] = take(NPS + 'yell-RavenBlackSandBasin.mp3', 3.2, 1.6, hp=250)
+    clips['raven.1'] = take(NPS + 'yell-RavenBlackSandBasin.mp3', 6.0, 2.0, hp=250)
+    clips['loon.0'] = take(COM + 'Loons.ogg', 16.3, 2.2, hp=200)
+    clips['loon.1'] = take(COM + 'Loons.ogg', 18.6, 2.5, hp=200)
+    clips['woodpecker.0'] = take(COM + 'Woodpecker tapping.ogg', 8.0, 3.0, hp=300)
+    clips['rattle.0'] = take(COM + 'Rattlesnake.ogg', 1.0, 2.2, hp=800)
+    clips['geese.0'] = take(COM + 'Geese Honking (distant).ogg', .5, 3.7, hp=200)
+    clips['crane.0'] = take(NPS + 'yell-YELLFLBCSACR20075171.mp3', 8.8, 3.0, hp=250)
+    clips['fox.0'] = take(NPS + 'yell-YELLMJ23200837redfox.mp3', .3, 1.2, hp=250)
     clips['gull.0'] = take('seagulls/Seagull Ambient 1.wav', length=2.2)
     clips['gull.1'] = take('seagulls/Seagull Ambient 4.wav')
     return clips
@@ -188,24 +247,45 @@ def loop(pcm, seconds, start, overlap=1.5):
     return part / np.sqrt(np.mean(part ** 2)) * .12
 
 
+def gusts(pcm, seconds, depth=.6, period=5.0):
+    """Slow swells, as wind rises and falls."""
+    t = np.arange(len(pcm)) / RATE
+    swell = 1 - depth / 2 + depth / 2 * np.sin(2 * np.pi * t / period) * np.sin(2 * np.pi * t / (period * 2.7) + 1)
+    return pcm * swell
+
+
 def ambience():
+    """One loop per kind of place. sfx.js mixes them for each map and raises water,
+    trees, falls and vents as they come into view."""
     beds = {}
-    beds['wind'] = loop(shape(read('park/park_ambience_wind.wav'), hp=90), 24, 30)
-    beds['gale'] = loop(shape(read('park/park_ambience_wind.wav'), rate=.8, hp=60, lp=5000), 24, 70)
+    wind = read('park/park_ambience_wind.wav')
+    beds['wind'] = loop(shape(wind, hp=90), 24, 30)
+    beds['gale'] = loop(shape(wind, rate=.8, hp=60, lp=5000), 24, 70)
+    # Desert: dry wind with blown sand hissing in the gusts.
+    sand = shape(wind, hp=90)[:round(30 * RATE)] + gusts(shape(wind, rate=1.4, hp=2200, gain=2.2), 30)[:round(30 * RATE)]
+    beds['sand'] = loop(sand, 24, 2)
     river = read(AMB + '02_River_High_Flow.mp3')
     beds['river'] = loop(shape(river, lp=3800), 22, 60)
     # A waterfall: the river's rush over the same river slowed into a deep roar.
     near, deep = river[round(200 * RATE):round(240 * RATE)], river[round(100 * RATE):round(125 * RATE)]
     beds['falls'] = loop(shape(near, lp=3000) + shape(deep, rate=.6, lp=900, gain=1.4)[:len(near)], 22, 2)
-    beds['birds'] = loop(shape(read('park/park_ambience_birds.wav'), hp=300), 26, 40)
+    # Temperate birdsong at dawn, Yellowstone.
+    beds['meadow'] = loop(shape(read(NPS + 'yell-YELLDawnChorus.mp3'), hp=250), 26, 2)
+    # Wind in conifers, Lower Geyser Basin.
+    beds['trees'] = loop(shape(read(NPS + 'yell-040201LowerGeyserBasinWindInTreesBinaural01011.mp3'), hp=70), 26, 20)
+    # Boreal chorus frogs in a wet meadow.
+    beds['frogs'] = loop(shape(read(NPS + 'yell-ChorusFrogs.mp3'), hp=300), 24, 4)
     beds['surf'] = loop(read(AMB + '05_Ocean_Surf_Chuburna.mp3'), 26, 80)
-    beds['night'] = loop(read(AMB + '09_Night_River_Crickets_Frogs.mp3'), 24, 30)
+    # Sea surging into rock: the waves under fjord cliffs.
+    beds['cliffs'] = loop(shape(read(AMB + '06_Cavern_Waves_Pico.mp3'), hp=40), 26, 30)
     beds['autumn'] = loop(read(AMB + '08_Autumn_Forest_Morasko.mp3'), 24, 30)
     beds['jungle'] = loop(read(AMB + '04_Rainforest_Night_Guatemala.mp3'), 24, 60)
-    fire = read(AMB + '07_Fire_After_Rain_Forest.mp3')
-    beds['fire'] = loop(fire, 20, 20)
-    rumble = brown(40, 140) * .6 + shape(fire, rate=.55, lp=1800, gain=1.6)[:round(40 * RATE)]
-    beds['lava'] = loop(rumble, 22, 4)
+    # The volcano: a forest fire, steam roaring from vents, bubbling mud, and a deep rumble.
+    beds['fire'] = loop(shape(read(NPS + 'yell-YELLMapleFire20160814T08ms.mp3'), hp=80), 24, 4)
+    beds['steam'] = loop(shape(read(NPS + 'yell-NorrisPorcelainBasinFumerole.mp3'), hp=120), 24, 4)
+    beds['mud'] = loop(shape(read(NPS + 'yell-FountainPaintPot.mp3'), hp=60), 26, 10)
+    growl = shape(read(NPS + 'yell-NorrisBlackGrowler.mp3'), rate=.55, lp=900, gain=1.3)
+    beds['lava'] = loop(brown(40, 120) * .5 + np.resize(growl, round(40 * RATE)), 22, 4)
     (OUT / 'ambience').mkdir(exist_ok=True, parents=True)
     index = {}
     pad = 4800

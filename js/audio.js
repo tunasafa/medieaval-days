@@ -20,7 +20,9 @@ const Music = (() => {
         ireland: track('isles-irelands-coast', "Ireland's Coast", 'Matthew Pablo'),
         dryad: track('isles-dryads-feast', "Dryad's Feast", 'TAD & Hitctrl'),
         ocean: track('isles-brave-new-ocean', 'Brave New Ocean', 'Wolfgang_'),
-        negev: track('dunes-negev-desert', 'Negev Desert', 'Dizzy Crow'),
+        eastRocks: track('dunes-east-rocks', 'Journey to the East Rocks', 'Alexandr Zhelanov'),
+        caravan: track('dunes-caravan', 'Desert Theme', 'yd'),
+        mystic: track('dunes-desert-mystic', 'Desert Mystic', 'PolygonDan'),
         dreams: track('dunes-desert-of-dreams', 'Caryil, the Desert of Dreams', 'Insydnis'),
         souls: track('moor-forest-of-abandoned-souls', 'Forest of Abandoned Souls', 'Alexandr Zhelanov'),
         mystery: track('moor-mystery-forest', 'Mystery Forest', 'Alexandr Zhelanov'),
@@ -48,7 +50,6 @@ const Music = (() => {
         demise: track('battle-heroic-demise', 'Heroic Demise', 'Matthew Pablo'),
         darkness: track('battle-darkness-march', 'Darkness March', 'Alexandr Zhelanov'),
         fearless: track('battle-land-of-fearless', 'Land of Fearless', 'Alexandr Zhelanov'),
-        negevFight: track('battle-negev-fight', 'Negev Fight', 'Dizzy Crow'),
         victory: track('end-victory', 'Victory', 'RandomMind'),
         defeat: track('end-defeat', 'Defeat', 'RandomMind')
     };
@@ -58,7 +59,7 @@ const Music = (() => {
         'red-canyon': [T.treasure, T.steeps, T.heroes],
         'frost-peaks': [T.ashes, T.iceCave, T.risingMoon],
         'emerald-isles': [T.ireland, T.dryad, T.ocean],
-        'dune-sea': [T.negev, T.dreams],
+        'dune-sea': [T.dreams, T.eastRocks, T.caravan, T.mystic],
         'blackwood-moor': [T.souls, T.mystery, T.spirit, T.lament],
         'great-waterfall': [T.frontier, T.lakeLand, T.feast],
         volcano: [T.lava, T.descent],
@@ -68,7 +69,6 @@ const Music = (() => {
     };
     const fights = [T.battle, T.wolfgang, T.steel, T.chaos, T.armies, T.demise];
     const mapFights = {
-        'dune-sea': [T.negevFight, T.battle, T.chaos],
         fjords: [T.fearless, T.steel, T.armies],
         volcano: [T.darkness, T.chaos, T.demise],
         'blackwood-moor': [T.darkness, T.wolfgang, T.steel]

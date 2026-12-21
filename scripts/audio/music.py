@@ -28,7 +28,9 @@ TRACKS = {
     'isles-irelands-coast': (['irelands-coast'], 1, -18),
     'isles-dryads-feast': (['dryads-feast'], 1, -18),
     'isles-brave-new-ocean': (['ocean-theme'], 1, -18),
-    'dunes-negev-desert': (['negev-desert-intro', 'negev-desert-loop'], 4, -18),
+    'dunes-east-rocks': (['east-rocks'], 1, -18),
+    'dunes-caravan': (['caravan'], 2, -18),
+    'dunes-desert-mystic': (['desert-mystic'], 2, -18),
     'dunes-desert-of-dreams': (['desert-of-dreams'], 1, -18),
     'moor-forest-of-abandoned-souls': (['forest-of-abandoned-souls'], 1, -18),
     'moor-mystery-forest': (['mystery-forest'], 1, -18),
@@ -56,7 +58,6 @@ TRACKS = {
     'battle-heroic-demise': (['heroic-demise'], 1, -16),
     'battle-darkness-march': (['darkness-march'], 1, -16),
     'battle-land-of-fearless': (['land-of-fearless'], 1, -16),
-    'battle-negev-fight': (['negev-fight-intro', 'negev-fight-loop'], 1, -16),
     'end-victory': (['victory'], 1, -16),
     'end-defeat': (['defeat'], 1, -17),
 }

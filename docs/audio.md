@@ -1,14 +1,30 @@
 # Game audio
 
-[Listen to the 69-second preview](audio-preview.mp3). It has each civilization's worker, archer and soldier, a few riders and grumbles, and some short conversations. Then come six alerts, a run of work sounds (axe, falling tree, pick, gold, hammer, collapse), battle sounds (clash, wound, bow, arrow, catapult, wall hit, death cry) and four animals.
+[Listen to the 74-second preview](audio-preview.mp3). It has each civilization's worker, archer and soldier, a few riders and grumbles, and some short conversations. Then come six alerts, a run of work sounds (axe, falling tree, pick, gold, hammer, collapse), battle sounds (clash, wound, bow, arrow, catapult, wall hit, death cry) and six animals: a grizzly, a bison, a goat, a peacock, a wolf and a loon.
 
 ## In the game
 
 Open **Options** on the main menu or **Settings** during play. Each browser remembers the five sliders.
 
 - **Music** plays a theme on the menu and a playlist for each map: pastoral for River Valley, arid themes for Red Canyon and Dune Sea, winter strings for Frost Peaks, Irish and sea themes for Emerald Isles, dark woods for Blackwood Moor, wide orchestral themes for Great Waterfall, brooding drums for Volcano, ancient temple themes for Sunken Ruins, harvest folk for Autumn Forest and Viking marches for Fjords. When blows land within view, battle music fades in. It fades out again about 20 seconds after the fighting stops, and the map's track carries on where it left off. Victory and defeat have their own themes. The note button in the toolbar turns music on or off. [Music credits](../assets/music/README.md).
-- **Ambience** is a bed of real recordings for each map: birds and a river, desert wind, mountain gales, surf and gulls, night crickets, autumn woods, rainforest. Near the Great Waterfall the roar grows as the view comes closer, and the volcano's rumble and crackle grow near the crater. Press **Play** beside it to start or stop the current map's ambience.
-- **Effects** are the sounds of the world, recorded rather than synthesized: axes on wood and a falling tree, picks on stone, a ring on gold, hammers, sickles, butchering, deliveries, blades meeting, wounds, bows and crossbows, arrows striking, catapults, siege hits, death cries, sinking ships, collapsing buildings and the calls of the animals. A sound is placed where it happens. It plays at full volume in the middle of the view, fades past the edges and pans left or right. Busy scenes keep to a few copies of each sound at once. Interface clicks and command clicks use this slider too.
+- **Ambience** is a bed of field recordings that differs on every map, and parts of it follow what is in view:
+
+  | Map | Bed | Grows in view | Heard now and then |
+  | --- | --- | --- | --- |
+  | River Valley | dawn birdsong | river, wind in the trees | geese, cranes |
+  | Red Canyon | dry canyon wind | river | coyotes, ravens, a rattlesnake |
+  | Frost Peaks | mountain gale | meltwater | wolves, ravens |
+  | Emerald Isles | birdsong, sea breeze | surf | gulls |
+  | Dune Sea | wind with blowing sand | | a rattlesnake |
+  | Blackwood Moor | wind | wind in the trees, frogs by the water | ravens, wolves, a fox |
+  | Great Waterfall | birdsong | river, the roar of the fall | cranes, ravens |
+  | Volcano | wind, deep rumble | rumble, steam vents, bubbling mud and fire by the crater | ravens |
+  | Sunken Ruins | rainforest | canals | |
+  | Autumn Forest | autumn woods | wind in the trees, river | a woodpecker, ravens, geese |
+  | Fjords | gale | waves on the cliffs, wind in the pines | loons, gulls, ravens |
+
+  The animals you can see call out from time to time. Press **Play** beside **Ambience** to start or stop the current map's ambience.
+- **Effects** are the sounds of the world, recorded rather than synthesized: axes on wood and a falling tree, picks on stone, a ring on gold, hammers, sickles, butchering, deliveries, blades meeting, wounds, bows and crossbows, arrows striking, catapults, siege hits, death cries, sinking ships, collapsing buildings and the calls of the animals. Every animal is a real recording of its own kind or a close one: grizzlies, bison, wapiti, red deer, moose and reindeer, boar, goats and wild sheep, peafowl, junglefowl, capercaillie, ostrich, tortoise and gazelle. A wounded or dying animal cries out in its own voice. A sound is placed where it happens. It plays at full volume in the middle of the view, fades past the edges and pans left or right. Busy scenes keep to a few copies of each sound at once. Interface clicks and command clicks use this slider too.
 - **Alerts** include an approaching computer-controlled wave, two damage alarms, building loss and completion, research, age advancement and game results. Under sustained damage the troop alarm can repeat every 12 seconds and the settlement alarm every 10 seconds. An alarm interrupts speech and displays a warning even if you are looking elsewhere. Muting alerts keeps the text visible. Ships and siege engines sound a cue when they are ready.
 - **Unit voices** answer selection, movement and attack orders. Each line has three or four takes, used in turn. Workers name the job: wood, stone, gold, food, building or a hunt. They also say when a building they worked on is finished. A soldier, archer or worker introduces themselves when trained. Riders on horse, camel, boar, wolf or bear have their own speaker. Click the same unit five times quickly and it grumbles. While no fighting is near, two of your people on screen sometimes trade a line or two. One unit answers for the group, and ships answer with a bell. Under **Preview voices from**, choose a civilization and press **Play** beside **Unit voices** to hear its lines. A preview leaves your match assignment unchanged.
 
@@ -35,14 +51,13 @@ A match loads the common banks, the recorded effects and the local player's civi
 
 - **Voices.** 360 lines are synthesized offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). The [cast and dialogue](../scripts/audio/voices.py) give each civilization five speakers.
 - **Alerts and interface cues.** The 28 sounds are generated from waveforms and filtered noise by [cues.py](../scripts/audio/cues.py).
-- **Effects and ambience.** [foley.py](../scripts/audio/foley.py) cuts, filters, levels and packs them from these CC0 recordings. Each source goes in the folder named in the first column.
+- **Effects and ambience.** [foley.py](../scripts/audio/foley.py) cuts, filters, levels and packs them from the recordings below. Each source goes in the folder named in the first column. All are CC0 or public domain except the Commons files marked otherwise. Two of those are CC BY-SA, so `assets/audio/wild.mp3` as a whole is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 | Folder | Source |
 | --- | --- |
 | `kenney-rpg` | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects), Kenney |
 | `metal-wood` | [100 CC0 metal and wood SFX](https://opengameart.org/content/100-cc0-metal-and-wood-sfx), rubberduck |
 | `rpg80` | [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx), rubberduck |
-| `creature80` | [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx), rubberduck |
 | `weapon-on-weapon` | [Medieval sound effects: weapon impacts](https://opengameart.org/content/medieval-sound-effects-weapon-impacts), part 1, StillNorth Media |
 | `weapon-textures` | [Medieval sound effects: weapon textures](https://opengameart.org/content/medieval-sound-effects-weapon-textures), part 1, StillNorth Media |
 | `sword-clash` | [20 sword sound effects](https://opengameart.org/content/20-sword-sound-effects-attacks-and-clashes), clashes, StarNinjas |
@@ -58,12 +73,11 @@ A match loads the common banks, the recorded effects and the local player's civi
 | `steps` | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud), TinyWorlds |
 | `gold-sack` | [Sack of gold](https://opengameart.org/content/sack-of-gold), Amarikah |
 | `earthquake` | [Earthquake and open sesame](https://opengameart.org/content/earthquake-and-open-sesame), mieki256 |
-| `bear` | [Bear growls](https://opengameart.org/content/bear-growls), AntumDeluge |
-| `camel` | [Camel groan](https://opengameart.org/content/camel-groan), AntumDeluge |
-| `birds` | [Ambient bird sounds](https://opengameart.org/content/ambient-bird-sounds), isaiah658 |
 | `seagulls` | [Solo seagull sound effects](https://opengameart.org/content/solo-seagull-sound-effects): `Seagull Ambient 1` and `4`, Rango Mango |
-| `park` | [Park ambiences](https://opengameart.org/content/park-ambiences): birds and wind, Thimras |
+| `park` | [Park ambiences](https://opengameart.org/content/park-ambiences): wind, Thimras |
 | `australwaves` | [CC0 nature, rain and water ambiences](https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min), yorgen |
+| `nps` | [Yellowstone sound library](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm), US National Park Service staff recordings, public domain: grizzly vocalizations (Dan Bergum), bison and red fox (Shan Burson), elk bugles and coyotes (Neal Herbert), raven (David Restivo), sandhill cranes (Shan Burson), dawn chorus, chorus frogs, Maple fire, Porcelain Basin fumarole, Fountain Paint Pot and Black Growler (Jennifer Jerrett), wind in trees at Lower Geyser Basin (Peter Comley). Keep each MP3's original file name. |
+| `commons` | Wikimedia Commons, under the original file names: [Elkbellow](https://commons.wikimedia.org/wiki/File:Elkbellow.ogg), [Wolf howls](https://commons.wikimedia.org/wiki/File:Wolf_howls.ogg), [Loons](https://commons.wikimedia.org/wiki/File:Loons.ogg), [Woodpecker tapping](https://commons.wikimedia.org/wiki/File:Woodpecker_tapping.ogg), [Rattlesnake](https://commons.wikimedia.org/wiki/File:Rattlesnake.ogg), [Geese Honking (distant)](https://commons.wikimedia.org/wiki/File:Geese_Honking_(distant).ogg), [Alligatorhiss](https://commons.wikimedia.org/wiki/File:Alligatorhiss.ogg) and [Alligatorbellow1](https://commons.wikimedia.org/wiki/File:Alligatorbellow1.ogg) (US Fish and Wildlife Service, public domain); [Herd of goats bleating](https://commons.wikimedia.org/wiki/File:Herd_of_goats_bleating.ogg) (stephan, public domain); [Indian Peafowl](https://commons.wikimedia.org/wiki/File:Indian_Peafowl.ogg) (Gypsypkd, public domain); [Pavo cristatus (call)](https://commons.wikimedia.org/wiki/File:Pavo_cristatus_(call).ogg) (Ke4roh, public domain); [Goat in Antefasy](https://commons.wikimedia.org/wiki/File:Goat_in_Antefasy.wav) (Gasybeaugosse2020, CC0); [Sheep bleat](https://commons.wikimedia.org/wiki/File:Sheep_bleat.ogg) (Eviatar Bach, CC0); [Greyjunglefowl](https://commons.wikimedia.org/wiki/File:Greyjunglefowl.ogg) (L. Shyamal, CC BY 2.5); [Pig grunt - Erdie](https://commons.wikimedia.org/wiki/File:Pig_grunt_-_Erdie.ogg) (erdie, CC BY 3.0); [Boar.Grwls(1)](https://commons.wikimedia.org/wiki/File:Boar.Grwls(1).ogg) (GrWolf1129, CC BY-SA 4.0); [Auerhahn](https://commons.wikimedia.org/wiki/File:Auerhahn.ogg) (Jugrü, CC BY-SA 3.0). |
 
 ## Rebuilding
 

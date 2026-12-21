@@ -13,7 +13,7 @@ SEQUENCE = {
     'signals': ('attack', 'base', 'catapult', 'ballista', 'warship', 'research'),
     'work': ('chop.0', 'chop.2', 'treeFall', 'mine.1', 'gold.0', 'hammer.0', 'hammer.2', 'collapse.2'),
     'battle': ('clash.0', 'flesh.1', 'clash.5', 'bow.0', 'arrowHit.1', 'launch.0', 'smash.0', 'death.2'),
-    'wild': ('roar.0', 'bellow.0', 'bleat.0', 'gull.0')
+    'wild': ('bear.1', 'bison.0', 'goat.0', 'peafowl.0', 'wolf.0', 'loon.0')
 }
 
 

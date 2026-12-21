@@ -211,7 +211,7 @@ const SFX = (() => {
     const fights = { clash:1, flesh:1.2, bow:.6, crossbow:.6, launch:1.5, smash:1.5, death:1 };
 
     // A sound of the world at (x, y). Busy scenes keep to a few voices per sound.
-    function at(name, x, y, volume=.5, { gap=45, voices=3, spread=.1, skip=0, take=null, hunt=false } = {}) {
+    function at(name, x, y, volume=.5, { gap=45, voices=3, spread=.1, skip=0, take=null, hunt=false, rate=1 } = {}) {
         if (!enabled || !levels.effects || !ensureContext() || ctx.state!=='running') return false;
         const family = families.get(name);
         if (!family) return false;
@@ -230,7 +230,7 @@ const SFX = (() => {
         const node = ctx.createBufferSource(), gain = ctx.createGain();
         const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
         node.buffer = bank.buffer;
-        node.playbackRate.value = 1+(Math.random()-.5)*spread;
+        node.playbackRate.value = rate*(1+(Math.random()-.5)*spread);
         gain.gain.value = volume*place.gain;
         node.connect(gain);
         if (pan) { pan.pan.value = place.pan; gain.connect(pan); pan.connect(mixers.effects); }
@@ -246,12 +246,19 @@ const SFX = (() => {
     }
 
     const centre = thing => thing ? [thing.x+(thing.width || 0)/2, thing.y+(thing.height || 0)/2] : [NaN,NaN];
-    // What each kind of game sounds like.
+    // What each kind of game sounds like: a family of real recordings and how fast
+    // to play it, so a chamois sounds lighter than an ibex and a muskox deeper than a bison.
     const voiceOf = {
-        snowBear:'roar', brownBear:'roar', boar:'grunt',
-        bison:'bellow', aurochs:'bellow', buffalo:'bellow', muskox:'bellow', moose:'bellow', wapiti:'bellow', reindeer:'bellow',
-        goat:'bleat', ibex:'bleat', chamois:'bleat', bighorn:'bleat', mouflon:'bleat',
-        peafowl:'bird', junglefowl:'bird', capercaillie:'bird', ostrich:'bird'
+        snowBear:['bear',.92], brownBear:['bear',1], boar:['boar',1],
+        bison:['bison',1], aurochs:['bison',1.06], buffalo:['bison',1.14], muskox:['bison',.9],
+        deer:['stag',1], wapiti:['bugle',1], moose:['moose',1], reindeer:['reindeer',1],
+        goat:['goat',1], ibex:['goat',.88], chamois:['goat',1.12], bighorn:['sheep',.86], mouflon:['sheep',.96],
+        peafowl:['peafowl',1], junglefowl:['junglefowl',1], capercaillie:['capercaillie',1], ostrich:['ostrich',1],
+        gazelle:['gazelle',1], tortoise:['tortoise',1]
+    };
+    const cry = (species,x,y,volume,options) => {
+        const [name,rate] = voiceOf[species] || ['goat',1];
+        return at(name,x,y,volume,{ ...options, rate });
     };
     const isGame = unit => !!unit && (unit.player==='wild' || (typeof GAME_CONFIG!=='undefined' && !!GAME_CONFIG.wildlife?.[unit.type]));
 
@@ -372,23 +379,31 @@ const SFX = (() => {
         if (active.voices?.name==='chat.'+n+'.a') pending.voices = {bus:'voices',bank,name:'chat.'+n+'.b',priority:1,volume:.8,expires:now+9000,gap:350};
     }
 
-    // Ambience: a bed of looping sounds for each map, with layers that swell
-    // when the view is near the waterfall or the crater.
+    // Ambience: a bed of looping recordings for each map. Layers marked `near` follow
+    // the view: water rises as rivers, lakes or sea fill the screen, wind in the
+    // branches over woods, the roar by the waterfall and the steam by the crater.
     const scenes = {
-        'river-valley': { birds:.55, river:.28 },
-        'red-canyon': { wind:.5 },
-        'frost-peaks': { gale:.6 },
-        'emerald-isles': { surf:.55, birds:.22 },
-        'dune-sea': { wind:.62 },
-        'blackwood-moor': { night:.55, wind:.18 },
-        'great-waterfall': { birds:.3, river:.22, falls:{ base:.1, near:'falls', top:1 } },
-        volcano: { wind:.28, lava:{ base:.16, near:'vents', top:.95 }, fire:{ base:0, near:'vents', top:.45 } },
-        'sunken-ruins': { jungle:.5, river:.16 },
-        'autumn-forest': { autumn:.55, river:.2 },
-        fjords: { surf:.45, gale:.35 }
+        'river-valley': { meadow:.45, river:{ base:.03, near:'water', top:.55 }, trees:{ base:0, near:'trees', top:.3 } },
+        'red-canyon': { wind:.5, river:{ base:0, near:'water', top:.4 } },
+        'frost-peaks': { gale:.55, wind:.18, river:{ base:0, near:'water', top:.25 } },
+        'emerald-isles': { surf:{ base:.14, near:'water', top:.6 }, meadow:.22, wind:.14 },
+        'dune-sea': { sand:.55, wind:.15 },
+        'blackwood-moor': { trees:{ base:.15, near:'trees', top:.45 }, frogs:{ base:.1, near:'water', top:.5 }, wind:.16 },
+        'great-waterfall': { meadow:.3, river:{ base:.05, near:'water', top:.4 }, falls:{ base:.08, near:'falls', top:1 } },
+        volcano: { wind:.24, lava:{ base:.14, near:'vents', top:.85 }, steam:{ base:.04, near:'vents', top:.5 },
+            mud:{ base:0, near:'vents', top:.4 }, fire:{ base:0, near:'vents', top:.38 } },
+        'sunken-ruins': { jungle:.48, river:{ base:.03, near:'water', top:.3 } },
+        'autumn-forest': { autumn:.42, trees:{ base:.06, near:'trees', top:.4 }, river:{ base:.02, near:'water', top:.4 } },
+        fjords: { cliffs:{ base:.1, near:'water', top:.55 }, gale:.3, trees:{ base:0, near:'trees', top:.25 } }
     };
-    const calls = { 'emerald-isles':'gull', fjords:'gull', 'river-valley':'bird', 'autumn-forest':'bird', 'great-waterfall':'bird' };
-    let bed = [], sceneName = null, beat = null, nextCall = 0, loopIndex = null;
+    // Wild voices heard now and then from somewhere in the view.
+    const calls = {
+        'river-valley': ['geese','crane'], 'red-canyon': ['coyote','raven','rattle'], 'frost-peaks': ['wolf','raven'],
+        'emerald-isles': ['gull','gull'], 'dune-sea': ['rattle'], 'blackwood-moor': ['raven','wolf','fox'],
+        'great-waterfall': ['crane','raven'], volcano: ['raven'], 'autumn-forest': ['woodpecker','raven','geese'],
+        fjords: ['loon','gull','raven']
+    };
+    let bed = [], sceneName = null, beat = null, nextCall = 0, nextAnimal = 0, loopIndex = null;
 
     function quiet() {
         for (const layer of bed) {
@@ -436,7 +451,26 @@ const SFX = (() => {
         }
     }
 
+    // How much of the view is water, or wooded: a coarse grid of samples across it.
+    function cover(kind) {
+        const view = gameState.camera;
+        if (!view || typeof GAME_CONFIG==='undefined') return 0;
+        const zoom = gameState.zoomLevel || 1, width = GAME_CONFIG.canvas.width/zoom, height = GAME_CONFIG.canvas.height/zoom;
+        if (kind==='water') {
+            if (typeof tilemap==='undefined' || !tilemap?.isWater) return 0;
+            let wet = 0;
+            for (let i = 0; i<6; i++) for (let j = 0; j<4; j++) if (tilemap.isWater(view.x+width*(i+.5)/6,view.y+height*(j+.5)/4)) wet++;
+            return Math.min(1,wet/24*2.2);
+        }
+        let trees = 0;
+        for (const thing of gameState.worldObjects || []) {
+            if (thing.resourceType==='wood' && thing.amount>0 && thing.x>view.x && thing.x<view.x+width && thing.y>view.y && thing.y<view.y+height) trees++;
+        }
+        return Math.min(1,trees/14);
+    }
+
     function nearness(kind) {
+        if (kind==='water' || kind==='trees') return cover(kind);
         const points = typeof Terrain!=='undefined' && Terrain.active?.() ? Terrain.data?.[kind] : null;
         let best = 0;
         for (const point of points || []) best = Math.max(best,hearing(point.x,point.y).gain);
@@ -453,13 +487,21 @@ const SFX = (() => {
             layer.gain.gain.setTargetAtTime(level*.9,ctx.currentTime,now===true ? 1.5 : .5);
         }
         const time = performance.now();
-        if (calls[sceneName] && time>nextCall) {
-            nextCall = time+12000+Math.random()*22000;
-            const view = gameState.camera, zoom = gameState.zoomLevel || 1;
-            if (view && typeof GAME_CONFIG!=='undefined') {
-                const x = view.x+GAME_CONFIG.canvas.width/(2*zoom)*(Math.random()*1.6+.2), y = view.y+GAME_CONFIG.canvas.height/(2*zoom)*(Math.random()*1.6+.2);
-                at(calls[sceneName],x,y,.22,{ gap:4000, voices:1 });
-            }
+        const view = gameState.camera, zoom = gameState.zoomLevel || 1;
+        if (calls[sceneName] && time>nextCall && view && typeof GAME_CONFIG!=='undefined') {
+            nextCall = time+14000+Math.random()*24000;
+            const list = calls[sceneName], name = list[Math.floor(Math.random()*list.length)];
+            const x = view.x+GAME_CONFIG.canvas.width/(2*zoom)*(Math.random()*1.6+.2), y = view.y+GAME_CONFIG.canvas.height/(2*zoom)*(Math.random()*1.6+.2);
+            at(name,x,y,.2,{ gap:4000, voices:1 });
+        }
+        // Now and then a beast in sight calls out.
+        if (time>nextAnimal && view && typeof GAME_CONFIG!=='undefined') {
+            nextAnimal = time+7000+Math.random()*13000;
+            const width = GAME_CONFIG.canvas.width/zoom, height = GAME_CONFIG.canvas.height/zoom;
+            const seen = (gameState.wildlife || []).filter(animal=>animal.health>0 && animal.x>view.x && animal.x<view.x+width && animal.y>view.y && animal.y<view.y+height
+                && (typeof FogOfWar==='undefined' || !FogOfWar.isVisible || FogOfWar.isVisible(animal.x,animal.y)));
+            const animal = seen[Math.floor(Math.random()*seen.length)];
+            if (animal) cry(animal.type,animal.x,animal.y,.3,{ gap:3000, voices:1 });
         }
         chatter(time);
     }
@@ -559,17 +601,18 @@ const SFX = (() => {
         },
         unitDeath: unit=>{
             const [x,y] = centre(unit);
-            const sound = isGame(unit) ? voiceOf[unit.type] || 'cry' : unit && /warship|transport|fishing/i.test(unit.type) ? 'sink' : 'death';
+            if (isGame(unit)) return cry(unit.type,x,y,.55,{gap:90});
+            const sound = unit && /warship|transport|fishing/i.test(unit.type) ? 'sink' : 'death';
             if (!at(sound,x,y,.5,{gap:90})) effect('death',.33,300);
         },
         // A figure was hurt: a blow landing on a body, on timber, or a beast crying out.
         wound: (unit,x,y,kind)=>{
-            if (kind==='wild') return at(voiceOf[unit?.type] || 'cry',x,y,.42,{gap:700,voices:2});
+            if (kind==='wild') return cry(unit?.type,x,y,.45,{gap:700,voices:2});
             if (kind==='wood') return at('smash',x,y,.3,{gap:140,voices:2});
             at('flesh',x,y,.34,{gap:90});
             if (Math.random()<.3) at('hurt',x,y,.3,{gap:450,voices:1});
         },
-        call: (species,x,y,volume=.4)=>at(voiceOf[species] || 'cry',x,y,volume,{gap:900,voices:2}),
+        call: (species,x,y,volume=.4)=>cry(species,x,y,volume,{gap:900,voices:2}),
         // The strike of a tool or blade at the moment the animation lands it.
         strike: (kind,x,y,target)=>{
             if (kind==='swing') {

@@ -223,10 +223,11 @@ test('sounds of the world are heard in view, fade past its edges and keep to a f
     audio.collapse(1000,500,2);
     assert.equal(heard.at(-1).key,'collapse.2');
     audio.unitDeath({type:'boar',x:1000,y:500});
-    assert.match(heard.at(-1).key,/^grunt\./);
+    assert.match(heard.at(-1).key,/^boar\./);
     for (const name of ['clash','swing','flesh','bow','crossbow','arrowHit','launch','smash','death','hurt','sink','splash',
         'chop','treeFall','mine','gold','hammer','reap','butcher','deposit.wood','deposit.stone','deposit.gold','deposit.food',
-        'foundation','collapse','roar','bellow','grunt','bleat','cry','bird','gull']) {
+        'foundation','collapse','bear','bison','bugle','stag','moose','reindeer','boar','goat','sheep','peafowl','junglefowl',
+        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull']) {
         tick(1000);
         quiet();
         assert.ok(audio.at(name,1000,500,.4,{voices:9}),name+' has a recording');
@@ -247,5 +248,27 @@ test('every map has music, battle music and ambience, and the files are there',(
     const loops = JSON.parse(fs.readFileSync('assets/audio/ambience/index.json'));
     for (const name of Object.keys(loops)) assert.ok(fs.existsSync('assets/audio/ambience/'+name+'.mp3'),name);
     const scenes = sfx.slice(sfx.indexOf('const scenes = {'),sfx.indexOf('const calls'));
-    for (const [,name] of scenes.matchAll(/[{,] ([a-z]+):(?:\.\d|\{ base)/g)) if (!['base','top'].includes(name)) assert.ok(loops[name],'ambience '+name);
+    const layers = [...scenes.matchAll(/[{,]\s+([a-z]+):(?:\.\d|\{ base)/g)].map(m=>m[1]).filter(name=>!['base','top'].includes(name));
+    assert.ok(layers.length>=25);
+    for (const name of layers) assert.ok(loops[name],'ambience '+name);
+    // Each map sounds like itself: no two maps share the same set of layers.
+    const table = new Function('return '+scenes.slice('const scenes = '.length,scenes.lastIndexOf('};')+1))();
+    const beds = maps.map(map=>Object.keys(table[map]).sort().join('+'));
+    assert.equal(new Set(beds).size,maps.length,beds.join(' / '));
+});
+
+test('every animal of every map has its own recorded voice',()=>{
+    const config = fs.readFileSync('js/config.js','utf8'), sfx = fs.readFileSync('js/sfx.js','utf8');
+    const wild = JSON.parse(fs.readFileSync('assets/audio/wild.json'));
+    const families = new Set(Object.keys(wild).map(key=>key.replace(/\.\d+$/,'')));
+    const species = new Set([...config.matchAll(/wildlife: \[([^\]]+)\]/g)].flatMap(m=>m[1].match(/[A-Za-z]+/g)));
+    assert.ok(species.size>=22);
+    const voices = sfx.slice(sfx.indexOf('const voiceOf = {'),sfx.indexOf('const cry ='));
+    for (const kind of species) {
+        const match = voices.match(new RegExp('\\b'+kind+":\\['([a-z]+)'"));
+        assert.ok(match,kind+' has a voice');
+        assert.ok(families.has(match[1]),kind+' sounds like '+match[1]+', which is recorded');
+    }
+    const calls = sfx.slice(sfx.indexOf('const calls = {'),sfx.indexOf('let bed'));
+    for (const [,name] of calls.matchAll(/'([a-z]+)'(?=[,\]])/g)) assert.ok(families.has(name),'call '+name);
 });

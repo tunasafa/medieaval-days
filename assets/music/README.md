@@ -20,7 +20,9 @@ Every map has its own playlist, and battle music takes over while a fight is in 
 | `isles-irelands-coast` | Ireland's Coast (Game Edition) | Matthew Pablo | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/irelands-coast-game-edition) |
 | `isles-dryads-feast` | Dryad's Feast | TAD and Hitctrl | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/dryads-feast) |
 | `isles-brave-new-ocean` | Ocean Theme (Brave New Ocean) | Wolfgang_ | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/ocean-theme) |
-| `dunes-negev-desert` | Desert calmness (Negev Desert intro and loop) | Dizzy Crow | CC0 | [page](https://opengameart.org/content/desert-calmness-and-fighting-orchestral-141) |
+| `dunes-east-rocks` | Journey to the East Rocks | Alexandr Zhelanov | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/journey-to-the-east-rocks) |
+| `dunes-caravan` | Desert theme | yd | CC0 | [page](https://opengameart.org/content/desert-theme) |
+| `dunes-desert-mystic` | Desert Mystic (third version) | PolygonDan | CC0 | [page](https://opengameart.org/content/desertmystic-dynastic-egyptian-theme-cc0) |
 | `dunes-desert-of-dreams` | Caryil, The Desert of Dreams | Insydnis | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/the-desert-of-dreams) |
 | `moor-forest-of-abandoned-souls` | Forest of Abandoned Souls | Alexandr Zhelanov | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/forest-of-abandoned-souls) |
 | `moor-mystery-forest` | Mystery Forest | Alexandr Zhelanov | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/mystery-forest) |
@@ -48,7 +50,6 @@ Every map has its own playlist, and battle music takes over while a fight is in 
 | `battle-heroic-demise` | Heroic Demise (updated version) | Matthew Pablo | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/heroic-demise-updated-version) |
 | `battle-darkness-march` | Darkness March | Alexandr Zhelanov | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/darkness-march) |
 | `battle-land-of-fearless` | Land of Fearless | Alexandr Zhelanov | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/land-of-fearless) |
-| `battle-negev-fight` | Fighting (Negev Fight intro and loop) | Dizzy Crow | CC0 | [page](https://opengameart.org/content/desert-calmness-and-fighting-orchestral-141) |
 | `end-victory` | Medieval: Victory Theme | RandomMind | CC0 | [page](https://opengameart.org/content/medieval-victory-theme) |
 | `end-defeat` | Medieval: Defeat Theme | RandomMind | CC0 | [page](https://opengameart.org/content/medieval-defeat-theme) |
 

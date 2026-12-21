@@ -150,17 +150,26 @@ const DRAWN = {
     leaf: (u, v) => { const n = cloud(u, v, 20, 51), big = cloud(u, v, 6, 57); return [n * 0.6 + big * 0.4, 0.55 + n * 0.55 + big * 0.35]; }
 };
 // Fur is drawn lock by lock, so it lies over itself like a real coat.
-function coat(size) {
-    const lift = new Float32Array(size * size), tone = new Float32Array(size * size).fill(0.4);
-    for (let n = 0; n < 5200; n++) {
-        const r = k => hash(n, k, 9), length = size * (0.05 + r(1) * 0.07), wide = size * (0.004 + r(2) * 0.006), x = r(3) * size, y = r(4) * size, lean = (cloud(x / size, y / size, 4, 61) - 0.5) * 2.4 + (r(5) - 0.5) * 0.5, shade = 0.62 + r(6) * 0.75, top = n / 5200;
-        for (let i = 0; i < length; i++) {
-            const t = i / length, half = wide * Math.sin(Math.PI * Math.min(1, t * 1.15 + 0.06)) , cx = x + Math.sin(lean) * i + Math.sin(t * 3 + n) * wide, cy = y + Math.cos(lean) * i;
-            for (let d = -Math.ceil(half); d <= half; d++) { const k = (Math.round(cy) + size * 2) % size * size + (Math.round(cx + d) + size * 2) % size, body = 1 - Math.abs(d) / (half + 0.6); if (body <= 0) continue; lift[k] = 0.25 + top * 0.3 + body * 0.35 + (1 - t) * 0.1; tone[k] = shade * (0.5 + body * 0.42 + t * 0.34); }
+// Hair lies in one direction, overlapping like shingles: `strands` of `length` (a share of the
+// picture), each a little darker at the root, leaning with a slow drift. The coat of a bear;
+// the hide of a horse is the same, only far shorter, finer and flatter.
+function hair(size, { strands, length, wide, drift, lean = 0, relief, contrast }) {
+    const lift = new Float32Array(size * size).fill(0.35 + relief * 0.3), tone = new Float32Array(size * size).fill(0.9);
+    for (let n = 0; n < strands; n++) {
+        const r = k => hash(n, k, 9), long = size * (length[0] + r(1) * (length[1] - length[0])), half0 = size * (wide[0] + r(2) * (wide[1] - wide[0])), x = r(3) * size, y = r(4) * size;
+        const angle = lean + (cloud(x / size, y / size, 2, 61) - 0.5) * drift + (r(5) - 0.5) * drift * 0.25, shade = 1 + (r(6) - 0.5) * contrast, top = n / strands;
+        for (let i = 0; i < long; i++) {
+            const t = i / long, half = half0 * (1 - t * 0.6), cx = x + Math.sin(angle) * i, cy = y + Math.cos(angle) * i;
+            for (let d = -Math.ceil(half); d <= half; d++) {
+                const k = (Math.round(cy) + size * 2) % size * size + (Math.round(cx + d) + size * 2) % size, body = 1 - Math.abs(d) / (half + 0.7); if (body <= 0) continue;
+                lift[k] = 0.35 + relief * (top * 0.35 + body * 0.4 + (1 - t) * 0.25); tone[k] = shade * (0.82 + body * 0.1 + t * 0.14);
+            }
         }
     }
-    return (u, v) => { const k = Math.floor(v * size) * size + Math.floor(u * size); return [lift[k], tone[k]]; };
+    return (u, v) => { const k = Math.floor(v * size) * size + Math.floor(u * size); return [lift[k], tone[k] * 0.9]; };
 }
+const coat = size => hair(size, { strands: 16000, length: [0.025, 0.055], wide: [0.0025, 0.004], drift: 1.1, relief: 0.8, contrast: 0.38 });
+const hide = size => hair(size, { strands: 42000, length: [0.014, 0.03], wide: [0.0014, 0.0024], drift: 0.6, lean: 0.25, relief: 0.6, contrast: 0.34 });
 async function drawn(name, shade, size) {
     const tone = Buffer.alloc(size * size * 3), lift = Buffer.alloc(size * size);
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const [h, t] = shade((x + 0.5) / size, (y + 0.5) / size), k = y * size + x; tone.fill(encode(0.3 * t), k * 3, k * 3 + 3); lift[k] = Math.min(1, Math.max(0, h)) * 255; }
@@ -171,6 +180,6 @@ async function drawn(name, shade, size) {
 const only = process.env.ONLY?.split(','), wanted = ([name]) => !only || only.includes(name);
 for (const [name, spec] of Object.entries(GROUND).filter(wanted)) await surface('ground', name, spec, 1024);
 for (const [name, spec] of Object.entries(MODELS).filter(wanted)) await surface('models', name, spec, 512);
-for (const [name, shade] of Object.entries({ ...DRAWN, fur: coat(512) }).filter(wanted)) await drawn(name, shade, 512);
+for (const [name, shade] of Object.entries({ ...DRAWN, fur: coat(512), hide: hide(512) }).filter(wanted)) await drawn(name, shade, 512);
 const bytes = ['ground', 'models'].map(set => fs.readdirSync(path.join(to, set)).reduce((sum, file) => sum + fs.statSync(path.join(to, set, file)).size, 0));
 console.log(`${style}: ground ${(bytes[0] / 1e6).toFixed(1)} MB, models ${(bytes[1] / 1e6).toFixed(1)} MB`);

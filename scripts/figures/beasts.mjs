@@ -8,6 +8,8 @@ const COATS = { horse: 0x7a4f33, camel: 0xc7a06a, boar: 0x54433a, wolf: 0x545966
 const DARKS = { horse: 0x2a1f19, camel: 0x8f6d40, boar: 0x2b211c, wolf: 0x2e313a, bear: 0x3c2a1d, elephant: 0x6f6763 };
 const rgb = hex => [16, 8, 0].map(s => ((hex >> s & 255) / 255) ** 2.2), scaled = (c, k) => { c.rgb = c.rgb.map(v => v * k); }, toward = (c, to, t) => { t = clamp01(t); c.rgb = c.rgb.map((v, i) => mix(v, to[i], t)); };
 // Tufts stand up from the hide. They never sink into it: pits would show as dark spots.
+// Long hair falls in streaks: narrow across, long down the flanks and back along the body.
+const shag = (amount, k = 1) => (x, y, z) => (noise(x * 2.4 * k, y * 0.45 * k, z * 0.9 * k) - 0.45) * amount + (noise(x * 5 * k, y * 1.1 * k, z * 2.2 * k) - 0.5) * amount * 0.35;
 const coat = (amount, k = 1) => (x, y, z) => { const tuft = noise(x * 1.5 * k, y * 0.62 * k, z * 0.4 * k) - 0.4, fine = noise(x * 3 * k, y * 1.5 * k, z * 0.9 * k) - 0.5; return (tuft > 0 ? tuft : tuft * 0.22) * amount * 0.82 + fine * amount * 0.26; };
 
 export function beast(f, b, kind, o = {}) {
@@ -19,9 +21,9 @@ export function beast(f, b, kind, o = {}) {
     const fine = (cell, tris) => o.tip ? { cell: cell * 0.7, tris: Math.round(tris * 1.6) } : { cell, tris };
     const fur = (belly, legs) => !o.tip ? hide(belly, legs) : (p, n, c) => {
         hide(belly, legs)(p, n, c);
-        const strand = noise(p[0] * 2.6, p[1] * 0.55, p[2] * 2.6), patch = noise(p[0] * 0.3 + 7, p[1] * 0.3, p[2] * 0.26);
-        toward(c, rgb(o.tip), soft(0.5, 0.85, strand) * (0.2 + soft(0, 0.9, n[1]) * 0.5) * soft(legs, legs + 9, p[1]));
-        scaled(c, 0.84 + patch * 0.32);
+        const patch = noise(p[0] * 0.22 + 7, p[1] * 0.22, p[2] * 0.18);
+        toward(c, rgb(o.tip), (0.12 + soft(0.1, 0.95, n[1]) * 0.42) * (0.65 + patch * 0.5) * soft(legs, legs + 9, p[1]));
+        scaled(c, 0.91 + patch * 0.18);
     };
     const eye = (x, y, z, r, colour = 0x120d0a, glow = 0) => { f.bone(b.skull); for (const m of [-1, 1]) f.use(colour, 'plain', { glow, jitter: 0 }).ball(m * x, y, z, r, { seg: 8, rings: 6 }); if (!glow) for (const m of [-1, 1]) f.use(0xffffff, 'plain', { jitter: 0 }).ball(m * (x + r * 0.5), y + r * 0.5, z + r * 0.45, r * 0.3, { seg: 5, rings: 4 }); };
     const hoof = (x, z, r, split = false, colour = 0x2a211c) => { f.use(colour, 'plain').spin(x, 0, z, [[r * 1.22, 0], [r * 1.16, 0.5], [r * 0.92, 2.6], [r * 0.6, 2.9]], { seg: 12 }); if (split) f.use(0x0f0b09, 'plain').box(x, 0.1, z + r * 0.95, 0.4, 2, 0.8); };
@@ -62,7 +64,7 @@ export function beast(f, b, kind, o = {}) {
         eye(2.45, 60.5, 34.5, 0.62); f.clay({ colour: DARKS.camel, surface: 'fur', cell: 0.4, tris: 120, detail: coat(1.1, 1.6) }, c => c.orb(b.skull, [0, 62.6, 30], [1.9, 1.3, 2.2]));
         tail(f, b, [[0, 44, -20], [0, 40, -22.6], [0, 31, -23], [0, 26, -22.4]], [1, 0.8, 1, 0.4], rgb(DARKS.camel));
     } else if (kind === 'boar') {
-        f.clay({ colour: base, surface: 'fur', ...fine(0.6, 2600), blend: 2, detail: coat(1.5, 1.2), paint: fur(0.05, 8) }, c => {
+        f.clay({ colour: base, surface: 'fur', ...fine(0.6, 2600), blend: 2, detail: o.wild ? shag(0.3, 1.2) : coat(1.5, 1.2), paint: fur(0.05, 8) }, c => {
             c.orb(b.body, [0, 25, 5], [8.6, 10, 11], { k: 3 }).orb(b.body, [0, 28.6, 9], [6.4, 8, 8], { k: 3 }).orb(b.body, [0, 23, -7], [7.8, 8.2, 11], { k: 3 }).orb(b.body, [0, 24, -13.4], [6.8, 7.4, 6.4], { k: 2.5 });
             for (const [s, m] of SIDES) {
                 const F = part('up', s, 'F'), f2 = part('low', s, 'F'), B = part('up', s, 'B'), b2 = part('low', s, 'B');
@@ -100,7 +102,7 @@ export function beast(f, b, kind, o = {}) {
         f.bone(b.skull).use(0xf2ead4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 0.95, 33, 33.4], [m * 1, 31, 33.6]], [0.36, 0.05], 5).rod([[m * 1.1, 32.8, 31], [m * 1.1, 31.6, 31]], [0.28, 0.05], 5);
         eye(1.95, 36.6, 27, 0.56, 0x9be4ff, 1); tail(f, b, [[0, 30, -18], [0, 28, -23], [0, 22, -28.6], [0, 15.6, -31.6]], [1.5, 2.5, 2.6, 0.4], rgb(base));
     } else if (kind === 'bear') {
-        f.clay({ colour: base, surface: 'fur', ...fine(0.72, 3000), blend: 2.4, detail: coat(2, 0.95), paint: fur(0.04, 10) }, c => {
+        f.clay({ colour: base, surface: 'fur', ...fine(0.72, 3000), blend: 2.4, detail: o.wild ? shag(0.38, 1) : coat(2, 0.95), paint: fur(0.04, 10) }, c => {
             c.orb(b.body, [0, 29, 5], [9.6, 10.4, 13], { k: 4 }).orb(b.body, [0, 35.6, 8], [7.4, 6.8, 8.4], { k: 4 }).orb(b.body, [0, 27.6, -6], [9.8, 9.6, 12], { k: 4 }).orb(b.body, [0, 30, -13.6], [9.2, 9.4, 8.2], { k: 4 });
             for (const [s, m] of SIDES) {
                 const F = part('up', s, 'F'), f2 = part('low', s, 'F'), B = part('up', s, 'B'), b2 = part('low', s, 'B');
@@ -217,7 +219,7 @@ function plates(f, b, kind, colour, drape, trim) {
 // heavy ruff on the cheeks, small round ears set wide, small eyes and the mouth shut.
 function wildBearHead(f, b, o, base, fur) {
     const muzzle = rgb(o.muzzle || 0xa98a62), nose = [0.012, 0.01, 0.01];
-    f.clay({ colour: base, surface: 'fur', cell: 0.3, tris: 2400, blend: 1.4, detail: (x, y, z) => z > 33 ? coat(0.25, 2.2)(x, y, z) : coat(1.1, 1.4)(x, y, z), paint: (p, n, c) => {
+    f.clay({ colour: base, surface: 'fur', cell: 0.3, tris: 2400, blend: 1.4, detail: (x, y, z) => z > 33 ? shag(0.06, 2)(x, y, z) : shag(0.22, 1.4)(x, y, z), paint: (p, n, c) => {
         fur(0, 0)(p, n, c); toward(c, muzzle, soft(30.5, 34, p[2]) * 0.75);
         if (p[2] > 37.4 && p[1] > 32.2) c.rgb = [...nose];
         if (p[2] > 31 && p[1] < 31.6 && p[1] > 31) toward(c, nose, 0.6);

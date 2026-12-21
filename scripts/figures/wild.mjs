@@ -8,7 +8,9 @@ import { beast } from './beasts.mjs';
 const { sin, cos, abs, max, min, hypot, PI, sqrt } = Math, TAU = PI * 2, SIDES = [['R', -1], ['L', 1]], BONE = 0xe6dcc2, MEAT = 0x9c3a2e;
 const rgb = hex => [16, 8, 0].map(s => ((hex >> s & 255) / 255) ** 2.2), scaled = (c, k) => { c.rgb = c.rgb.map(v => v * k); }, toward = (c, to, t) => { t = clamp01(t); c.rgb = c.rgb.map((v, i) => mix(v, to[i], t)); };
 const coat = (amount, k = 1) => (x, y, z) => { const tuft = noise(x * 1.5 * k, y * 0.62 * k, z * 0.4 * k) - 0.4, fine = noise(x * 3 * k, y * 1.5 * k, z * 0.9 * k) - 0.5; return (tuft > 0 ? tuft : tuft * 0.22) * amount * 0.82 + fine * amount * 0.26; };
-const mottle = (p, n, c) => scaled(c, 0.86 + noise(p[0] * 0.5, p[1] * 0.5, p[2] * 0.35) * 0.32 + n[1] * 0.1);
+const mottle = (p, n, c) => scaled(c, 0.93 + noise(p[0] * 0.35, p[1] * 0.35, p[2] * 0.25) * 0.14 + n[1] * 0.06);
+// Short summer coats lie flat and smooth; only long or winter coats stand up in tufts.
+const sleek = s => s.hair <= 0.7;
 
 // ------------------------------------------------------------------ what differs
 
@@ -49,7 +51,7 @@ const KINDS = {
         coat: 0x84603c, dark: 0x3a281b, belly: 0x6a4a30, legs: 0x2c1e16, hair: 0.7,
         trunk: [[0, 32, 6, 9, 11.6, 11.6], [0, 41, 8, 6, 7.4, 9], [0, 29, -5, 8.2, 8.8, 11.4], [0, 29.4, -13, 7, 7.8, 6.6], [0, 29, 12.6, 7.8, 9.6, 5.8]], leg: [1.1, 1.14], hoof: 1.9,
         neck: [[[0, 35, 13], [0, 31.4, 21]], [9, 7]], head: [5, 9, 3.4, 8.4, 2.6], broad: true, beard: true,
-        paint: (p, n, c) => { toward(c, rgb(0x33231a), soft(-1, 5.5, p[2] + noise(p[0] * 0.4, p[1] * 0.3, 3) * 5) * 0.92); },
+        paint: (p, n, c) => { toward(c, rgb(0x33231a), soft(-4, 7, p[2] + p[1] * 0.12 + noise(p[0] * 0.12, p[1] * 0.12, 3) * 2) * 0.9); },
         mane: [[0, 40, 10.4, 7.8, 9, 7.4], [0, 34.4, 17.4, 8.4, 9, 5.8], [0, 22.4, 14, 6.6, 7.4, 5.4], [0, 42.6, 3.6, 5.8, 6.2, 7.4]], maneColour: 0x3a281c, maneHair: 1.9, pants: true,
         tail: [[[0, 35, -19.4], [0, 30, -21.4], [0.4, 22, -21.4], [0.3, 18, -20.8]], [0.9, 0.7, 0.9, 0.4], 0x2c1e16]
     },
@@ -99,7 +101,7 @@ function hoofed(f, b, kind) {
     const s = KINDS[kind], { h, l, w, head: root } = BEASTS[kind], base = rgb(s.coat), dark = rgb(s.dark), belly = rgb(s.belly), shin = rgb(s.legs), k = h / 31;
     const bottom = min(...s.trunk.map(t => t[1] - t[4])), top = max(...s.trunk.map(t => t[1] + t[4]));
     const hide = (p, n, c) => { toward(c, dark, soft(top - 3, top, p[1]) * 0.6 + soft(0.6, 1, n[1]) * 0.2); toward(c, belly, soft(-0.15, -0.75, n[1]) * soft(bottom + 6, bottom + 2, p[1]) * 0.85); toward(c, shin, soft(h * 0.62, h * 0.34, p[1]) * 0.9); s.paint?.(p, n, c); mottle(p, n, c); };
-    f.clay({ colour: s.coat, surface: 'fur', cell: 0.3 + h * 0.011, tris: 2500, blend: 1.4 + h * 0.018, detail: coat(s.hair, 1.1), paint: hide }, c => {
+    f.clay({ colour: s.coat, surface: sleek(s) ? 'hide' : 'fur', cell: 0.3 + h * 0.011, tris: 2500, blend: 1.4 + h * 0.018, detail: sleek(s) ? coat(s.hair * 0.25, 1.6) : coat(s.hair * 0.7, 1.5), paint: hide }, c => {
         for (const [x, y, z, rx, ry, rz] of s.trunk) c.orb(b.hide, [x, y, z], [rx, ry, rz], { k: 3 });
         for (const [side, m] of SIDES) {
             const F = b['upF' + side], f2 = b['lowF' + side], B = b['upB' + side], b2 = b['lowB' + side], [tf, tb] = s.leg, x = m * w, y = v => v * k;
@@ -114,14 +116,14 @@ function hoofed(f, b, kind) {
         const r = s.hoof; f.bone(b['low' + end + side]).use(0x241c18, 'plain').spin(m * w, 0, z, [[r * 1.22, 0], [r * 1.14, 0.5], [r * 0.9, 2.4 * max(0.7, k)], [r * 0.5, 2.7 * max(0.7, k)]], { seg: 12 }).use(0x0e0b09, 'plain').box(m * w, 0.1, z + r * 0.95, r * 0.26, 2 * k + 0.4, r * 0.6);
     }
     const shaggy = s.maneHair || 1.5;
-    if (s.mane) f.clay({ colour: s.maneColour || s.dark, surface: 'fur', cell: 0.5, tris: 800, detail: (x, y, z) => (noise(x * 1.5, y * 0.4, z * 1.3) - 0.4) * shaggy, paint: (p, n, c) => { scaled(c, 0.7 + noise(p[0] * 1.2, p[1] * 0.5, p[2]) * 0.75); } }, c => s.mane.forEach(([x, y, z, rx, ry, rz], i) => c.orb(s.pants && i !== 1 ? b.hide : b.nape, [x, y, z], [rx, ry, rz], { k: 2 })));
+    if (s.mane) f.clay({ colour: s.maneColour || s.dark, surface: 'fur', cell: 0.5, tris: 800, detail: (x, y, z) => (noise(x * 2.4, y * 0.45, z * 1.2) - 0.45) * shaggy * 0.6 + (noise(x * 5, y, z * 2.6) - 0.5) * shaggy * 0.2, paint: (p, n, c) => { scaled(c, 0.84 + noise(p[0] * 2.4, p[1] * 0.4, p[2] * 1.2) * 0.32); } }, c => s.mane.forEach(([x, y, z, rx, ry, rz], i) => c.orb(s.pants && i !== 1 ? b.hide : b.nape, [x, y, z], [rx, ry, rz], { k: 2 })));
     head(f, b, kind, s, root, base, dark, shin);
-    f.clay({ colour: s.tail[2], surface: 'fur', cell: 0.36, tris: 200, detail: coat(0.7, 1.4), paint: (p, n, c) => scaled(c, 0.75 + noise(p[0] * 2, p[1] * 0.6, p[2] * 2) * 0.6) }, c => c.chain(b.tail, s.tail[0], s.tail[1], { k: 1 }));
+    f.clay({ colour: s.tail[2], surface: 'fur', cell: 0.36, tris: 200, detail: coat(0.7, 1.4), paint: (p, n, c) => scaled(c, 0.85 + noise(p[0] * 2.4, p[1] * 0.4, p[2] * 2.4) * 0.3) }, c => c.chain(b.tail, s.tail[0], s.tail[1], { k: 1 }));
 }
 
 function head(f, b, kind, s, [, y, z], base, dark, shin) {
     const [r, long, snout, drop, ear] = s.head, nose = rgb(0x1a1412), wide = s.broad ? 0.96 : 0.84, tip = [0, y - drop, z + long];
-    f.clay({ colour: s.coat, surface: 'fur', cell: 0.2 + r * 0.05, tris: 1000, blend: 0.9, detail: s.broad ? coat(0.5, 1.6) : coat(0.16, 2), paint: (p, n, c) => { toward(c, dark, soft(y + r * 0.2, y + r * 1.4, p[1]) * 0.35); toward(c, shin, soft(0.45, 0.85, (p[2] - z) / long) * (kind === 'gazelle' ? 0 : 0.5)); if (kind === 'gazelle') { if (abs(abs(p[0]) - r * 0.62) < 0.42 && p[2] > z + 1.6) toward(c, rgb(0x3a2418), 0.85); else if (p[2] > z + 2 && p[1] < y - 1.4) toward(c, rgb(0xf6eedd), 0.8); } s.paint?.(p, n, c); if (hypot(p[0], p[1] - tip[1] - snout * 0.15, p[2] - tip[2] - snout * 0.9) < snout * 0.95) c.rgb = [...nose]; mottle(p, n, c); } }, c => {
+    f.clay({ colour: s.coat, surface: sleek(s) && !s.beard ? 'hide' : 'fur', cell: 0.2 + r * 0.05, tris: 1000, blend: 0.9, detail: s.beard ? coat(0.5, 1.6) : coat(0.08, 2.2), paint: (p, n, c) => { toward(c, dark, soft(y + r * 0.2, y + r * 1.4, p[1]) * 0.35); toward(c, shin, soft(0.45, 0.85, (p[2] - z) / long) * (kind === 'gazelle' ? 0 : 0.5)); if (kind === 'gazelle') { if (abs(abs(p[0]) - r * 0.62) < 0.42 && p[2] > z + 1.6) toward(c, rgb(0x3a2418), 0.85); else if (p[2] > z + 2 && p[1] < y - 1.4) toward(c, rgb(0xf6eedd), 0.8); } s.paint?.(p, n, c); if (hypot(p[0], p[1] - tip[1] - snout * 0.15, p[2] - tip[2] - snout * 0.9) < snout * 0.95) c.rgb = [...nose]; mottle(p, n, c); } }, c => {
         c.orb(b.face, [0, y + r * 0.24, z + r * 0.2], [r * 0.92, r * 1.02, r * 1.24], { k: 1.4 }).limb(b.face, [0, y - r * 0.1, z + r * 0.8], tip, r * 0.86, snout, { k: 1.2, sx: wide }).orb(b.face, [0, tip[1] + snout * 0.1, tip[2] + snout * 0.45], [snout * (s.broad ? 1.24 : 1), snout * 0.95, snout * 0.85], { k: 0.8 }).limb(b.face, [0, y - r * 0.8, z + r * 0.9], [0, tip[1] - snout * 0.62, tip[2] - snout * 0.4], r * 0.5, snout * 0.6, { k: 0.7 });
         if (s.nose) { const [nx, ny, nz, ...nr] = s.nose; c.orb(b.face, [nx, ny, nz], nr, { k: 1.6 }); }
         for (const m of [-1, 1]) c.orb(b.face, [m * r * 0.62, y - r * 0.5, z + r * 0.5], [r * 0.5, r * 0.8, r * 0.9], { k: 1 }).orb(b.face, [m * r * 0.72, y + r * 0.24, z + r * 1.06], [r * 0.3, r * 0.3, r * 0.42], { k: 0.5 }).orb(b.face, [m * snout * 0.5, tip[1] + snout * 0.35, tip[2] + snout * 1.15], [snout * 0.2, snout * 0.3, snout * 0.3], { cut: true, k: 0.2 })
@@ -129,7 +131,7 @@ function head(f, b, kind, s, [, y, z], base, dark, shin) {
     });
     f.bone(b.face).use(0x1c120c, 'plain', { jitter: 0 }); const e = r * 0.21; for (const m of [-1, 1]) f.ball(m * r * 0.86, y + r * 0.26, z + r * 1.1, e, { seg: 10, rings: 7, sx: 0.55, sy: 0.8 });
     if (s.bell) f.clay({ colour: s.dark, surface: 'fur', cell: 0.4, tris: 240, detail: coat(1, 1.3) }, c => c.limb(b.nape, [0, 42.6, 24.4], [0, 35.6, 24.8], 1.9, 0.5, { sx: 0.55 }));
-    if (s.beard) f.clay({ colour: 0x2a1c14, surface: 'fur', cell: 0.46, tris: 620, detail: (x, q, v) => (noise(x * 1.6, q * 0.4, v * 1.6) - 0.4) * 1.9, paint: (p, n, c) => scaled(c, 0.7 + noise(p[0] * 1.6, p[1] * 0.5, p[2] * 1.6) * 0.7) }, c => c.orb(b.face, [0, y + r * 0.95, z + r * 0.55], [r * 0.86, r * 0.6, r * 0.7], { k: 1.2 }).limb(b.face, [0, y - r * 1.2, z + r * 0.5], [0, y - r * 2.6, z + r * 0.9], 2.6, 0.7, { k: 1.4, sx: 0.8 }));
+    if (s.beard) f.clay({ colour: 0x2a1c14, surface: 'fur', cell: 0.46, tris: 620, detail: (x, q, v) => (noise(x * 2.6, q * 0.4, v * 2.6) - 0.45) * 1.1, paint: (p, n, c) => scaled(c, 0.84 + noise(p[0] * 2.6, p[1] * 0.4, p[2] * 2.6) * 0.32) }, c => c.orb(b.face, [0, y + r * 0.95, z + r * 0.55], [r * 0.86, r * 0.6, r * 0.7], { k: 1.2 }).limb(b.face, [0, y - r * 1.2, z + r * 0.5], [0, y - r * 2.6, z + r * 0.9], 2.6, 0.7, { k: 1.4, sx: 0.8 }));
     horns(f, b, kind, r, y, z);
 }
 
@@ -308,7 +310,7 @@ function fowl(f, b, g, type) {
 // two-tone mane. Sculpted finer than the riding horse, with the muscles showing.
 function wildHorse(f, b) {
     const DUN = 0xae8554, black = rgb(0x1f1712), stripe = rgb(0x4a3020), mealy = rgb(0xcdb088), pale = rgb(0xd6b888), part = (bone, side, end) => b[bone + end + side];
-    const grain = (p, n, c) => scaled(c, 0.84 + noise(p[0] * 0.42, p[1] * 0.42, p[2] * 0.3) * 0.2 + noise(p[0] * 2.2, p[1] * 0.7, p[2] * 2.2) * 0.12 + n[1] * 0.07);
+    const grain = (p, n, c) => scaled(c, 0.93 + noise(p[0] * 0.3, p[1] * 0.3, p[2] * 0.22) * 0.1 + n[1] * 0.05);
     const hide = (p, n, c) => {
         const [x, y, z] = p, leg = y < 28 && abs(x) > 2.2;
         toward(c, pale, soft(-0.2, -0.8, n[1]) * soft(31.5, 27.5, y) * 0.8);
@@ -322,7 +324,7 @@ function wildHorse(f, b) {
         if (y > 34 && z > 7 && z < 12) toward(c, stripe, soft(1.2, 0.3, abs(z - 9.6 + (y - 40) * 0.25)) * soft(34, 39, y) * 0.35);
         grain(p, n, c);
     };
-    f.clay({ colour: DUN, surface: 'fur', cell: 0.42, tris: 5400, blend: 2, detail: (x, y, z) => coat(0.2, 1.8)(x, y, z) * (y < 27 ? 0.35 : 1), paint: hide }, c => {
+    f.clay({ colour: DUN, surface: 'hide', cell: 0.42, tris: 5400, blend: 2, detail: coat(0.05, 2), paint: hide }, c => {
         c.orb(b.body, [0, 34.6, 3.5], [7.2, 8.2, 12], { k: 3 }).orb(b.body, [0, 33.8, -5], [7.1, 7.2, 9.5], { k: 3 }).orb(b.body, [0, 36.6, -13.2], [6.9, 7.3, 7.6], { k: 3 }).orb(b.body, [0, 34.4, 13], [5.6, 7, 5.4], { k: 2.5 }).limb(b.body, [0, 40.4, 11], [0, 40.6, -9], 2.6, 2.2, { k: 2.5 });
         // Withers, chest, the line of the belly and the point of the hip.
         c.orb(b.body, [0, 41.6, 9.6], [2.3, 2.8, 4.6], { k: 1.6 }).orb(b.body, [0, 30.6, 15.4], [4.6, 5.4, 3], { k: 1.6 }).orb(b.body, [0, 28.6, 0], [5.8, 2.6, 9], { k: 2.4 });
@@ -346,7 +348,7 @@ function wildHorse(f, b) {
     const at = (t, d = 0, x = 0) => [x, P[0] + U[0] * L * t + D[0] * d, P[1] + U[1] * L * t + D[1] * d];
     const along = p => ((p[1] - P[0]) * U[0] + (p[2] - P[1]) * U[1]) / L, depth = p => (p[1] - P[0]) * D[0] + (p[2] - P[1]) * D[1];
     const eye = at(0.3, 1.55), nostril = at(0.955, 1.65);
-    f.clay({ colour: DUN, surface: 'fur', cell: 0.24, tris: 2600, blend: 0.9, detail: coat(0.06, 2.8), paint: (p, n, c) => {
+    f.clay({ colour: DUN, surface: 'hide', cell: 0.24, tris: 2600, blend: 0.9, paint: (p, n, c) => {
         const t = along(p), d = depth(p);
         toward(c, stripe, soft(1.2, -0.4, d) * soft(0.7, 0.2, t) * 0.25);
         toward(c, mealy, soft(0.8, 0.95, t) * 0.38 + soft(4.2, 5.8, d) * soft(0.45, 0.75, t) * 0.25);

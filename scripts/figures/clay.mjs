@@ -13,7 +13,7 @@ const { MeshoptSimplifier } = createRequire(process.env.SHARP_FROM || import.met
 await MeshoptSimplifier.ready;
 
 const { hypot, max, min, abs, sign, sqrt, exp, sin, cos, floor, PI } = Math;
-const FUR = LAYER.fur;
+const FUR = LAYER.fur, HIDE = LAYER.hide;
 export const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 export const soft = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const mix = (a, b, t) => a + (b - a) * t;
@@ -233,8 +233,8 @@ export class Clay extends Form {
         for (let i = 0; i < this.position.length / 3; i++) {
             const p = P.slice(i * 3, i * 3 + 3), m = this.normal.slice(i * 3, i * 3 + 3), key = p.map(v => v.toFixed(2)).join() + m.map(v => v.toFixed(1)).join();
             if (!cache.has(key)) { const up = abs(m[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], t = [up[1] * m[2] - up[2] * m[1], up[2] * m[0] - up[0] * m[2], up[0] * m[1] - up[1] * m[0]], tl = hypot(...t), T = t.map(v => v / tl), B = [m[1] * T[2] - m[2] * T[1], m[2] * T[0] - m[0] * T[2], m[0] * T[1] - m[1] * T[0]], o = p.map((v, c) => v + m[c] * 0.12); let open = 0, all = 0; for (const [a, y, b] of fan) { const d = [0, 1, 2].map(c => T[c] * a + m[c] * y + B[c] * b), hit = hits(o, d); all += y; open += y * (hit ? hit / reach : 1); } cache.set(key, open / all); }
-            const open = cache.get(key), soft = this.make[i * 4] === FUR;       // light passes through hair
-            this.make[i * 4 + 3] = Math.round(clamp01(soft ? 0.36 + open * 0.7 : 0.12 + open * 0.95) * 255);
+            const open = cache.get(key), layer = this.make[i * 4];       // light passes through hair, a little even through a short coat
+            this.make[i * 4 + 3] = Math.round(clamp01(layer === FUR ? 0.36 + open * 0.7 : layer === HIDE ? 0.3 + open * 0.75 : 0.12 + open * 0.95) * 255);
         }
         return this;
     }

@@ -6,7 +6,7 @@ A medieval real-time strategy game that runs in the browser: five civilizations,
 
 <div align="center">
   <a href="https://tunasafa.github.io/medieaval-days/">
-    <img src="assets/screenshots/play-banner-faceoff.webp" alt="Play Medieval Days" width="100%">
+    <img src="assets/screenshots/play-banner-palaces.webp" alt="Play Medieval Days" width="100%">
   </a>
 </div>
 

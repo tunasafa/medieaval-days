@@ -1240,9 +1240,14 @@ function isValidSpawnPosition(x, y, unitType, buildingCenter) {
 
     // Keep clear of every building by the full spawn clearance, not just the
     // 17px collision buffer, so the unit is not born wedged against a wall.
+    // Yards, fences and target lines lie outside the ground plan but inside the
+    // footprint, so never place a newcomer anywhere inside a footprint either.
     const spawnClearance = getSpawnClearance(unitType);
+    const bodyRadius = isVessel ? 0 : 18;
     for (const b of [...gameState.buildings, ...gameState.enemyBuildings]) {
         if (isPointInRoundedRectangle(x, y, b, spawnClearance)) return false;
+        if (!b.wallFootprint && x > b.x - bodyRadius && x < b.x + b.width + bodyRadius &&
+            y > b.y - bodyRadius && y < b.y + b.height + bodyRadius) return false;
     }
 
     // Not occupied by other units. Pass a typed probe so the water/land rule is
@@ -1288,7 +1293,8 @@ function findSpawnPointNearBuilding(building, unitType) {
     const isVessel = !!GAME_CONFIG.units[unitType]?.vessel;
     const entrance = getBuildingGroundParts(building)?.find(part => part.name === (isVessel ? 'dock' : 'hall')) || building;
     const center = { x: entrance.x + entrance.width / 2, y: bounds.y + bounds.height / 2 };
-    const frontY = bounds.y + bounds.height;
+    // The full footprint, not just the ground plan: the model's yard or fence reaches it.
+    const frontY = Math.max(bounds.y + bounds.height, building.y + building.height);
     const spacing = 24;
     const firstRow = frontY + Math.ceil(getSpawnClearance(unitType)) + 2;
     const searchDepth = isVessel ? 120 : 480;

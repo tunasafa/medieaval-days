@@ -50,6 +50,8 @@ latest changes:
 - Autumn Forest and Great Waterfall start without bridges; players build their own from the craftery, and a computer rival cut off by water bridges the river itself
 - Mediterranean, a new map in King's Road's place: four warm lands in the corners round an inland sea shaped like a rough cross, none joined to another. Only ships carry an army across; computer rivals ship their waves over and land them on the shore nearest their target. Olive groves, cypresses and umbrella pines, white limestone headlands, sandy coves, low hills. Its own calm-sea ambience and Greek, Iberian and Roman-flavoured music
 - troops now step ashore from a transport even where its hull lies well off the beach
+- new troops come out in front of the whole building, never on top of its yard wall, fence or target line
+- wild horses sculpted anew and twice as finely: dun with black legs, a dark stripe down the back, faint bars on the legs, a pale muzzle and belly, and a two-tone mane and long tail; wild boars, brown bears and snow bears are finer too, with grizzled, patchy coats
 - climbing redone with inverse kinematics: hands and feet hold still on the rock and nothing sinks into it. Going down a sheer face, troops climb down facing the rock; down a slope that is less steep, they turn and scramble down facing out, crouched, a hand trailing on each side
 - six new maps: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (since replaced by Mediterranean; see [Maps](#maps))
 - twelve new kinds of game, so no two maps share an animal: ibex, chamois, wild goat, mouflon, water buffalo, red junglefowl, brown bear, wapiti, musk ox, capercaillie, wild horse and pheasant

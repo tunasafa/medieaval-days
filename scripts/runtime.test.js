@@ -107,11 +107,11 @@ test('the minimap captures a drag, stops at the edge of the map and works at mob
     assert.deepEqual(captures, [1, 3]);
 });
 
-test('the minimap outlines the ground on the screen, turned with the 3D camera and square in the flat view', () => {
+test('the minimap outlines the ground on the screen, turned with the 3D camera and square before it is up', () => {
     const lines = [], noop = () => {}, ctx = { clearRect: noop, beginPath: noop, closePath: noop, drawImage: noop, stroke: noop,
         moveTo: (...at) => lines.push(at), lineTo: (...at) => lines.push(at) };
     let turned = true;
-    const context = load(['js/config.js', 'js/game-state.js', 'js/drawing.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/minimap.js'], {
         Battlefield3D: { active: () => turned, groundView: () => [{ x: 10000, y: 3840 }, { x: 15000, y: 7680 }, { x: 10000, y: 11520 }, { x: 5000, y: 7680 }] },
         performance: { now: () => turned ? 0 : 1000 },
         document: { getElementById: () => ({ width: 160, height: 122.88, getContext: () => ctx }) },
@@ -645,17 +645,13 @@ test('delivery search work is bounded even when every candidate is unreachable',
     assert.equal(searches, 4);
 });
 
-test('unit death releases selection, cargo population, paths and its sprite exactly once', () => {
-    let removed = 0;
-    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/units.js'], {
-        sprite:{remove:() => removed++}
-    });
+test('unit death releases selection, cargo population and paths exactly once', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/units.js'], {});
     vm.runInContext(`gameState.population.current=3;
         const boat={id:1,player:'player',type:'transportLarge',health:0,path:[{}],
-            _domGif:sprite,cargo:[{player:'player'},{player:'player'}]};
+            cargo:[{player:'player'},{player:'player'}]};
         gameState.units.push(boat); gameState.selectedUnits.push(boat);
         handleUnitDeath(boat); handleUnitDeath(boat);`, context);
-    assert.equal(removed, 1);
     assert.equal(vm.runInContext('gameState.population.current', context), 0);
     assert.equal(vm.runInContext('gameState.selectedUnits.length + gameState.units.length', context), 0);
 });
@@ -1029,7 +1025,7 @@ test('the LAN server hands out every kind of file the game loads', () => {
     const known = fs.readFileSync('lan-files.js', 'utf8'), kinds = new Set();
     const walk = folder => fs.readdirSync(folder, { withFileTypes: true }).forEach(entry =>
         entry.isDirectory() ? walk(folder + '/' + entry.name) : kinds.add(entry.name.slice(entry.name.lastIndexOf('.'))));
-    ['assets/figures', 'assets/surfaces', 'assets/effects', 'assets/audio', 'assets/art', 'js', 'css'].forEach(walk);
+    ['assets/figures', 'assets/surfaces', 'assets/effects', 'assets/audio', 'js', 'css'].forEach(walk);
     kinds.delete('.DS_Store');
     for (const kind of kinds) assert.ok(known.includes(`'${kind}'`), kind);
 });
@@ -1046,4 +1042,34 @@ test('a computer that draws ten pictures a second still plays at full speed', ()
     vm.runInContext(`gameState.ui.modalOpen=null; gameLoop();
         for(let i=1;i<=100;i++) gameLoop(i*100);`, context);
     assert(ticks >= 590, `ten seconds at 10 fps gave ${ticks} of 600 steps`);
+});
+
+test('the machine check plays on graphics cards only, and starts each at a fitting level', () => {
+    const store = {};
+    const machine = (cores, memory, screenSize = [1920, 1080], ratio = 1) => load(['js/machine.js'], {
+        navigator: { hardwareConcurrency: cores, deviceMemory: memory }, screen: { width: screenSize[0], height: screenSize[1] },
+        window: { devicePixelRatio: ratio }, location: { protocol: 'https:' },
+        localStorage: { getItem: key => store[key] ?? null, setItem: (key, value) => { store[key] = value; } }
+    });
+    const context = machine(8, 8);
+    const level = card => vm.runInContext(`suggestedGraphicsLevel(${JSON.stringify(card)}).level`, context);
+    assert.equal(level('ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)'), 0);
+    assert.equal(level('ANGLE (Intel, Intel(R) Iris(R) Xe Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'), 1);
+    assert.equal(level('Apple GPU'), 1);
+    assert.equal(level('ANGLE (Intel, Intel(R) UHD Graphics 620 Direct3D11 vs_5_0 ps_5_0, D3D11)'), 2);
+    assert.equal(level('Some card nobody has heard of'), 1);
+    // A very small machine plays at Normal whatever its card; a weak card never goes below Normal.
+    assert.equal(vm.runInContext(`suggestedGraphicsLevel('NVIDIA GeForce RTX 4070').level`, machine(4, 4)), 0);
+    assert.equal(vm.runInContext(`suggestedGraphicsLevel('NVIDIA GeForce RTX 4070').level`, machine(2, 8)), 2);
+    assert.equal(vm.runInContext(`suggestedGraphicsLevel('NVIDIA GeForce RTX 4070').level`, machine(8, 2)), 2);
+    assert.equal(vm.runInContext(`suggestedGraphicsLevel('Intel(R) HD Graphics 4000').level`, machine(2, 2)), 2);
+    // Drawing on the processor is no way to play.
+    for (const card of ['Google SwiftShader', 'llvmpipe (LLVM 15.0.7, 256 bits)', 'Microsoft Basic Render Driver'])
+        assert.equal(vm.runInContext(`softwareGraphics(${JSON.stringify(card)})`, context), true, card);
+    assert.equal(vm.runInContext(`softwareGraphics('ANGLE (Apple, ANGLE Metal Renderer: Apple M4, Unspecified Version)')`, context), false);
+    // A choice saved before the flat map was retired comes back as Auto.
+    store['medieval-days-graphics'] = JSON.stringify({ choice: 'flat', auto: 3 });
+    assert.equal(vm.runInContext('readGraphicsSetting().choice', context), 'auto');
+    store['medieval-days-graphics'] = JSON.stringify({ choice: 'ultra' });
+    assert.equal(vm.runInContext('readGraphicsSetting().choice', context), 'ultra');
 });

@@ -57,12 +57,10 @@ const GAME_CONFIG = {
         tileSize: 32,          // logical water-mask resolution in world units
         bridgeBlockSize: 128,  // bridge lane width, decoupled from tileSize
         bridgeBankApron: 64,   // land overlap on each bank so paths connect cleanly
-        bridgeMaxSpan: 960,    // maximum river width one bridge placement can cross
-        contourStep: 32,       // marching-squares sampling step for the drawn coast
-        maxWaterDepth: 3       // number of depth bands for shading
+        bridgeMaxSpan: 960     // maximum river width one bridge placement can cross
     },
     // Battlefields. js/terrain.js holds the recipe for each id. Colours are the
-    // ones used on the minimap, the map picker and the Canvas2D battlefield.
+    // ones used on the minimap and the map picker.
     maps: {
         'river-valley': { name: 'River Valley', climate: 'temperate', wildlife: ['deer', 'boar'], note: 'Green hills split by a forked river. Hold the bridges.' },
         'red-canyon': { name: 'Red Canyon', climate: 'canyon', wildlife: ['bison', 'bighorn'], note: 'Stepped mesas above a deep river gorge. Few ways down.' },
@@ -395,22 +393,6 @@ function getBattlefieldZoomRange(width = GAME_CONFIG.canvas.width, height = GAME
         max: Math.max(view.inspectionZoom, fit * 1.35)
     };
 }
-
-// Natural water palette. Index 0 is shallow shore water through 3 deep water.
-// The renderer uses broad animated bands, not high-frequency dither.
-const WATER_PALETTE = [
-    { primary: [99, 151, 134], secondary: [109, 159, 144], specular: [164, 207, 183] },
-    { primary: [67, 130, 127], secondary: [75, 141, 135], specular: [137, 190, 172] },
-    { primary: [53, 109, 119], secondary: [55, 121, 129], specular: [115, 170, 172] },
-    { primary: [44, 91, 107],  secondary: [45, 98, 116],  specular: [96, 142, 147] }
-];
-
-// Shore band colours: foam and sand tones used along the smoothed coastline.
-const SHORE_PALETTE = {
-    foam: [210, 234, 228],
-    wetSand: [143, 133, 95],
-    drySand: [182, 170, 121]
-};
 
 // How far a point lies inside the edge of the country; negative beyond it.
 function edgeDistance(x, y) {

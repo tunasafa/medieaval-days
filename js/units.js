@@ -784,12 +784,6 @@ function updateUnit(unit, deltaTime) {
                     unitContainer.splice(unitIndex, 1);
                 }
 
-                // Clean up DOM overlay if exists
-                if (unit._domGif && unit._domGif.parentNode) {
-                    unit._domGif.parentNode.removeChild(unit._domGif);
-                    unit._domGif = null;
-                }
-
                 return; // Unit is now embarked, stop processing
             }
         } else {
@@ -1551,12 +1545,6 @@ function embarkUnitsNearTransport(selectedUnits, transport) {
                 }
             }
 
-            // Clean up DOM overlay
-            if (unit._domGif && unit._domGif.parentNode) {
-                unit._domGif.parentNode.removeChild(unit._domGif);
-                unit._domGif = null;
-            }
-
             embarked++;
         }
     }
@@ -1621,16 +1609,6 @@ function disembarkCargoNearShore(transport) {
             unit.waveTarget = null;
             if (aim && aim.health > 0 && getAllBuildings().includes(aim) && typeof assignAttackTarget === 'function') assignAttackTarget(unit, aim);
 
-            // Clean up DOM overlay to ensure visibility
-            if (unit._domGif) {
-                try {
-                    if (unit._domGif.parentNode) {
-                        unit._domGif.parentNode.removeChild(unit._domGif);
-                    }
-                } catch (e) { }
-                unit._domGif = null;
-            }
-
             disembarked.push(unit);
         }
     }
@@ -1646,10 +1624,6 @@ function disembarkCargoNearShore(transport) {
 function handleUnitDeath(unit) {
     if (unit._deathHandled) return;
     unit._deathHandled = true;
-    if (unit._domGif) {
-        unit._domGif.remove();
-        unit._domGif = null;
-    }
     gameState.selectedUnits = gameState.selectedUnits.filter(selected => selected !== unit);
     if (Array.isArray(unit.cargo)) {
         for (const passenger of unit.cargo) {

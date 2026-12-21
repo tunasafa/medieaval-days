@@ -1,7 +1,7 @@
 /**
  * Main game loop that runs at 60fps using requestAnimationFrame. Handles delta time
- * calculation, input processing, game state updates, and rendering pipeline. Manages
- * camera position snapping, unit animation updates, and conditional tilemap rendering.
+ * calculation, input processing and game state updates, then hands the picture to the
+ * 3D battlefield (js/battlefield-3d.mjs) and refreshes the minimap and HUD.
  */
 const SIMULATION_STEP_MS = 1000 / 60;
 let __gameFrameId = null;
@@ -103,9 +103,6 @@ function gameLoop(timestamp) {
         scheduleGameFrame();
         return;
     }
-    if (!uiPaused && tilemap && typeof tilemap.tickWaterAnimation === 'function') {
-        tilemap.tickWaterAnimation(deltaTime);
-    }
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     const dpr = GAME_CONFIG.canvas.pixelRatio || Math.min(2, window.devicePixelRatio || 1);
@@ -113,42 +110,8 @@ function gameLoop(timestamp) {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
 
-    const rendered3D = typeof Battlefield3D !== 'undefined' && Battlefield3D.render(canvas, ctx, now);
-    if (!rendered3D) {
-        // Apply camera zoom
-        const zoom = gameState.zoomLevel || 1.0;
-        ctx.scale(zoom, zoom);
-
-        // Apply screen shake
-        if (gameState.camera.shakeTime > 0) {
-            const shake = gameState.camera.shakeIntensity || 5;
-            ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
-            gameState.camera.shakeTime -= deltaTime;
-        }
-
-        if (tilemap) {
-            tilemap.draw(ctx, gameState.camera);
-        } else {
-            const gradient = ctx.createLinearGradient(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
-            gradient.addColorStop(0, '#2a8f52');
-            gradient.addColorStop(1, '#1e6b3d');
-            ctx.fillStyle = gradient;
-            ctx.fillRect(0, 0, GAME_CONFIG.canvas.width, GAME_CONFIG.canvas.height);
-        }
-        drawWorldObjects(ctx);
-        drawBuildings(ctx);
-        drawUnits(ctx);
-        if (typeof ProjectileSystem !== 'undefined') {
-            ProjectileSystem.draw(ctx, gameState.camera);
-        }
-        if (typeof ParticleSystem !== 'undefined') {
-            ParticleSystem.draw(ctx, gameState.camera);
-        }
-        if (typeof FogOfWar !== 'undefined') {
-            FogOfWar.draw(ctx, gameState.camera);
-        }
-        drawPlacingBuilding(ctx);
-    }
+    // The battlefield is drawn in 3D; until its module and terrain are ready the screen stays clear.
+    if (typeof Battlefield3D !== 'undefined') Battlefield3D.render(canvas, ctx, now);
     drawMinimap();
     updateUI();
     updateTrainingQueueUI();

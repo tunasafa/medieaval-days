@@ -7,10 +7,7 @@ function startMapAudio(map) {
 // Game Initialization
 async function initGame() {
     // Preload terrain, shared materials and the armies in this match.
-    console.log('Loading game assets...');
     if (typeof SFX !== 'undefined') SFX.prepare();
-    await assetManager.preloadGameAssets();
-    console.log('All assets loaded successfully!');
 
     await drawUIIcons();
     const canvas = document.getElementById('gameCanvas');
@@ -70,13 +67,10 @@ async function initGame() {
         clampCameraToBounds();
     }
     gameLoop();
-    showNotification(location.protocol === 'file:'
-        ? 'Browsers limit games opened from a file to a flat 2D view. Use the Start LAN launcher for the full 3D battlefield.'
-        : 'Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival town center.');
+    showNotification('Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival town center.');
 }
 
 async function drawUIIcons() {
-    const dpr = window.devicePixelRatio || 1;
     const idle = document.getElementById('idle-portrait');
     if (idle) idle.src = getUnitPortraitSrc('villager');
     // A figure's portrait can arrive after its card was drawn.
@@ -86,25 +80,17 @@ async function drawUIIcons() {
     });
     updateSelectionInfo();
 
-    // Building cards use the same faction art as the placed structures.
+    // Building cards show the same models as the battlefield, once it is up.
     layOutOrders();
-    const player = getLocalPlayerId(), flatSize = 72;
+    const player = getLocalPlayerId();
     for (const type of ['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall', 'lift']) {
         const icon = document.querySelector(`.building-icon.${type}`);
         if (!icon) continue;
         const ctx = icon.getContext('2d'), model = typeof Battlefield3D !== 'undefined' && Battlefield3D.portrait('building', type, player);
-        if (model) {
-            icon.width = model.width;
-            icon.height = model.height;
-            ctx.drawImage(model, 0, 0);
-            continue;
-        }
-        icon.width = icon.height = Math.round(flatSize * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        if (typeof KingdomArt === 'undefined' || !KingdomArt.drawBuilding(ctx, type, player, flatSize, flatSize)) {
-            const name = getBuildingAssetName({ player }, getBuildingRenderAssetName(type));
-            drawAssetFitted(ctx, 'buildings', name, 0, 0, flatSize, flatSize);
-        }
+        if (!model) continue;
+        icon.width = model.width;
+        icon.height = model.height;
+        ctx.drawImage(model, 0, 0);
     }
 }
 

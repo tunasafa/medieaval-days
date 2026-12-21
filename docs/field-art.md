@@ -112,17 +112,17 @@ Effects belong to actions: blows, deaths, work, deliveries, construction and col
 
 Objects of one kind share one draw call, and figures are animated on the graphics card. Six hundred soldiers use the same number of draw calls as sixty. The ground has one corner per height on the map (16 by 16 per chunk of 512 units).
 
-Settings > Graphics offers Auto, High, Balanced, Low and Flat map (`LEVELS` in `js/battlefield-3d.mjs`). High has soft 2048-pixel shadows and contact shading; Balanced has sharper 1024-pixel shadows and no contact shading; Low has no shadows or edge smoothing and draws at most 1.2 million pixels. Resolution adapts when frames run long, down to a floor set by the level. Under Auto, when even that floor stays late for two checks running, the game drops a level, down to the flat map, and remembers the level for that graphics card. A browser that draws without its graphics card (SwiftShader, llvmpipe, Microsoft Basic Render) manages a few 3D pictures a second but 60 flat ones, so Auto gives it the flat map at once and says how to turn hardware acceleration on. The choice lives in `localStorage` under `medieval-days-graphics` (`readGraphicsSetting` in `js/asset-manager.js`).
+Settings > Graphics offers Auto, Ultra, High and Normal (`LEVELS` in `js/battlefield-3d.mjs`). Ultra has soft 4096-pixel shadows, contact shading and edge smoothing, and draws up to 6 million pixels (twice the screen's sharpness on a high-density display). High has soft 2048-pixel shadows, contact shading and edge smoothing, up to 3.1 million pixels. Normal has sharp 1024-pixel shadows, no contact shading or edge smoothing, and at most 1.6 million pixels. Resolution adapts when frames run long, down to a floor set by the level.
+
+Auto starts where `js/machine.js` places the computer: it reads the graphics card's name (`graphicsCardClass`: an RTX or Radeon RX 6000 is strong, an Iris Xe, Apple M-series or GTX is middling, Intel HD or UHD, a GeForce MX or a phone chip is weak) and plays strong cards at Ultra, middling ones at High and weak ones at Normal. A machine with two cores or two gigabytes of memory plays at Normal. When even the floor resolution stays late for two checks running, Auto drops a level, never below Normal, and remembers that level for that graphics card. The choice lives in `localStorage` under `medieval-days-graphics` (`readGraphicsSetting` in `js/machine.js`).
+
+The game draws in 3D or not at all. A browser without WebGL 2, one that draws without its graphics card (SwiftShader, llvmpipe, Microsoft Basic Render: a few pictures a second) and a page opened from a file all get a note on the start menu saying what to do, and the game buttons stay off. If the graphics driver resets during a match, three.js rebuilds the picture and a note covers the battlefield until it is back.
+
+The battlefield measures its own weight: `Battlefield3D.stats()` gives draw calls, triangles, resolution and frame cost, and for each model how many are drawn and the triangles in one. On a big battle (150 troops fighting by a town centre) it draws about 1.4 million triangles at Normal and 2.1 million at High, counting the shadow and contact-shading passes, and the main thread spends 2 to 4 ms drawing and 1.5 to 4 ms on the rules, even with the processor slowed to a quarter. The page holds about 170 MB of script memory and the graphics card about 180 MB of textures and buffers at High.
 
 The rules run in steps of 1/60 second. A slow picture lets them catch up by up to a tenth of a second, so a computer that draws ten pictures a second still plays at full speed.
 
 A building that goes up, comes down or opens its gate redoes only the routing grid around it (`_updateAreas` in `js/pathfinding.js`): about a millisecond instead of a whole-map rebuild. Clearances stop at 40 cells (`CLEARANCE_CAP`), which is what keeps the change local; the result is the same as a full rebuild.
-
-## Browsers without 3D
-
-Browsers without WebGL 2, and games opened directly from a file, use a flat Canvas view. Its building sheets come from the 3D models through `node scripts/bake-field-buildings.js`, its animals and dry-country plants through `node scripts/bake-field-wild.js`. Its troops are the older painted sheets, where cavalry, elites and vehicles borrow the nearest painting.
-
-`node scripts/check-field.js` tests models, picking, gates, felling and crowds in a real browser. Add `FIELD_PROOF=/tmp/field` to save the pictures on this page.
 
 ## Menus and battle screen
 

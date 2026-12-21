@@ -187,10 +187,9 @@
                 <span>Graphics <small id="setting-graphics-now"></small></span>
                 <select id="setting-graphics">
                     <option value="auto">Auto</option>
+                    <option value="ultra">Ultra</option>
                     <option value="high">High</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="low">Low</option>
-                    <option value="flat">Flat map</option>
+                    <option value="normal">Normal</option>
                 </select>
             </label>
             <section class="sound-settings" aria-label="Game audio">
@@ -361,10 +360,10 @@
         // Written during parsing so they run in this order, before DOMContentLoaded.
         for (const name of [
             'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain', 'solids',
-            'tilemap', 'asset-manager', 'kingdom-art', 'pixel-art', 'utilities',
+            'tilemap', 'machine', 'felling', 'utilities',
             'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
             'fog-of-war', 'climbing', 'walking', 'sailing', 'units', 'buildings', 'lifts', 'walls', 'resources', 'ai', 'wildlife',
-            'drawing', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'
+            'minimap', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'
         ]) document.write(`<script src="js/${name}.js${assetVersion}"><\/script>`);
     </script>
     <script>

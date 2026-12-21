@@ -288,7 +288,6 @@ async function main() {
                 await client.send('HeapProfiler.collectGarbage');
                 const { metrics } = await client.send('Performance.getMetrics');
                 const state = await evaluate(client, `({ time:gameState.gameTime, units:getAllUnits().length,
-                    sprites:document.querySelectorAll('#unit-overlay img').length,
                     frames:window.frameStats, network:window.networkStats })`);
                 sample.pages.push({ ...state, heap: metrics.find(m => m.name === 'JSHeapUsedSize').value });
             }

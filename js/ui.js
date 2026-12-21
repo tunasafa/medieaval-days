@@ -1,17 +1,4 @@
 // UI Functions
-const UNIT_PORTRAITS = {
-    villager: 'assets/units/villager/idle/villager-idle_south.gif',
-    militia: 'assets/units/militia/idle/militia_idle-idle_south.gif',
-    warrior: 'assets/units/warrior/idle/warrior_idle_south.gif',
-    axeman: 'assets/units/axeman/idle/axeman_idle_south.gif',
-    archer: 'assets/units/archer/idle/archer_idle_south.gif',
-    crossbowman: 'assets/units/crossbowman/idle/crossbowman_south.gif',
-    ballista: 'assets/units/ballista/idle/ballista_south.gif',
-    catapult: 'assets/units/catapult/idle/catapult_idle_south.gif',
-    fishingBoat: 'assets/units/FishingBoat/fishingboat_south.gif',
-    transportLarge: 'assets/units/TransportLarge/transport_south.gif',
-    warship: 'assets/units/warship/warship_south.gif'
-};
 
 // Carved icons of the technologies, by upgrade. Files are in assets/ui.
 const UPGRADE_ICONS = {
@@ -51,11 +38,7 @@ globalThis.addEventListener?.('battlefield-ready', () => {
 });
 
 function getUnitPortraitSrc(unitType) {
-    const model = getModelPortraitSrc('unit', unitType);
-    if (model) return model;
-    const kingdom = typeof KingdomArt !== 'undefined' && KingdomArt.portrait(unitType, getLocalPlayerId());
-    if (kingdom) return kingdom;
-    return UNIT_PORTRAITS[unitType] || '';
+    return getModelPortraitSrc('unit', unitType);
 }
 
 function formatNumber(value, digits = 1) {
@@ -1352,13 +1335,7 @@ function setupGraphicsSetting() {
     const show = () => {
         const view = typeof Battlefield3D !== 'undefined' ? Battlefield3D.graphics() : null;
         select.value = readGraphicsSetting().choice || 'auto';
-        let note = '';
-        if (view?.card) {                   // the battlefield has been shown on this card
-            const flat = select.value === 'flat' || (select.value === 'auto' && prefersFlatView(view.card));
-            if (!view.live && !flat) note = '(reload the page for 3D)';
-            else if (select.value === 'auto') note = `(now ${view.level.toLowerCase()})`;
-        }
-        now.textContent = note;
+        now.textContent = view?.live && select.value === 'auto' ? `(now ${view.level.toLowerCase()})` : '';
     };
     select.addEventListener('change', () => {
         if (typeof Battlefield3D !== 'undefined') Battlefield3D.setGraphics(select.value);

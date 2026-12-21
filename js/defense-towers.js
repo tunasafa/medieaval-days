@@ -43,8 +43,6 @@ function boardDefenseTower(unit) {
     unit.targetX = unit.targetY = undefined;
     unit.requestedTargetX = unit.requestedTargetY = undefined;
     gameState.selectedUnits = gameState.selectedUnits.filter(selected => selected !== unit);
-    if (unit._domGif) unit._domGif.remove();
-    unit._domGif = null;
     tower.crew.push(unit);
     if (typeof ParticleSystem !== 'undefined') ParticleSystem.emitDust(doorX,doorY);
     return true;

@@ -892,9 +892,6 @@ const Multiplayer = (() => {
             gameState.matchMode = 'online';
         }
         if (typeof SFX !== 'undefined') SFX.prepare();
-        if (typeof assetManager !== 'undefined' && typeof assetManager.preloadGameAssets === 'function') {
-            await assetManager.preloadGameAssets();
-        }
         if (message.worldObjects) gameState.worldObjects = message.worldObjects;
         deserializeState(message.state);
         hydrateWaterState(message.state);
@@ -1250,8 +1247,6 @@ const Multiplayer = (() => {
         for (let i = local.length - 1; i >= 0; i--) {
             const entity = local[i], fields = fresh.get(entity.id);
             if (fields === null || (key && !rows.has(entity.id))) {
-                if (entity._domGif) entity._domGif.remove();
-                entity._domGif = null;
                 entity.target = entity.targetResource = null;
                 local.splice(i, 1);
                 continue;

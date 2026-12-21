@@ -80,9 +80,9 @@ canvas.lift { background: none; }
 .game-container { position: fixed; inset: 0; display: flex; flex-direction: column; }
 body.menu-open .game-container { visibility: hidden; }
 .game-area { position: relative; flex: 1; min-height: 0; overflow: hidden; background: #26301f; }
-#gameCanvas { display: block; width: 100%; height: 100%; cursor: crosshair; background: linear-gradient(135deg, #2b7244, #1f5434); }
+#gameCanvas { position: relative; display: block; width: 100%; height: 100%; cursor: crosshair; }
 .battlefield-3d { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.has-battlefield-3d #gameCanvas { position: relative; background: transparent; }
+img[src=""] { visibility: hidden; }
 #gameCanvas.placing-building { cursor: copy; }
 #gameCanvas.invalid-placement { cursor: not-allowed; }
 .selection-box { position: absolute; display: none; border: 1px solid #a7f08a; background: rgba(120, 192, 88, 0.16); pointer-events: none; }
@@ -98,11 +98,13 @@ body.menu-open .game-container { visibility: hidden; }
 .bounce-text { animation: gain 0.3s ease-out; }
 @keyframes gain { 40% { color: var(--gold); } }
 
-.notification, .wall-placement-hint {
+.notification, .wall-placement-hint, .battlefield-notice {
     position: absolute; z-index: 4; left: 50%; width: max-content; max-width: min(620px, calc(100% - 32px)); padding: 5px 14px; transform: translateX(-50%); pointer-events: none; text-align: center; text-shadow: 0 1px 2px #000;
     border: 10px solid transparent; border-image: url("../assets/ui/button.webp") 22 fill / 11px;
 }
 .notification { top: 52px; display: none; animation: arrive 0.2s ease-out; }
+.battlefield-notice { top: 50%; padding: 10px 18px; font-size: 18px; translate: 0 -50%; }
+.battlefield-notice[hidden] { display: none; }
 .wall-placement-hint { bottom: 12px; }
 @keyframes arrive { from { opacity: 0; transform: translate(-50%, -8px); } }
 
@@ -262,6 +264,8 @@ dd { font-weight: 700; text-align: right; }
 .menu-actions { position: absolute; top: calc(680 * var(--u)); right: calc(176 * var(--u)); bottom: calc(30 * var(--u)); left: calc(176 * var(--u)); display: flex; flex-direction: column; justify-content: center; gap: calc(13 * var(--u)); }
 .menu-actions .plank { display: flex; align-items: center; gap: calc(10 * var(--u)); min-height: calc(74 * var(--u)); padding: 0 calc(8 * var(--u)); font-size: clamp(18px, calc(31 * var(--u)), 36px); line-height: 1; white-space: nowrap; }
 .menu-actions .plank[hidden] { display: none; }
+/* A computer that cannot draw the battlefield says why, between the title and the planks */
+.graphics-requirement { position: absolute; top: calc(330 * var(--u)); right: calc(150 * var(--u)); left: calc(150 * var(--u)); padding: calc(14 * var(--u)) calc(18 * var(--u)); color: #fff3d0; font-size: clamp(14px, calc(22 * var(--u)), 20px); line-height: 1.35; text-align: center; text-shadow: 0 1px 2px #000; background: rgba(20, 13, 8, 0.82); box-shadow: 0 0 0 1px rgba(242, 201, 108, 0.5); }
 .menu-actions .goods { width: calc(42 * var(--u)); height: calc(42 * var(--u)); filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.7)); }
 /* Letters of beaten gold */
 .menu-actions .plank span { flex: 1; padding: 0.1em 0; background: linear-gradient(#fff6d2 18%, #f2c96c 52%, #c98b35 60%, #f7dc93 88%); background-clip: text; -webkit-background-clip: text; color: transparent; filter: drop-shadow(0 2px 1px rgba(0, 0, 0, 0.85)); text-shadow: none; }

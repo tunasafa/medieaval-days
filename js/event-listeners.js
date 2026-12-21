@@ -283,11 +283,6 @@ function setupEventListeners() {
         gameState.camera.x = worldX - mouseX / gameState.zoomLevel;
         gameState.camera.y = worldY - mouseY / gameState.zoomLevel;
         if (typeof clampCameraToBounds === 'function') clampCameraToBounds();
-
-        // Re-sync GIF overlays
-        if (typeof syncOverlayToCanvas === 'function') {
-            syncOverlayToCanvas();
-        }
     }, { passive: false });
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && typeof closeOpenModal === 'function' && closeOpenModal()) {
@@ -343,14 +338,12 @@ function setupEventListeners() {
     window.addEventListener('resize', () => {
         resizeCanvas();
         if (typeof clampCameraToBounds === 'function') clampCameraToBounds();
-        if (typeof syncOverlayToCanvas === 'function') syncOverlayToCanvas();
     });
     const areaEl = canvas.parentElement;
     if (window.ResizeObserver && areaEl) {
         const ro = new ResizeObserver(() => {
             resizeCanvas();
             if (typeof clampCameraToBounds === 'function') clampCameraToBounds();
-            if (typeof syncOverlayToCanvas === 'function') syncOverlayToCanvas();
         });
         ro.observe(areaEl);
         window.addEventListener('beforeunload', () => ro.disconnect(), { once: true });

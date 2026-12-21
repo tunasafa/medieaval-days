@@ -26,7 +26,7 @@ const restingYaw = radians(viewSettings.heading), restingPitch = radians(viewSet
 const minPitch = radians(viewSettings.minElevation), maxPitch = radians(viewSettings.maxElevation);
 let yaw = restingYaw, pitch = restingPitch;
 let occlusion = null;
-let renderer = null, permanentlyUnavailable = false;
+let renderer = null, unavailable = false;
 let landscape = null, effects = null, wakes = null, sun = null, sunDirection = new THREE.Vector3();
 let solidMaterial, siteMaterial, plantMaterial, ghostMaterial, rings;
 let ghost = null, wallGhost = null;
@@ -35,43 +35,31 @@ let focusX = 0, focusY = 0, focusHeight = null, reach = 0, groundHalfDepth = 0;
 let hoverPoint = null, hoveredUnit = null, lastNow = 0, landRevision = -1;
 let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0;
 
-// Graphics levels. Auto starts high (low when the browser draws without a graphics
-// card) and steps down while even the lowest resolution cannot keep up.
+// Graphics levels. Auto starts where js/machine.js places this computer and steps down
+// while even the coarsest resolution of a level cannot keep up. Normal is the floor.
 const LEVELS = [
-    { name: 'High', pixels: 3.1e6, lowest: 0.7, shadow: 2048, soft: true, occlusion: true },
-    { name: 'Balanced', pixels: 2.1e6, lowest: 0.6, shadow: 1024, soft: false, occlusion: false },
-    { name: 'Low', pixels: 1.2e6, lowest: 0.5, shadow: 0, soft: false, occlusion: false },
-    { name: 'Flat map', flat: true }
+    { name: 'Ultra', pixels: 6e6, finest: 2, lowest: 0.8, shadow: 4096, soft: true, occlusion: true, smooth: true },
+    { name: 'High', pixels: 3.1e6, finest: 1.5, lowest: 0.7, shadow: 2048, soft: true, occlusion: true, smooth: true },
+    { name: 'Normal', pixels: 1.6e6, finest: 1, lowest: 0.55, shadow: 1024, soft: false, occlusion: false, smooth: false }
 ];
+const NORMAL = LEVELS.length - 1;
 const readGraphics = readGraphicsSetting, saveGraphics = saveGraphicsSetting;
-let level = 0, graphicsChoice = 'auto', graphicsCard = '', flatView = false;
-graphicsChoice = ['auto', 'high', 'balanced', 'low', 'flat'].includes(readGraphics().choice) ? readGraphics().choice : 'auto';
-const choiceLevel = () => ({ high: 0, balanced: 1, low: 2, flat: 3 })[graphicsChoice];
+let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '';
 
-// Hand the battlefield to the flat map for the rest of this visit.
-function goFlat(why) {
-    flatView = true;
-    if (renderer) {
-        const layer = renderer.domElement;
-        layer.parentElement?.classList.remove('has-battlefield-3d');
-        renderer.dispose();
-        renderer.forceContextLoss();
-        renderer = null;
-        layer.remove();
-    }
-    if (why) setTimeout(() => typeof showNotification === 'function' && showNotification(why, true), 1500);
+// The level Auto uses: what the machine suggests, or lower if this card already proved slower.
+function autoLevel() {
+    const saved = readGraphics(), suggested = suggestedGraphicsLevel(graphicsCard).level;
+    return Math.min(NORMAL, Math.max(suggested, saved.card === graphicsCard ? saved.auto || 0 : 0));
 }
 
 function applyLevel(next) {
     level = next;
     const look = LEVELS[level];
     if (!renderer) return;
-    if (look.flat) return goFlat(graphicsChoice === 'auto' ? 'The 3D view was too slow on this computer, so the game switched to the flat map. Settings > Graphics changes it.' : '');
-    const shadows = look.shadow > 0, type = look.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
-    if (renderer.shadowMap.enabled !== shadows || renderer.shadowMap.type !== type || (shadows && sun.shadow.mapSize.x !== look.shadow)) {
-        renderer.shadowMap.enabled = sun.castShadow = shadows;
+    const type = look.soft ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    if (renderer.shadowMap.type !== type || sun.shadow.mapSize.x !== look.shadow) {
         renderer.shadowMap.type = type;
-        if (shadows) sun.shadow.mapSize.setScalar(look.shadow);
+        sun.shadow.mapSize.setScalar(look.shadow);
         sun.shadow.map?.dispose();
         sun.shadow.map = null;
         scene.traverse(mesh => { for (const material of [].concat(mesh.material || [])) material.needsUpdate = true; });
@@ -86,32 +74,27 @@ function applyLevel(next) {
 function setGraphics(choice) {
     graphicsChoice = choice;
     saveGraphics({ choice });
-    const saved = readGraphics();
-    applyLevel(choice !== 'auto' ? choiceLevel() : saved.card === graphicsCard ? Math.min(2, saved.auto || 0) : 0);
+    applyLevel(choice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[choice]);
 }
 const performers = new Map(), standing = new Map(), remains = [], corpses = [];
 const gates = new WeakMap(), bars = [], settledWear = new Set();
 
 function activate(inputCanvas) {
     if (renderer) return true;
-    if (permanentlyUnavailable || flatView || !Terrain.active() || !tilemap?.isLoaded) return false;
-    if (graphicsChoice === 'flat') { flatView = true; return false; }
+    if (unavailable || !Terrain.active() || !tilemap?.isLoaded) return false;
     const layer = document.createElement('canvas');
     layer.className = 'battlefield-3d';
     layer.setAttribute('aria-hidden', 'true');
-    // Edge smoothing is chosen with the drawing surface, so it follows the level of the last visit.
-    const smooth = graphicsChoice === 'auto' ? !(readGraphics().auto >= 2) : graphicsChoice !== 'low';
+    // Edge smoothing is chosen with the drawing surface. Auto decides from the card's name.
+    graphicsCard = graphicsSupport().card || '';
+    const smooth = LEVELS[graphicsChoice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[graphicsChoice]].smooth;
     const graphics = layer.getContext('webgl2', { alpha: false, antialias: smooth, powerPreference: 'high-performance' });
     if (!graphics) {
-        permanentlyUnavailable = true;
+        unavailable = true;
+        showBattlefieldNotice(graphicsSupport().why || 'The graphics card refused to draw the battlefield. Restart the browser and try again.');
         return false;
     }
     graphicsCard = graphicsCardName(graphics);
-    if (prefersFlatView(graphicsCard)) {
-        graphics.getExtension('WEBGL_lose_context')?.loseContext();
-        goFlat(softwareGraphics(graphicsCard) ? 'Your browser is drawing without the graphics card, so the game shows the flat map. Turn on hardware acceleration in the browser settings for 3D.' : '');
-        return false;
-    }
     renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: smooth });
     renderer.info.autoReset = false;            // count every pass of a picture, not just the last
     renderer.shadowMap.enabled = true;
@@ -119,13 +102,9 @@ function activate(inputCanvas) {
     renderer.toneMapping = THREE.NeutralToneMapping;
     inputCanvas.before(layer);
     inputCanvas.parentElement.classList.add('has-battlefield-3d');
-    layer.addEventListener('webglcontextlost', () => {
-        permanentlyUnavailable = true;
-        renderer = null;
-        inputCanvas.parentElement.classList.remove('has-battlefield-3d');
-        layer.remove();
-    }, { once: true });
-    for (const unit of getAllUnits()) { unit._domGif?.remove(); unit._domGif = null; }
+    // A driver reset takes the drawing surface away for a moment; three.js rebuilds it.
+    layer.addEventListener('webglcontextlost', () => showBattlefieldNotice('The graphics card was reset. The battlefield comes back in a moment.'));
+    layer.addEventListener('webglcontextrestored', () => showBattlefieldNotice(''));
 
     setTimeout(() => window.dispatchEvent(new Event('battlefield-ready')));
     prepareShading(renderer);
@@ -137,7 +116,7 @@ function activate(inputCanvas) {
     ghostMaterial = modelMaterial({ ghost: true });
     sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(2048);
+    sun.shadow.mapSize.setScalar(LEVELS[level].shadow);
     sun.shadow.radius = 2.4;
     scene.add(sun, sun.target);
     const world = GAME_CONFIG.world;
@@ -164,6 +143,7 @@ function raiseLandscape() {
     const weather = WEATHER[Terrain.data.climate];
     shared.mist.value.set(weather.mist);
     // Shade is lit by the whole sky, clouds included, so it stays softer than pure blue.
+    scene.environment?.dispose();          // the last map's sky, 12 MB on the graphics card
     scene.environment = skyEnvironment(renderer, { zenith: colour.set(weather.zenith).lerp(normalHue.set(weather.horizon), 0.55).getHex(), horizon: weather.horizon, ground: weather.earth });
     scene.environmentIntensity = weather.ambient * 1.15;
     renderer.toneMappingExposure = weather.exposure * 0.95;
@@ -375,7 +355,7 @@ function drawScenery(now) {
             continue;
         }
         if (!object.spriteName || (object.type !== 'decoration' && object.type !== 'resource')) continue;
-        const felled = KingdomArt.treePose(object, now), stage = stageOf(object, x, z);
+        const felled = Felling.treePose(object, now), stage = stageOf(object, x, z);
         if (object.type === 'resource' && !(object.amount > 0) && !felled) continue;
         const plant = plantFor(object.spriteName, climate), tall = plantHeight[plant];
         const seed = (object.id * 0.6180339) % 1, scale = (tall ? object.height * (object.type === 'decoration' ? 0.85 : 1.15) / tall * (tall < 40 ? 0.36 : 1) : object.width / 104) * (0.88 + seed * 0.24);
@@ -900,7 +880,7 @@ function drawOverlay(ctx) {
 // leave the graphics card, and its fan, at rest.
 function finestResolution() {
     const { width, height, pixelRatio } = GAME_CONFIG.canvas, look = LEVELS[level];
-    return Math.min(pixelRatio || 1, 1.5, Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
+    return Math.min(pixelRatio || 1, look.finest, Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
 }
 
 // Trade resolution for frame rate on slow graphics hardware. What counts
@@ -919,7 +899,6 @@ function tuneResolution(now, elapsed) {
         if (slowChecks >= 2 && graphicsChoice === 'auto' && level < LEVELS.length - 1) {
             saveGraphics({ auto: level + 1, card: graphicsCard });
             applyLevel(level + 1);
-            if (!renderer) return;
         } else if (frameCost > 25) resolution = Math.max(lowest, resolution - 0.2);
         else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
         if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
@@ -936,7 +915,6 @@ function render(inputCanvas, ctx, now) {
     const { width, height } = GAME_CONFIG.canvas;
     if (!resolutionAt) { resolution = finestResolution(); resolutionAt = now; }
     tuneResolution(now, elapsed);
-    if (!renderer) return false;            // Auto has just handed over to the flat map
     const size = `${width},${height},${resolution}`;
     if (size !== overlaySize) {
         overlaySize = size;
@@ -1170,30 +1148,13 @@ function portrait(kind, type, owner, size = 200) {
     return canvas;
 }
 
-// Game and desert plants for the flat view's sheet (scripts/bake-field-wild.js). `span` is the width of
-// the picture in world units, `foot` how far below its middle the ground lies, as a share of that width.
-// `people` photographs one of their figures or buildings instead, `zoom` and `middle` (in heights) frame it.
-async function still(type, { row = 'idle', at = 0, turn = 2.1, climate = null, people = null, colour: team = 0xffffff, size = 144, zoom = 1, middle = 0.45, lift = 0.5 } = {}) {
-    const house = people && getBuildingConfig(type);
-    const figure = climate || house ? null : await figureModel(type, people || 'wild-' + type).ready, source = house ? buildingModel({ type, x: 0, y: 0, width: house.width, height: house.height }, people) : climate ? (type in plantHeight ? natureModel : coverModel)(type, climate) : figure.geometry, scale = figure?.scale || 1;
-    if (!source.boundingBox) source.computeBoundingBox();
-    const box = source.boundingBox, mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : house ? solidMaterial : plantMaterial, 1), [start, frames] = figure ? figure.rows[row] : [0, 1];
-    put(mesh, setPlace(0, 0, 0, turn), people ? colour.set(team) : white, 0, figure ? start + Math.min(0.9999, at) * frames : 0, 0, 1);
-    const tall = figure ? figure.height : box.max.y, half = (figure ? Math.max(figure.height * (type === 'peafowl' ? 1.1 : 0.85), figure.radius * 1.75) : Math.max(box.max.x, -box.min.x, tall * 0.62) * 1.06) / zoom;
-    return { canvas: photograph(mesh, half, tall, lift, size, tall * middle), span: half * 2 * scale, foot: tall * 0.45 * Math.cos(lift) / (half * 2) };
-}
-
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
-    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundView, portrait, still,
+    screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundView, portrait,
     stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
-        batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, b.count])) }),
+        // Each model drawn: how many, and the triangles in one.
+        batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, ((b.geometry.index || b.geometry.attributes.position).count / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
-    active: () => !!renderer, failed: () => permanentlyUnavailable || flatView,
-    graphics: () => ({ choice: graphicsChoice, level: flatView || !renderer ? 'Flat map' : LEVELS[level].name, card: graphicsCard, live: !!renderer }),
-    // Leaving the flat map needs a fresh page: the 3D view is only set up once.
-    setGraphics: choice => {
-        if (renderer && choice !== 'flat' && !(choice === 'auto' && prefersFlatView(graphicsCard))) return setGraphics(choice);
-        graphicsChoice = choice;
-        saveGraphics({ choice });
-        if (renderer) goFlat('');
-    }, setHoverPoint: point => { hoverPoint = point; } };
+    active: () => !!renderer, failed: () => unavailable,
+    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer }),
+    setGraphics: choice => renderer ? setGraphics(choice) : (graphicsChoice = choice, saveGraphics({ choice })),
+    setHoverPoint: point => { hoverPoint = point; } };

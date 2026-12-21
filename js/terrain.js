@@ -1,5 +1,5 @@
-// Heightfield terrain shared by the simulation, the WebGL battlefield, the
-// minimap and the Canvas2D fallback. Water always lies at height zero.
+// Heightfield terrain shared by the simulation, the WebGL battlefield and the
+// minimap. Water always lies at height zero.
 //
 // Every client builds the same ground from three small values: the map id, the
 // seed and the number of starting towns. Nothing here is sent over the network.
@@ -2115,8 +2115,7 @@ const Terrain = (() => {
         return best;
     }
 
-    // Shade a region into an RGBA buffer. Used by the minimap, the map picker
-    // and the Canvas2D battlefield.
+    // Shade a region into an RGBA buffer. Used by the minimap and the map picker.
     function paint(width, height, region = { x: 0, y: 0, width: GAME_CONFIG.world.width, height: GAME_CONFIG.world.height }, ground = field) {
         const canvas = document.createElement('canvas');
         canvas.width = width;

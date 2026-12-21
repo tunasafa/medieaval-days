@@ -42,6 +42,9 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- one battlefield for every computer: the flat 2D map is gone, with its painted troops, buildings, trees and rocks (about 135 MB of pictures and 3,300 lines of drawing code). The game plays in 3D or tells you on the start menu why this computer cannot: a browser without WebGL 2, one drawing without its graphics card, or a page opened from a file
+- graphics levels are now Ultra, High and Normal. Auto reads the graphics card and starts strong cards at Ultra, most laptops at High and older or integrated chips at Normal, then steps down if the pictures come too slowly. Normal is the floor
+- the battlefield no longer downloads the old 3 MB painting of trees and rocks before a match, and starting a match no longer waits on two old 2D textures
 - waterfalls redone: the river runs to the brink, curls over and falls in an arc clear of the rock, white with air further down, into a pool of spreading foam and spray. All of it moves by colour cycling (as Mark Ferrari painted water), so it costs next to nothing
 - Great Waterfall: one great fall, about 400 high, off a high plateau in the top left corner (or along the top or left edge when a town holds the corner). It always pours straight towards the camera, with nothing in front of it, into a lake. The river comes in over the edge of the map and soon falls; below the lake it winds on across the country. Its surface runs downstream, fastest in the middle and slowest by the banks. No bridges: build your own
 - Volcano: a tall cone in the middle of the map with a pit of lava in its summit crater. The lava spills over low saddles all round the rim and runs down every side, worked out as lava flows: narrow and quick down the steep cone, spreading into wide tongues at its foot, cooling as it goes. Live lava is lumps of black crust with glowing cracks between them, opening into pools of melt where it runs hottest; the plates ride downhill. Low ridges run down the mountain between the flows, with flat shelves on them, so there is always a dry way up and ground to build on high up. Older flows lie cold on the flanks (walkable)
@@ -58,7 +61,7 @@ latest changes:
 - twelve new kinds of game, so no two maps share an animal: ibex, chamois, wild goat, mouflon, water buffalo, red junglefowl, brown bear, wapiti, musk ox, capercaillie, wild horse and pheasant
 - online matches send about 95% less: only what changed since the last update, so a big battle no longer stutters on a home connection
 - picking another building in the build menu switches the order to it; the same button again, right-click or Esc cancels, and Esc no longer drops you out of full screen in Chrome, Edge and Brave
-- runs on weaker computers: graphics levels (Auto, High, Balanced, Low, Flat map) under Settings, the flat map when the browser draws without its graphics card, full game speed even at a low frame rate, no more freezes when a building goes up or comes down, and less than half the triangles per picture
+- runs on weaker computers: graphics levels under Settings, full game speed even at a low frame rate, no more freezes when a building goes up or comes down, and less than half the triangles per picture
 - lifelike portraits of the five leaders on the kingdom cards, and a minimap frame that always fits its map
 - rivers meander and braid, lakes have bays, arms and islets, and the isles have headlands, coves and reefs; no more round or oval water on any map
 - water lies in real basins now: shoals, eroded banks, wet edges, shadows and reflections of cliffs, and surf only on the open sea
@@ -114,7 +117,7 @@ possible future updates:
 
 Move the pointer to the inside edges of the battlefield to pan. Scroll to zoom around the pointer, use the rotation buttons or `[` and `]` to turn, and middle-drag to turn and tilt. The center camera button restores the starting angle and zoom around the current location. The ground plan in `js/utilities.js` supplies both building geometry and navigation footprints. Land units deploy in front of the building that produces them, with completed training held until a clear spot opens.
 
-The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. It needs WebGL 2 and a web server or the LAN launcher. A game opened directly from a file uses a simpler flat view. See [battlefield art](docs/field-art.md) for previews and the code layout.
+The 3D view uses Three.js r180, vendored under `vendor/three` for offline use. It needs WebGL 2 on a graphics card, and a web server or the LAN launcher. A computer that cannot draw it is told why on the start menu. Settings > Graphics has Auto, Ultra, High and Normal; Auto picks a level from the graphics card and steps down if the pictures come too slowly. See [battlefield art](docs/field-art.md) for previews and the code layout.
 
 Troops reach high ground on foot: round by a slope or a mountain trail, or hand over hand where the step is no more than about twice their height. Riders and engines must go round. At the university every civilization can research its own lift, such as the Treadwheel Crane or the Night Gondola. Villagers build its two stations, one at the foot of a cliff and one on top, and have to walk or climb to both.
 

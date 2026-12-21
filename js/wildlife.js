@@ -274,7 +274,7 @@ const Wildlife = (() => {
             heading: animal.heading, diedAt: gameState.gameTime || 0, amount: species.food, fullAmount: species.food,
             x: animal.x - size / 2, y: animal.y - size / 2, width: size, height: size, placementWidth: 32, placementHeight: 32, color: '#8d4a3c' };
         gameState.worldObjects.push(carcass);
-        if (typeof SFX !== 'undefined' && canPlayerSeeEntity(animal)) SFX.play('sword');
+        if (typeof SFX !== 'undefined' && canPlayerSeeEntity(animal)) SFX.unitDeath(animal);
         tidyBones();
         const owner = from?.player, hunters = getAllUnits().filter(unit => unit.target === animal && unit.state === 'attacking');
         const butchers = hunters.filter(unit => unit.type === 'villager');

@@ -195,6 +195,16 @@
             </label>
             <section class="sound-settings" aria-label="Game audio">
                 <div class="sound-row">
+                    <label for="sound-music">Music</label>
+                    <input type="range" min="0" max="100" id="sound-music">
+                    <span aria-hidden="true"></span>
+                </div>
+                <div class="sound-row">
+                    <label for="sound-ambience">Ambience</label>
+                    <input type="range" min="0" max="100" id="sound-ambience">
+                    <button type="button" class="plank" data-sound-preview="ambience" aria-label="Preview ambience">Play</button>
+                </div>
+                <div class="sound-row">
                     <label for="sound-effects">Effects</label>
                     <input type="range" min="0" max="100" id="sound-effects">
                     <button type="button" class="plank" data-sound-preview="effects" aria-label="Preview effects">Play</button>

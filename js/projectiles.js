@@ -106,9 +106,9 @@ const ProjectileSystem = (function () {
         if (typeof ParticleSystem !== 'undefined') ParticleSystem[impactFn](x, y);
         if (typeof SFX === 'undefined' || (typeof FogOfWar !== 'undefined' && !FogOfWar.isVisible(x,y))) return;
         if (type === 'arrow' || type === 'bolt') {
-            SFX.play('arrow');
+            SFX.arrowHit(x, y);
         } else {
-            SFX.play('impact');
+            SFX.siegeHit(x, y);
             if (gameState.camera) {
                 gameState.camera.shakeTime = 300;
                 gameState.camera.shakeIntensity = 6;

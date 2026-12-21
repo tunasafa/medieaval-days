@@ -144,7 +144,11 @@ Every map has two kinds of wild animals. Right-click one with villagers, riders 
 
 ## Game audio
 
-[Listen to all five civilizations and six alerts](docs/audio-preview.mp3). In **Settings**, in the menu or during a game, choose a civilization under **Preview voices from** and press **Play** beside **Unit voices**. Effects, alerts and voices have separate volume controls. See [Game audio](docs/audio.md) for the listening guide, event rules and rebuild steps.
+[Listen to the preview](docs/audio-preview.mp3): voices and conversations from all five civilizations, alerts, and recorded work, battle and animal sounds.
+
+Each map has its own music, and battle music fades in when a fight is in view. Each map also has its own ambience: wind, water, birds, surf, or the roar of the waterfall and the volcano, which grows as you look closer. Axes, picks, hammers, blades, bows, collapses and animals are heard where they happen on screen. Units answer in several ways, grumble when clicked too often, introduce themselves when trained, and chat with each other when nothing is happening.
+
+In **Settings**, in the menu or during a game, music, ambience, effects, alerts and voices each have their own volume. Choose a civilization under **Preview voices from** and press **Play** beside **Unit voices** to hear it. See [Game audio](docs/audio.md) for what plays when, the credits and the rebuild steps. Music credits are in [assets/music](assets/music/README.md).
 
 ## Combat
 

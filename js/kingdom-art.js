@@ -162,7 +162,11 @@ const KingdomArt = (() => {
             state.angle = elapsed < 300 ? Math.sin(elapsed*.031)*.048*(1-elapsed/300) : 0;
         } else {
             if (!state || obj.amount !== 0 || now-state.seen>2000) return null;
-            state.fall ??= now;
+            if (state.fall == null) {
+                state.fall = now;
+                // The creak and the thud: the recording lands 1.3 s in, the tree in 0.9 s.
+                if (typeof SFX !== 'undefined') SFX.treeFall(obj.x+obj.width/2,obj.y+obj.height/2);
+            }
             const t = (now-state.fall)/900;
             if (t >= 1.4) return null;
             state.angle = state.sign * (Math.PI*.49*Math.min(1,t*t) - (t>1 ? .07*Math.sin((t-1)*25) : 0));

@@ -1,7 +1,9 @@
 // One Web Audio mixer per browser. The simulation owns events, each player's
 // browser owns the mix, the active speaker and the response to local orders.
+// Sounds of the world (blows, tools, animals, collapses) are placed where they
+// happen: loud in the middle of the view, fading past its edges, panned left or right.
 const SFX = (() => {
-    const defaults = { effects:45, alerts:72, voices:82 };
+    const defaults = { effects:55, alerts:72, voices:82, ambience:50 };
     const storageKey = 'medieval-days.sound.v1';
     const levels = { ...defaults };
     try {
@@ -14,30 +16,41 @@ const SFX = (() => {
     let ctx, output, enabled = true;
     const mixers = {};
     const banks = new Map();
+    const families = new Map();
     const cooldowns = new Map();
-    const lastVariant = new Map();
+    const turns = new Map();
     const active = { voices:null, alerts:null };
     const pending = { voices:null, alerts:null };
+    const foley = ['battle','work','wild'];
     const ready = {
         villager:'worker', militia:'infantry', warrior:'infantry', axeman:'infantry',
         archer:'ranged', crossbowman:'ranged', catapult:'catapult', ballista:'ballista',
-        cavalry:'infantry', elite:'infantry', vehicle:'ballista', warship:'warship', transportSmall:'transport', transportLarge:'transport', fishingBoat:'fishing'
+        cavalry:'rider', elite:'infantry', vehicle:'ballista', warship:'warship', transportSmall:'transport', transportLarge:'transport', fishingBoat:'fishing'
     };
     const priorities = {
         victory:5, defeat:5, base:4, attack:3, wave:2, loss:2, age:2, research:2, warship:2,
-        catapult:2, ballista:2, transport:1, fishing:1, worker:1, infantry:1, ranged:1, complete:1
+        catapult:2, ballista:2, transport:1, fishing:1, worker:1, infantry:1, ranged:1, rider:1, complete:1
     };
     const notices = { attack:'Your forces are under attack!', base:'Your settlement is under attack!' };
+    // How many takes each line has; a line with one take has no number.
+    const takes = { select:4, move:3, attack:3, annoyed:3, wood:2, stone:2, gold:2, food:2, build:2 };
+    const riderTakes = { select:2, move:2, attack:2 };
     let nextEvent = 0, lastReceived = 0;
     const guestEvents = [];
-    let blockedUntil = 0;
+    let blockedUntil = 0, lastFight = -1e9;
+    let clicks = { id:null, at:0, count:0 };
+    let playing = 0;
+    const counts = {};
 
     function ensureContext() {
         try {
             if (!ctx) {
                 const Audio = window.AudioContext || window.webkitAudioContext;
                 if (!Audio) return false;
-                ctx = new Audio();
+                // Every clip is recorded at 24 kHz: a matching context keeps decoded
+                // sound at half the memory of the usual 48 kHz.
+                try { ctx = new Audio({ sampleRate:24000, latencyHint:'interactive' }); }
+                catch { ctx = new Audio(); }
                 output = ctx.createGain();
                 output.gain.value = enabled ? .83 : 0;
                 output.connect(ctx.destination);
@@ -62,29 +75,46 @@ const SFX = (() => {
         return owner === 'player2' ? 'emirate' : 'kingdom';
     }
 
+    async function fetchAudio(path) {
+        const response = await fetch(path);
+        if (!response.ok) throw new Error('Audio request failed ('+response.status+')');
+        return ctx.decodeAudioData(await response.arrayBuffer());
+    }
+
     function load(name) {
         if (banks.has(name)) return banks.get(name);
         if (!ensureContext() || typeof fetch === 'undefined') return Promise.resolve(null);
-        const get = async ext => {
-            const response = await fetch('assets/audio/'+name+'.'+ext);
+        const json = async () => {
+            const response = await fetch('assets/audio/'+name+'.json');
             if (!response.ok) throw new Error('Audio request failed ('+response.status+')');
-            return ext==='json' ? response.json() : ctx.decodeAudioData(await response.arrayBuffer());
+            return response.json();
         };
-        const job = Promise.all([get('mp3'),get('json')]).then(([buffer,cues])=>({buffer,cues}))
-            .catch(error=>{
-                console.warn('Could not load game audio',name,error);
-                return null;
-            });
+        const job = Promise.all([fetchAudio('assets/audio/'+name+'.mp3'),json()]).then(([buffer,cues])=>{
+            if (foley.includes(name)) {
+                // 'clash.0' ... 'clash.7' become one family; a sound picks among its takes.
+                for (const key of Object.keys(cues)) {
+                    const family = key.replace(/\.\d+$/,'');
+                    if (!families.has(family)) families.set(family,{ bank:{buffer,cues}, keys:[], last:-1, playing:0 });
+                    families.get(family).keys.push(key);
+                }
+            }
+            return {buffer,cues};
+        }).catch(error=>{
+            console.warn('Could not load game audio',name,error);
+            return null;
+        });
         banks.set(name,job);
         return job;
     }
 
     function prepare() {
         cooldowns.clear();
-        lastVariant.clear();
+        turns.clear();
         guestEvents.length = 0;
         nextEvent = lastReceived = blockedUntil = 0;
+        clicks = { id:null, at:0, count:0 };
         for (const bus of Object.keys(active)) stop(bus);
+        for (const name of foley) load(name);
         return Promise.all([load('signals'),load(localArmy())]);
     }
 
@@ -111,7 +141,9 @@ const SFX = (() => {
         active[bus] = null;
         const next = pending[bus];
         pending[bus] = null;
-        if (next && performance.now()<next.expires) submit(next);
+        if (!next || performance.now()>=next.expires) return;
+        if (next.gap) setTimeout(()=>submit(next),next.gap);
+        else submit(next);
     }
 
     async function start(request) {
@@ -163,6 +195,66 @@ const SFX = (() => {
         submit({bus:'effects',bank:'signals',name,volume,expires:performance.now()+350});
     }
 
+    // Where a point sits in the view: 1 in the middle, 0 well past the edge.
+    function hearing(x, y) {
+        const camera = gameState.camera;
+        if (!camera || !Number.isFinite(x) || !Number.isFinite(y) || typeof GAME_CONFIG === 'undefined') return { gain:1, pan:0 };
+        const zoom = gameState.zoomLevel || 1, view = GAME_CONFIG.battlefieldView || {};
+        const halfWidth = GAME_CONFIG.canvas.width/(2*zoom), halfHeight = GAME_CONFIG.canvas.height/(2*zoom);
+        const dx = x-(camera.x+halfWidth), dy = y-(camera.y+halfHeight);
+        const yaw = (view.heading ?? 45)*Math.PI/180, pitch = (view.elevation ?? 42)*Math.PI/180;
+        const across = dx*Math.cos(yaw)-dy*Math.sin(yaw), along = dx*Math.sin(yaw)+dy*Math.cos(yaw);
+        const out = Math.max(Math.abs(across)/halfWidth, Math.abs(along)/(halfHeight/Math.sin(pitch)));
+        return { gain: out<.8 ? 1 : Math.max(0,1-(out-.8)/.9), pan: Math.max(-1,Math.min(1,across/halfWidth))*.7 };
+    }
+
+    const fights = { clash:1, flesh:1.2, bow:.6, crossbow:.6, launch:1.5, smash:1.5, death:1 };
+
+    // A sound of the world at (x, y). Busy scenes keep to a few voices per sound.
+    function at(name, x, y, volume=.5, { gap=45, voices=3, spread=.1, skip=0, take=null, hunt=false } = {}) {
+        if (!enabled || !levels.effects || !ensureContext() || ctx.state!=='running') return false;
+        const family = families.get(name);
+        if (!family) return false;
+        const place = hearing(x,y);
+        if (place.gain<.04) return false;
+        if (fights[name] && !hunt && place.gain>.3) {
+            lastFight = performance.now();
+            if (typeof Music !== 'undefined') Music.combat(fights[name]);
+        }
+        if (playing>=18 || family.playing>=voices || !allow('at/'+name,gap)) return false;
+        const { keys, bank } = family;
+        let pick = take!==null ? Math.max(0,keys.indexOf(name+'.'+take)) : Math.floor(Math.random()*keys.length);
+        if (take===null && keys.length>1 && pick===family.last) pick = (pick+1)%keys.length;
+        family.last = pick;
+        const clip = bank.cues[keys[pick]];
+        const node = ctx.createBufferSource(), gain = ctx.createGain();
+        const pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+        node.buffer = bank.buffer;
+        node.playbackRate.value = 1+(Math.random()-.5)*spread;
+        gain.gain.value = volume*place.gain;
+        node.connect(gain);
+        if (pan) { pan.pan.value = place.pan; gain.connect(pan); pan.connect(mixers.effects); }
+        else gain.connect(mixers.effects);
+        playing++; family.playing++;
+        counts[name] = (counts[name] || 0)+1;
+        node.onended = () => {
+            playing--; family.playing--;
+            node.disconnect(); gain.disconnect(); pan?.disconnect();
+        };
+        node.start(ctx.currentTime,clip[0]+skip,clip[1]-skip);
+        return true;
+    }
+
+    const centre = thing => thing ? [thing.x+(thing.width || 0)/2, thing.y+(thing.height || 0)/2] : [NaN,NaN];
+    // What each kind of game sounds like.
+    const voiceOf = {
+        snowBear:'roar', brownBear:'roar', boar:'grunt',
+        bison:'bellow', aurochs:'bellow', buffalo:'bellow', muskox:'bellow', moose:'bellow', wapiti:'bellow', reindeer:'bellow',
+        goat:'bleat', ibex:'bleat', chamois:'bleat', bighorn:'bleat', mouflon:'bleat',
+        peafowl:'bird', junglefowl:'bird', capercaillie:'bird', ostrich:'bird'
+    };
+    const isGame = unit => !!unit && (unit.player==='wild' || (typeof GAME_CONFIG!=='undefined' && !!GAME_CONFIG.wildlife?.[unit.type]));
+
     function announce(name) {
         if (!Object.hasOwn(priorities,name)) return;
         const priority = priorities[name];
@@ -187,6 +279,7 @@ const SFX = (() => {
             const key = owner+'/attack';
             cooldowns.set(key,Math.max(cooldowns.get(key) || 0,performance.now()+6000));
         }
+        if (name==='attack' || name==='base') lastFight = performance.now();
         if (local) announce(name);
         else {
             guestEvents.push({id:++nextEvent,name,time:performance.now()});
@@ -211,48 +304,192 @@ const SFX = (() => {
         }
     }
 
+    // Lines are taken in turn, so the same reply never comes twice running.
+    function line(role, action) {
+        const count = (role==='rider' ? riderTakes : takes)[action];
+        if (role==='crew' || !count || (role!=='worker' && ['wood','stone','gold','food','build'].includes(action))) return role+'.'+action;
+        const key = role+'.'+action, turn = turns.get(key) ?? 0;
+        turns.set(key,(turn+1)%count);
+        return key+'.'+turn;
+    }
+
+    function roleOf(unit) {
+        const role = ready[unit.type];
+        return role==='catapult' || role==='ballista' ? 'crew' : role;
+    }
+
     function speak(action, units=gameState.selectedUnits) {
         const owned = units.filter(unit=>unit.player===getLocalPlayerId() && unit.health>0 &&
             unit.state!=='embarked' && unit.state!=='garrisoned');
         const worker = owned.find(unit=>unit.type==='villager');
-        const work = ['wood','stone','gold','food','build'].includes(action);
-        const soldier = owned.find(unit=>['infantry','ranged','catapult','ballista'].includes(ready[unit.type]));
+        const work = ['wood','stone','gold','food','build','hunt'].includes(action);
+        const soldier = owned.find(unit=>['infantry','ranged','catapult','ballista','rider'].includes(ready[unit.type]));
         const unit = work && worker ? worker : soldier || worker;
         if (!unit) {
             if (owned.length) effect('ship',.53,400);
             return;
         }
-        if (work && !worker) action='move';
-        if (!allow('voice/'+action,action==='select' ? 630 : 500)) return;
-        const role = ready[unit.type]==='catapult' || ready[unit.type]==='ballista' ? 'crew' : ready[unit.type];
-        const key = role+'.'+action;
-        let name = key;
-        if (role!=='crew' && ['select','move','attack','build'].includes(action)) {
-            const variant = 1-(lastVariant.get(key) ?? 1);
-            lastVariant.set(key,variant);
-            name+='.'+variant;
+        if (work && !worker) action = action==='hunt' ? 'attack' : 'move';
+        const role = roleOf(unit);
+        if (role==='crew' && !['select','move','attack'].includes(action)) action='move';
+        if (role==='rider' && !riderTakes[action]) action='move';
+        if (action==='select') {
+            // Clicking the same unit over and over wears its patience.
+            const now = performance.now();
+            clicks = clicks.id===unit.id && now-clicks.at<1600 ? { id:unit.id, at:now, count:clicks.count+1 } : { id:unit.id, at:now, count:1 };
+            if (clicks.count>=5 && takes.annoyed && role!=='crew' && role!=='rider') {
+                clicks.count = 0;
+                action = 'annoyed';
+            }
         }
-        submit({bus:'voices',bank:localArmy(),name,priority:action==='select' ? 1 : 2,
-            volume:.94,expires:performance.now()+(action==='select' ? 520 : 1650)});
+        if (!allow('voice/'+action,action==='select' ? 630 : 500)) return;
+        submit({bus:'voices',bank:localArmy(),name:line(role,action),priority:action==='select' ? 1 : 2,
+            volume:.94,expires:performance.now()+(action==='select' ? 520 : action==='annoyed' ? 900 : 1650)});
+    }
+
+    // A unit says a line of its own accord: when trained, or when a job is done.
+    function remark(unit, action) {
+        if (!unit || unit.player!==getLocalPlayerId() || !levels.voices) return false;
+        const role = roleOf(unit);
+        if (!role || !['worker','infantry','ranged','rider'].includes(role)) return false;
+        if (!allow('remark/'+role+'/'+action,action==='trained' ? 2500 : 4000)) return true;
+        submit({bus:'voices',bank:localArmy(),name:role+'.'+action,priority:1,volume:.86,expires:performance.now()+2500});
+        return true;
+    }
+
+    // Now and then, while nothing is fighting, two of your people pass the time.
+    let lastChat = 0, chatTurn = Math.floor(Math.random()*4);
+    function chatter(now=performance.now()) {
+        if (!enabled || !levels.voices || !ctx || ctx.state!=='running' || gameState.gameOver) return;
+        if (now-lastChat<55000 || now-lastFight<25000 || active.voices || active.alerts) return;
+        const all = typeof getAllUnits==='function' ? getAllUnits() : gameState.units || [];
+        const own = all.filter(unit=>unit.player===getLocalPlayerId() && unit.health>0 && hearing(unit.x,unit.y).gain>.6);
+        if (!own.some(unit=>unit.type==='villager') || own.length<2) return;
+        lastChat = now;
+        counts.chat = (counts.chat || 0)+1;
+        const n = chatTurn++%4, bank = localArmy();
+        submit({bus:'voices',bank,name:'chat.'+n+'.a',priority:1,volume:.8,expires:now+2000});
+        if (active.voices?.name==='chat.'+n+'.a') pending.voices = {bus:'voices',bank,name:'chat.'+n+'.b',priority:1,volume:.8,expires:now+9000,gap:350};
+    }
+
+    // Ambience: a bed of looping sounds for each map, with layers that swell
+    // when the view is near the waterfall or the crater.
+    const scenes = {
+        'river-valley': { birds:.55, river:.28 },
+        'red-canyon': { wind:.5 },
+        'frost-peaks': { gale:.6 },
+        'emerald-isles': { surf:.55, birds:.22 },
+        'dune-sea': { wind:.62 },
+        'blackwood-moor': { night:.55, wind:.18 },
+        'great-waterfall': { birds:.3, river:.22, falls:{ base:.1, near:'falls', top:1 } },
+        volcano: { wind:.28, lava:{ base:.16, near:'vents', top:.95 }, fire:{ base:0, near:'vents', top:.45 } },
+        'sunken-ruins': { jungle:.5, river:.16 },
+        'autumn-forest': { autumn:.55, river:.2 },
+        fjords: { surf:.45, gale:.35 }
+    };
+    const calls = { 'emerald-isles':'gull', fjords:'gull', 'river-valley':'bird', 'autumn-forest':'bird', 'great-waterfall':'bird' };
+    let bed = [], sceneName = null, beat = null, nextCall = 0, loopIndex = null;
+
+    function quiet() {
+        for (const layer of bed) {
+            try {
+                layer.gain.gain.setTargetAtTime(0,ctx.currentTime,.4);
+                layer.node.stop(ctx.currentTime+2);
+            } catch { /* already stopped */ }
+        }
+        bed = [];
+        if (beat) clearInterval(beat);
+        beat = null;
+    }
+
+    async function scene(map) {
+        if (map===sceneName) return;
+        sceneName = map;
+        if (!ensureContext() || typeof fetch === 'undefined') return;
+        quiet();
+        const plan = scenes[map];
+        if (!plan) return;
+        try {
+            loopIndex ??= fetch('assets/audio/ambience/index.json').then(response=>response.json());
+            const index = await loopIndex;
+            const layers = await Promise.all(Object.entries(plan).map(async ([name,spec])=>{
+                const buffer = await fetchAudio('assets/audio/ambience/'+name+'.mp3');
+                return { name, spec: typeof spec==='number' ? { base:spec } : spec, buffer, loop:index[name] };
+            }));
+            if (sceneName!==map) return;
+            for (const layer of layers) {
+                const node = ctx.createBufferSource(), gain = ctx.createGain();
+                node.buffer = layer.buffer;
+                node.loop = true;
+                node.loopStart = layer.loop[0];
+                node.loopEnd = layer.loop[0]+layer.loop[1];
+                gain.gain.value = 0;
+                node.connect(gain);
+                gain.connect(mixers.ambience);
+                node.start(ctx.currentTime,layer.loop[0]+Math.random()*layer.loop[1]*.9);
+                bed.push({ ...layer, node, gain });
+            }
+            mix(true);
+            beat = setInterval(mix,300);
+        } catch (error) {
+            console.warn('Could not load ambience',map,error);
+        }
+    }
+
+    function nearness(kind) {
+        const points = typeof Terrain!=='undefined' && Terrain.active?.() ? Terrain.data?.[kind] : null;
+        let best = 0;
+        for (const point of points || []) best = Math.max(best,hearing(point.x,point.y).gain);
+        return best;
+    }
+
+    function mix(now) {
+        if (!ctx || !bed.length) return;
+        const near = {};
+        for (const layer of bed) {
+            const { base, near:kind, top } = layer.spec;
+            let level = base;
+            if (kind) level = base+(top-base)*(near[kind] ??= nearness(kind));
+            layer.gain.gain.setTargetAtTime(level*.9,ctx.currentTime,now===true ? 1.5 : .5);
+        }
+        const time = performance.now();
+        if (calls[sceneName] && time>nextCall) {
+            nextCall = time+12000+Math.random()*22000;
+            const view = gameState.camera, zoom = gameState.zoomLevel || 1;
+            if (view && typeof GAME_CONFIG!=='undefined') {
+                const x = view.x+GAME_CONFIG.canvas.width/(2*zoom)*(Math.random()*1.6+.2), y = view.y+GAME_CONFIG.canvas.height/(2*zoom)*(Math.random()*1.6+.2);
+                at(calls[sceneName],x,y,.22,{ gap:4000, voices:1 });
+            }
+        }
+        chatter(time);
     }
 
     function setLevel(bus,value) {
         if (!Object.hasOwn(levels,bus) || !Number.isFinite(value)) return;
         levels[bus] = Math.max(0,Math.min(100,value));
         if (mixers[bus]) mixers[bus].gain.setTargetAtTime(levels[bus]/100,ctx.currentTime,.01);
-        if (levels[bus]===0 && bus!=='effects') stop(bus);
+        if (levels[bus]===0 && (bus==='voices' || bus==='alerts')) stop(bus);
         try { localStorage.setItem(storageKey,JSON.stringify(levels)); } catch {}
     }
 
-    let previewIndex = 0;
+    let previewIndex = 0, previewWorld = 0;
     function preview(bus, army) {
         if (!ensureContext()) return;
         const play = () => {
-            if (bus==='effects') effect('foundation',.85);
+            if (bus==='effects') {
+                for (const name of foley) load(name);
+                const sounds = ['clash','chop','hammer','mine','collapse','bow'];
+                if (!at(sounds[previewWorld++ % sounds.length],NaN,NaN,.8,{gap:0,voices:4})) effect('foundation',.85);
+            }
             else if (bus==='alerts') announce('warship');
+            else if (bus==='ambience') {
+                const map = gameState.waterLayout || 'river-valley';
+                if (sceneName===map) { sceneName=null; quiet(); }
+                else scene(map);
+            }
             else if (bus==='voices') {
                 const bank = LAN_RULES.isCivilization(army) ? army : localArmy();
-                const names = ['infantry.attack.0','worker.select.0','ranged.move.1','crew.select'];
+                const names = ['infantry.attack.0','worker.select.0','ranged.move.1','crew.select','rider.attack.0','chat.0.a','worker.annoyed.1'];
                 const name = names[previewIndex++ % names.length];
                 stop('voices');
                 submit({bus,bank,name,priority:1,volume:.94,expires:performance.now()+2400});
@@ -294,22 +531,74 @@ const SFX = (() => {
     }
 
     return {
-        ensureContext,prepare,signal,guestSounds,receive,speak,setLevel,preview,
+        ensureContext,prepare,signal,guestSounds,receive,speak,setLevel,preview,at,scene,chatter,
+        // For checks and the console: what is loaded and playing.
+        state: ()=>({ context:ctx?.state, rate:ctx?.sampleRate, banks:[...banks.keys()], families:families.size,
+            ambience:bed.map(layer=>layer.name+' '+layer.gain.gain.value.toFixed(2)), playing, scene:sceneName, counts:{...counts} }),
         setEnabled(value) {
             enabled=!!value;
             if (output) output.gain.setTargetAtTime(enabled ? .83 : 0,ctx.currentTime,.01);
             if (!enabled) { stop('voices'); stop('alerts'); }
         },
         play: name=>effect(name,.33),
-        swordHit: ()=>effect('sword',.32,160),
-        arrowFire: ()=>effect('arrowFire',.3,145),
-        siegeFire: ()=>effect('siegeFire',.49,280),
-        resourceDeposit: ()=>effect('deposit',.28,680),
-        unitDeath: ()=>effect('death',.33,300),
+        // Blows and shots, heard where they land.
+        swordHit: (unit,target)=>{
+            const [x,y] = centre(target || unit);
+            if (!at(target?.width ? 'smash' : Math.random()<.6 ? 'clash' : 'flesh',x,y,.5,{gap:60})) effect('sword',.32,160);
+        },
+        arrowFire: unit=>{
+            const [x,y] = centre(unit);
+            if (!at(unit?.type==='crossbowman' ? 'crossbow' : 'bow',x,y,.42,{gap:70})) effect('arrowFire',.3,145);
+        },
+        arrowHit: (x,y)=>{ if (!at('arrowHit',x,y,.3,{gap:70})) effect('arrow',.28,110); },
+        siegeFire: unit=>{ const [x,y] = centre(unit); if (!at('launch',x,y,.62,{gap:250})) effect('siegeFire',.49,280); },
+        siegeHit: (x,y)=>{ if (!at('smash',x,y,.62,{gap:120})) effect('impact',.33,110); },
+        resourceDeposit: (unit)=>{
+            const [x,y] = centre(unit), goods = unit?.gatherType;
+            if (!(goods && at('deposit.'+goods,x,y,.42,{gap:250,voices:2}))) effect('deposit',.28,680);
+        },
+        unitDeath: unit=>{
+            const [x,y] = centre(unit);
+            const sound = isGame(unit) ? voiceOf[unit.type] || 'cry' : unit && /warship|transport|fishing/i.test(unit.type) ? 'sink' : 'death';
+            if (!at(sound,x,y,.5,{gap:90})) effect('death',.33,300);
+        },
+        // A figure was hurt: a blow landing on a body, on timber, or a beast crying out.
+        wound: (unit,x,y,kind)=>{
+            if (kind==='wild') return at(voiceOf[unit?.type] || 'cry',x,y,.42,{gap:700,voices:2});
+            if (kind==='wood') return at('smash',x,y,.3,{gap:140,voices:2});
+            at('flesh',x,y,.34,{gap:90});
+            if (Math.random()<.3) at('hurt',x,y,.3,{gap:450,voices:1});
+        },
+        call: (species,x,y,volume=.4)=>at(voiceOf[species] || 'cry',x,y,volume,{gap:900,voices:2}),
+        // The strike of a tool or blade at the moment the animation lands it.
+        strike: (kind,x,y,target)=>{
+            if (kind==='swing') {
+                at('swing',x,y,.26,{gap:70});
+                if (!target || !Number.isFinite(target.x)) return;
+                if (isGame(target)) at('flesh',x,y,.4,{gap:80,hunt:true});
+                else at(target.width ? 'smash' : 'clash',x,y,.48,{gap:55});
+                return;
+            }
+            if (kind==='stomp') return at('smash',x,y,.32,{gap:200,voices:2});
+            if (kind==='mine' && target?.resourceType==='gold') kind='gold';
+            const volume = { chop:.42, mine:.4, gold:.42, hammer:.4, reap:.28, butcher:.36, swing:.3 }[kind] ?? .35;
+            at(kind,x,y,volume,{gap:kind==='swing' ? 80 : 110});
+        },
+        treeFall: (x,y)=>at('treeFall',x,y,.55,{gap:300,voices:2,skip:.4,spread:0}),
+        collapse: (x,y,size=1)=>at('collapse',x,y,[.55,.75,.95][size] ?? .75,{gap:200,voices:2,take:size}),
+        splash: (x,y)=>at('splash',x,y,.4,{gap:200,voices:2}),
         unitSelected: ()=>speak('select'),
         unitCommanded: ()=>effect('order',.48),
-        buildingPlace: ()=>effect('foundation',.68,280),
-        unitTrained: unit=>signal(unit.player,ready[unit.type]),
+        buildingPlace: (building)=>{ const [x,y] = centre(building); if (!at('foundation',x,y,.62,{gap:280})) effect('foundation',.68,280); },
+        unitTrained: unit=>{
+            if (unit?.player===getLocalPlayerId() && enabled && remark(unit,'trained')) return;
+            signal(unit.player,ready[unit.type]);
+        },
+        buildingDone: (owner,workers=[])=>{
+            signal(owner,'complete');
+            const worker = workers.find(unit=>unit?.type==='villager' && unit.player===getLocalPlayerId());
+            if (worker) remark(worker,'done');
+        },
         underAttack: target=>signal(target.player,target.width ? 'base' : 'attack')
     };
 })();

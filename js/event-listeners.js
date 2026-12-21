@@ -664,7 +664,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     const game = !enemyUnit && !enemyBuilding && Wildlife.at(x, y, picked);
     const enemyTarget = enemyUnit || enemyBuilding || game;
     if (enemyTarget) {
-        if (typeof SFX !== 'undefined') SFX.speak('attack');
+        if (typeof SFX !== 'undefined') SFX.speak(game ? 'hunt' : 'attack');
         const order = game ? `Hunting: ${Wildlife.label(game)}.` : 'Attack command issued!';
         // Multiplayer client: send ATTACK command to host
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {

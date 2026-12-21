@@ -548,6 +548,7 @@ function settleLosses(now) {
         effects.collapse(x, y, z, wall ? wall.length * 0.7 : building.width * 0.8, wall ? 40 : building.height * 0.8, height * 0.7, 0x9c9282, 0x6d4b30);
         remains.push({ building, people, x, y, z, height, at: now, fall: building.type === 'town-center' ? 2.8 : 1.5, tone: teamTone(building).clone(), spin: Math.random() - 0.5 });
         const palace = building.type === 'town-center';
+        if (typeof SFX !== 'undefined') SFX.collapse(x, z, wall ? 0 : palace ? 2 : 1);
         gameState.camera.shakeTime = wall ? 180 : palace ? 1500 : 420;
         gameState.camera.shakeIntensity = wall ? 3 : palace ? 11 : 7;
     }

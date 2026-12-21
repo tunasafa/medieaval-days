@@ -352,7 +352,7 @@ export class Performer {
         if (unit.health < this.health) {
             this.hit = now;
             // Fire and crowds wound many times a second: show a few of those blows, not all.
-            if (effects && now - this.shown > 170) { this.shown = now; this.jolt = 1; effects.struck(x, (figure.vessel ? 10 : Terrain.elevation(x, z)) + (figure.vessel || figure.wheeled ? 22 : 27), z, !!(figure.vessel || figure.wheeled)); }
+            if (effects && now - this.shown > 170) { this.shown = now; this.jolt = 1; effects.struck(x, (figure.vessel ? 10 : Terrain.elevation(x, z)) + (figure.vessel || figure.wheeled ? 22 : 27), z, !!(figure.vessel || figure.wheeled)); if (typeof SFX !== 'undefined') SFX.wound(unit, x, z, figure.wild ? 'wild' : figure.vessel || figure.wheeled ? 'wood' : 'body'); }
         }
         this.jolt = max(0, this.jolt - delta * 6);
         const load = unit.gatheredAmount || 0;
@@ -442,8 +442,10 @@ export class Performer {
             return;
         }
         if (state === 'attacking') {
-            const since = (gameState.gameTime ?? now) - (unit.lastAttack ?? -1e9); this.play(name('attack'), figure);
-            this.phase = since > 1500 * 1.6 ? 0.55 : (max(0, since) % 1500) / 1500; return;
+            const since = (gameState.gameTime ?? now) - (unit.lastAttack ?? -1e9), before = this.phase; this.play(name('attack'), figure);
+            this.phase = since > 1500 * 1.6 ? 0.55 : (max(0, since) % 1500) / 1500;
+            if (this.phase < before - 0.5 && typeof SFX !== 'undefined') SFX.call(unit.type, this.x, this.z, 0.5);
+            return;
         }
         // A cock shows his train now and then.
         const show = figure.rows.display && !hen && (now / 1000 + unit.id * 7.3) % 46 < 8;
@@ -453,6 +455,7 @@ export class Performer {
     strike(kind, target, now, effects) {
         const px = this.x + sin(this.heading) * 21, pz = this.z + cos(this.heading) * 21, y = this.y;
         if (kind === 'stomp') { effects.dust(px, pz, { count: 12, size: 20, spread: 24 }); effects.debris(px, y + 4, pz, { count: 6, speed: 90, size: 3.4, dusty: true, colour: effects.soil.getHex() }); return; }
+        if (typeof SFX !== 'undefined') SFX.strike(kind, px, pz, target);
         if (kind === 'swing') return effects.swing(this.x, y + 24, this.z, this.heading);
         if (kind === 'chop') { effects.debris(px, y + 17, pz, { count: 9, speed: 72, size: 2.6, stretch: 2.4, colour: 0xcaa06a, spread: 3 }); if (target) { KingdomArt.strikeTree(target, now, this.heading); effects.leaves(target.x + (target.width || 0) / 2, y + 62, target.y + (target.height || 0) / 2, { count: 5 }); } }
         if (kind === 'mine') { const gold = target?.resourceType === 'gold'; effects.sparks(px, y + 12, pz, { count: 7, speed: 85 }); effects.debris(px, y + 12, pz, { count: 8, speed: 68, size: 2.7, spread: 3, colour: gold ? 0xf0c040 : 0x9d988c }); effects.strikePuff(px, y + 10, pz, 0xb9b0a0, 8); }

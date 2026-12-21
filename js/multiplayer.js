@@ -943,6 +943,7 @@ const Multiplayer = (() => {
         if (state.waterSeed == null || !state.waterLayout) return;
         gameState.waterSeed = state.waterSeed;
         gameState.waterLayout = state.waterLayout;
+        if (typeof startMapAudio === 'function') startMapAudio(state.waterLayout);
         gameState.waterField = buildWorldWaterField({
             worldWidth: GAME_CONFIG.world.width,
             worldHeight: GAME_CONFIG.world.height,

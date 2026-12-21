@@ -1332,6 +1332,7 @@ function checkWinConditions() {
 
 function endGame(victory, message) {
     if (typeof SFX !== 'undefined') SFX.signal(getLocalPlayerId(),victory ? 'victory' : 'defeat');
+    if (typeof Music !== 'undefined') Music.end(victory);
     gameState.gameOver = true;
     const gameOverDiv = document.getElementById('gameOver');
     const gameOverText = document.getElementById('gameOverText');

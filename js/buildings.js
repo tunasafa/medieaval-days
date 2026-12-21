@@ -332,6 +332,7 @@ function completeConstruction(building) {
     const cfg = getBuildingConfig(building.type);
     const owner = building.player || 'player';
     const wallWorkers = building.wallFootprint || building.lift ? getConstructionWorkers(building) : [];
+    const builders = getAllUnits().filter(unit => unit.buildTargetId === building.id);
     building.underConstruction = false;
     if (!building.wallFootprint) building.health = building.maxHealth || cfg.maxHealth;
     building.construction = null;
@@ -350,7 +351,8 @@ function completeConstruction(building) {
     });
 
     if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty(building);
-    if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
+    // A finished wall section is only a step in the run: the builders speak at the end.
+    if (typeof SFX !== 'undefined') SFX.buildingDone(owner, building.wallFootprint || building.lift ? [] : builders);
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
     else if (building.lift) Lifts.stationDone(building, wallWorkers);
     else if (owner === getLocalPlayerId()) showNotification(`${buildingName(building.type, owner)} constructed!`);
@@ -592,7 +594,7 @@ function placeBuilding(type, x, y, options = {}) {
     const assigned = assignWorkersToConstruction(building, getBuilderUnitsFromIds(workerIds, owner));
     if (owner !== getLocalPlayerId()) return;
     if (typeof SFX !== 'undefined') {
-        SFX.buildingPlace();
+        SFX.buildingPlace(building);
         if (assigned) SFX.speak('build',getBuilderUnitsFromIds(workerIds,owner));
     }
     showNotification(`${displayName(type)} foundation placed. ${assigned} villager(s) building.`);

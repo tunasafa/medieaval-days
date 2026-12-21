@@ -1,3 +1,9 @@
+// Each map has its own music and sounds of place: wind, water, birds or lava.
+function startMapAudio(map) {
+    if (typeof Music !== 'undefined') Music.game(map);
+    if (typeof SFX !== 'undefined') SFX.scene(map);
+}
+
 // Game Initialization
 async function initGame() {
     // Preload terrain, shared materials and the armies in this match.
@@ -16,6 +22,7 @@ async function initGame() {
 
     // Now create world objects (water/resources) with knowledge of existing buildings
     createWorldObjects();
+    startMapAudio(gameState.waterLayout);
     gameState.zoomLevel = getBattlefieldZoomRange().min;
 
     // Initialize tilemap system after world objects are created

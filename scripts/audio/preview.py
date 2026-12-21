@@ -5,12 +5,15 @@ import numpy as np
 from pack import OUT, RATE
 
 SEQUENCE = {
-    'kingdom': ('worker.select.0', 'ranged.move.1', 'infantry.attack.0'),
-    'emirate': ('worker.gold', 'ranged.move.0', 'infantry.attack.0'),
-    'iron-host': ('worker.build.0', 'ranged.select.0', 'infantry.attack.0'),
-    'night-court': ('worker.select.0', 'ranged.move.0', 'infantry.attack.0'),
-    'warlike-clan': ('worker.wood', 'ranged.move.0', 'infantry.attack.0'),
-    'signals': ('attack', 'base', 'catapult', 'ballista', 'warship', 'research')
+    'kingdom': ('worker.select.0', 'ranged.move.1', 'infantry.attack.0', 'chat.0.a', 'chat.0.b'),
+    'emirate': ('worker.gold.0', 'ranged.move.0', 'rider.attack.0', 'chat.2.a', 'chat.2.b'),
+    'iron-host': ('worker.build.0', 'ranged.select.0', 'infantry.annoyed.2'),
+    'night-court': ('worker.select.0', 'ranged.move.0', 'rider.select.0', 'chat.1.a', 'chat.1.b'),
+    'warlike-clan': ('worker.wood.0', 'ranged.move.0', 'infantry.attack.2', 'chat.2.a', 'chat.2.b'),
+    'signals': ('attack', 'base', 'catapult', 'ballista', 'warship', 'research'),
+    'work': ('chop.0', 'chop.2', 'treeFall', 'mine.1', 'gold.0', 'hammer.0', 'hammer.2', 'collapse.2'),
+    'battle': ('clash.0', 'flesh.1', 'clash.5', 'bow.0', 'arrowHit.1', 'launch.0', 'smash.0', 'death.2'),
+    'wild': ('roar.0', 'bellow.0', 'bleat.0', 'gull.0')
 }
 
 
@@ -39,7 +42,7 @@ if __name__ == '__main__':
     voice_keys = None
     for name, cues in SEQUENCE.items():
         bank = read(name)
-        if name != 'signals':
+        if name not in ('signals', 'work', 'battle', 'wild'):
             if voice_keys is None:
                 voice_keys = bank.keys()
             assert voice_keys == bank.keys()

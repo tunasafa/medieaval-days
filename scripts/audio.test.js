@@ -227,7 +227,7 @@ test('sounds of the world are heard in view, fade past its edges and keep to a f
     for (const name of ['clash','swing','flesh','bow','crossbow','arrowHit','launch','smash','death','hurt','sink','splash',
         'chop','treeFall','mine','gold','hammer','reap','butcher','deposit.wood','deposit.stone','deposit.gold','deposit.food',
         'foundation','collapse','bear','bison','bugle','stag','moose','reindeer','boar','goat','sheep','peafowl','junglefowl',
-        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull']) {
+        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull','thunder']) {
         tick(1000);
         quiet();
         assert.ok(audio.at(name,1000,500,.4,{voices:9}),name+' has a recording');
@@ -255,6 +255,9 @@ test('every map has music, battle music and ambience, and the files are there',(
     const table = new Function('return '+scenes.slice('const scenes = '.length,scenes.lastIndexOf('};')+1))();
     const beds = maps.map(map=>Object.keys(table[map]).sort().join('+'));
     assert.equal(new Set(beds).size,maps.length,beds.join(' / '));
+    // and each has a recording at its heart that no other map leads with.
+    const leads = maps.map(map=>Object.keys(table[map])[0]);
+    assert.equal(new Set(leads).size,maps.length,leads.join(' / '));
 });
 
 test('every animal of every map has its own recorded voice',()=>{

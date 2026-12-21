@@ -383,25 +383,36 @@ const SFX = (() => {
     // the view: water rises as rivers, lakes or sea fill the screen, wind in the
     // branches over woods, the roar by the waterfall and the steam by the crater.
     const scenes = {
+        // Green pastures: birdsong, the river and leaves in the woods.
         'river-valley': { meadow:.45, river:{ base:.03, near:'water', top:.55 }, trees:{ base:0, near:'trees', top:.3 } },
-        'red-canyon': { wind:.5, river:{ base:0, near:'water', top:.4 } },
-        'frost-peaks': { gale:.55, wind:.18, river:{ base:0, near:'water', top:.25 } },
-        'emerald-isles': { surf:{ base:.14, near:'water', top:.6 }, meadow:.22, wind:.14 },
-        'dune-sea': { sand:.55, wind:.15 },
-        'blackwood-moor': { trees:{ base:.15, near:'trees', top:.45 }, frogs:{ base:.1, near:'water', top:.5 }, wind:.16 },
-        'great-waterfall': { meadow:.3, river:{ base:.05, near:'water', top:.4 }, falls:{ base:.08, near:'falls', top:1 } },
-        volcano: { wind:.24, lava:{ base:.14, near:'vents', top:.85 }, steam:{ base:.04, near:'vents', top:.5 },
+        // Hot dry wind ringing off the canyon walls; the river far down the gorge.
+        'red-canyon': { canyon:.55, river:{ base:0, near:'water', top:.35 } },
+        // A gale over snow, whistling over the ridges.
+        'frost-peaks': { blizzard:.6, river:{ base:0, near:'water', top:.2 } },
+        // Waves on the beaches and a sea breeze over the grass.
+        'emerald-isles': { surf:{ base:.16, near:'water', top:.6 }, breeze:.2 },
+        // Wind and blowing sand, and nothing else.
+        'dune-sea': { sand:.55 },
+        // Rain, dripping trees and frogs by the water.
+        'blackwood-moor': { rain:.4, trees:{ base:.08, near:'trees', top:.38 }, frogs:{ base:.06, near:'water', top:.45 } },
+        // A mountain stream on the plateau, and the roar of the fall when it is near.
+        'great-waterfall': { brook:.32, meadow:.12, river:{ base:.03, near:'water', top:.35 }, falls:{ base:.08, near:'falls', top:1 } },
+        // Heavy ashen wind, the mountain's rumble, and steam, mud and fire by the crater.
+        volcano: { ash:.3, lava:{ base:.14, near:'vents', top:.85 }, steam:{ base:.04, near:'vents', top:.5 },
             mud:{ base:0, near:'vents', top:.4 }, fire:{ base:0, near:'vents', top:.38 } },
-        'sunken-ruins': { jungle:.48, river:{ base:.03, near:'water', top:.3 } },
+        // Water welling up through old stone, birds in the warm air, still canals.
+        'sunken-ruins': { springs:.45, river:{ base:.02, near:'water', top:.22 } },
+        // Fallen leaves stirring, the river, and wind high in the trees.
         'autumn-forest': { autumn:.42, trees:{ base:.06, near:'trees', top:.4 }, river:{ base:.02, near:'water', top:.4 } },
+        // Swell breaking under the cliffs and a cold wind off the sea.
         fjords: { cliffs:{ base:.1, near:'water', top:.55 }, gale:.3, trees:{ base:0, near:'trees', top:.25 } }
     };
-    // Wild voices heard now and then from somewhere in the view.
+    // Wild voices and weather heard now and then from somewhere in the view.
     const calls = {
         'river-valley': ['geese','crane'], 'red-canyon': ['coyote','raven','rattle'], 'frost-peaks': ['wolf','raven'],
-        'emerald-isles': ['gull','gull'], 'dune-sea': ['rattle'], 'blackwood-moor': ['raven','wolf','fox'],
-        'great-waterfall': ['crane','raven'], volcano: ['raven'], 'autumn-forest': ['woodpecker','raven','geese'],
-        fjords: ['loon','gull','raven']
+        'emerald-isles': ['gull','gull','geese'], 'dune-sea': ['rattle'], 'blackwood-moor': ['raven','wolf','fox','thunder'],
+        'great-waterfall': ['crane','raven'], volcano: ['thunder','raven'], 'sunken-ruins': ['crane'],
+        'autumn-forest': ['woodpecker','raven','geese'], fjords: ['loon','gull','raven']
     };
     let bed = [], sceneName = null, beat = null, nextCall = 0, nextAnimal = 0, loopIndex = null;
 

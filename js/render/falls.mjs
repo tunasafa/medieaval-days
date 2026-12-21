@@ -39,7 +39,9 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
             const speed = 70 * (1 + 1.6 * ease(length - 700, length, run[i]));
             if (i) time += (run[i] - run[i - 1]) / speed;
             // A little wider than the bed: the banks rise through it, so the ground draws the shore.
-            half = p.r * 1.12; const level = ground(p.x, p.y) + 6, row = [];
+            // Over its last stretch the river gathers to the width of the fall it pours into.
+            const fall = falls[stream.fall], gather = fall ? ease(length - 260, length, run[i]) : 0;
+            half = p.r * 1.12 * (1 - gather) + (fall ? Math.max(30, fall.width * 0.5) : 0) * gather; const level = ground(p.x, p.y) + 6, row = [];
             for (let c = 0; c <= 8; c++) { const u = c / 4 - 1; row.push(vertex(p.x + sx * u * half, level, p.y + sy * u * half, u, time, KIND.river, run[i] / length)); }
             rows.push(row);
         });
@@ -65,24 +67,33 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
         const across = Array.from({ length: cols + 1 }, (_, c) => c / cols * 2 - 1);
         // The brink: the river curls over the edge.
         // Where the edge is not straight, the water runs on over the rock to where it drops.
+        // The glass runs on to exactly where the sheet begins, so no rock shows between them,
+        // and bends down over its last stretch as water does over a lip.
         const edge = across.map(u => face(u, top - 40) + 18), brink = [];
-        for (let j = 0; j <= 6; j++) {
-            const t = j / 6;
-            brink.push(across.map((u, c) => { const d = -24 + (24 + edge[c]) * t, z = Math.max(ground(x + dx * d + sx * u * half, y + dy * d + sy * u * half) + 7, top + 6 - 4 * t * t);
-                return vertex(x + dx * d + sx * u * half, z, y + dy * d + sy * u * half, u, start + (24 + edge[c]) * t / speed, KIND.brink, t); }));
+        const lip = across.map((u, c) => { const rock = face(u, top); return Math.max(edge[c], rock > -64 ? rock + 26 : -64); });
+        const lipZ = [];
+        for (let j = 0; j <= 8; j++) {
+            const t = j / 8;
+            brink.push(across.map((u, c) => {
+                const d = -24 + (24 + lip[c]) * t, bend = t * t * t;
+                let z = Math.max(ground(x + dx * d + sx * u * half, y + dy * d + sy * u * half) + 7, top + 6 - 6 * bend);
+                if (j === 8) lipZ[c] = z;
+                return vertex(x + dx * d + sx * u * half, z, y + dy * d + sy * u * half, u, start + (24 + lip[c]) * t / speed, KIND.brink, t); }));
         }
         strip(brink);
         // The sheet, and a thinner veil just in front of it.
         for (const [kind, out, narrow] of [[KIND.sheet, 0, 1], [KIND.veil, 7, 0.86]]) {
-            const rows = [], last = edge.slice();
+            const rows = [], last = lip.slice();
             for (let j = 0; j <= R; j++) {
                 const k = (j / R) ** 1.45, drop = top * k, z = top - drop, fallTime = Math.sqrt(2 * drop / GRAVITY);
                 const thrown = speed * fallTime, spread = 1 + 0.08 * k;
                 rows.push(across.map((u, c) => {
-                    const rock = face(u * narrow * spread, z), d = Math.max(last[c], edge[c] + thrown, rock > -64 ? rock + 26 : -64) + out * (0.3 + k);
+                    const rock = face(u * narrow * spread, z), d = Math.max(last[c], lip[c] + thrown, rock > -64 ? rock + 26 : -64) + out * (0.3 + k);
                     last[c] = d;
                     const w = u * narrow * spread * half;
-                    return vertex(x + dx * d + sx * w, Math.max(z, 0.6), y + dy * d + sy * w, u, start + (24 + edge[c]) / speed + fallTime + (kind === KIND.veil ? 0.37 : 0), kind, k);
+                    // The first row of the sheet is the last row of the lip.
+                    const height = j === 0 && kind === KIND.sheet ? lipZ[c] : Math.min(z, lipZ[c] - drop * 0.02);
+                    return vertex(x + dx * d + sx * w, Math.max(height, 0.6), y + dy * d + sy * w, u, start + (24 + lip[c]) / speed + fallTime + (kind === KIND.veil ? 0.37 : 0), kind, k);
                 }));
             }
             strip(rows);
@@ -126,6 +137,22 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
             float streaks(float across, float along, float width) {
                 return mistNoise(vec2(across / width, along)) * 0.6 + mistNoise(vec2(across / (width * 0.4) + 7.0, along * 2.3 + 3.0)) * 0.4;
             }
+            // Strands of water, white as they take in air, streaming down ever faster.
+            void sheetLook(float u, float across, float run, float k, bool veil, out vec3 colour, out float alpha) {
+                vec3 foamColour = vec3(0.9, 0.95, 0.97);
+                float strand = streaks(across, run * 2.2, veil ? 11.0 : 7.0);
+                float clump = mistNoise(vec2(across / 38.0 + 3.0, run * 0.9));
+                float air = clamp(k * 0.85 + clump * 0.35 + (veil ? 0.2 : 0.0), 0.0, 1.0);
+                float white = smoothstep(0.75 - air * 0.6, 0.95 - air * 0.4, strand);
+                colour = mix(mix(deep * 1.15, shallow * 1.3, 0.35 + 0.4 * strand), foamColour, white);
+                colour *= 0.82 + 0.26 * strand;
+                // The edges fray more the further it falls, and the foot is lost in spray.
+                float ragged = mistNoise(vec2(across / 24.0 + 11.0, run * 1.4));
+                float edge = 1.0 - smoothstep(min(0.97, mix(0.88, 0.6, k) + ragged * 0.2), 1.0, abs(u));
+                alpha = edge * (veil ? white * 0.55 : mix(0.72, 0.98, white)) * (1.0 - smoothstep(0.86, 1.0, k) * 0.55);
+                // Water still thick over the lip hides what lies behind it, above and below alike.
+                if (!veil) alpha = max(alpha, edge * 0.97 * (1.0 - smoothstep(0.0, 0.2, k)));
+            }
             void main() {
                 float u = vFlow.x, t = vFlow.y, k = vFlow.w, across = vSide.x, alpha;
                 int kind = int(vFlow.z + 0.5);
@@ -152,25 +179,30 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
                     colour = mix(colour, foamColour, clamp(riffle * 0.45 + fleck * 0.6, 0.0, 1.0));
                     float shore = 1.0 - smoothstep(0.86, 1.0, abs(u) + (mistNoise(vPlace.xz / 22.0) - 0.5) * 0.18);
                     alpha = mix(0.5, 0.93, depth) * shore + fleck * bank * 0.3;
+                    // Close to the brink the river already wears the colour of the fall it becomes.
+                    float near = smoothstep(0.9, 1.0, k);
+                    if (near > 0.0) {
+                        vec3 sheet; float sheetAlpha;
+                        sheetLook(u, across, t - time, 0.0, false, sheet, sheetAlpha);
+                        colour = mix(colour, sheet, near * 0.8);
+                        alpha = mix(alpha, max(alpha, sheetAlpha * shore), near);
+                    }
                 } else if (kind == ${KIND.brink}) {
                     // Smooth glass bending over the edge, lines of the flow drawn out across it.
                     float run = t - time * 0.8, lines = streaks(across, run * 1.6, 14.0);
-                    colour = mix(deep * 1.2, shallow * 1.45, 0.25 + 0.5 * lines) + vec3(0.3) * smoothstep(0.6, 1.0, k) * lines;
-                    colour = mix(colour, foamColour, smoothstep(0.7, 1.0, k) * smoothstep(0.55, 0.8, lines) * 0.7);
-                    alpha = 0.93 * (1.0 - smoothstep(0.88, 1.0, abs(u))) * smoothstep(0.0, 0.2, k);
+                    colour = mix(deep * 1.2, shallow * 1.45, 0.25 + 0.5 * lines) + vec3(0.25) * smoothstep(0.6, 1.0, k) * lines;
+                    alpha = mix(0.93, 0.97, k) * (1.0 - smoothstep(0.88, 1.0, abs(u))) * smoothstep(0.0, 0.2, k);
+                    // Over the lip the glass turns, by degrees, into the top of the falling sheet.
+                    vec3 sheet; float sheetAlpha;
+                    sheetLook(u, across, t - time, 0.0, false, sheet, sheetAlpha);
+                    float turn = smoothstep(0.0, 0.7, k);
+                    colour = mix(colour, sheet, turn);
+                    alpha = mix(alpha, sheetAlpha, turn);
                 } else if (kind == ${KIND.sheet} || kind == ${KIND.veil}) {
-                    // Strands of water, white as they take in air, streaming down ever faster.
-                    float run = t - time * (kind == ${KIND.veil} ? 1.15 : 1.0);
-                    float strand = streaks(across, run * 2.2, kind == ${KIND.veil} ? 11.0 : 7.0);
-                    float clump = mistNoise(vec2(across / 38.0 + 3.0, run * 0.9));
-                    float air = clamp(k * 0.85 + clump * 0.35 + (kind == ${KIND.veil} ? 0.2 : 0.0), 0.0, 1.0);
-                    float white = smoothstep(0.75 - air * 0.6, 0.95 - air * 0.4, strand);
-                    colour = mix(mix(deep * 1.15, shallow * 1.3, 0.35 + 0.4 * strand), foamColour, white);
-                    colour *= 0.82 + 0.26 * strand;
-                    // The edges fray more the further it falls, and the foot is lost in spray.
-                    float ragged = mistNoise(vec2(across / 24.0 + 11.0, run * 1.4));
-                    float edge = 1.0 - smoothstep(min(0.97, mix(0.88, 0.6, k) + ragged * 0.2), 1.0, abs(u));
-                    alpha = edge * (kind == ${KIND.veil} ? white * 0.55 : mix(0.72, 0.98, white)) * (1.0 - smoothstep(0.86, 1.0, k) * 0.55);
+                    bool veil = kind == ${KIND.veil};
+                    sheetLook(u, across, t - time * (veil ? 1.15 : 1.0), k, veil, colour, alpha);
+                    // The veil grows out of the sheet a little way down, never from a hard top edge.
+                    if (veil) alpha *= smoothstep(0.0, 0.14, k);
                 } else if (kind == ${KIND.pool}) {
                     // Rings of foam spreading out from where the water strikes.
                     float r = u, churn = mistNoise(vPlace.xz / 9.0 + time * 0.4) * 0.6 + mistNoise(vPlace.xz / 4.0 - time * 0.7) * 0.4;

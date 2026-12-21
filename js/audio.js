@@ -7,16 +7,19 @@ const Music = (() => {
         forTheKing: track('menu-for-the-king', 'For the King', 'Alexandr Zhelanov'),
         arcana: track('menu-fall-of-arcana', 'The Fall of Arcana', 'Matthew Pablo'),
         exploration: track('valley-exploration', 'Exploration', 'RandomMind'),
-        minstrel: track('valley-minstrel-dance', 'Minstrel Dance', 'RandomMind'),
-        market: track('valley-market-day', 'Market Day', 'RandomMind'),
+        festival: track('valley-enchanted-festival', 'Enchanted Festival', 'Matthew Pablo'),
+        adventure: track('valley-orchestral-adventure', 'Orchestral Adventure', 'CodeManu'),
+        riseOfSpirit: track('valley-rise-of-spirit', 'Rise of Spirit', 'Alexandr Zhelanov'),
         peaceful: track('valley-peaceful-place', 'Peaceful Place', 'Alexandr Zhelanov'),
         castle: track('valley-castle', 'Castle', 'Gumichan01'),
         treasure: track('canyon-treasure-hunter', 'Treasure Hunter', 'TAD'),
         steeps: track('canyon-steeps-of-destiny', 'Steeps of Destiny', 'Alexandr Zhelanov'),
         heroes: track('canyon-heroes-theme', 'Heroes Theme', 'Alexandr Zhelanov'),
+        minority: track('canyon-heroic-minority', 'Heroic Minority', 'Alexandr Zhelanov'),
         ashes: track('frost-when-snow-become-ashes', 'When Snow Become Ashes', 'Alexandr Zhelanov'),
         iceCave: track('frost-ice-cave', 'Ice Cave', 'TAD'),
         risingMoon: track('frost-rising-moon', 'Rising Moon', 'RandomMind'),
+        icyRealm: track('frost-icy-realm', 'Icy Realm', 'cynicmusic'),
         ireland: track('isles-irelands-coast', "Ireland's Coast", 'Matthew Pablo'),
         dryad: track('isles-dryads-feast', "Dryad's Feast", 'TAD & Hitctrl'),
         ocean: track('isles-brave-new-ocean', 'Brave New Ocean', 'Wolfgang_'),
@@ -24,24 +27,35 @@ const Music = (() => {
         caravan: track('dunes-caravan', 'Desert Theme', 'yd'),
         mystic: track('dunes-desert-mystic', 'Desert Mystic', 'PolygonDan'),
         dreams: track('dunes-desert-of-dreams', 'Caryil, the Desert of Dreams', 'Insydnis'),
+        princess: track('dunes-arabian-princess', 'Arabian Princess', 'Clement Panchout'),
         souls: track('moor-forest-of-abandoned-souls', 'Forest of Abandoned Souls', 'Alexandr Zhelanov'),
         mystery: track('moor-mystery-forest', 'Mystery Forest', 'Alexandr Zhelanov'),
         spirit: track('moor-spiritwatcher', 'Spiritwatcher', 'Matthew Pablo'),
         lament: track('moor-lament', "Lament for a Warrior's Soul", 'RandomMind'),
+        darkForest: track('moor-dark-forest', 'Dark Forest', 'cynicmusic'),
+        anotherPath: track('moor-death-is-just-another-path', 'Death Is Just Another Path', 'Otto Halmén'),
         frontier: track('falls-settlement-of-the-frontier', 'Settlement of the Frontier', 'TAD'),
         lakeLand: track('falls-path-to-lake-land', 'Path to Lake Land', 'Alexandr Zhelanov'),
         feast: track('falls-kings-feast', "King's Feast", 'RandomMind'),
+        thunderchild: track('falls-thunderchild', 'Airship Thunderchild', 'Otto Halmén'),
+        pilgrimage: track('falls-the-pilgrimage', 'The Pilgrimage', 'Viktor Kraus'),
         lava: track('volcano-lava-area', 'Lava Area', 'Wolfgang_'),
         descent: track('volcano-dark-descent', 'Dark Descent', 'Matthew Pablo'),
+        towerOfLava: track('volcano-tower-of-lava', 'Tower of Lava', 'Mega Pixel Music Lab'),
+        anotherVolcano: track('volcano-another-volcano', 'Another Volcano', 'Mega Pixel Music Lab'),
+        entering: track('volcano-entering-the-volcano', 'Entering the Volcano', 'Umplix'),
         ruins: track('ruins-ancient-ruins', 'Ancient Ruins', 'Wolfgang_'),
         temple: track('ruins-ancient-temple', 'Ancient Temple', 'Alexandr Zhelanov'),
         agrual: track('ruins-theme-of-agrual', 'Theme of Agrual', 'Matthew Pablo'),
+        waterTemple: track('ruins-water-temple', 'Water Temple', 'el-corleo'),
         harvest: track('autumn-harvest-season', 'Harvest Season', 'RandomMind'),
         amber: track('autumn-amber-forest', 'Amber Forest', 'TAD'),
         woodland: track('autumn-woodland-fantasy', 'Woodland Fantasy', 'Matthew Pablo'),
         rejoicing: track('autumn-rejoicing', 'Rejoicing', 'RandomMind'),
+        lostAutumn: track('autumn-lost-autumn', 'Memories of a Lost Autumn', 'InspectorJ'),
         vikingMarch: track('fjords-viking-march', 'Viking March', 'nightm4re'),
         shore: track('fjords-vikings-at-shore', 'Vikings at Shore', 'Eldritch Grim'),
+        varyag: track('fjords-varyag-war-drum', 'Varyag War Drum', 'Tausdei'),
         battle: track('battle-medieval', 'Battle', 'RandomMind'),
         wolfgang: track('battle-wolfgang', 'Battle Theme', 'Wolfgang_'),
         steel: track('battle-ringing-of-steel', 'Ringing of Steel', 'Alexandr Zhelanov'),
@@ -50,28 +64,35 @@ const Music = (() => {
         demise: track('battle-heroic-demise', 'Heroic Demise', 'Matthew Pablo'),
         darkness: track('battle-darkness-march', 'Darkness March', 'Alexandr Zhelanov'),
         fearless: track('battle-land-of-fearless', 'Land of Fearless', 'Alexandr Zhelanov'),
+        dreamRaid: track('battle-dream-raid', 'Dream Raid', 'Matthew Pablo'),
+        warTheme: track('battle-war-theme', 'War Theme', 'Spring Spring'),
+        blackmoor: track('battle-blackmoor-tides', 'Blackmoor Tides', 'Matthew Pablo'),
+        winterBattle: track('battle-in-the-winter', 'Battle in the Winter', 'jobromedia'),
         victory: track('end-victory', 'Victory', 'RandomMind'),
         defeat: track('end-defeat', 'Defeat', 'RandomMind')
     };
     const menu = [T.forTheKing, T.arcana];
     const maps = {
-        'river-valley': [T.exploration, T.minstrel, T.market, T.peaceful, T.castle],
-        'red-canyon': [T.treasure, T.steeps, T.heroes],
-        'frost-peaks': [T.ashes, T.iceCave, T.risingMoon],
-        'emerald-isles': [T.ireland, T.dryad, T.ocean],
-        'dune-sea': [T.dreams, T.eastRocks, T.caravan, T.mystic],
-        'blackwood-moor': [T.souls, T.mystery, T.spirit, T.lament],
-        'great-waterfall': [T.frontier, T.lakeLand, T.feast],
-        volcano: [T.lava, T.descent],
-        'sunken-ruins': [T.ruins, T.temple, T.agrual],
-        'autumn-forest': [T.harvest, T.amber, T.woodland, T.rejoicing],
-        fjords: [T.vikingMarch, T.shore]
+        'river-valley': [T.festival, T.riseOfSpirit, T.castle, T.adventure, T.exploration, T.peaceful],
+        'red-canyon': [T.steeps, T.minority, T.heroes, T.treasure],
+        'frost-peaks': [T.ashes, T.icyRealm, T.iceCave, T.risingMoon],
+        'emerald-isles': [T.ireland, T.ocean, T.dryad],
+        'dune-sea': [T.princess, T.dreams, T.eastRocks, T.mystic, T.caravan],
+        'blackwood-moor': [T.souls, T.anotherPath, T.darkForest, T.mystery, T.spirit, T.lament],
+        'great-waterfall': [T.thunderchild, T.pilgrimage, T.lakeLand, T.frontier, T.feast],
+        volcano: [T.towerOfLava, T.anotherVolcano, T.lava, T.descent, T.entering],
+        'sunken-ruins': [T.temple, T.waterTemple, T.agrual, T.ruins],
+        'autumn-forest': [T.lostAutumn, T.woodland, T.amber, T.harvest, T.rejoicing],
+        fjords: [T.vikingMarch, T.varyag, T.shore]
     };
-    const fights = [T.battle, T.wolfgang, T.steel, T.chaos, T.armies, T.demise];
+    const fights = [T.dreamRaid, T.warTheme, T.steel, T.chaos, T.armies, T.demise, T.battle, T.wolfgang];
     const mapFights = {
-        fjords: [T.fearless, T.steel, T.armies],
-        volcano: [T.darkness, T.chaos, T.demise],
-        'blackwood-moor': [T.darkness, T.wolfgang, T.steel]
+        fjords: [T.fearless, T.varyag, T.steel, T.armies],
+        'emerald-isles': [T.blackmoor, T.steel, T.dreamRaid],
+        'frost-peaks': [T.winterBattle, T.armies, T.chaos],
+        volcano: [T.darkness, T.towerOfLava, T.chaos, T.demise],
+        'blackwood-moor': [T.darkness, T.wolfgang, T.steel],
+        'dune-sea': [T.warTheme, T.chaos, T.dreamRaid]
     };
 
     const storageKey = 'medieval-days.music.v1';
@@ -123,8 +144,9 @@ const Music = (() => {
         const audio = player(kind);
         if (ending) return;
         if (!queues[kind].length) {
-            const last = audio.dataset.track;
-            queues[kind] = shuffle(listFor(kind));
+            const last = audio.dataset.track, list = listFor(kind);
+            // A map opens with its own theme, the first in its list; after that, any order.
+            queues[kind] = kind === 'calm' && scene === 'game' && !list.some(item => item.url === last) ? [list[0], ...shuffle(list.slice(1))] : shuffle(list);
             if (queues[kind].length > 1 && queues[kind][0].url === last) queues[kind].push(queues[kind].shift());
         }
         const item = queues[kind].shift();

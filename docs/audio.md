@@ -9,19 +9,19 @@ Open **Options** on the main menu or **Settings** during play. Each browser reme
 - **Music** plays a theme on the menu and a playlist for each map: pastoral for River Valley, arid themes for Red Canyon and Dune Sea, winter strings for Frost Peaks, Irish and sea themes for Emerald Isles, dark woods for Blackwood Moor, wide orchestral themes for Great Waterfall, brooding drums for Volcano, ancient temple themes for Sunken Ruins, harvest folk for Autumn Forest and Viking marches for Fjords. When blows land within view, battle music fades in. It fades out again about 20 seconds after the fighting stops, and the map's track carries on where it left off. Victory and defeat have their own themes. The note button in the toolbar turns music on or off. [Music credits](../assets/music/README.md).
 - **Ambience** is a bed of field recordings that differs on every map, and parts of it follow what is in view:
 
-  | Map | Bed | Grows in view | Heard now and then |
+  | Map | Heart of the bed | Grows in view | Heard now and then |
   | --- | --- | --- | --- |
   | River Valley | dawn birdsong | river, wind in the trees | geese, cranes |
-  | Red Canyon | dry canyon wind | river | coyotes, ravens, a rattlesnake |
-  | Frost Peaks | mountain gale | meltwater | wolves, ravens |
-  | Emerald Isles | birdsong, sea breeze | surf | gulls |
+  | Red Canyon | dry wind echoing off the canyon walls | river | coyotes, ravens, a rattlesnake |
+  | Frost Peaks | a gale whistling over the ridges | meltwater | wolves, ravens |
+  | Emerald Isles | sea breeze over the grass | surf | gulls, geese |
   | Dune Sea | wind with blowing sand | | a rattlesnake |
-  | Blackwood Moor | wind | wind in the trees, frogs by the water | ravens, wolves, a fox |
-  | Great Waterfall | birdsong | river, the roar of the fall | cranes, ravens |
-  | Volcano | wind, deep rumble | rumble, steam vents, bubbling mud and fire by the crater | ravens |
-  | Sunken Ruins | rainforest | canals | |
+  | Blackwood Moor | steady rain | dripping trees, frogs by the water | ravens, wolves, a fox, thunder |
+  | Great Waterfall | a mountain stream, a few birds | river, the roar of the fall | cranes, ravens |
+  | Volcano | heavy ashen wind, deep rumble | steam vents, bubbling mud and fire by the crater | thunder, ravens |
+  | Sunken Ruins | water welling up through old stone, birds | canals | cranes |
   | Autumn Forest | autumn woods | wind in the trees, river | a woodpecker, ravens, geese |
-  | Fjords | gale | waves on the cliffs, wind in the pines | loons, gulls, ravens |
+  | Fjords | a cold wind off the sea | swell breaking under the cliffs, wind in the pines | loons, gulls, ravens |
 
   The animals you can see call out from time to time. Press **Play** beside **Ambience** to start or stop the current map's ambience.
 - **Effects** are the sounds of the world, recorded rather than synthesized: axes on wood and a falling tree, picks on stone, a ring on gold, hammers, sickles, butchering, deliveries, blades meeting, wounds, bows and crossbows, arrows striking, catapults, siege hits, death cries, sinking ships, collapsing buildings and the calls of the animals. Every animal is a real recording of its own kind or a close one: grizzlies, bison, wapiti, red deer, moose and reindeer, boar, goats and wild sheep, peafowl, junglefowl, capercaillie, ostrich, tortoise and gazelle. A wounded or dying animal cries out in its own voice. A sound is placed where it happens. It plays at full volume in the middle of the view, fades past the edges and pans left or right. Busy scenes keep to a few copies of each sound at once. Interface clicks and command clicks use this slider too.
@@ -74,9 +74,9 @@ A match loads the common banks, the recorded effects and the local player's civi
 | `gold-sack` | [Sack of gold](https://opengameart.org/content/sack-of-gold), Amarikah |
 | `earthquake` | [Earthquake and open sesame](https://opengameart.org/content/earthquake-and-open-sesame), mieki256 |
 | `seagulls` | [Solo seagull sound effects](https://opengameart.org/content/solo-seagull-sound-effects): `Seagull Ambient 1` and `4`, Rango Mango |
-| `park` | [Park ambiences](https://opengameart.org/content/park-ambiences): wind, Thimras |
+| `park` | [Park ambiences](https://opengameart.org/content/park-ambiences): wind, shaped differently for the canyon, the peaks, the fjords, the dunes, the isles and the volcano, Thimras |
 | `australwaves` | [CC0 nature, rain and water ambiences](https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min), yorgen |
-| `nps` | [Yellowstone sound library](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm), US National Park Service staff recordings, public domain: grizzly vocalizations (Dan Bergum), bison and red fox (Shan Burson), elk bugles and coyotes (Neal Herbert), raven (David Restivo), sandhill cranes (Shan Burson), dawn chorus, chorus frogs, Maple fire, Porcelain Basin fumarole, Fountain Paint Pot and Black Growler (Jennifer Jerrett), wind in trees at Lower Geyser Basin (Peter Comley). Keep each MP3's original file name. |
+| `nps` | [Yellowstone sound library](https://www.nps.gov/yell/learn/photosmultimedia/soundlibrary.htm), US National Park Service staff recordings, public domain: grizzly vocalizations (Dan Bergum), bison and red fox (Shan Burson), elk bugles and coyotes (Neal Herbert), raven (David Restivo), sandhill cranes (Shan Burson), dawn chorus, chorus frogs, Maple fire, Porcelain Basin fumarole, Fountain Paint Pot, Black Growler, and thunder and birds (Jennifer Jerrett); wind in trees at Lower Geyser Basin, a stream on Geyser Hill and birds by Sulphide Spring (Peter Comley). Keep each MP3's original file name. |
 | `commons` | Wikimedia Commons, under the original file names: [Elkbellow](https://commons.wikimedia.org/wiki/File:Elkbellow.ogg), [Wolf howls](https://commons.wikimedia.org/wiki/File:Wolf_howls.ogg), [Loons](https://commons.wikimedia.org/wiki/File:Loons.ogg), [Woodpecker tapping](https://commons.wikimedia.org/wiki/File:Woodpecker_tapping.ogg), [Rattlesnake](https://commons.wikimedia.org/wiki/File:Rattlesnake.ogg), [Geese Honking (distant)](https://commons.wikimedia.org/wiki/File:Geese_Honking_(distant).ogg), [Alligatorhiss](https://commons.wikimedia.org/wiki/File:Alligatorhiss.ogg) and [Alligatorbellow1](https://commons.wikimedia.org/wiki/File:Alligatorbellow1.ogg) (US Fish and Wildlife Service, public domain); [Herd of goats bleating](https://commons.wikimedia.org/wiki/File:Herd_of_goats_bleating.ogg) (stephan, public domain); [Indian Peafowl](https://commons.wikimedia.org/wiki/File:Indian_Peafowl.ogg) (Gypsypkd, public domain); [Pavo cristatus (call)](https://commons.wikimedia.org/wiki/File:Pavo_cristatus_(call).ogg) (Ke4roh, public domain); [Goat in Antefasy](https://commons.wikimedia.org/wiki/File:Goat_in_Antefasy.wav) (Gasybeaugosse2020, CC0); [Sheep bleat](https://commons.wikimedia.org/wiki/File:Sheep_bleat.ogg) (Eviatar Bach, CC0); [Greyjunglefowl](https://commons.wikimedia.org/wiki/File:Greyjunglefowl.ogg) (L. Shyamal, CC BY 2.5); [Pig grunt - Erdie](https://commons.wikimedia.org/wiki/File:Pig_grunt_-_Erdie.ogg) (erdie, CC BY 3.0); [Boar.Grwls(1)](https://commons.wikimedia.org/wiki/File:Boar.Grwls(1).ogg) (GrWolf1129, CC BY-SA 4.0); [Auerhahn](https://commons.wikimedia.org/wiki/File:Auerhahn.ogg) (Jugrü, CC BY-SA 3.0). |
 
 ## Rebuilding

@@ -53,11 +53,34 @@ const sheet = globalThis.document?.createElement('canvas').getContext('2d', { wi
 // Fetching starts as soon as the module loads, while the menu is still up.
 const queue = async (jobs, lanes) => { let next = 0; await Promise.all(Array.from({ length: lanes }, async () => { while (next < jobs.length) await jobs[next++](); })); };
 const loaded = new Map();
+// A busy or flaky connection can drop a request: try a picture a few times before giving up.
+async function picture(url, tries = 5) {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const response = await fetch(url, attempt > 1 ? { cache: 'reload' } : undefined);
+            if (!response.ok) throw new Error(`${url.pathname} ${response.status}`);
+            return await createImageBitmap(await response.blob());
+        } catch (error) {
+            if (attempt >= tries) throw error;
+            await new Promise(resolve => setTimeout(resolve, 400 * attempt * attempt));
+        }
+    }
+}
 function load(set) {
     if (!loaded.has(set)) {
         const { size, names, specs, folder } = set, count = names.length, tone = new Uint8Array(size * size * 4 * count), relief = new Uint8Array(size * size * 4 * count);
         loaded.set(set, queue(names.map((name, layer) => async () => {
-            const [colour, height] = await Promise.all([0, 1].map(i => fetch(new URL(`${folder}/${name}${i ? set === foliage ? '-m' : '-h' : ''}.webp`, base)).then(r => r.ok ? r.blob() : Promise.reject(new Error(`${name} ${r.status}`))).then(blob => createImageBitmap(blob))));
+            let colour, height;
+            try {
+                [colour, height] = await Promise.all([0, 1].map(i => picture(new URL(`${folder}/${name}${i ? set === foliage ? '-m' : '-h' : ''}.webp`, base))));
+            } catch (error) {
+                // One missing picture leaves its own layer plain, never the whole set.
+                console.warn('Surface texture did not load', name, error);
+                colour?.close?.(); height?.close?.();
+                const start = layer * size * size * 4, end = start + size * size * 4;
+                for (let i = start; i < end; i += 4) { tone.set([149, 149, 149, set === foliage ? 0 : 128], i); relief.set([128, 128, 230, 220], i); }
+                return;
+            }
             const read = (picture, wide = size) => { sheet.canvas.width = sheet.canvas.height = wide; sheet.drawImage(picture, 0, 0, wide, wide); picture.close(); return sheet.getImageData(0, 0, wide, wide).data; };
             if (set === foliage) cut(tone, relief, layer * size * size * 4, read(colour), read(height, size * 2), size);
             else fill(tone, relief, layer * size * size * 4, read(colour), read(height), size, specs[layer]);

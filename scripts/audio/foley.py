@@ -234,6 +234,8 @@ def wild():
     clips['fox.0'] = take(NPS + 'yell-YELLMJ23200837redfox.mp3', .3, 1.2, hp=250)
     clips['gull.0'] = take('seagulls/Seagull Ambient 1.wav', length=2.2)
     clips['gull.1'] = take('seagulls/Seagull Ambient 4.wav')
+    # Thunder rolling in the distance, over the moor and the volcano.
+    clips['thunder.0'] = take(NPS + 'yell-Thunderandbirds140704.mp3', 10.8, 3.8, hp=30, lp=2500)
     return clips
 
 
@@ -254,23 +256,49 @@ def gusts(pcm, seconds, depth=.6, period=5.0):
     return pcm * swell
 
 
+def echo(pcm, taps):
+    """Walls throwing a sound back: (delay in seconds, gain) taps, each a little duller."""
+    out = pcm.copy()
+    for delay, gain in taps:
+        shift = round(delay * RATE)
+        out[shift:] += shape(pcm, lp=2400)[:len(pcm) - shift] * gain
+    return out
+
+
 def ambience():
-    """One loop per kind of place. sfx.js mixes them for each map and raises water,
-    trees, falls and vents as they come into view."""
+    """One loop per kind of place. Each map has a recording of its own at the heart of its
+    bed, chosen for its weather and ground; sfx.js raises water, trees, falls and vents as
+    they come into view."""
     beds = {}
     wind = read('park/park_ambience_wind.wav')
-    beds['wind'] = loop(shape(wind, hp=90), 24, 30)
+    seconds = round(34 * RATE)
+    # Red Canyon: dry wind through the gorge, thrown back by the walls.
+    beds['canyon'] = loop(echo(shape(wind, hp=250, lp=1800), ((.21, .35), (.47, .22), (.83, .12))), 24, 30)
+    # Frost Peaks: a gale over snow, whistling over the ridges as it gusts.
+    gale = shape(wind, rate=.72, hp=60, lp=4200)
+    whistle = gusts(shape(wind, rate=1.9, hp=900, lp=1400, gain=2.4), 30, depth=.9, period=6.5)
+    beds['blizzard'] = loop(gale[:seconds] + whistle[:seconds], 24, 4)
+    # Fjords: a cold wind off the sea.
     beds['gale'] = loop(shape(wind, rate=.8, hp=60, lp=5000), 24, 70)
-    # Desert: dry wind with blown sand hissing in the gusts.
-    sand = shape(wind, hp=90)[:round(30 * RATE)] + gusts(shape(wind, rate=1.4, hp=2200, gain=2.2), 30)[:round(30 * RATE)]
-    beds['sand'] = loop(sand, 24, 2)
+    # Dune Sea: dry wind with blown sand hissing in the gusts.
+    beds['sand'] = loop(shape(wind, hp=90)[:seconds] + gusts(shape(wind, rate=1.4, hp=2200, gain=2.2), 30)[:seconds], 24, 2)
+    # Emerald Isles: a light breeze over the grass of the shore.
+    beds['breeze'] = loop(shape(wind, rate=1.1, hp=400, lp=6000), 24, 50)
+    # Volcano: a heavy low wind laden with ash.
+    beds['ash'] = loop(shape(wind, rate=.6, hp=40, lp=700, gain=1.4), 24, 10)
     river = read(AMB + '02_River_High_Flow.mp3')
     beds['river'] = loop(shape(river, lp=3800), 22, 60)
     # A waterfall: the river's rush over the same river slowed into a deep roar.
     near, deep = river[round(200 * RATE):round(240 * RATE)], river[round(100 * RATE):round(125 * RATE)]
     beds['falls'] = loop(shape(near, lp=3000) + shape(deep, rate=.6, lp=900, gain=1.4)[:len(near)], 22, 2)
-    # Temperate birdsong at dawn, Yellowstone.
+    # River Valley: temperate birdsong at dawn.
     beds['meadow'] = loop(shape(read(NPS + 'yell-YELLDawnChorus.mp3'), hp=250), 26, 2)
+    # Great Waterfall: a mountain stream and the wind over the plateau.
+    beds['brook'] = loop(shape(read(NPS + 'yell-030401GeyserHillStreamOffBoardwalkBackgroundGeyserRumblesAndWindBinaural0101.mp3'), hp=120), 24, 8)
+    # Sunken Ruins: water bubbling up through old stone, and birds in the warm air.
+    beds['springs'] = loop(shape(read(NPS + 'yell-030402GeyserHillNearSulphideSpringBirdsBinaural0101.mp3'), hp=150), 26, 40)
+    # Blackwood Moor: steady rain.
+    beds['rain'] = loop(shape(read(AMB + '01_Rainy_Morning_Wyoming.mp3'), hp=200), 24, 120)
     # Wind in conifers, Lower Geyser Basin.
     beds['trees'] = loop(shape(read(NPS + 'yell-040201LowerGeyserBasinWindInTreesBinaural01011.mp3'), hp=70), 26, 20)
     # Boreal chorus frogs in a wet meadow.
@@ -279,7 +307,6 @@ def ambience():
     # Sea surging into rock: the waves under fjord cliffs.
     beds['cliffs'] = loop(shape(read(AMB + '06_Cavern_Waves_Pico.mp3'), hp=40), 26, 30)
     beds['autumn'] = loop(read(AMB + '08_Autumn_Forest_Morasko.mp3'), 24, 30)
-    beds['jungle'] = loop(read(AMB + '04_Rainforest_Night_Guatemala.mp3'), 24, 60)
     # The volcano: a forest fire, steam roaring from vents, bubbling mud, and a deep rumble.
     beds['fire'] = loop(shape(read(NPS + 'yell-YELLMapleFire20160814T08ms.mp3'), hp=80), 24, 4)
     beds['steam'] = loop(shape(read(NPS + 'yell-NorrisPorcelainBasinFumerole.mp3'), hp=120), 24, 4)

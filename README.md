@@ -43,8 +43,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 latest changes:
 
 - waterfalls redone: the river runs to the brink, curls over and falls in an arc clear of the rock, white with air further down, into a pool of spreading foam and spray. All of it moves by colour cycling (as Mark Ferrari painted water), so it costs next to nothing
-- Great Waterfall: one great fall off a high plateau in the corner farthest from the towns, into a lake, and a river winding on across the map. No bridges: build your own
-- Volcano: the lava is worked out as lava flows. It runs in narrow channels down steep ground and spreads into wide lobes on the flat, cools as it goes and sets as basalt. A crater lake of lava spills through notches in the rim, and older flows lie cold over the flanks (walkable). In view it is a black crust of plates with glowing cracks and molten gaps, and the glow runs downstream
+- Great Waterfall: one great fall at the top of the map, pouring towards you off a high plateau into a lake. The river comes in over the edge of the map and soon falls; below the lake it winds on across the country. Its surface runs downstream, fastest in the middle and slowest by the banks. No bridges: build your own
+- Volcano: a tall cone in the middle of the map with a pit of lava in its summit crater. The lava spills over low saddles all round the rim and runs down every side, worked out as lava flows: narrow and quick down the steep cone, spreading into wide lobes at its foot, cooling as it goes. Live lava is a black crust carried downstream, torn open where it runs hottest and cracked with glowing seams; the pit is crusted over with plates and bright cracks. Older flows lie cold on the flanks (walkable)
 - Fjords: far higher mountains, sheer walls out of the water, longer and more winding fjords with side arms, and taller falls
 - Sunken Ruins: a ruined theatre on a hillside in a free corner, ruins all over the map (shrines, villas, colonnades, lone arches, old road stubs) and an aqueduct of arches
 - Autumn Forest and Great Waterfall start without bridges; players build their own from the craftery, and a computer rival cut off by water bridges the river itself
@@ -128,8 +128,8 @@ Each map has its own ground, trees, weather and two kinds of game.
 | Emerald Isles | Home islands joined by causeways. Fleets decide it. | giant tortoise, peafowl |
 | Dune Sea | Open dunes, rock outcrops and a handful of oases. | gazelle, ostrich |
 | Blackwood Moor | Dark woods, winding water and old granite tors. | moose, aurochs |
-| Great Waterfall | A high plateau in one corner, a great waterfall into a lake and a river winding on across the map. No bridges: build your own. Only a few ramps lead up, and the high ground holds the best gold and stone. | ibex, chamois |
-| Volcano | A lava lake in the crater spills down the mountain between the towns. Live lava cannot be crossed; old cold flows can. The gold lies close to the heat. Smoke and sparks rise from the vents. | wild goat, mouflon |
+| Great Waterfall | A high plateau at the top of the map, a great waterfall towards you into a lake and a river winding on across the map. No bridges: build your own. Only a few ramps lead up, and the high ground holds the best gold and stone. | ibex, chamois |
+| Volcano | A tall cone with a pit of lava in its crater; lava spills over the rim and runs down every side. Live lava cannot be crossed; old cold flows can. The gold lies close to the heat. Smoke and sparks rise from the vents. | wild goat, mouflon |
 | Sunken Ruins | A drowned city of straight canals, paved streets, colonnades and a temple island, a ruined theatre on a hill, and ruins and an aqueduct all over the country. Paving is quicker to walk on. | water buffalo, red junglefowl |
 | Autumn Forest | Red and gold woods with small clearings, with more wood than any other map, cut by a river with no bridges. Fell your own way through and build your own crossings. | brown bear, wapiti |
 | Fjords | Snowy mountains cut by long, winding arms of the sea, valleys from every town to the middle, and falls over the cliffs. Ships can land troops far inland. | musk ox, capercaillie |

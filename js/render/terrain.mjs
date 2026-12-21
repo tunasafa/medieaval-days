@@ -25,7 +25,7 @@ const LAND = {
         bed: 0x4c4c34, cover: [['tuft', 1.3], ['straw', 0.7], ['fern', 0.25], ['flower', 0.5], ['pebble', 0.3]], bank: 'reed', wild: ['pine', 'dead'] },
     highland: { a: ['grass', 0x6f8a44], b: ['heath', 0x7e7a48], c: ['meadow', 0x92925a], path: ['path', 0x9a8466], rock: ['rock', 0x8c8a86, 0x6e6c6a], shore: ['gravel', 0x9a9688], peak: ['heath', 0x8a8458, 240], wood: ['litter', 0x5e5236],
         bed: 0x5e7a6e, cover: [['tuft', 1.6], ['straw', 0.5], ['flower', 0.35], ['fern', 0.2], ['pebble', 0.3]], bank: 'pebble', wild: ['spruce', 'birch'] },
-    volcanic: { a: ['dirt', 0x5e5650], b: ['gravel', 0x4a4440], c: ['heath', 0x6e6c48], path: ['path', 0x847462], rock: ['cliff', 0x423e3c, 0x5c4c42], shore: ['gravel', 0x3e3c3a], peak: ['dirt', 0x8c8884, 330], wood: ['litter', 0x423c32],
+    volcanic: { a: ['dirt', 0x5e5650], b: ['gravel', 0x4a4440], c: ['heath', 0x6e6c48], path: ['path', 0x847462], rock: ['cliff', 0x423e3c, 0x5c4c42], shore: ['gravel', 0x3e3c3a], peak: ['gravel', 0x5a4842, 420], wood: ['litter', 0x423c32],
         bed: 0x3a3a36, cover: [['tuft', 0.5], ['pebble', 0.9]], bank: 'pebble', wild: ['charred', 'pine'] },
     ruins: { a: ['lush', 0x50702e], b: ['grass', 0x64823a], c: ['meadow', 0x8c8a4c], path: ['path', 0xb09a74], rock: ['rock', 0x8c8470, 0x6e6654], shore: ['beach', 0x9a8c6a], peak: ['lush', 0x4c6e2c, 220], wood: ['litter', 0x4e4a2c],
         bed: 0x6a7a5a, cover: [['tuft', 2], ['fern', 0.5], ['flower', 0.4], ['pebble', 0.1]], bank: 'reed', wild: ['fig', 'palm'], paving: 0xc4b494 },
@@ -304,9 +304,13 @@ export class Landscape {
                 }
                 }
                 if (feature.g > 0.02) {
-                    // A mountain stream: shallow, quick water over stones.
-                    float w = smoothstep(0.05, 0.6, feature.g + fine * 0.3), run = mistNoise(at / 13.0 - vec2(0.0, time * 1.4)) * 0.6 + mistNoise(at / 5.0 + vec2(time * 1.1, 0.0)) * 0.4;
-                    groundTone = mix(groundTone, mix(groundTone * 0.45, shallowTint * 0.8, 0.55) + vec3(0.42) * smoothstep(0.62, 0.86, run) * smoothstep(0.4, 0.8, feature.g), w);
+                    // A mountain stream's bed: wet stones and gravel. The water over it, and its movement,
+                    // belong to the river mesh (falls.mjs), which knows which way it runs.
+                    float w = smoothstep(0.05, 0.6, feature.g + fine * 0.3);
+                    float stones = mistNoise(at / 9.0) * 0.6 + mistNoise(at / 3.5 + 5.0) * 0.4;
+                    vec3 bed = mix(vec3(0.16, 0.15, 0.13), vec3(0.34, 0.32, 0.28), smoothstep(0.35, 0.75, stones));
+                    groundTone = mix(groundTone, mix(bed, shallowTint * 0.5, smoothstep(0.3, 0.9, feature.g) * 0.45), w);
+                    groundRelief = mix(groundRelief, vec4(0.5 + (stones - 0.5) * 0.3, 0.5 - (stones - 0.5) * 0.3, 0.85, 1.0), w * 0.7);
                     glaze = w;
                 }
                 vec4 melt = texture2D(lavaMap, landUv);
@@ -323,38 +327,78 @@ export class Landscape {
                     groundTone = mix(groundTone, cold, smoothstep(0.05, 0.4, rock));
                     groundRelief = mix(groundRelief, vec4(0.5 + (rope - 0.5) * 0.2, 0.5 + (rope - 0.5) * 0.2, 0.8, 0.9), smoothstep(0.1, 0.5, rock) * 0.8);
                     if (heat > 0.01) {
-                        // Plates of crust, drawn out along the flow.
-                        vec2 p = at / 64.0 + vec2(wander * 0.7, mistNoise(at / 120.0 + 9.0) * 1.4), cellId = floor(p), inCell = fract(p);
-                        float near = 8.0, next = 8.0, plate = 0.0;
-                        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-                            vec2 g = vec2(float(x), float(y));
-                            vec3 h3 = fract(vec3(mod(cellId + g, 1024.0).xyx) * vec3(0.1031, 0.103, 0.0973)); h3 += dot(h3, h3.yzx + 33.33);
-                            vec2 o = fract((h3.xx + h3.yz) * h3.zy);
-                            vec2 d = g + o - inCell; float dd = dot(d, d);
-                            if (dd < near) { next = near; near = dd; plate = o.x; } else if (dd < next) next = dd;
+                        // Live lava. It runs downhill, the way the ground falls, at a pace set by
+                        // the slope; on the flat (the pit in the crater, the toes of the lobes) it
+                        // barely moves and a crust of plates covers it.
+                        vec2 down = -land.ba; float fall = length(down);
+                        vec2 dir = down / max(fall, 1e-4);
+                        float running = smoothstep(0.025, 0.09, fall), still = 1.0 - running;
+                        // The temperature of the melt: dull red where it is cooling, orange, then
+                        // yellow down the middle of a fast channel.
+                        float t = clamp(heat, 0.0, 1.0);
+                        vec3 dull = vec3(0.32, 0.03, 0.004), orange = vec3(1.0, 0.26, 0.02), yellow = vec3(1.0, 0.62, 0.16);
+                        vec3 crustTone = vec3(0.03, 0.026, 0.026) * (0.75 + speck * 0.9 + fine * 0.5);
+                        float shine = 0.0, crusted = 1.0; vec3 melted = dull;
+                        if (running > 0.01) {
+                            // Two layers of the surface slide downstream, each fading out as it has
+                            // gone far enough and in again from where it started (a flow map).
+                            float pace = mix(6.0, 18.0, smoothstep(0.05, 0.4, fall)) * (0.4 + 0.6 * t);
+                            float cycle = time * 0.25 + mistNoise(at / 300.0) * 0.5, p0 = fract(cycle), p1 = fract(cycle + 0.5), blend = abs(p0 - 0.5) * 2.0;
+                            vec2 a0 = at - dir * p0 * pace * 4.0, a1 = at - dir * p1 * pace * 4.0 + 37.0;
+                            // Drawn out along the flow: three samples a little apart, down the stream.
+                            vec2 reach = dir * 26.0, far = dir * 60.0;
+                            float s0 = (mistNoise(a0 / 60.0) + mistNoise((a0 + far) / 60.0) + mistNoise((a0 - far) / 60.0)) / 3.0 * 0.5 + (mistNoise(a0 / 24.0) + mistNoise((a0 + reach) / 24.0) + mistNoise((a0 - reach) / 24.0)) / 3.0 * 0.4 + mistNoise(a0 / 9.0) * 0.1;
+                            float s1 = (mistNoise(a1 / 60.0) + mistNoise((a1 + far) / 60.0) + mistNoise((a1 - far) / 60.0)) / 3.0 * 0.5 + (mistNoise(a1 / 24.0) + mistNoise((a1 + reach) / 24.0) + mistNoise((a1 - reach) / 24.0)) / 3.0 * 0.4 + mistNoise(a1 / 9.0) * 0.1;
+                            float surface = mix(s0, s1, blend);
+                            // Crust forms as the melt cools: only the hottest middle runs open, with rafts
+                            // of crust riding on it; cooler lava is all crust, cracked through with glowing seams.
+                            float open = smoothstep(0.7, 1.0, t), line = 0.34 + open * 0.12;
+                            float raft = smoothstep(line - 0.01, line + 0.02, surface);
+                            float deep = 1.0 - smoothstep(line - 0.2, line, surface);              // the melt glows brighter away from the crust
+                            // Cracks in the crust: a meandering line where another field crosses its middle.
+                            float split = mistNoise(at / 34.0 + 13.0) * 0.7 + mistNoise(at / 11.0 - 4.0) * 0.3;
+                            float seam = (1.0 - smoothstep(0.0, 0.014, abs(split - 0.5))) * smoothstep(0.3, 0.55, t) * raft;
+                            vec3 flowing = mix(mix(dull, orange * 0.8, seam), orange, deep * smoothstep(0.4, 0.9, t));
+                            flowing = mix(flowing, yellow, deep * deep * open * 0.7);
+                            float flowShine = max((1.0 - raft) * smoothstep(0.45, 0.75, t) * (0.3 + 0.7 * deep), seam * 0.7);
+                            melted = mix(melted, flowing, running);
+                            shine = flowShine * running;
+                            crusted = mix(crusted, 1.0 - flowShine, running);
                         }
-                        float crack = 1.0 - smoothstep(0.0, mix(0.015, 0.06, heat * heat), sqrt(next) - sqrt(near));
-                        // The colour of the melt: dull red through orange to yellow where it is hottest.
-                        float t = clamp(heat * 1.05 + (plate - 0.5) * 0.12, 0.0, 1.0);
-                        vec3 melted = mix(mix(vec3(0.3, 0.025, 0.004), vec3(0.9, 0.16, 0.012), smoothstep(0.1, 0.55, t)), vec3(1.0, 0.32, 0.035), smoothstep(0.65, 1.0, t));
-                        // Brighter pulses travel down the flow.
-                        float cycle = fract(arrival * 14.0 + wander * 0.4 - time * 0.07), surge = 0.75 + 0.45 * smoothstep(0.0, 0.25, cycle) * (1.0 - smoothstep(0.35, 0.9, cycle));
-                        // Open melt down the middle of a hot channel, streaked along the flow.
-                        float streak = mistNoise(at / 40.0 + vec2(arrival * 30.0 - time * 0.05, 0.0)) * 0.7 + mistNoise(at / 14.0 + 7.0 - vec2(0.0, time * 0.04)) * 0.3;
-                        // Where it is hottest some plates have foundered, and the melt shows between the rafts that are left.
-                        float open = step(plate, (heat - 0.92) * 2.2) * smoothstep(0.0, 0.25, sqrt(next) - sqrt(near) + 0.1);
-                        crack *= smoothstep(0.3, 0.65, heat + (mistNoise(at / 26.0 + 3.0) - 0.5) * 0.6);
-                        // A dark skin forms on the open melt and tears as it moves.
-                        float skin = smoothstep(0.5, 0.72, mistNoise(at / 11.0 + vec2(time * 0.03, arrival * 20.0)) * 0.6 + mistNoise(at / 4.5 - vec2(0.0, time * 0.05)) * 0.4);
-                        float shine = max(crack * smoothstep(0.1, 0.4, heat), open);
-                        vec3 crust = vec3(0.011, 0.01, 0.01) * (0.7 + 0.6 * plate + speck * 0.6) + vec3(0.012, 0.002, 0.0) * smoothstep(0.7, 1.0, heat);
-                        groundTone = mix(groundTone, crust, smoothstep(0.02, 0.3, heat));
-                        lavaGlow = melted * shine * surge * mix(0.5, (0.3 + streak * 0.35) * (1.0 - skin * 0.75), open);
-                        // Heat shows faintly through the crust itself, and lights the ground beside the flow.
-                        lavaGlow += vec3(0.012, 0.0015, 0.0) * smoothstep(0.6, 1.0, heat) * (1.0 - shine);
-                        groundTone = mix(groundTone, melted * 0.06, shine * 0.6);
-                        groundRelief = mix(groundRelief, vec4(0.5, 0.5, 0.95, 1.0), shine);
+                        if (still > 0.01) {
+                            // Plates of black crust, torn and irregular, with glowing seams between them that
+                            // widen where the melt wells up; along the walls of a pit the crust founders
+                            // and the melt shows bright.
+                            vec2 w = at + vec2(mistNoise(at / 90.0 + 3.0), mistNoise(at / 90.0 - 8.0)) * 70.0 + vec2(time * 1.2, time * 0.7);
+                            vec2 p = w / 46.0, cellId = floor(p), inCell = fract(p);
+                            float near = 8.0, next = 8.0, plate = 0.0;
+                            for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+                                vec2 g = vec2(float(x), float(y));
+                                vec3 h3 = fract(vec3(mod(cellId + g, 1024.0).xyx) * vec3(0.1031, 0.103, 0.0973)); h3 += dot(h3, h3.yzx + 33.33);
+                                vec2 o = fract((h3.xx + h3.yz) * h3.zy);
+                                vec2 d = g + o - inCell; float dd = dot(d, d);
+                                if (dd < near) { next = near; near = dd; plate = o.x; } else if (dd < next) next = dd;
+                            }
+                            float gap = sqrt(next) - sqrt(near) + (mistNoise(at / 9.0) - 0.5) * 0.12;
+                            float seam = 1.0 - smoothstep(0.0, mix(0.025, 0.06, smoothstep(0.6, 1.0, t)), gap);
+                            float wall = smoothstep(0.25, 0.45, t) * (1.0 - smoothstep(0.55, 0.7, t));      // the margins of the pool
+                            float welling = smoothstep(0.72, 0.9, mistNoise(at / 140.0 + time * 0.02) * 0.7 + plate * 0.3);
+                            float pool = max(seam, max(wall * smoothstep(0.3, 0.6, mistNoise(at / 30.0 - time * 0.05)), welling * smoothstep(0.1, 0.3, gap * 2.0 + 0.1)));
+                            vec3 glow = mix(orange, yellow, welling * 0.5 * smoothstep(0.7, 1.0, t));
+                            melted = mix(melted, glow, still);
+                            shine = mix(shine, pool, still);
+                            crusted = mix(crusted, 1.0 - pool, still);
+                            crustTone *= 1.0 + (plate - 0.5) * 0.5 * still;
+                        }
+                        float live = smoothstep(0.02, 0.25, heat);
+                        groundTone = mix(groundTone, crustTone, live);
+                        lavaGlow = melted * shine * live * 0.45;
+                        // The crust itself keeps a faint dull glow where the melt runs close under it.
+                        lavaGlow += dull * 0.05 * crusted * smoothstep(0.55, 1.0, t) * live;
+                        groundTone = mix(groundTone, melted * 0.08, shine * 0.7);
+                        groundRelief = mix(groundRelief, vec4(0.5, 0.5, 0.95, 1.0), shine * live);
                     }
+                    steep *= 1.0 - smoothstep(0.1, 0.5, rock);
                 }
                 if (steep > 0.004) {
                     vec3 side = pow(abs(N), vec3(3.0)); side /= side.x + side.y + side.z;

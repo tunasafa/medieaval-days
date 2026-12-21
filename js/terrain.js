@@ -169,7 +169,7 @@ const Terrain = (() => {
             const c = Math.cos(turn) * size, v = Math.sin(turn) * size;
             water.addStroke(kind, even(splinePolyline(arm.map(([a, b, r]) => ({ x: x + a * c - b * v, y: y + a * v + b * c, r: r * size })), 10), 110));
         });
-        return { at, river, lake, isle, bay, local };
+        return { at, river, lake, isle, bay, local, flip: [!!flipX, !!flipY] };
     }
 
     // Lava, run as a thick, sticky fluid on a coarse grid (after the MAGFLOW cellular automaton).
@@ -193,7 +193,9 @@ const Terrain = (() => {
         const listed = new Uint8Array(total), live = [];
         const add = c => { if (!listed[c]) { listed[c] = 1; live.push(c); } };
         const around = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [-1, 1, 1.414], [1, -1, 1.414], [-1, -1, 1.414]];
-        const offset = around.map(([u, v]) => v * W + u), inverse = around.map(([, , d]) => 1 / d);
+        const offset = Int32Array.from(around, ([u, v]) => v * W + u), inverse = Float32Array.from(around, ([, , d]) => 1 / d), drops = new Float32Array(8);
+        const border = new Uint8Array(total);
+        for (let c = 0; c < total; c++) { const i = c % W, j = (c - i) / W; border[c] = i < 1 || j < 1 || i >= W - 1 || j >= H - 1 ? 1 : 0; }
         const at = (x, y) => Math.min(H - 1, Math.max(0, Math.floor(y / G))) * W + Math.min(W - 1, Math.max(0, Math.floor(x / G)));
         const freeze = c => { ground[c] += depth[c]; depth[c] = 0; heat[c] = 0; };
         eruptions.forEach((burst, number) => {
@@ -204,9 +206,7 @@ const Terrain = (() => {
                 for (const { x, y, rate } of burst.sources) { const c = at(x, y); heat[c] = (heat[c] * depth[c] + rate) / (depth[c] + rate); depth[c] += rate; add(c); }
                 for (let n = 0; n < live.length; n++) {
                     const c = live[n], h = depth[c];
-                    if (h <= 0) continue;
-                    const i = c % W, j = (c - i) / W;
-                    if (i < 1 || j < 1 || i >= W - 1 || j >= H - 1) continue;
+                    if (h <= 0 || border[c]) continue;
                     const surface = ground[c] + h, T = heat[c];
                     const gx = (ground[c + 1] - ground[c - 1]) / (2 * G), gy = (ground[c + W] - ground[c - W]) / (2 * G);
                     // The yield: thin on a steep slope, deep on the flat, and deeper still as it cools.
@@ -215,15 +215,15 @@ const Terrain = (() => {
                     if (spare <= 0) continue;
                     let weight = 0, steepest = 0;
                     for (let e = 0; e < 8; e++) {
-                        const o = c + offset[e], drop = surface - ground[o] - depth[o];
+                        const o = c + offset[e], drop = drops[e] = surface - ground[o] - depth[o];
                         if (drop > 0) { weight += drop * inverse[e]; if (drop > steepest) steepest = drop; }
                     }
                     if (!weight) continue;
                     const move = Math.min(spare * 0.5, steepest * 0.45, spare * weight * 0.08) / weight;
                     for (let e = 0; e < 8; e++) {
-                        const o = c + offset[e], drop = surface - ground[o] - depth[o];
+                        const drop = drops[e];
                         if (drop <= 0) continue;
-                        const m = move * drop * inverse[e];
+                        const o = c + offset[e], m = move * drop * inverse[e];
                         dh[c] -= m; dh[o] += m; dq[c] -= m * T; dq[o] += m * T;
                         if (!listed[o]) { listed[o] = 1; live.push(o); }
                     }
@@ -243,7 +243,12 @@ const Terrain = (() => {
                 }
                 live.length = keep;
             }
-            if (!last) { for (const c of live) freeze(c); live.length = 0; listed.fill(0); }
+            if (!last) {
+                for (const c of live) freeze(c);
+                live.length = 0; listed.fill(0);
+                // The crater falls in again once its lava drains, ready for the next.
+                for (const c of lake) { ground[c] = start[c]; age[c] = -1; }
+            }
         });
         // Onto the finer grid of the land, with ragged edges.
         const { noise: n, lava } = kit, basalt = kit.basalt = new Uint8Array(nodes * nodeRows), flow = kit.lavaArrival = new Uint8Array(nodes * nodeRows);
@@ -277,13 +282,19 @@ const Terrain = (() => {
         }
     }
 
-    // The corner of the map farthest from every town; between equals, the one the seed mirrors to.
-    // share(a, b) and world(a, b) measure from that corner inward, as shares of the map.
-    function farCorner(at, w, h, towns) {
-        const [ox, oy] = at(0, 0), list = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([X, Y]) => ({ X, Y, room: Math.min(...towns.map(t => Math.hypot(t.x - X * w, t.y - Y * h))) + (X * w === ox && Y * h === oy ? 1 : 0) }));
-        const { X, Y } = list.sort((a, b) => b.room - a.room)[0], flipX = ox > 0, flipY = oy > 0;
-        const share = (a, b) => { const u = X ? 1 - a : a, v = Y ? 1 - b : b; return [flipX ? 1 - u : u, flipY ? 1 - v : v]; };
-        return { share, world: (a, b) => [(X ? 1 - a : a) * w, (Y ? 1 - b : b) * h] };
+    // Where the Great Waterfall's table stands: a top corner, so its fall pours towards the
+    // viewer, or the middle of the top edge when towns hold both corners. world(a, b) measures
+    // from there in shares of the map, across and down; share(a, b) gives the same point in the
+    // drawing's own shares, which the seed mirrors.
+    function topAnchor(w, h, towns, [flipX, flipY]) {
+        const options = [{ x0: 0, sx: 1, corner: 1 }, { x0: w, sx: -1, corner: 1 }, { x0: w / 2, sx: flipX ? -1 : 1, corner: 0 }].map((o, order) => {
+            const px = o.x0 + o.sx * 0.12 * w, py = 0.14 * h;
+            return { ...o, rank: Math.min(...towns.map(t => Math.hypot(t.x - px, t.y - py))) + o.corner * 3000 + (o.corner && (o.x0 > 0) === flipX ? 1 : 0) };
+        });
+        const { x0, sx } = options.sort((a, b) => b.rank - a.rank)[0];
+        const world = (a, b) => [x0 + sx * a * w, b * h];
+        const share = (a, b) => { const [x, y] = world(a, b), u = x / w, v = y / h; return [flipX ? 1 - u : u, flipY ? 1 - v : v]; };
+        return { world, share };
     }
 
     // ---- Features ---------------------------------------------------------------
@@ -718,41 +729,53 @@ const Terrain = (() => {
         'great-waterfall': {
             seeds: [218003, 7741, 90481, 330517],
             bridges: false,
-            // A high table of rock fills the corner farthest from the towns. A broad river runs
-            // across it and pours over the edge in one great fall into a lake at its foot; from
-            // the lake the river winds on across the low country. Nobody has bridged it yet.
-            water({ river, lake, at }, w, h, towns) {
-                corner = farCorner(at, w, h, towns);
+            // A high table of rock at the top of the map, in a corner if the towns leave one free.
+            // A broad river comes in over its edge from beyond the map and soon pours over the
+            // brink in one great fall, straight towards the viewer, into a lake; from the lake it
+            // winds on across the low country. Nobody has bridged it yet.
+            water({ river, lake, flip }, w, h, towns) {
+                corner = topAnchor(w, h, towns, flip);
                 const C = list => list.map(([a, b, r]) => [...corner.share(a, b), r]);
-                lake(C([[0.292, 0.37, 260], [0.31, 0.4, 560], [0.34, 0.44, 640], [0.37, 0.47, 480], [0.385, 0.49, 220]]), C([[0.34, 0.44, 460], [0.3, 0.47, 300], [0.28, 0.5, 160]]));
-                river(C([[0.375, 0.485, 175], [0.45, 0.535, 180], [0.55, 0.575, 186], [0.65, 0.635, 192], [0.74, 0.72, 198], [0.8, 0.84, 204], [0.82, 1.04, 210]]), { wave: 2600, swing: 380, loop: 0.75, isles: [[0.62, 360]] });
-                lake(C([[0.76, 0.2, 110], [0.785, 0.225, 280], [0.815, 0.24, 210], [0.835, 0.27, 90]]));
-                lake(C([[0.14, 0.76, 90], [0.165, 0.79, 230], [0.195, 0.8, 140]]));
+                lake(C([[0.118, 0.183, 230], [0.13, 0.203, 520], [0.147, 0.218, 570], [0.164, 0.231, 430], [0.175, 0.241, 200]]), C([[0.147, 0.218, 400], [0.133, 0.234, 260], [0.12, 0.245, 140]]));
+                river(C([[0.172, 0.238, 175], [0.24, 0.31, 180], [0.33, 0.4, 186], [0.48, 0.51, 190], [0.58, 0.57, 194], [0.67, 0.65, 198], [0.74, 0.76, 202], [0.78, 0.88, 206], [0.8, 1.04, 210]]), { wave: 2600, swing: 380, loop: 0.75, isles: [[0.55, 360]] });
+                lake(C([[0.6, 0.16, 110], [0.625, 0.185, 280], [0.655, 0.2, 210], [0.675, 0.23, 90]]));
+                lake(C([[0.12, 0.74, 90], [0.145, 0.77, 230], [0.175, 0.78, 140]]));
             },
             warps: [[1300, 120], [480, 44]], coast: [[420, 30], [180, 22], [95, 11]],
             // Round the lake below the fall the rock breaks off sheer into the water.
             lip(x, y) {
-                const [fx, fy] = corner.world(0.3, 0.37), [lx, ly] = corner.world(0.34, 0.44);
+                const [fx, fy] = corner.world(0.112, 0.15), [lx, ly] = corner.world(0.144, 0.214);
                 return mix(3.6, 0.7, ease(900, 1700, Math.min(Math.hypot(x - fx, y - fy), Math.hypot(x - lx, y - ly) + 300)));
             },
             land(n, x, y, s) {
-                const [cx, cy] = corner.world(0, 0), [fx, fy] = corner.world(0.282, 0.338), lx = Math.abs(x - cx), ly = Math.abs(y - cy);
+                const [cx, cy] = corner.world(0, 0), [fx, fy] = corner.world(0.106, 0.14), R = 3100;
                 // The edge of the table, pushed back where the river has worn a bay into it.
-                const ramp = Math.max(...[[0.33, 0.07], [0.11, 0.47], [0.36, 0.22]].map(([a, b]) => { const [px, py] = corner.world(a, b); return 1 - ease(250, 1150, Math.hypot(x - px, y - py)); }));
-                const bay = 0.07 * Math.exp(-((Math.hypot(x - fx, y - fy) / 760) ** 2));
+                const ramp = Math.max(...[[0.168, 0.035], [0.035, 0.185]].map(([a, b]) => { const [px, py] = corner.world(a, b); return 1 - ease(250, 1150, Math.hypot(x - px, y - py)); }));
+                const bay = 0.09 * Math.exp(-((Math.hypot(x - fx, y - fy) / 560) ** 2));
                 // Near the fall the edge keeps its place, so that the lake always lies at its foot.
-                const calm = ease(600, 1800, Math.hypot(x - fx, y - fy)), e = Math.hypot(lx / 7600, ly / 7600) + bay + (n.fbm(x / 1900 + 3, y / 1900 - 1, 3) * 0.08 + n.fbm(x / 520, y / 520, 2) * 0.02) * calm;
+                const calm = ease(600, 1800, Math.hypot(x - fx, y - fy)), e = Math.hypot(x - cx, y - cy) / R + bay + (n.fbm(x / 1900 + 3, y / 1900 - 1, 3) * 0.1 + n.fbm(x / 520, y / 520, 2) * 0.025) * calm;
                 // Beside the fall the table runs right out to the lake, so the water drops straight into it.
-                const near = 1 - ease(900, 1700, Math.hypot(x - fx, y - fy)), wide = mix(0.025, 0.2, ramp);
-                const table = Math.max(ease(1 + wide * 0.25, 1 - wide, e), near * ease(60, 200, s) * ease(1.25, 1.12, e));
+                const near = 1 - ease(900, 1700, Math.hypot(x - fx, y - fy)), wide = mix(0.03, 0.22, ramp);
+                const table = Math.max(ease(1 + wide * 0.25, 1 - wide, e), near * ease(60, 200, s) * ease(1.3, 1.15, e));
                 const low = plain + 22 + n.fbm(x / 2300, y / 2300, 4) * 80 + n.fbm(x / 640, y / 640, 3) * 18 + ease(0.2, 0.6, n.fbm(x / 3000 + 7, y / 3000, 3) + 0.1) * n.ridged(x / 1800, y / 1800, 5) * 230;
-                const top = plain + 286 + n.fbm(x / 2600 - 4, y / 2600, 3) * 30 + n.ridged(x / 1300, y / 1300, 4) * 36;
+                const top = plain + 286 + n.fbm(x / 2600 - 4, y / 2600, 3) * 26 + n.ridged(x / 1300, y / 1300, 4) * 30;
                 return mix(low, top, table);
             },
-            // The river over the table, read off the finished ground: where it drops, it falls.
+            // The river comes in through a cleft in the hills at the edge of the map, so it seems
+            // to come from far away; read off the finished ground, it falls where the land drops.
             finish(kit) {
-                kit.stream([[0.2, 0.035, 150], [0.204, 0.1, 175], [0.218, 0.17, 205], [0.238, 0.235, 235], [0.258, 0.29, 255], [0.276, 0.33, 265], [0.298, 0.37, 265], [0.32, 0.405, 250]]
-                    .map(([a, b, r]) => { const [x, y] = corner.world(a, b); return { x, y, r }; }));
+                const line = [[0.06, -0.03, 170], [0.068, 0.025, 200], [0.08, 0.068, 230], [0.092, 0.1, 250], [0.105, 0.128, 258], [0.118, 0.153, 255], [0.132, 0.178, 245]]
+                    .map(([a, b, r]) => { const [x, y] = corner.world(a, b); return { x, y, r }; });
+                const { height } = kit, [px, py] = corner.world(0.075, 0.07), level = sample(height, px, py);
+                for (const p of along(line.slice(0, 3), 32)) {
+                    const reach = p.r + 260;
+                    for (let j = Math.max(0, Math.floor((p.y - reach) / cell)); j <= Math.min(cellRows, Math.ceil((p.y + reach) / cell)); j++)
+                        for (let i = Math.max(0, Math.floor((p.x - reach) / cell)); i <= Math.min(cells, Math.ceil((p.x + reach) / cell)); i++) {
+                            const k = j * nodes + i, d = Math.hypot(i * cell - p.x, j * cell - p.y);
+                            height[k] = Math.min(height[k], mix(level, height[k], ease(p.r + 40, reach, d)));
+                        }
+                }
+                kit.stream(line);
             },
             place: { gold: (ground, random) => highGround(ground, random, 230, 0.5), stone: (ground, random) => highGround(ground, random, 230, 0.3) }
         },
@@ -767,60 +790,53 @@ const Terrain = (() => {
             },
             warps: [[1200, 120], [440, 48]], coast: [[380, 34], [170, 22], [90, 10]],
             lip: () => 0.8,
+            // A tall cone in the middle of the map, steepening towards the top, with a pit of lava
+            // in its summit crater. Gullies run down every side of it.
             land(n, x, y, s, at) {
-                const [cx, cy] = at(0.5, 0.5), r = Math.hypot(x - cx, (y - cy) * 1.05) * (1 + n.fbm(x / 2200 + 3, y / 2200 - 5, 3) * 0.16);
-                const cone = 560 * (1 - ease(950, 4700, r)) ** 1.55, bowl = ease(1000, 760, r) * (cone - 330);
-                const gullies = n.ridged(x / 760 + 4, y / 760, 4) * 70 * ease(4800, 1500, r) * ease(700, 1300, r);
+                const [cx, cy] = at(0.5, 0.5), dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy), ca = dx / (d || 1), sa = dy / (d || 1);
+                const r = d * (1 + n.fbm(ca * 1.6 + 3, sa * 1.6 - 5, 3) * 0.14 * ease(700, 2200, d)), R = 4700;
+                const cone = 1000 * Math.max(0, 1 - r / R) ** 1.75, crest = 1000 * (1 - 430 / R) ** 1.75;
+                // The crater: a pit with sheer walls, its floor far below the rim.
+                const top = Math.min(cone, crest + 30 * ease(430, 300, r)), pit = ease(470, 330, d) * 190;
+                const gully = n.ridged(ca * 5 + 11, sa * 5 + r / 2600, 3) * 70 * ease(550, 1300, r) * ease(R + 300, R * 0.55, r);
                 const cinder = lumps([[0.27, 0.62, 700, 640, 150], [0.7, 0.3, 640, 600, 130], [0.64, 0.8, 560, 520, 110], [0.33, 0.24, 520, 480, 100]].map(([u, v, ...size]) => [...at(u, v), ...size]))(x, y);
-                const fields = n.ridged(x / 2400 + 9, y / 2400, 4) * 90 * ease(5200, 8000, r);
-                return plain + 16 + n.fbm(x / 1600, y / 1600, 4) * 46 + cone - bowl + gullies + cinder + fields;
+                const fields = n.ridged(x / 2400 + 9, y / 2400, 4) * 90 * ease(5400, 8000, r);
+                return plain + 16 + n.fbm(x / 1600, y / 1600, 4) * 46 + top - pit - gully + cinder + fields;
             },
-            // A lake of lava in the crater spills through notches in the rim, one down each side
-            // between the towns, and runs down the mountain as real lava does. Older flows from
-            // vents on the flanks have long gone cold.
+            // Lava wells up in the crater and spills over low saddles all round the rim, running
+            // down the gullies on every side as real lava does. Older spills, and flows from
+            // vents low on the flanks, have long gone cold.
             shape(kit) {
                 const { height, noise: n, at, towns } = kit, [cx, cy] = at(0.5, 0.5), TAU = Math.PI * 2;
-                const angles = towns.map(t => Math.atan2(t.y - cy, t.x - cx)).sort((a, b) => a - b), ways = [];
-                angles.forEach((a, i) => {
-                    let b = angles[(i + 1) % angles.length]; if (b <= a) b += TAU;
-                    const gap = b - a, mid = (a + b) / 2;
-                    if (gap > 2.2) ways.push(mid - gap * 0.16, mid + gap * 0.17); else ways.push(mid);
-                });
+                const crestOf = a => { let top = 0; for (let d = 250; d < 800; d += 16) top = Math.max(top, sample(height, cx + Math.cos(a) * d, cy + Math.sin(a) * d)); return top; };
                 let rim = Infinity;
-                // The lake stands nearly to the brim: just below the lowest point of the crest.
-                for (let a = 0; a < TAU; a += 0.05) { let top = 0; for (let d = 400; d < 2200; d += 32) top = Math.max(top, sample(height, cx + Math.cos(a) * d, cy + Math.sin(a) * d)); rim = Math.min(rim, top); }
-                const level = rim - 40;
-                // The notches: a level sill through the rim, then a groove down the outer flank.
+                for (let a = 0; a < TAU; a += 0.04) rim = Math.min(rim, crestOf(a));
+                const level = rim - 80, count = 7, spin = n.at(3.3, 7.1) * TAU;
+                const ways = Array.from({ length: count }, (_, i) => spin + (i + 0.5 + n.at(i * 2.3, 5.7) * 0.35) * TAU / count);
+                // The saddles: a level sill through the rim, a little below the lava, then down the flank.
                 for (const angle of ways) {
-                    const dx = Math.cos(angle), dy = Math.sin(angle);
-                    // The sill runs out through the rim until the flank outside falls below it.
-                    const sillAt = d => level - 22 - (d - 450) * 0.02;
-                    let end = 1000;
-                    while (end < 3400 && sample(height, cx + dx * end, cy + dy * end) > sillAt(end) - 12) end += 32;
-                    for (let j = Math.floor((cy - end - 600) / cell); j <= (cy + end + 600) / cell; j++) for (let i = Math.floor((cx - end - 600) / cell); i <= (cx + end + 600) / cell; i++) {
+                    const dx = Math.cos(angle), dy = Math.sin(angle), sillAt = d => level - 14 - (d - 300) * 0.04;
+                    let end = 420;
+                    while (end < 1600 && sample(height, cx + dx * end, cy + dy * end) > sillAt(end) - 10) end += 16;
+                    const reach = end + 300;
+                    for (let j = Math.floor((cy - reach) / cell); j <= (cy + reach) / cell; j++) for (let i = Math.floor((cx - reach) / cell); i <= (cx + reach) / cell; i++) {
                         if (i < 0 || j < 0 || i >= nodes || j >= nodeRows) continue;
-                        const ox = i * cell - cx, oy = j * cell - cy, along = ox * dx + oy * dy, side = Math.abs(ox * dy - oy * dx - n.fbm(along / 520, angle * 3, 2) * 160 * ease(500, 1000, along));
-                        if (along < 450 || along > end + 500) continue;
-                        const k = j * nodes + i, sill = sillAt(along), w = (1 - ease(60, 170, side)) * (1 - ease(end, end + 500, along));
-                        if (w > 0) height[k] = mix(height[k], along < end ? Math.min(height[k], sill) : Math.min(height[k] - 14, sill), w);
+                        const ox = i * cell - cx, oy = j * cell - cy, along = ox * dx + oy * dy, side = Math.abs(ox * dy - oy * dx);
+                        if (along < 250 || along > reach) continue;
+                        const k = j * nodes + i, w = (1 - ease(50, 150, side)) * (1 - ease(end, reach, along));
+                        if (w > 0) height[k] = mix(height[k], Math.min(height[k], sillAt(along)), w);
                     }
                 }
-                // Old vents low on the flanks, off the ways the crater spills by now.
-                const off = a => Math.min(...ways.map(w => Math.abs(((a - w) % TAU + TAU * 1.5) % TAU - Math.PI)));
                 const flank = count => Array.from({ length: count }, (_, i) => {
-                    let a = n.at(i * 3.7 + count, 4.1) * Math.PI + i * TAU / count;
-                    for (let tries = 0; off(a) < 0.45 && tries < 12; tries++) a += 0.15;
-                    const d = 1250 + 700 * Math.abs(n.at(i * 1.3, count * 2.9));
-                    return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, rate: 1.8 };
+                    const a = n.at(i * 3.7 + count, 4.1) * Math.PI + i * TAU / count, d = 1700 + 900 * Math.abs(n.at(i * 1.3, count * 2.9));
+                    return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, rate: 1.6 };
                 });
-                const guard = (x, y) => 60 * (1 - ease(2300, 3000, Math.min(...towns.map(t => Math.hypot(x - t.x, y - t.y))))) + 60 * (1 - ease(1300, 2000, edgeDistance(x, y)));
+                const guard = (x, y) => 60 * (1 - ease(2300, 3100, Math.min(...towns.map(t => Math.hypot(x - t.x, y - t.y))))) + 60 * (1 - ease(1300, 2000, edgeDistance(x, y)));
                 eruption(kit, [
-                    { steps: 600, sources: flank(5) },
-                    { steps: 500, sources: flank(4) },
-                    { steps: 950, sources: [], lake: { x: cx, y: cy, r: 640, level } }
+                    { steps: 400, sources: flank(4) },
+                    { steps: 750, sources: [], lake: { x: cx, y: cy, r: 400, level } }
                 ], guard);
                 kit.vents.push({ x: cx, y: cy, size: 1.6 });
-                for (const angle of ways) kit.vents.push({ x: cx + Math.cos(angle) * 1000, y: cy + Math.sin(angle) * 1000, size: 0.5 });
             },
             fixtures({ ground, random, fits, put }) {
                 for (let g = 0; g < 70; g++) {

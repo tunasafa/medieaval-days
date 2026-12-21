@@ -38,8 +38,9 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
             const tx = after.x - before.x, ty = after.y - before.y, tl = Math.hypot(tx, ty) || 1, sx = -ty / tl, sy = tx / tl;
             const speed = 70 * (1 + 1.6 * ease(length - 700, length, run[i]));
             if (i) time += (run[i] - run[i - 1]) / speed;
-            half = p.r * 0.94; const level = ground(p.x, p.y) + 6, row = [];
-            for (let c = 0; c <= 6; c++) { const u = c / 3 - 1; row.push(vertex(p.x + sx * u * half, level, p.y + sy * u * half, u, time, KIND.river, run[i] / length)); }
+            // A little wider than the bed: the banks rise through it, so the ground draws the shore.
+            half = p.r * 1.12; const level = ground(p.x, p.y) + 6, row = [];
+            for (let c = 0; c <= 8; c++) { const u = c / 4 - 1; row.push(vertex(p.x + sx * u * half, level, p.y + sy * u * half, u, time, KIND.river, run[i] / length)); }
             rows.push(row);
         });
         strip(rows);
@@ -130,15 +131,27 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
                 int kind = int(vFlow.z + 0.5);
                 vec3 foamColour = vec3(0.9, 0.95, 0.97), colour;
                 if (kind == ${KIND.river}) {
-                    // Ripples carried down the river; broken water by the banks and before the brink.
-                    float run = t - time * 0.8;
-                    float ripple = streaks(across + mistNoise(vec2(across / 90.0, run * 0.3)) * 40.0, run * 2.2, 11.0);
-                    float glint = smoothstep(0.62, 0.8, mistNoise(vec2(across / 11.0, run * 2.6 + 9.0)));
-                    float broken = smoothstep(0.6, 1.0, abs(u)) * 0.5 + smoothstep(0.55, 1.0, k) * 0.6;
-                    float white = smoothstep(0.72 - broken * 0.3, 0.9, ripple) * (0.3 + broken);
-                    colour = mix(deep * 1.1, shallow * 1.2, 0.3 + 0.45 * ripple) + vec3(0.35) * glint * 0.35;
-                    colour = mix(colour, foamColour, clamp(white, 0.0, 1.0));
-                    alpha = 0.9 * (1.0 - smoothstep(0.8, 1.0, abs(u) + (mistNoise(vPlace.xz / 18.0) - 0.5) * 0.3));
+                    // A river runs fastest down the middle and drags along its banks, so each lane
+                    // gets here later the nearer it is to the bank. Everything below is laid out in
+                    // those times and slides downstream with the water.
+                    float lane = 1.0 - 0.62 * u * u, run = t / lane - time;
+                    float calm = smoothstep(0.78, 1.0, k);                               // smooth and glassy before the brink
+                    // Long lines of the current, drawn out along the flow.
+                    float lines = mistNoise(vec2(across / 7.0 + 3.0, run * 0.55)) * 0.55 + mistNoise(vec2(across / 2.6 + 11.0, run * 1.6)) * 0.45;
+                    // Rough water over the shallows comes and goes in patches, with rows of small standing waves.
+                    float rough = smoothstep(0.55, 0.8, mistNoise(vPlace.xz / 260.0 + 4.0)) * (1.0 - calm);
+                    float riffle = smoothstep(0.6, 0.9, mistNoise(vec2(across / 22.0, run * 0.7)) * 0.75 + mistNoise(vec2(across / 7.0, run * 1.6)) * 0.25) * rough * 0.6;
+                    // Foam flecks drift down, gathering along the banks.
+                    float bank = smoothstep(0.55, 1.0, abs(u));
+                    float fleck = smoothstep(0.72, 0.88, mistNoise(vec2(across / 3.5 + mistNoise(vec2(run * 0.3, across / 60.0)) * 3.0, run * 0.7))) * (0.04 + bank * 0.45 + rough * 0.25);
+                    // Deep and dark down the channel, clear over the stones by the banks.
+                    float depth = 1.0 - u * u;
+                    colour = mix(shallow * 1.15 + vec3(0.03, 0.02, 0.0), deep * 0.95, depth * 0.85);
+                    colour *= 0.92 + 0.16 * mix(lines, 0.5, calm * 0.6);
+                    colour += vec3(0.05, 0.07, 0.08) * calm * (0.5 + 0.5 * lines);                  // the sky in the smooth water
+                    colour = mix(colour, foamColour, clamp(riffle * 0.45 + fleck * 0.6, 0.0, 1.0));
+                    float shore = 1.0 - smoothstep(0.86, 1.0, abs(u) + (mistNoise(vPlace.xz / 22.0) - 0.5) * 0.18);
+                    alpha = mix(0.5, 0.93, depth) * shore + fleck * bank * 0.3;
                 } else if (kind == ${KIND.brink}) {
                     // Smooth glass bending over the edge, lines of the flow drawn out across it.
                     float run = t - time * 0.8, lines = streaks(across, run * 1.6, 14.0);

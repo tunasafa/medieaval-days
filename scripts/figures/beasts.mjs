@@ -72,13 +72,16 @@ export function beast(f, b, kind, o = {}) {
             c.limb(b.neck, [0, 26, 11], [0, 24, 20], 8.2, 6.6, { k: 2.4, sx: 0.88 });
         });
         for (const [s, m] of SIDES) { f.bone(part('low', s, 'F')); hoof(m * 6, 13.2, 1.5, true, 0x1d1714); f.bone(part('low', s, 'B')); hoof(m * 6, -13.2, 1.5, true, 0x1d1714); }
-        f.clay({ colour: base, surface: 'fur', ...fine(0.42, 1000), blend: 1.2, detail: (x, y, z) => z > 31 ? 0 : coat(0.9, 1.4)(x, y, z), paint: (p, n, c) => { fur(0, 0)(p, n, c); if (p[2] > 33.4) c.rgb = rgb(0x9a6f62); } }, c => {
+        f.clay({ colour: base, surface: 'fur', ...fine(0.42, 1000), blend: 1.2, detail: (x, y, z) => z > 31 ? 0 : coat(0.9, 1.4)(x, y, z), paint: (p, n, c) => { fur(0, 0)(p, n, c); if (p[2] > 33.4) c.rgb = rgb(o.wild ? 0x3e3230 : 0x9a6f62); } }, c => {
             c.orb(b.skull, [0, 24.4, 21.6], [5.6, 5.8, 5.6], { k: 2 }).limb(b.skull, [0, 23, 24], [0, 18.8, 33], 4.8, 2.7, { k: 1.8, sx: 0.92 }).orb(b.skull, [0, 18.4, 34], [2.9, 2.6, 0.9], { k: 0.4 }).limb(b.skull, [0, 18.6, 24], [0, 16, 31], 3, 1.5, { k: 1.2 });
             for (const m of [-1, 1]) c.limb(b.skull, [m * 3.6, 28.4, 19.6], [m * 6.4, 33, 18], 1.9, 0.4, { k: 0.7 }).orb(b.skull, [m * 3, 25.6, 27], [1.2, 0.9, 1.6], { k: 0.8 }).orb(b.skull, [m * 1.1, 18.6, 35], [0.55, 0.7, 0.6], { cut: true, k: 0.2 });
         });
-        f.clay({ colour: DARKS.boar, surface: 'fur', cell: 0.48, tris: 700, detail: coat(1.4, 1.6) }, c => { for (let i = 0; i < 13; i++) { const z = 21 - i * 2.8, y = 30.4 + sin(min(1, i / 4) * PI / 2) * 5.6 - max(0, i - 4) * 0.72; c.limb(i < 3 ? b.neck : b.body, [0, y - 1.6, z], [(i % 3 - 1) * 0.6, y + 2.6 - i * 0.08, z - 2.8], 1.5, 0.2, { k: 0.5 }); } });
-        f.bone(b.skull).use(0xf2ead4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 2.3, 17, 29.8], [m * 4.9, 16.6, 31.8], [m * 6.3, 19.2, 33], [m * 6, 23.4, 32.2], [m * 4.7, 26, 30.6]], [1.1, 1.05, 0.85, 0.5, 0.06], 8).rod([[m * 2.2, 19, 30.4], [m * 4.1, 20.4, 31.4], [m * 4.5, 22.6, 31.2]], [0.8, 0.6, 0.08], 7);
-        eye(3.75, 25.2, 27.9, 0.62, o.wild ? 0x140d0a : 0xe8502c, o.wild ? 0 : 0.5); tail(f, b, [[0, 28, -18.6], [0, 26, -21.6], [0.6, 20, -21.6], [0.4, 16.6, -20.8]], [0.8, 0.6, 0.6, 0.9], rgb(DARKS.boar));
+        if (o.wild) f.clay({ colour: DARKS.boar, surface: 'fur', cell: 0.3, tris: 1600, detail: (x, y, z) => (noise(x * 3, y * 0.5, z * 3) - 0.4) * 0.8, paint: (p, n, c) => { scaled(c, 0.7 + noise(p[0] * 3, p[1] * 0.6, p[2] * 3) * 0.7); if (o.tip) toward(c, rgb(o.tip), soft(0.6, 0.9, noise(p[0] * 4, p[1] * 0.8, p[2] * 4)) * 0.4); } }, c => { for (let i = 0; i < 30; i++) { const z = 22 - i * 1.3, y = 30.4 + sin(min(1, i / 8) * PI / 2) * 4.8 - max(0, i - 8) * 0.32, x = ((i * 7) % 5 - 2) * 0.35, len = 2.2 + ((i * 3) % 4) * 0.4; c.limb(i < 6 ? b.neck : b.body, [x, y - 1.4, z], [x * 1.6, y + len * 0.7, z - len * 0.8], 0.75, 0.16, { k: 0.4 }); } });
+        else f.clay({ colour: DARKS.boar, surface: 'fur', cell: 0.48, tris: 700, detail: coat(1.4, 1.6) }, c => { for (let i = 0; i < 13; i++) { const z = 21 - i * 2.8, y = 30.4 + sin(min(1, i / 4) * PI / 2) * 5.6 - max(0, i - 4) * 0.72; c.limb(i < 3 ? b.neck : b.body, [0, y - 1.6, z], [(i % 3 - 1) * 0.6, y + 2.6 - i * 0.08, z - 2.8], 1.5, 0.2, { k: 0.5 }); } });
+        // A wild boar's tusks: the lower pair curve up out of the jaw a hand's width, the upper are short.
+        if (o.wild) { f.bone(b.skull).use(0xd9cfb4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 2.2, 17.4, 30.6], [m * 3.6, 17.6, 32], [m * 4.3, 19.4, 32.6], [m * 4.1, 21.2, 32]], [0.62, 0.55, 0.38, 0.05], 8).rod([[m * 2.2, 19.2, 31], [m * 3.2, 19.6, 31.6], [m * 3.5, 20.6, 31.4]], [0.45, 0.32, 0.06], 7); f.use(0x1a110c, 'plain', { jitter: 0 }); for (const m of [-1, 1]) f.ball(m * 3.6, 25.2, 27.6, 0.45, { seg: 9, rings: 6, sx: 0.6, sy: 0.75 }); }
+        else { f.bone(b.skull).use(0xf2ead4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 2.3, 17, 29.8], [m * 4.9, 16.6, 31.8], [m * 6.3, 19.2, 33], [m * 6, 23.4, 32.2], [m * 4.7, 26, 30.6]], [1.1, 1.05, 0.85, 0.5, 0.06], 8).rod([[m * 2.2, 19, 30.4], [m * 4.1, 20.4, 31.4], [m * 4.5, 22.6, 31.2]], [0.8, 0.6, 0.08], 7);
+        eye(3.75, 25.2, 27.9, 0.62, 0xe8502c, 0.5); } tail(f, b, [[0, 28, -18.6], [0, 26, -21.6], [0.6, 20, -21.6], [0.4, 16.6, -20.8]], [0.8, 0.6, 0.6, 0.9], rgb(DARKS.boar));
     } else if (kind === 'wolf') {
         f.clay({ colour: base, surface: 'fur', cell: 0.56, tris: 2600, blend: 1.8, detail: coat(1.4, 1.25), paint: hide(0.35, 11) }, c => {
             c.orb(b.body, [0, 28, 6], [6, 7.8, 10], { k: 3 }).orb(b.body, [0, 27.6, -6], [5, 5.6, 10], { k: 3 }).orb(b.body, [0, 28.2, -13], [5.2, 6, 6], { k: 2.5 }).orb(b.body, [0, 32, 8], [4, 4.4, 7], { k: 2.5 });
@@ -107,12 +110,16 @@ export function beast(f, b, kind, o = {}) {
             }
             c.above([0, 1, 0], 0, 0.3).limb(b.neck, [0, 33.6, 12], [0, 34, 22], 8.2, 6.6, { k: 3 });
         });
-        for (const [s, m] of SIDES) for (const [end, z] of [['F', 23], ['B', -9]]) { f.bone(part('low', s, end)).use(0xd8ccb0, 'plain'); for (let i = -2; i <= 2; i++) f.rod([[m * 8.2 + i * 1.35, 1.7, z - abs(i) * 0.45], [m * 8.2 + i * 1.5, 1.5, z + 1.8 - abs(i) * 0.45], [m * 8.2 + i * 1.5, 0.3, z + 3 - abs(i) * 0.45]], [0.5, 0.4, 0.06], 6); }
-        f.clay({ colour: base, surface: 'fur', ...fine(0.46, 1400), blend: 1.4, detail: (x, y, z) => z > 31.5 ? 0 : coat(1.1, 1.4)(x, y, z), paint: (p, n, c) => { fur(0, 0)(p, n, c); toward(c, rgb(o.muzzle || 0xa98a62), soft(29, 33, p[2]) * 0.8); if (p[2] > 37.6 && p[1] > 31.6) c.rgb = [0.01, 0.008, 0.008]; if (p[2] > 32 && abs(p[1] - 30.4) < 0.3) scaled(c, 0.25); } }, c => {
-            c.orb(b.skull, [0, 35.6, 25], [6, 5.8, 6], { k: 2.2 }).orb(b.skull, [0, 38, 27.6], [3.6, 2.4, 3], { k: 1.6 }).limb(b.skull, [0, 33.4, 29.4], [0, 32.4, 36.2], 3.5, 2.3, { k: 1.8 }).orb(b.skull, [0, 33, 38], [1.5, 1.15, 1], { k: 0.5 }).limb(b.skull, [0, 30.4, 28], [0, 29.4, 34.8], 2.5, 1.5, { k: 0.5 });
-            for (const m of [-1, 1]) c.orb(b.skull, [m * 4.4, 33.4, 25.6], [2.8, 3.6, 3.6], { k: 1.8 }).orb(b.skull, [m * 4.7, 40.8, 23.8], [2.3, 2.4, 1.3], { k: 0.8 }).orb(b.skull, [m * 4.8, 40.9, 25.1], [1.3, 1.4, 0.7], { cut: true, k: 0.3 }).limb(b.skull, [m * 1.4, 37.6, 30.6], [m * 3.6, 37.7, 28.8], 0.9, 0.8, { k: 0.8 });
-        });
-        eye(2.5, 36.3, 31.1, 0.68); f.bone(b.skull).use(0xf2ead4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 1.5, 31.5, 35.8], [m * 1.5, 29.2, 36.2]], [0.5, 0.06], 6);
+        // A wild bear's claws are horn, dull and half hidden in the fur of the paw.
+        const claw = o.wild ? [0x6e604e, 0.72] : [0xd8ccb0, 1];
+        for (const [s, m] of SIDES) for (const [end, z] of [['F', 23], ['B', -9]]) { const q = end === 'B' ? claw[1] * 0.8 : claw[1]; f.bone(part('low', s, end)).use(claw[0], 'plain'); for (let i = -2; i <= 2; i++) f.rod([[m * 8.2 + i * 1.3, 1.7, z - 0.6 - abs(i) * 0.45], [m * 8.2 + i * 1.4, 1.3, z - 0.6 + 1.8 * q - abs(i) * 0.45], [m * 8.2 + i * 1.4, 0.2, z - 0.6 + 2.8 * q - abs(i) * 0.45]], [0.42, 0.32, 0.06], 6); }
+        if (o.wild) wildBearHead(f, b, o, base, fur); else {
+            f.clay({ colour: base, surface: 'fur', ...fine(0.46, 1400), blend: 1.4, detail: (x, y, z) => z > 31.5 ? 0 : coat(1.1, 1.4)(x, y, z), paint: (p, n, c) => { fur(0, 0)(p, n, c); toward(c, rgb(o.muzzle || 0xa98a62), soft(29, 33, p[2]) * 0.8); if (p[2] > 37.6 && p[1] > 31.6) c.rgb = [0.01, 0.008, 0.008]; if (p[2] > 32 && abs(p[1] - 30.4) < 0.3) scaled(c, 0.25); } }, c => {
+                c.orb(b.skull, [0, 35.6, 25], [6, 5.8, 6], { k: 2.2 }).orb(b.skull, [0, 38, 27.6], [3.6, 2.4, 3], { k: 1.6 }).limb(b.skull, [0, 33.4, 29.4], [0, 32.4, 36.2], 3.5, 2.3, { k: 1.8 }).orb(b.skull, [0, 33, 38], [1.5, 1.15, 1], { k: 0.5 }).limb(b.skull, [0, 30.4, 28], [0, 29.4, 34.8], 2.5, 1.5, { k: 0.5 });
+                for (const m of [-1, 1]) c.orb(b.skull, [m * 4.4, 33.4, 25.6], [2.8, 3.6, 3.6], { k: 1.8 }).orb(b.skull, [m * 4.7, 40.8, 23.8], [2.3, 2.4, 1.3], { k: 0.8 }).orb(b.skull, [m * 4.8, 40.9, 25.1], [1.3, 1.4, 0.7], { cut: true, k: 0.3 }).limb(b.skull, [m * 1.4, 37.6, 30.6], [m * 3.6, 37.7, 28.8], 0.9, 0.8, { k: 0.8 });
+            });
+            eye(2.5, 36.3, 31.1, 0.68); f.bone(b.skull).use(0xf2ead4, 'plain'); for (const m of [-1, 1]) f.rod([[m * 1.5, 31.5, 35.8], [m * 1.5, 29.2, 36.2]], [0.5, 0.06], 6);
+        }
         f.clay({ colour: base, surface: 'fur', cell: 0.6, tris: 120, detail: coat(1.4) }, c => c.orb(b.tail, [0, 31, -21.4], [2.2, 2.4, 2.4]));
     } else elephant(f, b, o, base, hide);
     tack(f, b, kind, o);
@@ -204,4 +211,25 @@ function plates(f, b, kind, colour, drape, trim) {
         f.clay({ colour, surface: 'plates', cell: 0.7, tris: 700, paint: (p, n, c) => { steel(p, n, c); if (abs(p[0]) < 0.9 || p[2] < 37) c.rgb = gold; } }, c => { c.orb(b.skull, [0, 63, 37], [10.4, 12.4, 11], { k: 3 }); for (const m of [-1, 1]) c.orb(b.skull, [m * 4.4, 71, 36.4], [5.9, 5, 6.2], { k: 3 }).orb(b.skull, [m * 9, 60.4, 44], [3, 2.6, 3], { cut: true, k: 0.6 }); c.chain(b.trunk, [[0, 60, 45.4], [0, 50, 50.4], [0, 42, 51]], [6.4, 5.5, 4.8], { k: 2 }).above([0, 0.35, 0.94], 58.6, 0.4); });
         f.bone(b.skull).use(GOLD, 'metal').spin(0, 74, 42, [[2.4, 0], [1.5, 1.4], [0.7, 4], [0, 10]], { seg: 10 }).use(0xc8402c, 'plain', { glow: 0.35, team: 0.6 }).ball(0, 66, 47.6, 2.2, { seg: 10 });
     }
+}
+
+// A wild bear's head: a broad skull rising in a dish above a thick, tapering snout, a
+// heavy ruff on the cheeks, small round ears set wide, small eyes and the mouth shut.
+function wildBearHead(f, b, o, base, fur) {
+    const muzzle = rgb(o.muzzle || 0xa98a62), nose = [0.012, 0.01, 0.01];
+    f.clay({ colour: base, surface: 'fur', cell: 0.3, tris: 2400, blend: 1.4, detail: (x, y, z) => z > 33 ? coat(0.25, 2.2)(x, y, z) : coat(1.1, 1.4)(x, y, z), paint: (p, n, c) => {
+        fur(0, 0)(p, n, c); toward(c, muzzle, soft(30.5, 34, p[2]) * 0.75);
+        if (p[2] > 37.4 && p[1] > 32.2) c.rgb = [...nose];
+        if (p[2] > 31 && p[1] < 31.6 && p[1] > 31) toward(c, nose, 0.6);
+    } }, c => {
+        c.orb(b.skull, [0, 35.4, 24.4], [6.4, 6, 6], { k: 2.2 }).orb(b.skull, [0, 38.6, 27.4], [4.2, 2.8, 3.4], { k: 1.8 }).orb(b.skull, [0, 32.6, 23.4], [5.2, 4.4, 4.6], { k: 2 });
+        c.limb(b.skull, [0, 35, 29.6], [0, 33.6, 36.4], 3.3, 2.3, { k: 1.6, sx: 1.12 }).orb(b.skull, [0, 33.4, 37.6], [2.2, 1.7, 1.3], { k: 0.8 });
+        c.limb(b.skull, [0, 31, 28.4], [0, 30.6, 34.8], 2.6, 1.6, { k: 1, sx: 1.05 });
+        for (const m of [-1, 1]) {
+            c.orb(b.skull, [m * 4.6, 33, 25], [3.3, 4.2, 4], { k: 2 }).orb(b.skull, [m * 2.9, 37.4, 30.2], [1.3, 0.9, 1.5], { k: 0.9 });
+            c.orb(b.skull, [m * 5.2, 40.6, 22.6], [1.9, 1.9, 1.1], { k: 0.7, turn: [0, m * 0.5, 0] }).orb(b.skull, [m * 5.4, 40.6, 23.4], [1.05, 1.1, 0.6], { cut: true, k: 0.3, turn: [0, m * 0.5, 0] });
+            c.orb(b.skull, [m * 1.05, 33.7, 38.8], [0.42, 0.45, 0.4], { cut: true, k: 0.2 });
+        }
+    });
+    f.bone(b.skull).use(0x1a110c, 'plain', { jitter: 0 }); for (const m of [-1, 1]) f.ball(m * 2.85, 36.3, 31.2, 0.5, { seg: 9, rings: 6, sx: 0.6, sy: 0.75 });
 }

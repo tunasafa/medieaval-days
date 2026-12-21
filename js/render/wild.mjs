@@ -31,7 +31,7 @@ export const GAME = {
     buffalo: { kind: 'buffalo', girth: 9, low: [-7, 10], height: 52, seconds: { walk: 1.4, run: 0.78 } },
     muskox: { kind: 'muskox', girth: 8.2, low: [-7.4, 5.7], height: 42, seconds: { walk: 1.3, run: 0.72 } },
     brownBear: { kind: 'bear', girth: 9.8, low: [-3, 12], height: 46, attack: 'bear', scale: 1.1, seconds: { walk: 1.3, run: 0.75 } },
-    wildHorse: { kind: 'horse', girth: 7.2, low: [-7.4, 9.4], height: 56, seconds: { walk: 1.15, run: 0.52 } },
+    wildHorse: { kind: 'horse', girth: 7.2, low: [-10, 9.4], height: 56, seconds: { walk: 1.15, run: 0.52 } },
     pheasant: { bird: true, h: 9.6, w: 1.6, upper: 4.6, neck: [0, 13.9, 4.5], neck2: [0, 17.1, 6.1], head: [0, 20.8, 6.4], tail: [0, 12.8, -4.8], girth: 3.2, height: 24, seconds: { walk: 0.6, run: 0.3 }, sweep: [6.4, 12], peck: [1.5, 0.7] },
     chamois: { kind: 'chamois', girth: 4.6, low: [-2.6, 6.4], height: 36, seconds: { walk: 0.95, run: 0.52 } },
     mouflon: { kind: 'mouflon', girth: 5.5, low: [-3, 7.6], height: 40, females: true, seconds: { walk: 1, run: 0.58 } },

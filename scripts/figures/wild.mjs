@@ -127,7 +127,7 @@ function head(f, b, kind, s, [, y, z], base, dark, shin) {
         for (const m of [-1, 1]) c.orb(b.face, [m * r * 0.62, y - r * 0.5, z + r * 0.5], [r * 0.5, r * 0.8, r * 0.9], { k: 1 }).orb(b.face, [m * r * 0.72, y + r * 0.24, z + r * 1.06], [r * 0.3, r * 0.3, r * 0.42], { k: 0.5 }).orb(b.face, [m * snout * 0.5, tip[1] + snout * 0.35, tip[2] + snout * 1.15], [snout * 0.2, snout * 0.3, snout * 0.3], { cut: true, k: 0.2 })
             .limb(b.face, [m * r * 0.72, y + r * 0.8, z - r * 0.25], [m * (r * 0.8 + ear * 0.82), y + r * 0.9 + ear * (s.broad ? -0.12 : 0.42), z - r * 0.5], r * 0.34, 0.16, { k: 0.5 }).orb(b.face, [m * (r * 0.8 + ear * 0.42), y + r * 0.86 + ear * (s.broad ? -0.04 : 0.22), z - r * 0.3], [ear * 0.44, ear * 0.2, 0.34], { k: 0.5, turn: [0.3, 0, m * (s.broad ? -0.1 : 0.45)] });
     });
-    f.bone(b.face); const e = r * 0.23; for (const m of [-1, 1]) f.use(0x0e0a08, 'plain', { jitter: 0 }).ball(m * r * 0.93, y + r * 0.26, z + r * 1.12, e, { seg: 8, rings: 6 }).use(0xffffff, 'plain', { jitter: 0 }).ball(m * r * 1.06, y + r * 0.38, z + r * 1.22, e * 0.28, { seg: 5, rings: 4 });
+    f.bone(b.face).use(0x1c120c, 'plain', { jitter: 0 }); const e = r * 0.21; for (const m of [-1, 1]) f.ball(m * r * 0.86, y + r * 0.26, z + r * 1.1, e, { seg: 10, rings: 7, sx: 0.55, sy: 0.8 });
     if (s.bell) f.clay({ colour: s.dark, surface: 'fur', cell: 0.4, tris: 240, detail: coat(1, 1.3) }, c => c.limb(b.nape, [0, 42.6, 24.4], [0, 35.6, 24.8], 1.9, 0.5, { sx: 0.55 }));
     if (s.beard) f.clay({ colour: 0x2a1c14, surface: 'fur', cell: 0.46, tris: 620, detail: (x, q, v) => (noise(x * 1.6, q * 0.4, v * 1.6) - 0.4) * 1.9, paint: (p, n, c) => scaled(c, 0.7 + noise(p[0] * 1.6, p[1] * 0.5, p[2] * 1.6) * 0.7) }, c => c.orb(b.face, [0, y + r * 0.95, z + r * 0.55], [r * 0.86, r * 0.6, r * 0.7], { k: 1.2 }).limb(b.face, [0, y - r * 1.2, z + r * 0.5], [0, y - r * 2.6, z + r * 0.9], 2.6, 0.7, { k: 1.4, sx: 0.8 }));
     horns(f, b, kind, r, y, z);
@@ -307,7 +307,7 @@ function fowl(f, b, g, type) {
 // back, faint zebra bars on the legs, a pale mealy muzzle, eye rings and belly, and a
 // two-tone mane. Sculpted finer than the riding horse, with the muscles showing.
 function wildHorse(f, b) {
-    const DUN = 0xb88248, black = rgb(0x1f1712), stripe = rgb(0x4a3020), mealy = rgb(0xd9c09a), pale = rgb(0xd6b888), part = (bone, side, end) => b[bone + end + side];
+    const DUN = 0xae8554, black = rgb(0x1f1712), stripe = rgb(0x4a3020), mealy = rgb(0xcdb088), pale = rgb(0xd6b888), part = (bone, side, end) => b[bone + end + side];
     const grain = (p, n, c) => scaled(c, 0.84 + noise(p[0] * 0.42, p[1] * 0.42, p[2] * 0.3) * 0.2 + noise(p[0] * 2.2, p[1] * 0.7, p[2] * 2.2) * 0.12 + n[1] * 0.07);
     const hide = (p, n, c) => {
         const [x, y, z] = p, leg = y < 28 && abs(x) > 2.2;
@@ -316,13 +316,13 @@ function wildHorse(f, b) {
         if (z > -22 && z < 12) toward(c, stripe, soft(1.25, 0.45, abs(x)) * soft(0.55, 0.85, n[1]) * soft(-22, -19, z) * soft(12, 9, z) * 0.9);
         if (leg) {
             toward(c, black, soft(16.5, 11.5, y) * 0.95);
-            toward(c, stripe, soft(0.25, 0.8, sin(y * 2.1 + abs(z) * 0.2)) * soft(14.5, 17, y) * soft(26, 21, y) * 0.55);
+            toward(c, stripe, soft(0.45, 0.9, sin(y * 2.1 + abs(z) * 0.2)) * soft(14.5, 17, y) * soft(23, 19, y) * 0.28);
         }
         // A faint bar across the withers, as on many duns.
         if (y > 34 && z > 7 && z < 12) toward(c, stripe, soft(1.2, 0.3, abs(z - 9.6 + (y - 40) * 0.25)) * soft(34, 39, y) * 0.35);
         grain(p, n, c);
     };
-    f.clay({ colour: DUN, surface: 'fur', cell: 0.42, tris: 5400, blend: 2, detail: coat(0.22, 1.8), paint: hide }, c => {
+    f.clay({ colour: DUN, surface: 'fur', cell: 0.42, tris: 5400, blend: 2, detail: (x, y, z) => coat(0.2, 1.8)(x, y, z) * (y < 27 ? 0.35 : 1), paint: hide }, c => {
         c.orb(b.body, [0, 34.6, 3.5], [7.2, 8.2, 12], { k: 3 }).orb(b.body, [0, 33.8, -5], [7.1, 7.2, 9.5], { k: 3 }).orb(b.body, [0, 36.6, -13.2], [6.9, 7.3, 7.6], { k: 3 }).orb(b.body, [0, 34.4, 13], [5.6, 7, 5.4], { k: 2.5 }).limb(b.body, [0, 40.4, 11], [0, 40.6, -9], 2.6, 2.2, { k: 2.5 });
         // Withers, chest, the line of the belly and the point of the hip.
         c.orb(b.body, [0, 41.6, 9.6], [2.3, 2.8, 4.6], { k: 1.6 }).orb(b.body, [0, 30.6, 15.4], [4.6, 5.4, 3], { k: 1.6 }).orb(b.body, [0, 28.6, 0], [5.8, 2.6, 9], { k: 2.4 });
@@ -338,31 +338,47 @@ function wildHorse(f, b) {
         c.chain(b.neck, [[0, 37, 13], [0, 43.6, 18.6], [0, 48.4, 21.6]], [5.8, 4.4, 3.2], { k: 2, sx: 0.74 }).limb(b.neck, [0, 34.6, 16], [0, 45, 22.6], 3.6, 2, { k: 2, sx: 0.8 }).limb(b.neck, [0, 42.4, 13.6], [0, 50.2, 20.8], 2.4, 1.4, { k: 1.6, sx: 0.6 });
     });
     for (const [s, m] of SIDES) for (const [end, z] of [['F', 16], ['B', -14.6]]) {
-        f.bone(part('low', s, end)).use(0x2a221c, 'plain').spin(m * 4.6, 0, z, [[1.95, 0], [1.88, 0.4], [1.55, 2.2], [1.15, 2.7]], { seg: 14 }).use(0x14100d, 'plain').spin(m * 4.6, 2.5, z - 0.2, [[1.3, 0], [1.25, 0.6], [0.9, 1]], { seg: 12 });
+        f.bone(part('low', s, end)).use(0x3b3632, 'plain').spin(m * 4.6, 0, z - 0.3, [[1.5, 0], [1.46, 0.3], [1.28, 1.6], [1.12, 2.5], [0.9, 2.7]], { seg: 14 });
     }
-    const top = 48.3;
-    f.clay({ colour: DUN, surface: 'fur', cell: 0.28, tris: 1900, blend: 0.9, detail: coat(0.08, 2.6), paint: (p, n, c) => {
-        const [x, y, z] = p;
-        toward(c, stripe, soft(0.4, 1, n[1]) * soft(46, 50, y) * 0.3);
-        toward(c, mealy, soft(29.6, 32, z) * 0.7 + soft(44, 41.6, y) * soft(26, 29, z) * 0.4);
-        toward(c, mealy, soft(1.7, 0.9, hypot(abs(x) - 2, y - top, z - 26.6)) * 0.6);
-        if (y > 52) toward(c, black, soft(53, 55, y) * 0.85);
-        if (hypot(x, y - 42.2, z - 33.2) < 1.2) c.rgb = [...black];
+    // The head hangs at about 45 degrees. `at(t, d, x)`: t runs along the face from the poll (0)
+    // to the muzzle (1), d goes down from the line of the face towards the jaw.
+    const P = [52.4, 22.2], L = 16.4, U = [-0.72, 0.695], D = [-0.695, -0.72];
+    const at = (t, d = 0, x = 0) => [x, P[0] + U[0] * L * t + D[0] * d, P[1] + U[1] * L * t + D[1] * d];
+    const along = p => ((p[1] - P[0]) * U[0] + (p[2] - P[1]) * U[1]) / L, depth = p => (p[1] - P[0]) * D[0] + (p[2] - P[1]) * D[1];
+    const eye = at(0.3, 1.55), nostril = at(0.955, 1.65);
+    f.clay({ colour: DUN, surface: 'fur', cell: 0.24, tris: 2600, blend: 0.9, detail: coat(0.06, 2.8), paint: (p, n, c) => {
+        const t = along(p), d = depth(p);
+        toward(c, stripe, soft(1.2, -0.4, d) * soft(0.7, 0.2, t) * 0.25);
+        toward(c, mealy, soft(0.8, 0.95, t) * 0.38 + soft(4.2, 5.8, d) * soft(0.45, 0.75, t) * 0.25);
+        toward(c, rgb(0x5a4434), soft(0.94, 1.02, t) * soft(1.2, 3, d) * 0.35);
+        toward(c, mealy, soft(1.5, 0.85, hypot(abs(p[0]) - 2.35, p[1] - eye[1], p[2] - eye[2])) * 0.45);
+        if (p[1] > 55.4) toward(c, black, soft(55.4, 57.4, p[1]) * 0.85);
+        if (t > 0.9 && abs(d - 3.75) < 0.18) toward(c, black, 0.7);
+        if (hypot(abs(p[0]) - 1.45, p[1] - nostril[1], p[2] - nostril[2]) < 0.75) toward(c, black, 0.9);
         grain(p, n, c);
     } }, c => {
-        c.orb(b.skull, [0, 49.4, 23.4], [2.5, 3, 3.1], { k: 1.4 }).limb(b.skull, [0, 48.4, 25], [0, 42.6, 31.4], 2.4, 1.6, { k: 1.2, sx: 0.84 }).orb(b.skull, [0, 41.8, 32.2], [1.8, 1.7, 1.9], { k: 0.8 }).limb(b.skull, [0, 42.8, 29.4], [0, 40.2, 31.8], 1.15, 0.9, { k: 0.7 }).orb(b.skull, [0, 40.4, 31.2], [1.2, 0.8, 1.3], { k: 0.5 });
-        c.orb(b.skull, [0, 45.6, 24], [2.2, 2.4, 2.4], { k: 1.2 }).orb(b.skull, [0, 51.6, 24.4], [1.9, 1, 1.6], { k: 0.9 });
+        const o = (centre, radii, k) => c.orb(b.skull, centre, radii, { k });
+        o(at(0.02, 2.3), [2.15, 2.2, 2.2], 1.2); o(at(0.2, 1.95), [2.75, 2.3, 2.3], 1.4);
+        c.limb(b.skull, at(0.18, 2.2), at(0.62, 2.35), 2.3, 1.9, { k: 1.4 }).limb(b.skull, at(0.62, 2.35), at(0.86, 2.4), 1.9, 2.05, { k: 1.2 });
+        o(at(0.36, 5.3), [1.5, 2.3, 2.3], 1.4);
+        c.limb(b.skull, at(0.42, 5.3), at(0.84, 3.95), 1.55, 1.15, { k: 1.2 });
+        o(at(0.9, 2.45), [2.1, 2.2, 2.2], 1); o(at(0.985, 3), [1.7, 1.25, 1.25], 0.7); o(at(0.89, 4.5), [1.1, 1.05, 1.3], 0.6);
         for (const m of [-1, 1]) {
-            c.orb(b.skull, [m * 1.4, 46.2, 24.6], [1.1, 2.4, 2.4], { k: 0.9 }).orb(b.skull, [m * 1.9, 49.2, 26.2], [0.75, 0.55, 1.15], { k: 0.6 }).orb(b.skull, [m * 1.25, 42.6, 33], [0.75, 0.8, 0.8], { k: 0.4 }).orb(b.skull, [m * 1.25, 42.4, 33.7], [0.42, 0.6, 0.45], { cut: true, k: 0.25 });
-            c.limb(b.skull, [m * 1.35, 51.6, 22.4], [m * 1.75, 55.8, 22.3], 1.05, 0.14, { k: 0.4, sx: 0.55 }).orb(b.skull, [m * 1.55, 53.4, 22.9], [0.55, 1.3, 0.45], { cut: true, k: 0.2 });
+            c.orb(b.skull, at(0.36, 4.5, m * 1.7), [1.3, 3.15, 3.15], { k: 1.2 });
+            c.orb(b.skull, at(0.27, 0.95, m * 2.2), [0.85, 0.7, 1.35], { k: 0.7 });
+            c.limb(b.skull, at(0.36, 2.7, m * 2.05), at(0.56, 2.9, m * 1.75), 0.6, 0.38, { k: 0.6 });
+            c.orb(b.skull, at(0.95, 1.7, m * 1.35), [0.85, 1, 0.9], { k: 0.5 }).orb(b.skull, at(0.965, 1.6, m * 1.5), [0.38, 0.72, 0.45], { cut: true, k: 0.2 });
+            const base = at(0.01, 0.35, m * 1.55);
+            c.limb(b.skull, base, [m * 2.4, base[1] + 5, base[2] + 0.9], 1.25, 0.16, { k: 0.4, sx: 0.62 }).orb(b.skull, [m * 2, base[1] + 2.4, base[2] + 0.75], [0.5, 1.6, 0.42], { cut: true, k: 0.2 });
         }
     });
-    f.bone(b.skull); for (const m of [-1, 1]) f.use(0x0e0a08, 'plain', { jitter: 0 }).ball(m * 2.2, top, 26.6, 0.62, { seg: 10, rings: 7 }).use(0xffffff, 'plain', { jitter: 0 }).ball(m * 2.5, top + 0.3, 26.9, 0.18, { seg: 5, rings: 4 });
+    // Dark, set in under the brow: no white glint.
+    f.bone(b.skull).use(0x1c120c, 'plain', { jitter: 0 }); for (const m of [-1, 1]) f.ball(m * 2.55, eye[1], eye[2], 0.72, { seg: 10, rings: 7, sx: 0.62, sy: 0.8 });
     // Mane: dark at the root, paler at the edge, falling to one side; then the forelock.
     const roots = rgb(0x1e1611), tips = rgb(0x8a6a48);
     f.clay({ colour: 0x1e1611, surface: 'fur', cell: 0.3, tris: 1300, detail: (x, y, z) => (noise(x * 2.4, y * 0.3, z * 2.6) - 0.42) * 1.3, paint: (p, n, c) => { c.rgb = [...roots]; toward(c, tips, soft(0.5, 2.6, abs(p[0])) * 0.55); scaled(c, 0.72 + noise(p[0] * 3, p[1] * 0.4, p[2] * 3) * 0.7); } }, c => {
         for (let i = 0; i < 12; i++) { const t = i / 11, z = mix(22.6, 9.4, t), y = mix(52.6, 42, t) + sin(t * PI) * 1.1, fall = 5.4 + sin(t * PI) * 2.6 + (i % 3) * 0.6; c.limb(b.neck, [0, y + 0.9, z], [1.6 + t * 1.4, y - fall, z + 0.5 + (i % 2) * 0.4], 1.3, 0.5, { k: 0.6 }); }
-        c.limb(b.skull, [0, 52.6, 23.2], [0.3, 49.6, 26.6], 0.95, 0.3, { k: 0.6 }).limb(b.skull, [0, 52.6, 23.2], [-0.5, 48.8, 26.2], 0.8, 0.25, { k: 0.6 });
+        c.limb(b.skull, [0, 53.6, 22.4], [0.3, 49.6, 26], 1, 0.3, { k: 0.6 }).limb(b.skull, [0, 53.6, 22.4], [-0.5, 49, 25.4], 0.85, 0.25, { k: 0.6 });
     });
     // Tail: a dun dock, then long dark hair to below the hocks, with loose strands.
     f.clay({ colour: 0x1e1611, surface: 'fur', cell: 0.3, tris: 900, detail: (x, y, z) => (noise(x * 2.6, y * 0.28, z * 2.6) - 0.42) * 1.2, paint: (p, n, c) => { c.rgb = [...roots]; if (p[1] > 35) toward(c, rgb(0x6a4c32), soft(35, 38, p[1]) * 0.7); scaled(c, 0.7 + noise(p[0] * 3, p[1] * 0.35, p[2] * 3) * 0.75); } },

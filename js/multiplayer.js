@@ -173,6 +173,12 @@ const Multiplayer = (() => {
         });
     }
 
+    // While no guest has joined, the host may change their civilization and the rules.
+    function updateLanSetup(civilization, preset) {
+        if (!lan || _role !== 'host' || lanLobby?.started || lanLobby?.civilizations?.player2) return false;
+        return sendSignalServerMessage({ type: 'lan-setup', civilization, preset });
+    }
+
     function applyLanLineup(lobby) {
         if (!lobby?.started || !LAN_RULES.isValidLineup(lobby.civilizations)) {
             throw new Error('LAN requires two different civilizations.');
@@ -1673,6 +1679,7 @@ const Multiplayer = (() => {
         updateClient,
         canStartLanMatch,
         lockLanMatch,
+        updateLanSetup,
         applyLanLineup,
 
         get role() { return _role; },

@@ -784,7 +784,7 @@ test('LAN assigns distinct civilizations, preserves manual choices and locks the
     const server = Object.assign(new EventEmitter(), { listen() {} });
     const modules = {
         http: { createServer: () => server },
-        ws: { WebSocketServer: class { constructor() { return wss; } }, WebSocket: { OPEN: 1 } },
+        './server-vendor/ws': { WebSocketServer: class { constructor() { return wss; } }, WebSocket: { OPEN: 1 } },
         './lan-files': { addresses: () => ['127.0.0.1'] },
         './js/lan-rules': rules
     };
@@ -863,6 +863,71 @@ test('LAN assigns distinct civilizations, preserves manual choices and locks the
     const next = socket();
     next.join('client', 'kingdom');
     assert.deepEqual(host.last.civilizations, { player: 'emirate', player2: 'kingdom' });
+});
+
+test('a LAN host waiting alone may change civilization and rules, and any page may ask whether the server runs', () => {
+    const rules = require('../js/lan-rules');
+    const wss = new EventEmitter();
+    const server = Object.assign(new EventEmitter(), { listen() {} });
+    let handle = null;
+    const modules = {
+        http: { createServer: handler => { handle = handler; return server; } },
+        './server-vendor/ws': { WebSocketServer: class { constructor() { return wss; } }, WebSocket: { OPEN: 1 } },
+        './lan-files': { addresses: () => ['127.0.0.1'], serveLanGame() {} },
+        './js/lan-rules': rules
+    };
+    load(['server.js'], {
+        require: name => modules[name], process: { argv: ['--lan'], env: {} }, URL, Math,
+        setInterval: () => ({ unref() {} }), console: { log() {} }
+    });
+    const socket = () => {
+        const peer = Object.assign(new EventEmitter(), {
+            readyState: 1, bufferedAmount: 0, send(raw) { this.last = JSON.parse(raw); },
+            request(message) { this.emit('message', JSON.stringify(message)); }
+        });
+        wss.emit('connection', peer);
+        return peer;
+    };
+    const host = socket(), guest = socket(), stranger = socket();
+    host.request({ type: 'join-room', roomId: 'SETUP', mode: 'host', civilization: 'random', preset: 'standard', protocolVersion: rules.protocolVersion });
+    host.request({ type: 'lan-setup', civilization: 'emirate', preset: 'sandbox' });
+    assert.deepEqual([host.last.civilizations, host.last.preset], [{ player: 'emirate', player2: null }, 'sandbox']);
+    for (const bad of ['unknown', '__proto__', null]) host.request({ type: 'lan-setup', civilization: bad, preset: 'standard' });
+    stranger.request({ type: 'lan-setup', civilization: 'kingdom', preset: 'standard' });
+    assert.deepEqual([host.last.civilizations, host.last.preset], [{ player: 'emirate', player2: null }, 'sandbox']);
+    guest.request({ type: 'join-room', roomId: 'SETUP', mode: 'client', civilization: 'kingdom', protocolVersion: rules.protocolVersion });
+    guest.request({ type: 'lan-setup', civilization: 'night-court', preset: 'standard' });
+    host.request({ type: 'lan-setup', civilization: 'night-court', preset: 'standard' });
+    assert.deepEqual([guest.last.civilizations, guest.last.preset], [{ player: 'emirate', player2: 'kingdom' }, 'sandbox']);
+
+    const answer = method => {
+        const res = { writeHead(status, headers) { this.status = status; this.headers = headers; return this; }, end(body) { this.body = body; } };
+        handle({ url: '/healthz', method }, res);
+        return res;
+    };
+    const asked = answer('GET'), checked = answer('OPTIONS');
+    assert.equal(asked.headers['access-control-allow-origin'], '*');
+    assert.deepEqual([JSON.parse(asked.body).lan, JSON.parse(asked.body).service], [true, 'medieval-days-signaling']);
+    assert.deepEqual([checked.status, checked.headers['access-control-allow-private-network']], [204, 'true']);
+});
+
+test('the LAN launchers start the bundled server, fetch Node.js only from nodejs.org and keep their line endings', () => {
+    const root = path.join(__dirname, '..'), read = name => fs.readFileSync(path.join(root, name), 'utf8');
+    const windows = read('Start LAN.cmd'), unix = read('Start LAN.command'), fetcher = read('scripts/lan/get-node.ps1');
+    assert.ok(!/(^|[^\r])\n/.test(windows), 'Start LAN.cmd needs Windows line endings');
+    assert.ok(!unix.includes('\r'), 'Start LAN.command needs Unix line endings');
+    assert.ok(fs.statSync(path.join(root, 'Start LAN.command')).mode & 0o100, 'Start LAN.command must be executable');
+    assert.match(windows, /scripts\\lan\\get-node\.ps1/);
+    for (const script of [windows, unix]) {
+        assert.match(script, /server\.js --lan --open/);
+        assert.doesNotMatch(script, /npm install/);
+    }
+    for (const script of [unix, fetcher]) {
+        assert.deepEqual([...new Set(script.match(/https:\/\/[^\s"'/]+/g))], ['https://nodejs.org']);
+        assert.match(script, /SHASUMS256\.txt/);
+    }
+    assert.equal(require('node:child_process').spawnSync('sh', ['-n', path.join(root, 'Start LAN.command')]).status, 0);
+    assert.ok(fs.existsSync(path.join(root, 'server-vendor/ws/index.js')));
 });
 
 test('relay drops stale snapshots under pressure, bounds reliable buffers and reclaims dead clients', () => {

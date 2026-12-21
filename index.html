@@ -272,12 +272,18 @@
                 <button class="modal-close" id="mp-close" aria-label="Close multiplayer"><i class="goods close"></i></button>
             </div>
             <div id="lan-connect" class="mp-options" hidden>
-                <section class="mp-section">
+                <section class="mp-section" id="lan-host">
                     <h3>Host on this computer</h3>
-                    <p id="lan-download"><a href="https://github.com/tunasafa/medieaval-days/archive/refs/heads/main.zip">Download the game</a> and extract the ZIP.</p>
-                    <p>Install <a href="https://nodejs.org/" target="_blank" rel="noopener noreferrer">Node.js</a> once. In the game folder, double-click <strong>Start LAN.cmd</strong> on Windows or <strong>Start LAN.command</strong> on Mac.</p>
-                    <small>First setup needs internet. Keep the launcher open. In the browser lobby, choose <strong>Host LAN</strong> and share the invite.</small>
-                    <a class="plank" id="lan-local" href="http://localhost:9000/?lan=1" target="_blank" rel="noopener noreferrer">Open running LAN server</a>
+                    <div id="lan-running" hidden>
+                        <p>The LAN server is running on this computer.</p>
+                        <a class="plank go" id="lan-open" href="http://localhost:9000/?lan=host" target="_blank" rel="noopener noreferrer">Open LAN lobby</a>
+                    </div>
+                    <ol class="lan-steps" id="lan-steps">
+                        <li id="lan-download"><a class="plank" href="https://github.com/tunasafa/medieaval-days/archive/refs/heads/main.zip">Download the game</a></li>
+                        <li>Extract the ZIP and double-click <strong id="lan-launcher">Start LAN</strong> in its folder.
+                            <small id="lan-first-run">The first start may download Node.js (40 to 60 MB). Your browser then opens on a room ready to share.</small></li>
+                    </ol>
+                    <small class="lan-recheck"><a href="http://localhost:9000/?lan=host" target="_blank" rel="noopener noreferrer">Already running? Open the LAN lobby</a></small>
                 </section>
                 <form id="lan-join-form" class="mp-section">
                     <h3>Join a friend</h3>
@@ -286,7 +292,7 @@
                     <input class="mp-input" id="lan-address" type="text" placeholder="192.168.1.25:9000"
                         autocomplete="off" spellcheck="false" aria-describedby="lan-address-error" required>
                     <small id="lan-address-error" role="alert"></small>
-                    <button class="plank" type="submit">Open LAN lobby</button>
+                    <button class="plank" type="submit">Join friend</button>
                 </form>
             </div>
             <div id="mp-room-options" class="mp-options">

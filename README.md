@@ -44,6 +44,7 @@ latest changes:
 
 - no map comes with bridges any more: where a road meets a river, players build their own from the craftery, and a computer rival cut off by water bridges the river itself. River Valley and Sunken Ruins used to start with stone bridges
 - troops keep a body's width apart: a crowd sits close with a little room between neighbours, and walkers go round each other instead of through. Horses, engines and elephants keep more room
+- hosting LAN takes a double-click: the launcher fetches Node.js itself if the computer lacks it and opens a room already hosted; the LAN box offers **Download the game** and, when the server runs, **Open LAN lobby**
 - the New game box opens at once: its map pictures are drawn ahead of time (`npm run bake:maps`) instead of each map being shaped first, which froze the box for seconds
 - blasts hurt friend and foe alike: catapult splash, burning pitch and warship bombs damage your own troops (and bombs your own buildings) as much as the enemy's, so aim siege and ships with care. The camera no longer shakes for any hit or collapse
 - villagers repair damaged buildings: select them and right-click the building. Repairing costs half the building's price for its whole health, paid as the work goes. Buildings no longer shake when hit; as they take damage, battlements, chimneys, turret roofs and domes break off, and they go back up when repaired. A building site raises dust only once its builders have arrived
@@ -173,15 +174,20 @@ Warships lob bombs at ships, coastal troops, and buildings up to 640 world units
 
 ## Play on a local network
 
-**LAN Multiplayer** appears on the start menu on GitHub Pages and when you open a downloaded `index.html`. Both versions show host instructions and accept LAN invites. A browser page cannot start a server on your computer, so one player runs the launcher. The game itself runs in both players’ browsers.
+**LAN Multiplayer** appears on the start menu on GitHub Pages and when you open a downloaded `index.html`. A browser page cannot start programs on your computer, so one player double-clicks a launcher. The game itself runs in both players’ browsers.
 
-1. **Host** — Extract the game ZIP and install [Node.js LTS](https://nodejs.org/). Double-click `Start LAN.cmd` on Windows or `Start LAN.command` on macOS. On Linux, run `sh "Start LAN.command"` in the game folder. The first launch downloads the WebSocket dependency. Later launches work offline.
-2. Keep the launcher window open. The browser opens the LAN lobby automatically. If needed, use **LAN Multiplayer → Open running LAN server** on the host computer or visit the address printed by the launcher.
-3. Pick a civilization and rules preset, click **Host LAN**, then share the **Invite link** with the guest.
-4. **Guest** — Connect to the same network. Open the invite in a browser or paste it into **LAN Multiplayer → Join a friend**. You can also enter the host’s local IP address and supply the room code in the lobby. Choose a civilization and click **Join LAN**. The guest needs no installation.
-5. Once both civilization assignments appear, the host clicks **Start Game**. Close the launcher after the match to stop serving the game.
+1. **Host** — Click **Download the game** in the LAN box, extract the ZIP and double-click `Start LAN.cmd` on Windows or `Start LAN.command` on macOS. On Linux, run `sh "Start LAN.command"` in the game folder.
+2. The browser opens on a room already hosted. Change your civilization or rules if you like (they stay open until the guest joins), then share the **Invite link**. Keep the launcher window open.
+3. **Guest** — Connect to the same network. Open the invite in a browser or paste it into **LAN Multiplayer → Join a friend**. You can also enter the host’s local IP address and supply the room code in the lobby. Choose a civilization and click **Join LAN**. The guest needs no installation.
+4. Once both civilization assignments appear, the host clicks **Start Game**. Close the launcher after the match to stop serving the game.
 
-For manual startup, run `npm install` once, then `npm run lan`. Open the printed address. The default is [localhost on port 9000](http://localhost:9000/?lan=1) on the host. Guests use the host’s network address, for example `192.168.1.25:9000`. Use a trusted local network.
+The launcher uses Node.js 18 or newer if the computer has it. Otherwise the first start downloads the current Node.js 24 LTS (40 to 60 MB) from nodejs.org into `.runtime` in the game folder, checks it against the SHA-256 sums nodejs.org publishes, and uses that copy from then on, offline too. Nothing is installed elsewhere; deleting the folder removes it. The server’s one library, `ws`, ships with the game in `server-vendor`, so there is no `npm install` step.
+
+The first time, macOS may refuse a file downloaded from the internet: go to System Settings → Privacy & Security and choose **Open Anyway**. Windows may show “Windows protected your PC”: choose **More info**, then **Run anyway**.
+
+Double-clicking the launcher while the server already runs opens its lobby again. While the server runs, the LAN box on GitHub Pages offers **Open LAN lobby** instead of the steps (Chrome and Edge; Safari keeps showing the steps, and **Already running? Open the LAN lobby** works there).
+
+For manual startup, run `npm run lan` and open the printed address. The default is [localhost on port 9000](http://localhost:9000/?lan=1) on the host. Guests use the host’s network address, for example `192.168.1.25:9000`. Use a trusted local network.
 
 LAN supports two human players. The host picks the map. Each player can choose **Random** (the default), **Crown Kingdom**, **Sun Emirate**, **Iron Host**, **Night Court** or **Warlike Clan**. The two civilizations must be different. The server honors manual picks first and draws from the remaining choices when the guest joins. If both players manually pick the same civilization, the guest can choose again and rejoin. Both players see the same lineup before starting. The game keeps those assignments at launch.
 

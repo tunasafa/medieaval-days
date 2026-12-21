@@ -313,6 +313,12 @@ legend, .mp-label, .panel h3 { color: var(--gold); font: 700 21px/1.3 var(--disp
 .mp-options .plank { width: 100%; }
 #lan-connect { gap: 22px; }
 #lan-connect p, #lan-connect small { display: block; margin: 5px 0; }
+/* Two steps to host: each on its own line, the number in the margin. */
+.lan-steps { display: grid; gap: 12px; margin: 8px 0 0; padding-left: 1.6em; color: var(--parchment); }
+.lan-steps li::marker { color: var(--gold); font: 700 20px/1 var(--display); }
+.lan-steps .plank { display: block; text-align: center; }
+#lan-running .plank { display: block; margin-top: 8px; text-align: center; }
+.lan-recheck a { color: var(--dim); }
 small { color: var(--dim); font-size: 14px; }
 #lan-address-error, #lan-address-error:empty { margin: 0; color: var(--short); }
 #lan-setup, #lan-lobby, #lan-share { display: grid; gap: 6px; }

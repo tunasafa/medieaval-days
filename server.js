@@ -12,7 +12,9 @@
  */
 
 const http = require('http');
-const { WebSocketServer, WebSocket } = require('ws');
+// The one library the server needs travels with the game (ws 8, MIT), so the LAN launchers need no
+// npm step. The copy in node_modules is only for the test scripts.
+const { WebSocketServer, WebSocket } = require('./server-vendor/ws');
 
 const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number(process.env.PORT || 9000);
@@ -31,13 +33,20 @@ const server = http.createServer((req, res) => {
     const path = String(req.url || '/').split('?')[0];
 
     if (path === '/healthz') {
-        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+        // Any page may ask whether a server runs here: the copy of the game on the web looks
+        // for one on this computer. Nothing else is shared, and nothing is accepted.
+        const open = { 'access-control-allow-origin': '*', 'access-control-allow-private-network': 'true', 'cache-control': 'no-store' };
+        if (req.method === 'OPTIONS') {
+            res.writeHead(204, { ...open, 'access-control-allow-methods': 'GET', 'access-control-max-age': '600' }).end();
+            return;
+        }
+        res.writeHead(200, { ...open, 'content-type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({
             ok: true,
             service: 'medieval-days-signaling',
             rooms: rooms.size,
             clients: clients.size,
-            ...(lanMode ? { protocolVersion: lanRules.protocolVersion } : {})
+            ...(lanMode ? { lan: true, protocolVersion: lanRules.protocolVersion } : {})
         }));
         return;
     }
@@ -70,6 +79,10 @@ const wss = new WebSocketServer({
 
 function logServerError(err) {
     process.exitCode = 1;
+    if (err.code === 'EADDRINUSE' && lanMode && process.argv.includes('--open')) {
+        reopenRunningServer();
+        return;
+    }
     if (err.code === 'EADDRINUSE') {
         console.error(`Port ${PORT} is already in use. Stop the other server or set PORT before running npm run ${lanMode ? 'lan' : 'server'}.`);
     } else {
@@ -238,6 +251,17 @@ function sendLanLobby(room) {
     if (guest) send(guest, message);
 }
 
+// A host waiting alone may still change their civilization and the rules; once a guest is in,
+// the lineup they joined is the one that plays.
+function changeLanSetup(ws, message) {
+    const info = clients.get(ws), room = rooms.get(info?.roomId);
+    if (!room || room.host !== ws || room.started || room.clients.size) return;
+    if (message.civilization !== lanRules.randomChoice && !lanRules.isCivilization(message.civilization)) return;
+    room.hostChoice = message.civilization;
+    room.preset = message.preset === 'sandbox' ? 'sandbox' : 'standard';
+    sendLanLobby(room);
+}
+
 function startLanMatch(ws) {
     const room = rooms.get(clients.get(ws)?.roomId);
     const guest = room?.clients.values().next().value;
@@ -372,6 +396,10 @@ wss.on('connection', ws => {
                 if (lanMode) startLanMatch(ws);
                 break;
 
+            case 'lan-setup':
+                if (lanMode) changeLanSetup(ws, message);
+                break;
+
             case 'relay':
                 relayRoomMessage(ws, message);
                 break;
@@ -413,19 +441,52 @@ server.listen(PORT, HOST, () => {
     console.log(lanMode ? 'Medieval Days LAN server' : 'Medieval Days WebRTC signaling server');
     console.log(`Listening on ${HOST}:${PORT}`);
     if (lanMode) {
-        const lobbyUrl = `http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}/?lan=1`;
+        const lobbyUrl = `${localOrigin()}/?lan=1`;
         console.log(`On this machine: ${lobbyUrl}`);
         for (const address of lanAddresses) console.log(`On your network: http://${address}:${PORT}/`);
         console.log('Keep this window open during play. Press Ctrl+C to stop the server.');
-        if (process.argv.includes('--open')) {
-            const opener = { win32: 'explorer.exe', darwin: 'open' }[process.platform] || 'xdg-open';
-            const browser = require('node:child_process').spawn(opener, [lobbyUrl], { stdio: 'ignore' });
-            browser.on('error', () => console.log(`Open ${lobbyUrl} in your browser.`));
-        }
+        if (process.argv.includes('--open')) openBrowser(`${localOrigin()}/?lan=host`);
     }
     console.log('Waiting for rooms...');
     console.log('');
 });
+
+// The launchers start the server with --open: the browser opens on a room already hosted.
+function localOrigin() {
+    return `http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}`;
+}
+
+function openBrowser(url) {
+    const opener = { win32: 'explorer.exe', darwin: 'open' }[process.platform] || 'xdg-open';
+    const browser = require('node:child_process').spawn(opener, [url], { stdio: 'ignore' });
+    browser.on('error', () => console.log(`Open ${url} in your browser.`));
+}
+
+// Started a second time: if the game's LAN server already holds the port, open its lobby again
+// instead of failing. Anything else on the port is a real conflict.
+function reopenRunningServer() {
+    const probe = http.get(`http://127.0.0.1:${PORT}/healthz`, { timeout: 3000 }, res => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', chunk => { if (body.length < 4096) body += chunk; });
+        res.on('end', () => {
+            let running = false;
+            try { const health = JSON.parse(body); running = health.service === 'medieval-days-signaling' && health.lan === true; } catch { /* not ours */ }
+            if (!running) return portTaken();
+            process.exitCode = 0;
+            console.log('Medieval Days LAN is already running on this computer. Opening its lobby...');
+            openBrowser(`${localOrigin()}/?lan=host`);
+            server.close();
+        });
+    });
+    probe.on('timeout', () => probe.destroy());
+    probe.on('error', portTaken);
+    function portTaken() {
+        process.exitCode = 1;
+        console.error(`Port ${PORT} is in use by another program. Close that program and start again.`);
+        server.close();
+    }
+}
 
 server.on('error', logServerError);
 wss.on('error', err => {

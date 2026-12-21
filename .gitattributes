@@ -1,0 +1,5 @@
+# Windows runs these with Windows line endings: batch labels can break without them.
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+# The macOS and Linux launcher must keep Unix ones.
+*.command text eol=lf

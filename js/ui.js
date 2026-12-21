@@ -636,6 +636,7 @@ function openMultiplayerMenu(lan, joining = false) {
     }
     toggleMultiplayerModal(true);
     document.getElementById('mp-close').focus();
+    if (needsServer) watchForLocalLanServer();
 }
 
 function multiplayerOptions(roomId, mode) {
@@ -651,7 +652,9 @@ function syncLanLobby() {
     if (!isLanPage()) return;
     const lobby = Multiplayer.lanLobby;
     const locked = !!lobby || gameState.ui.gameLoading || gameState.ui.hasStarted;
-    document.getElementById('lan-setup').hidden = locked;
+    // A host waiting alone may still change their civilization and the rules.
+    const waiting = !!lobby && Multiplayer.isHost && !lobby.started && !lobby.civilizations?.player2;
+    document.getElementById('lan-setup').hidden = (!!lobby && !waiting) || !!gameState.ui.gameLoading || !!gameState.ui.hasStarted;
     document.getElementById('lan-lobby').hidden = !lobby;
     document.getElementById('mp-room-input').readOnly = locked;
     document.getElementById('btn-mp-host').disabled = locked;
@@ -682,6 +685,7 @@ function setupLanMenu() {
     document.getElementById('btn-menu-lan').addEventListener('click', () => openMultiplayerMenu(true));
     if (!isLanPage()) {
         document.getElementById('lan-download').hidden = location.protocol === 'file:';
+        describeLanLauncher();
         const address = document.getElementById('lan-address');
         const error = document.getElementById('lan-address-error');
         address.addEventListener('input', () => { error.textContent = ''; });
@@ -712,14 +716,75 @@ function setupLanMenu() {
         Multiplayer.disconnect();
         syncLanLobby();
     });
+    for (const id of ['lan-civilization', 'lan-preset']) {
+        document.getElementById(id).addEventListener('change', () => {
+            Multiplayer.updateLanSetup(document.getElementById('lan-civilization').value, document.getElementById('lan-preset').value);
+        });
+    }
     const query = new URLSearchParams(location.search);
     const roomCode = normalizeMultiplayerRoomCode(query.get('room'));
     const joining = !!roomCode || query.get('lan') === 'join';
-    if (joining || query.get('lan') === '1') {
+    if (query.get('lan') === 'host' && !roomCode) {
+        // Opened by the launcher: host a room at once. The host's choices stay open until a guest joins.
+        history.replaceState(null, '', '/?lan=1');
+        openMultiplayerMenu(true);
+        const playable = typeof graphicsSupport !== 'function' || graphicsSupport().ok;
+        if (playable) setTimeout(() => document.getElementById('btn-mp-host').click());
+    } else if (joining || query.get('lan') === '1') {
         document.getElementById('mp-room-input').value = roomCode;
         openMultiplayerMenu(true, joining);
     } else {
         syncLanLobby();
+    }
+}
+
+// The copy of the game on the web cannot start the LAN server: a page may not run programs. It
+// names the launcher for this computer, and while the box is open it looks for a server already
+// running here (the server answers /healthz to any page), to offer its lobby instead of the steps.
+// Safari, and a browser whose user declined access to local devices, never see it: the steps stay.
+function describeLanLauncher() {
+    const platform = (navigator.userAgentData?.platform || navigator.platform || '').toLowerCase();
+    const system = /win/.test(platform) ? 'windows' : /mac/.test(platform) ? 'mac' : /linux|x11|cros/.test(platform) ? 'linux' : null;
+    const launcher = document.getElementById('lan-launcher'), note = document.getElementById('lan-first-run');
+    const first = 'The first start may download Node.js (40 to 60 MB). Your browser then opens on a room ready to share.';
+    if (system === 'windows') {
+        launcher.textContent = 'Start LAN.cmd';
+        note.textContent = `${first} If Windows warns about an unknown app, choose More info, then Run anyway.`;
+    } else if (system === 'mac') {
+        launcher.textContent = 'Start LAN.command';
+        note.textContent = `${first} If macOS will not open it, go to System Settings, Privacy & Security, and choose Open Anyway.`;
+    } else if (system === 'linux') {
+        launcher.textContent = 'Start LAN.command';
+        note.textContent = `${first} On Linux, run it from a terminal in that folder: sh "Start LAN.command".`;
+    } else {
+        launcher.textContent = 'Start LAN.cmd (Windows) or Start LAN.command (Mac)';
+    }
+}
+
+let lanServerWatch = null;
+function watchForLocalLanServer() {
+    clearTimeout(lanServerWatch);
+    const look = async () => {
+        if (!document.getElementById('mp-modal')?.classList.contains('open') || document.getElementById('lan-connect').hidden) return;
+        const running = await localLanServerRunning();
+        document.getElementById('lan-running').hidden = !running;
+        document.getElementById('lan-steps').hidden = running;
+        document.querySelector('.lan-recheck').hidden = running;
+        lanServerWatch = setTimeout(look, 4000);
+    };
+    look();
+}
+
+async function localLanServerRunning() {
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 1500);
+    try {
+        const response = await fetch('http://localhost:9000/healthz', { cache: 'no-store', signal: controller.signal });
+        const health = await response.json();
+        return health?.service === 'medieval-days-signaling' && health.lan === true;
+    } catch {
+        return false;
+    } finally {
+        clearTimeout(timer);
     }
 }
 

@@ -292,6 +292,16 @@ function caughtInBlast(entity) {
     return getFactionId(entity) !== 'neutral';
 }
 
+// Game animals are not units, so the unit searches above never find them. A blast or a fire
+// reaches an animal whose body is within range, and it hurts it as it would a soldier: a hunter
+// may bring game down with a ship's guns or a catapult. `from` is the shooter, or the spot the
+// shot came down on, so the animal flees the right way and the meat goes to the shooter's side.
+function animalsWithin(centre, radius) {
+    if (!gameState.wildlife?.length) return [];
+    return gameState.wildlife.filter(animal => animal.health > 0 &&
+        Math.hypot(animal.x - centre.x, animal.y - centre.y) <= radius + (Wildlife.speciesOf(animal.type)?.radius || 0));
+}
+
 const burningGround = [];
 
 function splashDamage(shot) {
@@ -301,6 +311,9 @@ function splashDamage(shot) {
     for (const unit of getNearbyUnits(centre, splash)) {
         if (unit === shot.target || !isUnitOnBattlefield(unit) || !caughtInBlast(unit)) continue;
         if (getCombatDistance(centre, unit) <= splash) wound(unit, strikeDamage(source, unit, shot.damage * 0.5), source);
+    }
+    for (const animal of animalsWithin(centre, splash)) {
+        if (animal !== shot.target) wound(animal, shot.damage * 0.5, shot.shooter || { ...centre, player: shot.fromPlayer });
     }
     if (burn) burningGround.push({ ...centre, player: shot.fromPlayer, radius: splash, burn, until: (gameState.gameTime || 0) + 5000 });
 }
@@ -320,6 +333,7 @@ function updateSupportEffects(deltaTime) {
             if (isUnitOnBattlefield(unit) && caughtInBlast(unit) && getCombatDistance(fire, unit) <= fire.radius &&
                 !GAME_CONFIG.units[unit.type]?.vessel) wound(unit, fire.burn * step);
         }
+        for (const animal of animalsWithin(fire, fire.radius)) wound(animal, fire.burn * step, fire);
     }
     for (const unit of getAllUnits()) {
         if (!isUnitOnBattlefield(unit)) continue;

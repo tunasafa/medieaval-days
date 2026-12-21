@@ -168,11 +168,11 @@ test('LAN vision belongs to the unit owner and loses current contact when scouti
     })()`, context), true);
 });
 
-function loadCombatSimulation() {
+function loadCombatSimulation(extra = [], globals = {}) {
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js',
-        'js/units.js', 'js/ai.js', 'js/projectiles.js', 'js/fog-of-war.js', 'js/event-listeners.js'
-    ], { document: { createElement: () => ({ getContext: () => ({}) }) } });
+        'js/units.js', 'js/ai.js', 'js/projectiles.js', 'js/fog-of-war.js', 'js/event-listeners.js', ...extra
+    ], { document: { createElement: () => ({ getContext: () => ({}) }) }, ...globals });
     vm.runInContext(`
         Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
         gameState.waterLayout = 'river-valley';
@@ -296,6 +296,47 @@ test('a warship moves into range on water and its shore bombardment damages ever
     assert.deepEqual(result.health, [20, 40, 20, 80, 80]);
     assert.equal(result.shot, 'naval_bomb');
     assert.equal(result.orderComplete, true);
+});
+
+test('ship guns, catapult splash and burning pitch hurt game animals within reach, and bring them down for the meat', () => {
+    const notices = [];
+    const context = loadCombatSimulation(['js/wildlife.js'], { showNotification: text => notices.push(text), canPlayerSeeEntity: () => true });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        const deer = (id, x, y) => ({ id, type: 'deer', player: 'wild', x, y, health: GAME_CONFIG.wildlife.deer.health, state: 'idle', heading: 0, herd: id, trail: [] });
+        // A warship hunting a deer on the shore: it fires on it, it never gives chase on land.
+        gameState.worldObjects.push({ type: 'water', x: 1050, y: 600, width: 510, height: 1900 });
+        const ship = combatUnit(1, 'warship', 'player', 1290, 1050, 220);
+        const prey = deer('d1', 1720, 1700), safe = deer('d2', 2100, 1700);
+        gameState.wildlife = [prey, safe];
+        FogOfWar.setEnabled(false);
+        gameState.selectedUnits = [ship];
+        handleRightClick(prey.x, prey.y, prey);
+        let shots = 0, stayedInWater = true;
+        while (gameState.wildlife.includes(prey) && gameState.gameTime < 30000) {
+            combatTick(ship);
+            stayedInWater &&= validateTerrainMovement(ship, ship.x, ship.y);
+            shots = Math.max(shots, ProjectileSystem.getCount());
+        }
+        const carcass = gameState.worldObjects.find(Wildlife.isCarcass);
+        // A catapult stone landing beside a herd, and the pitch it leaves burning.
+        const near = deer('d3', 3000, 3000), far = deer('d4', 3000, 3200);
+        gameState.wildlife = [near, far];
+        splashDamage({ blast: { splash: 80, burn: 6 }, targetX: 3040, targetY: 3000, fromPlayer: 'player', attackerType: 'catapult', damage: 20, target: null });
+        const splashed = near.health;
+        gameState.gameTime += 1000;
+        updateSupportEffects(1000);
+        return { stayedInWater, fired: shots > 0, caught: !gameState.wildlife.includes(prey), carcass: carcass?.species, safe: safe.health,
+            full: GAME_CONFIG.wildlife.deer.health, splashed, burnt: near.health, far: far.health, fled: near.state };
+    })())`, context));
+    assert.equal(result.stayedInWater, true);
+    assert.equal(result.fired, true);
+    assert.equal(result.caught, true);
+    assert.equal(result.carcass, 'deer');
+    assert.equal(result.safe, result.full);
+    assert.ok(result.splashed < result.full);
+    assert.ok(result.burnt < result.splashed);
+    assert.equal(result.far, result.full);
+    assert.ok(notices.some(text => /Red deer brought down/.test(text)));
 });
 
 test('catapult splash and burning pitch hurt their own side as much as the enemy, and spare those out of reach', () => {

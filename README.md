@@ -93,7 +93,7 @@ Pictures of every civilization's town, army and fleet are in [battlefield art](d
 ## How to play
 
 - **Camera**: move the pointer to the edge to pan, scroll to zoom, `[` and `]` or middle-drag to turn.
-- **Gather**: villagers bring loads to the town center or the nearest house, so a house beside a forest or mine saves walking. Right-click a wild animal to hunt it, then let villagers cut up the carcass.
+- **Gather**: villagers bring loads to the town center or the nearest house, so a house beside a forest or mine saves walking. Right-click a wild animal to hunt it, then let villagers cut up the carcass. Warships and catapults can hunt too: their blasts hurt any animal they land near.
 - **Build and repair**: pick a building from the bottom bar and villagers build it. Right-click a damaged building with villagers to repair it, for half its price.
 - **Fight**: idle troops defend their post, chase nearby enemies and come back when it is clear. Put archers in a **Defense Tower** to add to its volley. Select a warship and **Shift + right-click** to bombard a spot.
 - **Climb**: troops on foot climb short cliffs by hand. Riders and engines go round, or use a lift you research at the university.

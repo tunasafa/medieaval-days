@@ -95,6 +95,7 @@ const ProjectileSystem = (function () {
         for (const unit of getNearbyUnits(impact, radius)) {
             if (caughtInBlast(unit) && getCombatDistance(impact, unit) <= radius) damageTarget(unit, bomb.damage);       // friend or foe
         }
+        for (const animal of animalsWithin(impact, radius)) wound(animal, bomb.damage, bomb.shooter || { ...impact, player: bomb.fromPlayer });
         for (const building of getAllBuildings()) {
             if (building.health > 0 && caughtInBlast(building) &&
                 getBuildingBoundaryDistance(impact.x, impact.y, building) <= radius) damageTarget(building, bomb.damage);

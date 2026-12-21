@@ -227,7 +227,7 @@ test('sounds of the world are heard in view, fade past its edges and keep to a f
     for (const name of ['clash','swing','flesh','bow','crossbow','arrowHit','launch','smash','death','hurt','sink','splash',
         'chop','treeFall','mine','gold','hammer','reap','butcher','deposit.wood','deposit.stone','deposit.gold','deposit.food',
         'foundation','collapse','bear','bison','bugle','stag','moose','reindeer','boar','goat','sheep','peafowl','junglefowl',
-        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull','thunder']) {
+        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull','thunder','horse','pheasant','donkey']) {
         tick(1000);
         quiet();
         assert.ok(audio.at(name,1000,500,.4,{voices:9}),name+' has a recording');

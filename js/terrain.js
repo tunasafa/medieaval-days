@@ -1073,6 +1073,99 @@ const Terrain = (() => {
                     kit.stream(line);
                 }
             }
+        },
+        mediterranean: {
+            seeds: [271828, 31415, 57721, 14142],
+            // Sea water, swell and depth, but drawn as water over land: the lands run off the map.
+            sea: true, inland: true, apart: true, frame: 0.35,
+            // A warm inland sea in the shape of a rough cross, wide in the middle, parts four lands
+            // that lie in the corners. Gulfs and coves bite into every land and leave headlands
+            // between them, and a few small isles lie out in the open water.
+            water({ local }, w, h, towns, n) {
+                const put = (kind, points) => local(kind, { x: 0, y: 0 }, 0, 1, points);
+                const wave = (k, s) => n.at(k * 1.37 + s, s * 2.11 + 4.4), { cos, sin, PI, hypot, max, min } = Math;
+                const room = (x, y, r) => min(...towns.map(t => hypot(x - t.x, y - t.y) - r));
+                const cx = w * (0.5 + 0.03 * wave(1, 3)), cy = h * (0.5 + 0.035 * wave(2, 5));
+                // The open sea in the middle: basins of no regular shape laid over each other.
+                for (let i = 0; i < 3; i++) {
+                    const a = wave(i, 1.9) * PI, ox = cx + 700 * wave(i, 2.8), oy = cy + 600 * wave(i, 3.7), l = 1500 + 700 * Math.abs(wave(i, 4.6));
+                    put('lake', [[ox - cos(a) * l, oy - sin(a) * l, 1300 + 300 * wave(i, 5.5)], [ox, oy, 2300 + 500 * wave(i, 6.4)], [ox + cos(a) * l, oy + sin(a) * l, 1200 + 300 * wave(i, 7.3)]]);
+                }
+                // Four straits out past the edge of the map. Each one swings from side to side in
+                // long bends with short ones on top, narrows and opens out again.
+                const arms = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dy], a) => {
+                    const length = (dx ? max(cx, w - cx) : max(cy, h - cy)) + 1600, arm = [];
+                    const p1 = 6200 + 1800 * wave(a, 1.1), p2 = 2300 + 600 * wave(a, 2.2), f1 = wave(a, 3.3) * PI, f2 = wave(a, 4.4) * PI, slant = 0.1 * wave(a, 5.5);
+                    for (let d = 0; d <= length; d += 260) {
+                        const grow = ease(0, 2600, d), side = (1250 * sin(2 * PI * d / p1 + f1) + 420 * sin(2 * PI * d / p2 + f2)) * grow + slant * d;
+                        const r = max(720, (1180 + 620 * wave(a * 3 + d / 2600, 2.7) + 260 * wave(a * 5 + d / 800, 6.1)) * mix(1.5, 1, ease(0, 3000, d)));
+                        arm.push([cx + dx * d - dy * side, cy + dy * d + dx * side, r]);
+                    }
+                    put('lake', arm);
+                    return arm;
+                });
+                // The way across an arm at one of its points, towards one side.
+                const across = (arm, i, side) => {
+                    const [x0, y0] = arm[max(0, i - 1)], [x1, y1] = arm[min(arm.length - 1, i + 1)], l = hypot(x1 - x0, y1 - y0) || 1;
+                    return [-(y1 - y0) / l * side, (x1 - x0) / l * side];
+                };
+                // Broad bays opening off the straits, two to each.
+                arms.forEach((arm, a) => [0, 1].forEach(b => {
+                    const k = a * 4 + b, i = Math.round(arm.length * (0.32 + 0.22 * b + 0.1 * wave(k, 8.2))), p = arm[i], side = wave(k, 9.1) > 0 ? 1 : -1, [ux, uy] = across(arm, i, side);
+                    const R = 900 + 600 * Math.abs(wave(k, 1.3)), off = p[2] + R * 0.55, x = p[0] + ux * off, y = p[1] + uy * off, turn = wave(k, 2.4) * PI;
+                    if (room(x, y, R) < 1500) return;
+                    put('lake', [[x - cos(turn) * R * 0.8, y - sin(turn) * R * 0.8, R * 0.6], [x, y, R], [x + cos(turn) * R * 0.7, y + sin(turn) * R * 0.7, R * 0.55]]);
+                }));
+                // Long gulfs into each land, on the far sides of its town, leaning away from each
+                // other so that they never cut the land in two, and short coves near the headland.
+                const gulf = (arm, share, sx, sy, lean, length, wide, k) => {
+                    const i = Math.round(share * (arm.length - 1)), from = arm[i];
+                    let [ux, uy] = across(arm, i, 1);
+                    if (ux * sx + uy * sy < 0) { ux = -ux; uy = -uy; }
+                    const c = cos(lean), s = sin(lean), hx = ux * c - uy * s, hy = ux * s + uy * c, phase = wave(k, 3.9) * 3, points = [[from[0], from[1], min(from[2], wide * 1.2)]];
+                    for (let d = 300; d <= length; d += 300) {
+                        const bend = sin(d / 900 + phase) * 460 * ease(0, 900, d), x = from[0] + hx * d - hy * bend, y = from[1] + hy * d + hx * bend, r = mix(wide, 170, d / length) * (1 + 0.22 * wave(k + d / 700, 5.3));
+                        if (room(x, y, r) < 1700) break;
+                        points.push([x, y, r]);
+                    }
+                    if (points.length > 2) put('lake', points);
+                };
+                for (const [sx, sy, q] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) {
+                    const level = arms[sx > 0 ? 1 : 3], upright = arms[sy > 0 ? 2 : 0], j = q * 7;
+                    gulf(level, 0.7 + 0.12 * wave(j, 1.1), sx, sy, -sx * sy * (0.35 + 0.25 * wave(j, 2.2)), 2800 + 1600 * Math.abs(wave(j, 3.3)), 780, j);
+                    gulf(upright, 0.66 + 0.12 * wave(j, 4.4), sx, sy, sx * sy * (0.35 + 0.25 * wave(j, 5.5)), 2600 + 1500 * Math.abs(wave(j, 6.6)), 720, j + 1);
+                    gulf(level, 0.3 + 0.06 * wave(j, 7.7), sx, sy, sx * sy * 0.45, 1300 + 800 * Math.abs(wave(j, 8.8)), 540, j + 2);
+                    gulf(upright, 0.3 + 0.06 * wave(j, 9.9), sx, sy, -sx * sy * 0.45, 1200 + 800 * Math.abs(wave(j, 1.7)), 500, j + 3);
+                }
+                // Small isles out in the open water, clear of every shore.
+                const isles = [[cx + 900 * wave(3, 1), cy + 700 * wave(4, 1), 380], ...arms.map((arm, a) => {
+                    let best = null;
+                    for (let i = Math.round(arm.length * 0.3); i < arm.length * 0.75; i++) if (!best || arm[i][2] > best[2]) best = arm[i];
+                    return [best[0], best[1], min(340, best[2] * 0.24)];
+                })];
+                isles.forEach(([x, y, r], i) => {
+                    const turn = wave(i, 6.4) * 3;
+                    put('isle', [[x - cos(turn) * r * 1.5, y - sin(turn) * r * 1.5, r * 0.45], [x, y, r], [x + cos(turn) * r * 1.4, y + sin(turn) * r * 1.4, r * 0.5]]);
+                });
+            },
+            warps: [[3400, 360], [1400, 170], [440, 56]], coast: [[640, 80], [260, 48], [110, 18]],
+            // Where every land is, so that each one has its game, its wood and its stone.
+            anchors: (w, h) => [[0.75, 0.75], [0.25, 0.75], [0.25, 0.25], [0.75, 0.25]].map(([u, v]) => ({ x: u * w, y: v * h })),
+            // Sandy beaches in the bays, white cliffs on the headlands, low shores below the towns.
+            lip(x, y, s, at, n, towns) {
+                const cliffs = mix(0.5, 2.3, ease(0.04, 0.32, n.fbm(x / 1900 + 11, y / 1900 - 6, 3)));
+                return mix(0.45, cliffs, ease(1900, 3000, Math.min(...towns.map(t => Math.hypot(x - t.x, y - t.y)))));
+            },
+            // Low and warm: rolling ground, limestone hills in steps where old fields were walled,
+            // and a few flat-topped headlands standing over the sea.
+            land(n, x, y, s, at, towns) {
+                const rolling = n.fbm(x / 2200, y / 2200, 4) * 44 + n.fbm(x / 640, y / 640, 3) * 13;
+                const town = Math.min(...towns.map(t => Math.hypot(x - t.x, y - t.y)));
+                const hilly = ease(0.04, 0.42, n.fbm(x / 2700 + 4, y / 2700 - 3, 3) + 0.1) * ease(300, 1700, s) * ease(1800, 3200, town);
+                const hills = terrace(hilly * (50 + n.ridged(x / 1500, y / 1500, 5) * 140), 34, 0.32);
+                const cape = ease(0.16, 0.36, n.fbm(x / 1700 - 9, y / 1700 + 2, 3)) * ease(0, 160, s) * ease(1600, 2600, town) * (58 + n.fbm(x / 500, y / 500, 2) * 14);
+                return plain + 12 + Math.max(-10, rolling) + Math.max(hills, cape);
+            }
         }
 
     };
@@ -1265,7 +1358,7 @@ const Terrain = (() => {
         if (field?.key === key) return field;
         const { width, height: depth } = GAME_CONFIG.world;
         const noise = new FieldNoise(seed);
-        const towns = townSites(townCount);
+        const towns = townSites(townCount, map);
         const water = new WaterField({ seed, worldWidth: width, worldHeight: depth });
         city = null;
         heads = [];
@@ -1273,8 +1366,8 @@ const Terrain = (() => {
         water.flowAngle = 0.28;
         water.warps = recipe.warps;
         water.coast = recipe.coast;
-        water.sea = !!recipe.sea;
-        water.rim = recipe.sea ? 330 : 0;
+        water.sea = !!recipe.sea && !recipe.inland;
+        water.rim = water.sea ? 330 : 0;
         const draw = geographer(water, width, depth, towns, noise, recipe.seeds.includes(seed) ? recipe.seeds.indexOf(seed) : seed);
         recipe.water(draw, width, depth, towns, noise);
         for (const town of towns) water.addLandCut({ x: town.x, y: town.y, rx: 1150, ry: 1080 });
@@ -1287,9 +1380,9 @@ const Terrain = (() => {
             let land = recipe.land(noise, x, y, shore[k], draw.at, towns);
             // The land closes in around the battlefield instead of ending in a void.
             const edge = edgeDistance(x, y);
-            if (!recipe.sea && edge < 430) {
+            if ((!recipe.sea || recipe.inland) && edge < 430) {
                 const crags = noise.ridged(x / 1300 + 3, y / 1300 - 2, 4);
-                land = Math.max(land, plain) + ease(430, -500, edge) * (170 + crags * 460);
+                land = Math.max(land, plain) + ease(430, -500, edge) * (170 + crags * 460) * (recipe.frame ?? 1);
             }
             height[k] = land;
         }
@@ -1321,7 +1414,9 @@ const Terrain = (() => {
         settleTowns();
 
         const highway = recipe.highway ? splinePolyline(recipe.highway.map(([u, v]) => { const [x, y] = draw.at(u, v); return { x, y, r: 0 }; }), 12) : null;
-        const roads = planRoads(height, shore, towns, recipe.sea, lava, highway).map(resample);
+        let roads = planRoads(height, shore, towns, recipe.sea, lava, highway).map(resample);
+        // Where the lands lie apart, a road ends at its own shore: no causeway joins them.
+        if (recipe.apart) roads = roads.map(road => road.slice(0, Math.max(0, road.findIndex(p => water.sdf(p.x, p.y) < 180)) || road.length)).filter(road => road.length > 3);
         kit.highwayLine = highway ? roads[0] : null;
 
         // Decide every river crossing now, so both players derive the same fords.
@@ -1446,7 +1541,10 @@ const Terrain = (() => {
             }
             return steep;
         };
-        let blocked = findCliffs(), reachable = floodFrom(towns[0], blocked, shore, crossings);
+        // Lands that lie apart are each flooded from their own towns, or from the middle of the land.
+        const starts = recipe.anchors ? [...towns, ...recipe.anchors(width, depth).map(p => landNear(shore, p))] : [towns[0]];
+        const flood = blocked => starts.reduce((all, start) => { const one = floodFrom(start, blocked, shore, crossings); if (all) for (let k = 0; k < all.length; k++) all[k] |= one[k]; return all || one; }, null);
+        let blocked = findCliffs(), reachable = flood(blocked);
         const trails = [];
         // A trail can open one height and lead to the next, so look again after each round.
         for (let round = 0; round < 3; round++) {
@@ -1455,7 +1553,7 @@ const Terrain = (() => {
             for (const trail of added) carveTrail(trail, height, shore, roadDistance, trailDistance, trodden, inTown);
             trails.push(...added);
             blocked = findCliffs();
-            reachable = floodFrom(towns[0], blocked, shore, crossings);
+            reachable = flood(blocked);
         }
         // Feet leave a faint track where a trail runs, and woods keep off it.
         const footpath = new Uint8Array(trodden.length);
@@ -1466,7 +1564,7 @@ const Terrain = (() => {
         // Where the map leaves bridging to the players, the crossings stay places one may build on.
         const bridged = recipe.bridges !== false;
         field = { key, map, seed, townCount, towns, roads, crossings: bridged ? crossings : [], sites: bridged ? [] : crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer, water, noise,
-            sea: !!recipe.sea, settled: new Set(), climate: GAME_CONFIG.maps[map].climate,
+            sea: !!recipe.sea, apart: !!recipe.apart, settled: new Set(), climate: GAME_CONFIG.maps[map].climate,
             lava, basalt: kit.basalt || null, lavaArrival: kit.lavaArrival || null, brook: some(brook), paved: some(paved), farm: null, falls: kit.falls, streams: kit.streams, vents: kit.vents, city, counts: recipe.counts || null };
         recipe.dress?.(field);
         // Paving speeds people up, wading through a stream slows them down.
@@ -1772,6 +1870,15 @@ const Terrain = (() => {
             if (foot === null || top - foot > climbHeight) sheer[k] = 1;
         }
         return sheer;
+    }
+
+    // The nearest point well inland, for a flood to start from (its start lies 420 above it).
+    function landNear(shore, { x, y }) {
+        for (let r = 0; r < 4000; r += 160) for (let a = 0; a < 6.28; a += r ? 480 / r : 7) {
+            const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+            if (sample(shore, px, py + 420) > 500) return { x: px, y: py };
+        }
+        return { x, y };
     }
 
     function floodFrom(town, blocked, shore, crossings) {

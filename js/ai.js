@@ -194,6 +194,75 @@ function bridgeTowards(town, target) {
     return best ? raiseBridge(town.player, best.blk) : null;
 }
 
+// Where the lands lie apart, a wave crosses by sea. Along the line from one place to another: the
+// last dry ground and the first open water past it.
+function shoreTowards(from, to, aside = 0) {
+    const dx = to.x - from.x, dy = to.y - from.y, length = Math.hypot(dx, dy) || 1, ux = dx / length, uy = dy / length;
+    let land = null;
+    for (let d = 0; d < length; d += 48) {
+        const bend = aside * Math.sin(Math.PI * Math.min(1, d / 1200)), x = from.x + ux * d - uy * bend, y = from.y + uy * d + ux * bend;
+        if (!isPointInWater(x, y)) { land = { x, y }; continue; }
+        if (land) return { land, water: { x, y } };
+    }
+    return null;
+}
+
+// Open water round a point with room for a hull of this kind.
+function berthNear(point, type = 'transportLarge') {
+    const probe = { type };
+    for (let r = 0; r <= 720; r += 48) for (let a = 0; a < Math.PI * 2; a += r ? Math.min(1, 60 / r) : 7) {
+        const x = point.x + Math.cos(a) * r, y = point.y + Math.sin(a) * r;
+        if (isPointInWater(x, y) && validateTerrainMovement(probe, x, y) && hasBerth(type, x, y) && isSpawnPathable(x, y, type)) return { x, y };
+    }
+    return null;
+}
+
+// The wave goes aboard transports at the town's own shore and lands on the shore nearest its target.
+function ferryWave(town, target, units) {
+    const from = getCombatCenter(town), to = getCombatCenter(target), ships = Math.ceil(units.length / (GAME_CONFIG.units.transportLarge.capacity || 8));
+    const out = shoreTowards(from, to);
+    if (!out) return 0;
+    let sent = 0;
+    for (let k = 0; k < ships; k++) {
+        const berth = berthNear(out.water), landing = shoreTowards(to, from, (k - (ships - 1) / 2) * 420) || shoreTowards(to, from);
+        if (!berth || !landing) break;
+        const cfg = getEffectiveUnitConfig({ type: 'transportLarge', player: town.player });
+        const ship = { id: generateId(), type: 'transportLarge', player: town.player, faction: town.player, factionName: getFactionName(town), factionColor: getFactionColor(town),
+            x: berth.x, y: berth.y, prevX: berth.x, prevY: berth.y, health: cfg.maxHealth, state: 'idle', cargo: [], heading: Math.atan2(to.y - from.y, to.x - from.x),
+            ferry: { home: berth, landing: landing.water, tries: 0 }, anim: { action: 'idle', direction: 'south', frame: 0, elapsed: 0 } };
+        for (const unit of units.splice(0, cfg.capacity || 8)) {
+            Object.assign(unit, { x: ship.x, y: ship.y, prevX: ship.x, prevY: ship.y, state: 'embarked', embarkedIn: ship.id, target: null, targetPoint: undefined, waveTarget: target });
+            ship.cargo.push(unit);
+            sent++;
+        }
+        gameState.enemyUnits.push(ship);
+        setUnitDestination(ship, landing.water.x, landing.water.y);
+        ship._pendingDisembark = true;
+    }
+    return sent;
+}
+
+// Transports that have put their troops ashore sail home and are laid up there. One that could not
+// get close enough to land tries again.
+function tendFerries() {
+    for (let i = gameState.enemyUnits.length - 1; i >= 0; i--) {
+        const ship = gameState.enemyUnits[i], ferry = ship.ferry;
+        if (!ferry || ship.health <= 0 || ship._pendingDisembark || ship.state === 'moving') continue;
+        if (ship.cargo?.length && ferry.tries < 8) {
+            if (++ferry.tries > 4) ferry.landing = clampTargetToAllowed(ship, ...Object.values(findNearestLandPoint({ type: 'militia' }, ship.x, ship.y, 900)));
+            setUnitDestination(ship, ferry.landing.x, ferry.landing.y);
+            ship._pendingDisembark = true;
+        } else if (!ferry.homeward) {
+            ship.cargo = [];
+            ferry.homeward = true;
+            setUnitDestination(ship, ferry.home.x, ferry.home.y);
+        } else {
+            if (ship.isSelected) gameState.selectedUnits = gameState.selectedUnits.filter(unit => unit !== ship);
+            gameState.enemyUnits.splice(i, 1);
+        }
+    }
+}
+
 function selectWaveTarget(enemyTC) {
     return findNearestHostileBuilding(enemyTC, Infinity, 'town-center') ||
         findNearestHostileBuilding(enemyTC);
@@ -302,9 +371,11 @@ const AIManager = (function() {
     let waveCount = 0;
     const waveInterval = 60000; // 60 seconds per wave
 
+    let sinceFerries = 0;
     function tick(deltaTime) {
         if (!gameState.enemyBuildings || gameState.enemyBuildings.length === 0) return; // Enemy defeated
 
+        if ((sinceFerries += deltaTime) >= 500) { sinceFerries = 0; tendFerries(); }
         timeSinceLastWave += deltaTime;
         if (timeSinceLastWave >= waveInterval) {
             timeSinceLastWave = 0;
@@ -345,13 +416,15 @@ const AIManager = (function() {
             if (remaining <= 0) return;
             const targetBuilding = selectWaveTarget(enemyTC);
             if (targetBuilding) bridgeTowards(enemyTC, targetBuilding);
+            const from = getCombatCenter(enemyTC), to = targetBuilding && getCombatCenter(targetBuilding);
+            const bySea = to && typeof Terrain !== 'undefined' && Terrain.active() && Terrain.data.apart && !Terrain.sameLand(from.x, from.y, to.x, to.y), crew = [];
             let baseSpawnedCount = 0;
             composition.forEach(group => {
                 for (let i = 0; i < group.count; i++) {
                     if (remaining <= 0) break;
                     const cfg = getEffectiveUnitConfig({ type: group.type, player: enemyTC.player });
                     if (!cfg.maxHealth) continue;
-                    const spawn = findSpawnPointNearBuilding(enemyTC, group.type);
+                    const spawn = bySea ? from : findSpawnPointNearBuilding(enemyTC, group.type);
                     if (!spawn) continue;
 
                     const newUnit = {
@@ -379,12 +452,18 @@ const AIManager = (function() {
                         prevY: spawn.y
                     };
 
-                    gameState.enemyUnits.push(newUnit);
+                    if (bySea) crew.push(newUnit);
+                    else gameState.enemyUnits.push(newUnit);
                     remaining--;
                     spawnedCount++;
                     baseSpawnedCount++;
                 }
             });
+            if (bySea) {
+                const sent = ferryWave(enemyTC, targetBuilding, crew);
+                spawnedCount -= baseSpawnedCount - sent;
+                baseSpawnedCount = sent;
+            }
 
             if (baseSpawnedCount > 0 && targetBuilding && typeof SFX !== 'undefined') {
                 SFX.signal(targetBuilding.player,'wave');

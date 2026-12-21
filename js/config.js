@@ -74,7 +74,11 @@ const GAME_CONFIG = {
         volcano: { name: 'Volcano', climate: 'volcanic', wildlife: ['goat', 'mouflon'], note: 'Lava wells up in the crater and runs down every side of the mountain. Ridges between the flows lead up to flat shelves you can build on. Old cold flows can be crossed; live lava cannot. The gold lies near the heat.' },
         'sunken-ruins': { name: 'Sunken Ruins', climate: 'ruins', wildlife: ['buffalo', 'junglefowl'], note: 'A drowned city of canals, old streets and colonnades. Fight for the bridges.' },
         'autumn-forest': { name: 'Autumn Forest', climate: 'autumn', wildlife: ['brownBear', 'wapiti'], note: 'Deep red and gold woods cut by a river with no bridges. Fell your own way through and build your own crossings.' },
-        fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' }
+        fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' },
+        // Four lands round an inland sea. Each town starts on its own land; only ships cross.
+        mediterranean: { name: 'Mediterranean', climate: 'mediterranean', wildlife: ['wildHorse', 'pheasant'], note: 'Four warm lands round an inland sea, none joined to another. Build a harbour: only ships can carry an army across.',
+            sites: { 2: [[0.6, 0.58], [-0.6, -0.58]], 3: [[0.6, 0.58], [-0.6, 0.58], [-0.6, -0.58]], 4: [[0.6, 0.58], [-0.6, 0.58], [-0.6, -0.58], [0.6, -0.58]],
+                5: [[0.6, 0.58], [-0.6, 0.58], [-0.6, -0.58], [0.36, -0.74], [0.86, -0.46]] } }
     },
     // Game animals. Speeds are steps per tick, as for units: a villager does 1.5 and
     // cavalry 2.3. `wind` is how many seconds an animal can run flat out before it
@@ -119,6 +123,7 @@ const GAME_CONFIG = {
         ruins: { map: { low: [88, 124, 60], high: [100, 128, 64], shore: [160, 148, 112], rock: [150, 134, 104], road: [176, 158, 120], paving: [196, 182, 150], shallow: [78, 150, 138], deep: [26, 84, 88] } },
         autumn: { map: { low: [150, 104, 52], high: [142, 112, 62], shore: [140, 128, 100], rock: [128, 122, 112], road: [140, 114, 86], shallow: [84, 120, 108], deep: [30, 56, 62] } },
         fjord: { map: { low: [84, 112, 66], high: [96, 104, 78], shore: [130, 130, 122], rock: [112, 116, 120], road: [134, 122, 102], peak: [236, 242, 248], shallow: [66, 128, 132], deep: [12, 54, 80] } },
+        mediterranean: { map: { low: [156, 154, 96], high: [146, 140, 88], shore: [232, 214, 168], rock: [196, 188, 166], road: [208, 184, 144], shallow: [64, 184, 184], deep: [16, 70, 128] } },
         farmland: { map: { low: [128, 142, 72], high: [120, 140, 70], shore: [160, 150, 120], rock: [140, 134, 118], road: [176, 150, 112], paving: [168, 160, 146], shallow: [88, 148, 140], deep: [34, 82, 104] } }
     },
     units: {
@@ -421,7 +426,8 @@ const TOWN_SITES = {
     4: [[1, 1], [-1, 1], [-1, -1], [1, -1]],
     5: [[1, 0], [0.2, 1], [-1, 0.75], [-1, -0.75], [0.2, -1]]
 };
-function townSites(count) {
-    const { width, height } = GAME_CONFIG.world, inset = Math.min(1700, width * 0.1);
-    return TOWN_SITES[Math.max(2, Math.min(5, count))].map(([u, v]) => ({ x: width / 2 + u * (width / 2 - inset), y: height / 2 + v * (height / 2 - inset) }));
+// A map can set its own, where its land lies (the Mediterranean's lands are in the corners).
+function townSites(count, map = typeof gameState !== 'undefined' ? gameState.selectedMap : null) {
+    const { width, height } = GAME_CONFIG.world, inset = Math.min(1700, width * 0.1), n = Math.max(2, Math.min(5, count));
+    return (GAME_CONFIG.maps[map]?.sites?.[n] || TOWN_SITES[n]).map(([u, v]) => ({ x: width / 2 + u * (width / 2 - inset), y: height / 2 + v * (height / 2 - inset) }));
 }

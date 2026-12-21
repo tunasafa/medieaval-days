@@ -254,7 +254,7 @@ const SFX = (() => {
         deer:['stag',1], wapiti:['bugle',1], moose:['moose',1], reindeer:['reindeer',1],
         goat:['goat',1], ibex:['goat',.88], chamois:['goat',1.12], bighorn:['sheep',.86], mouflon:['sheep',.96],
         peafowl:['peafowl',1], junglefowl:['junglefowl',1], capercaillie:['capercaillie',1], ostrich:['ostrich',1],
-        gazelle:['gazelle',1], tortoise:['tortoise',1]
+        gazelle:['gazelle',1], tortoise:['tortoise',1], wildHorse:['horse',1], pheasant:['pheasant',1]
     };
     const cry = (species,x,y,volume,options) => {
         const [name,rate] = voiceOf[species] || ['goat',1];
@@ -405,14 +405,15 @@ const SFX = (() => {
         // Fallen leaves stirring, the river, and wind high in the trees.
         'autumn-forest': { autumn:.42, trees:{ base:.06, near:'trees', top:.4 }, river:{ base:.02, near:'water', top:.4 } },
         // Swell breaking under the cliffs and a cold wind off the sea.
-        fjords: { cliffs:{ base:.1, near:'water', top:.55 }, gale:.3, trees:{ base:0, near:'trees', top:.25 } }
+        fjords: { cliffs:{ base:.1, near:'water', top:.55 }, gale:.3, trees:{ base:0, near:'trees', top:.25 } },
+        mediterranean: { shore:{ base:.16, near:'water', top:.62 }, trees:{ base:0, near:'trees', top:.18 } }
     };
     // Wild voices and weather heard now and then from somewhere in the view.
     const calls = {
         'river-valley': ['geese','crane'], 'red-canyon': ['coyote','raven','rattle'], 'frost-peaks': ['wolf','raven'],
         'emerald-isles': ['gull','gull','geese'], 'dune-sea': ['rattle'], 'blackwood-moor': ['raven','wolf','fox','thunder'],
         'great-waterfall': ['crane','raven'], volcano: ['thunder','raven'], 'sunken-ruins': ['crane'],
-        'autumn-forest': ['woodpecker','raven','geese'], fjords: ['loon','gull','raven']
+        'autumn-forest': ['woodpecker','raven','geese'], fjords: ['loon','gull','raven'], mediterranean: ['gull','donkey','gull']
     };
     let bed = [], sceneName = null, beat = null, nextCall = 0, nextAnimal = 0, loopIndex = null;
 

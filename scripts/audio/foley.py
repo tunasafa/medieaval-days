@@ -159,6 +159,7 @@ def work():
 
 NPS = 'nps/'
 COM = 'commons/'
+MED = 'med/'
 
 
 def press(pcm, drive):
@@ -219,7 +220,15 @@ def wild():
     clips['tortoise.1'] = take(COM + 'Alligatorhiss.ogg', 8.0, 1.1, rate=1.3, hp=600)
     clips['gazelle.0'] = snort(0)
     clips['gazelle.1'] = snort(1.5)
+    # Wild horses neigh; pheasants crow.
+    clips['horse.0'] = take(MED + 'commons/Wiehern.ogg', hp=120)
+    clips['horse.1'] = take(MED + 'commons/Wiehern.ogg', rate=.86, hp=100, lp=5000)
+    clips['pheasant.0'] = take(MED + 'commons/Phasianus_colchicus.ogg', hp=300)
+    clips['pheasant.1'] = take(MED + 'commons/Phasianus_colchicus_-_Common_Pheasant_-_XC83152.ogg', hp=300)
+    clips['pheasant.2'] = hits(MED + 'commons/Phasianus_colchicus_-_Common_Pheasant_XC503638.mp3', 1, gap=.5, length=1.4, hp=300)[0]
     # Calls of the wild from far off, one family per kind of place.
+    # A donkey braying on a farm across the water, on the Mediterranean.
+    clips['donkey.0'] = take(MED + 'commons/Домашний_Осёл,_Киприотский.ogg', 3.6, 3.7, hp=120)
     clips['wolf.0'] = take(COM + 'Wolf howls.ogg', 2.0, 3.7, hp=150)
     clips['wolf.1'] = take(COM + 'Wolf howls.ogg', 14.0, 3.7, hp=150)
     clips['coyote.0'] = take(NPS + 'yell-Coyotes.mp3', 20.5, 3.7, hp=200)
@@ -304,6 +313,15 @@ def ambience():
     # Boreal chorus frogs in a wet meadow.
     beds['frogs'] = loop(shape(read(NPS + 'yell-ChorusFrogs.mp3'), hp=300), 24, 4)
     beds['surf'] = loop(read(AMB + '05_Ocean_Surf_Chuburna.mp3'), 26, 80)
+    # Mediterranean: a calm sea lapping at the shore in a warm breeze, a small wave now and then
+    # running up the sand.
+    lap = shape(read(MED + 'vistula/VistulaShort_0.mp3'), hp=70, lp=7000)[round(20 * RATE):round(56 * RATE)]
+    lap += shape(wind, rate=1.25, hp=500, lp=4500, gain=.3)[:len(lap)]
+    for k, at in enumerate(np.arange(2.0, 30.0, 6.2) + np.random.default_rng(41).uniform(-1.2, 1.2, 5)):
+        wash = shape(read(MED + f'alki/wave_0{k % 4 + 1}_cc0-18363__jasinski__alkaibeach.flac'), hp=90, gain=.45)
+        i = round(at * RATE)
+        lap[i:i + len(wash)] += wash[:len(lap) - i]
+    beds['shore'] = loop(lap, 28, 2)
     # Sea surging into rock: the waves under fjord cliffs.
     beds['cliffs'] = loop(shape(read(AMB + '06_Cavern_Waves_Pico.mp3'), hp=40), 26, 30)
     beds['autumn'] = loop(read(AMB + '08_Autumn_Forest_Morasko.mp3'), 24, 30)

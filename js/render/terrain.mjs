@@ -33,6 +33,8 @@ const LAND = {
         bed: 0x5a6a50, cover: [['tuft', 1.2], ['straw', 0.8], ['fern', 0.4], ['flower', 0.2], ['pebble', 0.2]], bank: 'reed', wild: ['redmaple', 'goldoak'] },
     fjord: { a: ['grass', 0x5f7a40], b: ['heath', 0x6a6c44], c: ['meadow', 0x7e8a5a], path: ['path', 0x8a7a64], rock: ['rock', 0x7c8088, 0x5e626a], shore: ['gravel', 0x8a8a86], peak: ['snow', 0xf0f5fb, 300], wood: ['litter', 0x4e4a34],
         bed: 0x4c6670, cover: [['tuft', 1.4], ['straw', 0.4], ['fern', 0.3], ['flower', 0.3], ['pebble', 0.4]], bank: 'pebble', wild: ['spruce', 'birch'] },
+    mediterranean: { a: ['meadow', 0xb2a560], b: ['dirt', 0xb47c52], c: ['heath', 0x6e7848], path: ['path', 0xd6be96], rock: ['rock', 0xd4ccb6, 0xb6ae98], shore: ['beach', 0xeedcae], peak: ['heath', 0x7c7a4e, 9999], wood: ['litter', 0x7c6a46],
+        bed: 0xd8c89c, cover: [['tuft', 1.3], ['straw', 0.9], ['flower', 0.35], ['pebble', 0.45]], bank: 'pebble', wild: ['olive', 'cypress'] },
     farmland: { a: ['grass', 0x7a9040], b: ['meadow', 0x9a9450], c: ['lush', 0x5e7c34], path: ['path', 0xb09670], rock: ['rock', 0x9a9280, 0x7a7262], shore: ['gravel', 0xa89a7c], peak: ['grass', 0x7a9040, 9999], wood: ['litter', 0x6b5c3c],
         bed: 0x5f7a5c, cover: [['tuft', 1.8], ['flower', 0.6], ['straw', 0.4], ['pebble', 0.15]], bank: 'reed', wild: ['oak', 'poplar'], paving: 0xa49c8c }
 };
@@ -50,6 +52,7 @@ export const WEATHER = {
     ruins: { sun: 0xfff0cc, power: 3.3, sky: 0xc4e0e8, earth: 0x6e7a4a, ambient: 1.15, zenith: 0x4c96c8, horizon: 0xe4eee4, mist: 0x20342c, shallow: 0x5cb0a0, deep: 0x165656, exposure: 0.98, cloud: 0.22, height: 0.86 },
     autumn: { sun: 0xffe4bc, power: 2.9, sky: 0xd0d8e0, earth: 0x8a6a44, ambient: 1.15, zenith: 0x6a8eb4, horizon: 0xeee0cc, mist: 0x2e2a26, shallow: 0x6a9488, deep: 0x1e4448, exposure: 1.0, cloud: 0.26, height: 0.7 },
     fjord: { sun: 0xfff4e4, power: 2.6, sky: 0xc2d4e4, earth: 0x5a6050, ambient: 1.3, zenith: 0x5480b0, horizon: 0xdce6ee, mist: 0x1e2a34, shallow: 0x4e8c96, deep: 0x0a3450, exposure: 1.0, cloud: 0.3, height: 0.62 },
+    mediterranean: { sun: 0xfff0cc, power: 3.6, sky: 0xc4e2f6, earth: 0x9a8458, ambient: 1.1, zenith: 0x3a88d6, horizon: 0xe6f0f2, mist: 0x163448, shallow: 0x44c6c0, deep: 0x0a3c7a, exposure: 0.96, cloud: 0.08, height: 0.9 },
     farmland: { sun: 0xfff0d0, power: 3.2, sky: 0xc6def2, earth: 0x80784e, ambient: 1.15, zenith: 0x5c96cc, horizon: 0xe2ecee, mist: 0x28343a, shallow: 0x6f9f8c, deep: 0x1c4a50, exposure: 1.0, cloud: 0.22, height: 0.88 }
 };
 

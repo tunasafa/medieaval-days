@@ -11,7 +11,7 @@ const SPRITES = 4600, CHIPS = 460, MARKS = 220, STUCK = 180;
 const PUFF = 0, FIRE = 1, BURST = 2, SPARK = 3, DROP = 4, GLOW = 5, MOTE = 6, STREAK = 7;
 const SCORCH = 0, CRATER = 1, FOAM = 2, RIPPLE = 3, HALO = 4, STAIN = 5;
 // Dust has the colour of the soil it comes from.
-const SOIL = { temperate: 0xa8936d, canyon: 0xc58e5e, alpine: 0xdde5ee, coast: 0xcbb98c, desert: 0xdcc08c, moor: 0x8d8068, highland: 0x9c8e6c, volcanic: 0x5a524c, ruins: 0xa89470, autumn: 0x9a7a52, fjord: 0x8a8270, farmland: 0xa8936d };
+const SOIL = { temperate: 0xa8936d, canyon: 0xc58e5e, alpine: 0xdde5ee, coast: 0xcbb98c, desert: 0xdcc08c, moor: 0x8d8068, highland: 0x9c8e6c, volcanic: 0x5a524c, ruins: 0xa89470, autumn: 0x9a7a52, fjord: 0x8a8270, mediterranean: 0xc8a878, farmland: 0xa8936d };
 const { sin, cos, PI, min, max, random: chance, hypot, exp, floor } = Math;
 const random = (a, b) => a + chance() * (b - a), smooth = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 

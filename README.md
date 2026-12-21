@@ -48,9 +48,10 @@ latest changes:
 - Fjords: far higher mountains, sheer walls out of the water, longer and more winding fjords with side arms, and taller falls
 - Sunken Ruins: a ruined theatre on a hillside in a free corner, ruins all over the map (shrines, villas, colonnades, lone arches, old road stubs) and an aqueduct of arches
 - Autumn Forest and Great Waterfall start without bridges; players build their own from the craftery, and a computer rival cut off by water bridges the river itself
-- King's Road is gone; another map will take its place
+- Mediterranean, a new map in King's Road's place: four warm lands in the corners round an inland sea shaped like a rough cross, none joined to another. Only ships carry an army across; computer rivals ship their waves over and land them on the shore nearest their target. Olive groves, cypresses and umbrella pines, white limestone headlands, sandy coves, low hills. Its own calm-sea ambience and Greek, Iberian and Roman-flavoured music
+- troops now step ashore from a transport even where its hull lies well off the beach
 - climbing redone with inverse kinematics: hands and feet hold still on the rock and nothing sinks into it. Going down a sheer face, troops climb down facing the rock; down a slope that is less steep, they turn and scramble down facing out, crouched, a hand trailing on each side
-- six new maps: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (since removed; see [Maps](#maps))
+- six new maps: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (since replaced by Mediterranean; see [Maps](#maps))
 - twelve new kinds of game, so no two maps share an animal: ibex, chamois, wild goat, mouflon, water buffalo, red junglefowl, brown bear, wapiti, musk ox, capercaillie, wild horse and pheasant
 - online matches send about 95% less: only what changed since the last update, so a big battle no longer stutters on a home connection
 - picking another building in the build menu switches the order to it; the same button again, right-click or Esc cancels, and Esc no longer drops you out of full screen in Chrome, Edge and Brave
@@ -133,6 +134,7 @@ Each map has its own ground, trees, weather and two kinds of game.
 | Sunken Ruins | A drowned city of straight canals, paved streets, colonnades and a temple island, a ruined theatre on a hill, and ruins and an aqueduct all over the country. Paving is quicker to walk on. | water buffalo, red junglefowl |
 | Autumn Forest | Red and gold woods with small clearings, with more wood than any other map, cut by a river with no bridges. Fell your own way through and build your own crossings. | brown bear, wapiti |
 | Fjords | Snowy mountains cut by long, winding arms of the sea, valleys from every town to the middle, and falls over the cliffs. Ships can land troops far inland. | musk ox, capercaillie |
+| Mediterranean | Four warm lands in the corners round an inland sea, none joined to another: gulfs, coves, white headlands and small isles out in the water, low hills, olives, cypresses and umbrella pines. Every town starts on its own land; build a harbour, because only ships can carry an army across. With five kingdoms, two share the land at the top right. | wild horse, pheasant |
 
 Mountain streams on Great Waterfall and Fjords slow walkers down.
 

@@ -99,6 +99,30 @@ function acacia(seed, { far = false, left = 1 } = {}) {
     return f.finish();
 }
 
+// Olive: a short, thick, twisted trunk that splits low, under loose silver-green clouds of leaves.
+function olive(seed, { far = false, left = 1, lean = 1 } = {}) {
+    const f = new Form(seed), bark = 0x857a68, crown = [0, 58, 0], size = [44, 26], turn = f.random() * 6, s = lean * (seed % 3 ? 6 : 8);
+    limb(f, bark, [[0, -5, 0], [s * 0.6, 8, 2], [-s * 0.3, 18, -2], [s * 0.5, 30, 1]], 9.4, 5.2, far ? 5 : 9);
+    limb(f, bark, [[s * 0.2, 14, 0], [-s * 1.6, 26, 6], [-s * 2.6, 38, 9]], 4.6, 2.6, far ? 4 : 7);
+    axeCut(f, left, 0.5, 0.4, 8.8, 8);
+    const tints = [0x7a8270, 0x868e7c, 0x6e7664], places = [[0, 62, 0, 19], [-s * 2.4, 48, 8, 16], ...Array.from({ length: 5 }, (_, i) => { const a = turn + i * TAU / 5 + f.random() * 0.5; return [cos(a) * 27, 44 + f.random() * 12, sin(a) * 27, 15 + f.random() * 4]; })];
+    places.forEach(([x, y, z, r], i) => f.keep(i >= Math.round(places.length * (1 - left) * 0.9), () => { if (!far && i > 1) limb(f, bark, bent([s * 0.4, 28, 0], [x * 0.85, y - 4, z * 0.85], 3, 3), 2.8, 0.9, 5); clump(f, 'olive', tints[i % 3], [x, y, z], r, { crown, size, cards: far ? 6 : 16, leaf: far ? 1.8 : 1.3, flat: 0.8, low: -0.5, dark: 0.6, core: !far }); }));
+    return f.finish();
+}
+
+// Stone pine: a tall bare trunk, often leaning, under a broad flat umbrella of dark needles.
+function stonePine(seed, { far = false, left = 1 } = {}) {
+    const f = new Form(seed), bark = 0x7a5a44, crown = [0, 118, 0], size = [64, 22], turn = f.random() * 6, lean = seed % 2 ? 9 : -8;
+    limb(f, bark, [[0, -5, 0], [lean * 0.3, 40, 2], [lean, 80, 3], [lean * 1.3, 102, 2]], 7.4, 4.6, far ? 5 : 8);
+    axeCut(f, left, 0.6, 0.4, 7, 8);
+    for (let i = 0; i < 9; i++) f.keep(i >= Math.round(9 * (1 - left)), () => {
+        const ring = i < 6, a = turn + i * (ring ? TAU / 6 : 2.1) + f.random() * 0.4, r = ring ? 38 + f.random() * 12 : 12 + f.random() * 8, y = ring ? 112 + f.random() * 8 : 124 + f.random() * 5, c = [lean * 1.3 + cos(a) * r, y, sin(a) * r];
+        if (!far || i < 3) limb(f, bark, bent([lean * 1.2, 98 + i % 3 * 3, 0], [c[0] * 0.9, y - 5, c[2] * 0.9], 5, 4), 3.4, 1, 5);
+        clump(f, 'fir', [0x4c5c44, 0x566650, 0x44523e][i % 3], c, ring ? 23 : 20, { crown, size, cards: far ? 5 : 11, flat: 0.36, leaf: far ? 1.9 : 1.45, core: !far, low: -0.4, dark: 0.5 });
+    });
+    return f.finish();
+}
+
 // Canyon juniper: a twisted, half-stripped trunk under dense, dusty, dark sprays
 function juniper(seed, { far = false, left = 1 } = {}) {
     const f = new Form(seed), bark = 0x9c7a5e, crown = [0, 54, 0], size = [40, 40], turn = f.random() * 6, lean = seed % 2 ? 7 : -6;
@@ -193,8 +217,8 @@ function melons(seed, { left = 1 } = {}) {
 }
 
 const GREEN = { temperate: [0x777a64, 0x84866a, 0x676c58], coast: [0x6c735c, 0x7a8064, 0x5c654e], alpine: [0x5d6a64, 0x6b7870, 0x505d58], canyon: [0x8a7a5c, 0x968464, 0x786c52], desert: [0x8e8264, 0x9c8e6c, 0x7e745a], moor: [0x5f6656, 0x6c7060, 0x50584a],
-    highland: [0x6a7a5c, 0x788668, 0x5e6e52], volcanic: [0x646a52, 0x6e7258, 0x585e4a], ruins: [0x5a7048, 0x667c50, 0x4e6440], autumn: [0x8a7a4c, 0x9a8650, 0x7a6c46], fjord: [0x5c6a56, 0x687660, 0x52604c], farmland: [0x748060, 0x828c66, 0x66724e] };
-const AUTUMN = [0xa8987e, 0xb8a486, 0x94866e], FIR = { temperate: 0x55605a, canyon: 0x6a7058, alpine: 0x4a5754, coast: 0x56645a, desert: 0x6a7058, moor: 0x444f4a, highland: 0x4c5a52, volcanic: 0x4e5650, ruins: 0x55645a, autumn: 0x4e5a50, fjord: 0x46524e, farmland: 0x55605a };
+    highland: [0x6a7a5c, 0x788668, 0x5e6e52], volcanic: [0x646a52, 0x6e7258, 0x585e4a], ruins: [0x5a7048, 0x667c50, 0x4e6440], autumn: [0x8a7a4c, 0x9a8650, 0x7a6c46], fjord: [0x5c6a56, 0x687660, 0x52604c], farmland: [0x748060, 0x828c66, 0x66724e], mediterranean: [0x7c8260, 0x888c68, 0x6e7654] };
+const AUTUMN = [0xa8987e, 0xb8a486, 0x94866e], FIR = { temperate: 0x55605a, canyon: 0x6a7058, alpine: 0x4a5754, coast: 0x56645a, desert: 0x6a7058, moor: 0x444f4a, highland: 0x4c5a52, volcanic: 0x4e5650, ruins: 0x55645a, autumn: 0x4e5a50, fjord: 0x46524e, farmland: 0x55605a, mediterranean: 0x4c5a44 };
 // Autumn colours: fire-red maples, golden oaks, birches gone yellow
 const RED = [0xb04a2c, 0xc26232, 0x9a3a26], GOLD = [0xc49a3e, 0xb08432, 0xd0aa50], YELLOW = [0xd2b84e, 0xc4a844, 0xdcc460];
 
@@ -211,11 +235,12 @@ const PLANTS = {
     ruins: { wood1: 'fig', wood2: 'palm', wood3: 'fig2', wood4: 'palm2', tree1: 'fig2', tree2: 'cypress', tree3: 'palm' },
     autumn: { wood1: 'redmaple', wood2: 'goldoak', wood3: 'goldbirch', wood4: 'redmaple2', tree1: 'redmaple', tree2: 'goldoak', tree3: 'pine' },
     fjord: { wood1: 'spruce', wood2: 'spruce2', wood3: 'birch', wood4: 'pine', tree1: 'spruce2', tree2: 'birch', tree3: 'spruce' },
+    mediterranean: { wood1: 'olive', wood2: 'stonepine', wood3: 'cypress', wood4: 'olive2', tree1: 'olive', tree2: 'cypress', tree3: 'stonepine' },
     farmland: { wood1: 'oak', wood2: 'poplar', wood3: 'willow', wood4: 'oak2', tree1: 'oak2', tree2: 'poplar', tree3: 'willow' }
 };
 
-const STONE = { temperate: 0xa39f94, coast: 0xada594, alpine: 0x989fa8, canyon: 0xb06e4a, desert: 0xbf966a, moor: 0x8c9092, highland: 0x9a9890, volcanic: 0x4a4644, ruins: 0xb4a888, autumn: 0x9c968a, fjord: 0x8a9098, farmland: 0xa8a090 };
-const MOSS = { temperate: 0x6b7a3c, coast: 0x6b8040, alpine: 0xe6edf4, canyon: 0xd08a5c, desert: 0xdcb888, moor: 0x56663a, highland: 0x6a7a40, volcanic: 0x6c6a66, ruins: 0x4e6a30, autumn: 0x9a6a34, fjord: 0x5a6a3c, farmland: 0x6b7a3c };
+const STONE = { temperate: 0xa39f94, coast: 0xada594, alpine: 0x989fa8, canyon: 0xb06e4a, desert: 0xbf966a, moor: 0x8c9092, highland: 0x9a9890, volcanic: 0x4a4644, ruins: 0xb4a888, autumn: 0x9c968a, fjord: 0x8a9098, farmland: 0xa8a090, mediterranean: 0xd2cab4 };
+const MOSS = { temperate: 0x6b7a3c, coast: 0x6b8040, alpine: 0xe6edf4, canyon: 0xd08a5c, desert: 0xdcb888, moor: 0x56663a, highland: 0x6a7a40, volcanic: 0x6c6a66, ruins: 0x4e6a30, autumn: 0x9a6a34, fjord: 0x5a6a3c, farmland: 0x6b7a3c, mediterranean: 0x8c8a5c };
 
 export function plantFor(sprite, climate) {
     if (PLANTS[climate][sprite]) return PLANTS[climate][sprite];
@@ -270,6 +295,7 @@ export function natureModel(name, climate, far = false, stage = 0) {
         goldoak: () => broadleaf(53, 'oak', GOLD, { spread: 1.16, far, left, bark: 0x7a6650 }),
         charred: () => deadTree(19, 0x2e2a28, { far, left }), charred2: () => deadTree(37, 0x3a3430, { far, left }),
         fig: () => broadleaf(61, 'beech', [0x4e6a3c, 0x587444, 0x445e36], { height: 116, spread: 1.4, far, left, bark: 0x8a8478 }), fig2: () => broadleaf(79, 'olive', [0x55703e, 0x4a6436, 0x5e7a46], { height: 104, spread: 1.3, far, left, bark: 0x928a7c }),
+        olive: () => olive(29, { far, left }), olive2: () => olive(47, { far, left, lean: -1 }), stonepine: () => stonePine(13, { far, left }),
         poplar: () => broadleaf(67, 'beech', [0x6e7c50, 0x7a8658, 0x64724a], { height: 158, spread: 0.46, tall: 0.62, far, left, bark: 0x8a8070 }),
         willow: () => broadleaf(83, 'willow', [0x7a8a5a, 0x869464, 0x6e7e52], { height: 110, spread: 1.34, far, left, bark: 0x6e604e }),
         cottonwood: () => broadleaf(31, 'beech', [0x9a8c4c, 0xa8954a, 0x8a8450], { spread: 1.05, far, left, bark: 0x9a8a74 }), dead: () => deadTree(11, undefined, { far, left }), cypress: () => cypress(3, { far }), cherry: () => cherry(11, { far }),
@@ -283,7 +309,7 @@ export function natureModel(name, climate, far = false, stage = 0) {
     return make ? make() : boulders(3, stone, { top });
 }
 
-export const plantHeight = { birch: 118, birch2: 104, goldbirch: 118, spruce: 166, spruce2: 142, redmaple: 124, redmaple2: 112, goldoak: 124, charred: 130, charred2: 130, fig: 116, fig2: 104, poplar: 158, willow: 110, cypress: 100, oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100, mesquite: 100, juniper: 96, juniper2: 96, joshua: 118, cottonwood: 124,
+export const plantHeight = { olive: 84, olive2: 84, stonepine: 132, birch: 118, birch2: 104, goldbirch: 118, spruce: 166, spruce2: 142, redmaple: 124, redmaple2: 112, goldoak: 124, charred: 130, charred2: 130, fig: 116, fig2: 104, poplar: 158, willow: 110, cypress: 100, oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100, mesquite: 100, juniper: 96, juniper2: 96, joshua: 118, cottonwood: 124,
     dead: 130, food3: 98, bush0: 30, bush1: 30 };
 
 // ------------------------------------------------------------- ground cover
@@ -300,11 +326,11 @@ function stem(f, points, r, hex, { ribs = 9, rise = 0.17, dome = true } = {}) {
 export function coverModel(name, climate) {
     const f = new Form(name.length * 7 + 3), dry = climate === 'desert' || climate === 'canyon', up = () => [0.05, 1, 0.1];
     const tufts = (picture, hex, n, w, h, { dark = 0.62, bright = 1.06, high = null } = {}) => { for (let i = 0; i < n; i++) { const a = i / n * PI + 0.3, at = [cos(i * 2.4) * w * 0.14, -1, sin(i * 2.4) * w * 0.14]; card(f, picture, hex, at, unit([cos(i * 2.4) * 0.16, 1, sin(i * 2.4) * 0.16]), [sin(a), 0, cos(a)], w * (0.9 + f.random() * 0.2), h * (0.85 + f.random() * 0.3), { light: up, shade: t => mix(dark, bright, t) }); if (high) { tone.set(high); const m = f.color.length; for (let k = m - 18; k < m; k += 3) if (f.uv[(k / 3) * 2 + 1] > 0.5) { f.color[k] = tone.r; f.color[k + 1] = tone.g; f.color[k + 2] = tone.b; } } } };
-    const tint = { temperate: 0x6f6f50, coast: 0x68704c, alpine: 0x8f8a78, canyon: 0xa8916a, desert: 0xb8a27a, moor: 0x5c5c44, highland: 0x6c7050, volcanic: 0x6a6a52, ruins: 0x5e6c44, autumn: 0x8a7a4a, fjord: 0x646a4e, farmland: 0x70744e }[climate] || 0x6f6f50,
-        petals = { temperate: 0xf2ead0, coast: 0xf0a08a, alpine: 0xb9c4ea, canyon: 0xe8a05a, desert: 0xeabf5a, moor: 0xb58ac8, highland: 0xe8dcf0, volcanic: 0xd8c86a, ruins: 0xe07a8a, autumn: 0xe8b04a, fjord: 0xb8c4ea, farmland: 0xe8402e }[climate] || 0xf2ead0;
+    const tint = { temperate: 0x6f6f50, coast: 0x68704c, alpine: 0x8f8a78, canyon: 0xa8916a, desert: 0xb8a27a, moor: 0x5c5c44, highland: 0x6c7050, volcanic: 0x6a6a52, ruins: 0x5e6c44, autumn: 0x8a7a4a, fjord: 0x646a4e, farmland: 0x70744e, mediterranean: 0x8e8a5a }[climate] || 0x6f6f50,
+        petals = { temperate: 0xf2ead0, coast: 0xf0a08a, alpine: 0xb9c4ea, canyon: 0xe8a05a, desert: 0xeabf5a, moor: 0xb58ac8, highland: 0xe8dcf0, volcanic: 0xd8c86a, ruins: 0xe07a8a, autumn: 0xe8b04a, fjord: 0xb8c4ea, farmland: 0xe8402e, mediterranean: 0xb87ad0 }[climate] || 0xf2ead0;
     if (FIXTURES[name]) { FIXTURES[name](f, climate); return f.finish(); }
     if (name === 'tuft') { tufts(dry || climate === 'alpine' ? 'straw' : 'grass', tint, 3, 20, 15); return f.finish(); }
-    if (name === 'straw') { tufts('straw', { temperate: 0x7c7c66, coast: 0x86846a, alpine: 0x8e8a70, moor: 0x776a4c, autumn: 0x9a7a4a, farmland: 0x8e866a }[climate] || tint, 3, 22, 21); return f.finish(); }
+    if (name === 'straw') { tufts('straw', { temperate: 0x7c7c66, coast: 0x86846a, alpine: 0x8e8a70, moor: 0x776a4c, autumn: 0x9a7a4a, farmland: 0x8e866a, mediterranean: 0xb09e6a }[climate] || tint, 3, 22, 21); return f.finish(); }
     if (name === 'reed') { tufts('reed', { alpine: 0x8b8f7c }[climate] || 0x86886a, 3, 26, 40); return f.finish(); }
     if (name === 'flower') { tufts('flower', tint, 3, 14, 14, { high: petals }); return f.finish(); }
     if (name === 'fern') { for (let i = 0; i < 7; i++) { const a = i / 7 * TAU; card(f, 'palm', 0x68705a, [0, 0, 0], unit([cos(a), 0.95, sin(a)]), [-cos(a), 1, -sin(a)], 7, 19, { rows: 3, droop: 0.5, light: up, shade: t => mix(0.5, 1.05, t) }); } return f.finish(); }

@@ -52,10 +52,14 @@ Every map has its own playlist, and battle music takes over while a fight is in 
 | `autumn-amber-forest` | Amber Forest (clarinet version) | TAD | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/amber-forest) |
 | `autumn-woodland-fantasy` | Woodland Fantasy | Matthew Pablo | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/woodland-fantasy) |
 | `autumn-rejoicing` | Medieval: Rejoicing | RandomMind | CC0 | [page](https://opengameart.org/content/medieval-rejoicing) |
-| `autumn-lost-autumn` | Memories of a Lost Autumn | InspectorJ | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/memories-of-a-lost-autumn-rpg-orchestral-essentials-conversation-music) |
+| `autumn-lost-autumn` | Memories of a Lost Autumn | Jonathan Shaw ([www.jshaw.co.uk](https://www.jshaw.co.uk)), as InspectorJ | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/memories-of-a-lost-autumn-rpg-orchestral-essentials-conversation-music) |
 | `fjords-viking-march` | Viking March | nightm4re | CC0 | [page](https://opengameart.org/content/viking-march) |
 | `fjords-vikings-at-shore` | Vikings at Shore (from Viking Tales) | Eldritch Grim | CC0 | [page](https://opengameart.org/content/viking-tales) |
 | `fjords-varyag-war-drum` | Varyag War Drum | Tausdei | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/varyag-war-drum) |
+| `med-walking-with-poseidon` | Walking with Poseidon (played three times through) | mvrasseli | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/walking-with-poseidon) |
+| `med-mediterranean-breeze` | Mediterranean Breeze | Eric Matyas and Santiago Sánchez | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/mediterranean-breezeeric-matyas-santiago-s%C3%A1nchez) |
+| `med-market-on-the-sea` | Market on the Sea | Jonathan Shaw ([www.jshaw.co.uk](https://www.jshaw.co.uk)), as InspectorJ | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/market-on-the-sea-rpg-orchestral-essentials-village-music) |
+| `med-greek-instruments` | Greek Instruments (from Experimenting with Greek Instrument Samples) | Spring Spring | CC0 | [page](https://opengameart.org/content/experimenting-with-greek-instrument-samples) |
 | `battle-medieval` | Medieval: Battle | RandomMind | CC0 | [page](https://opengameart.org/content/medieval-battle) |
 | `battle-wolfgang` | Battle Theme | Wolfgang_ | CC0 | [page](https://opengameart.org/content/battle-theme-0) |
 | `battle-ringing-of-steel` | Ringing of Steel | Alexandr Zhelanov | [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/) | [page](https://opengameart.org/content/ringing-of-steel) |
@@ -68,6 +72,9 @@ Every map has its own playlist, and battle music takes over while a fight is in 
 | `battle-war-theme` | War Theme (version 2) | Spring Spring | CC0 | [page](https://opengameart.org/content/war-theme) |
 | `battle-blackmoor-tides` | Blackmoor Tides | Matthew Pablo | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/blackmoor-tides-epic-pirate-battle-theme) |
 | `battle-in-the-winter` | Battle in the Winter | jobromedia | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/battle-in-the-winter) |
+| `battle-sons-of-the-storm` | Sons of the Storm | Patrick Maney | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/sons-of-the-storm-battlecinematic-music) |
+| `battle-defying-commodus` | Defying Commodus | Matthew Pablo | [CC-BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [page](https://opengameart.org/content/defying-commodus) |
+| `battle-greek-boss` | Greek Boss Battle (from Experimenting with Greek Instrument Samples) | Spring Spring | CC0 | [page](https://opengameart.org/content/experimenting-with-greek-instrument-samples) |
 | `end-victory` | Medieval: Victory Theme | RandomMind | CC0 | [page](https://opengameart.org/content/medieval-victory-theme) |
 | `end-defeat` | Medieval: Defeat Theme | RandomMind | CC0 | [page](https://opengameart.org/content/medieval-defeat-theme) |
 

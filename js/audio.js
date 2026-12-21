@@ -52,10 +52,14 @@ const Music = (() => {
         amber: track('autumn-amber-forest', 'Amber Forest', 'TAD'),
         woodland: track('autumn-woodland-fantasy', 'Woodland Fantasy', 'Matthew Pablo'),
         rejoicing: track('autumn-rejoicing', 'Rejoicing', 'RandomMind'),
-        lostAutumn: track('autumn-lost-autumn', 'Memories of a Lost Autumn', 'InspectorJ'),
+        lostAutumn: track('autumn-lost-autumn', 'Memories of a Lost Autumn', 'Jonathan Shaw'),
         vikingMarch: track('fjords-viking-march', 'Viking March', 'nightm4re'),
         shore: track('fjords-vikings-at-shore', 'Vikings at Shore', 'Eldritch Grim'),
         varyag: track('fjords-varyag-war-drum', 'Varyag War Drum', 'Tausdei'),
+        poseidon: track('med-walking-with-poseidon', 'Walking with Poseidon', 'mvrasseli'),
+        breeze: track('med-mediterranean-breeze', 'Mediterranean Breeze', 'Eric Matyas & Santiago Sánchez'),
+        marketSea: track('med-market-on-the-sea', 'Market on the Sea', 'Jonathan Shaw'),
+        greekAirs: track('med-greek-instruments', 'Greek Instruments', 'Spring Spring'),
         battle: track('battle-medieval', 'Battle', 'RandomMind'),
         wolfgang: track('battle-wolfgang', 'Battle Theme', 'Wolfgang_'),
         steel: track('battle-ringing-of-steel', 'Ringing of Steel', 'Alexandr Zhelanov'),
@@ -68,6 +72,9 @@ const Music = (() => {
         warTheme: track('battle-war-theme', 'War Theme', 'Spring Spring'),
         blackmoor: track('battle-blackmoor-tides', 'Blackmoor Tides', 'Matthew Pablo'),
         winterBattle: track('battle-in-the-winter', 'Battle in the Winter', 'jobromedia'),
+        storm: track('battle-sons-of-the-storm', 'Sons of the Storm', 'Patrick Maney'),
+        commodus: track('battle-defying-commodus', 'Defying Commodus', 'Matthew Pablo'),
+        greekBoss: track('battle-greek-boss', 'Greek Boss Battle', 'Spring Spring'),
         victory: track('end-victory', 'Victory', 'RandomMind'),
         defeat: track('end-defeat', 'Defeat', 'RandomMind')
     };
@@ -83,11 +90,13 @@ const Music = (() => {
         volcano: [T.towerOfLava, T.anotherVolcano, T.lava, T.descent, T.entering],
         'sunken-ruins': [T.temple, T.waterTemple, T.agrual, T.ruins],
         'autumn-forest': [T.lostAutumn, T.woodland, T.amber, T.harvest, T.rejoicing],
-        fjords: [T.vikingMarch, T.varyag, T.shore]
+        fjords: [T.vikingMarch, T.varyag, T.shore],
+        mediterranean: [T.poseidon, T.breeze, T.marketSea, T.greekAirs]
     };
     const fights = [T.dreamRaid, T.warTheme, T.steel, T.chaos, T.armies, T.demise, T.battle, T.wolfgang];
     const mapFights = {
         fjords: [T.fearless, T.varyag, T.steel, T.armies],
+        mediterranean: [T.storm, T.commodus, T.greekBoss, T.blackmoor],
         'emerald-isles': [T.blackmoor, T.steel, T.dreamRaid],
         'frost-peaks': [T.winterBattle, T.armies, T.chaos],
         volcano: [T.darkness, T.towerOfLava, T.chaos, T.demise],

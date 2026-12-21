@@ -746,9 +746,11 @@ function updateUnit(unit, deltaTime) {
 
     // Handle pending disembark for transports that have arrived near shore
     if (unit._pendingDisembark && isTransport(unit) && unit.cargo && unit.cargo.length > 0) {
-        // Check if transport is close to land (within disembark range) or has stopped moving
-        const closeToLand = !isPointInWater(unit.x + 30, unit.y) || !isPointInWater(unit.x - 30, unit.y) ||
-            !isPointInWater(unit.x, unit.y + 30) || !isPointInWater(unit.x, unit.y - 30);
+        // Check if transport is close to land (within disembark range) or has stopped moving.
+        // A hull keeps its own breadth off the shore, so it counts as close a little further out.
+        const near = getTerrainClearanceRadius(unit) + 30;
+        const closeToLand = !isPointInWater(unit.x + near, unit.y) || !isPointInWater(unit.x - near, unit.y) ||
+            !isPointInWater(unit.x, unit.y + near) || !isPointInWater(unit.x, unit.y - near);
         const stoppedMoving = unit.state !== 'moving' || (unit.path === null && unit.targetX === undefined);
 
         if (closeToLand || stoppedMoving) {
@@ -1567,14 +1569,16 @@ function disembarkCargoNearShore(transport) {
     const baseX = transport.x;
     const baseY = transport.y;
 
-    // Find safe landing spots in a spread pattern
+    // Find safe landing spots in a spread pattern. A big hull lies further off the shore, so the
+    // troops wade further.
+    const reach = getTerrainClearanceRadius(transport) + 280;
     for (let i = 0; i < transport.cargo.length; i++) {
         const unit = transport.cargo[i];
         let landingSpot = null;
 
         // Try different angles and distances to find a safe landing spot on land
-        for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
-            for (let radius = 25; radius <= 60; radius += 10) {
+        for (let radius = 25; radius <= reach && !landingSpot; radius += 12) {
+            for (let angle = 0; angle < Math.PI * 2; angle += Math.PI / 8) {
                 const testX = baseX + Math.cos(angle) * radius;
                 const testY = baseY + Math.sin(angle) * radius;
 
@@ -1606,6 +1610,10 @@ function disembarkCargoNearShore(transport) {
 
             // Add back to active owner container
             getUnitContainerForPlayer(unit.player).push(unit);
+            // A computer's troops landed from the sea march on the place they were sent against.
+            const aim = unit.waveTarget;
+            unit.waveTarget = null;
+            if (aim && aim.health > 0 && getAllBuildings().includes(aim) && typeof assignAttackTarget === 'function') assignAttackTarget(unit, aim);
 
             // Clean up DOM overlay to ensure visibility
             if (unit._domGif) {

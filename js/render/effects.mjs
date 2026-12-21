@@ -383,7 +383,12 @@ export class Effects {
         for (const fall of ground?.falls || []) {
             const fx = fall.foot.x, fz = fall.foot.y;
             if (hypot(fx - x, fz - z) > near) continue;
-            for (let i = this.often(2.6, delta); i--;) this.sprite(PUFF, fx + random(-1, 1) * fall.width * 0.5, 4, fz + random(-1, 1) * fall.width * 0.4, { vx: random(-6, 10), vy: random(12, 26), vz: random(-6, 8), life: random(2.2, 3.4), size: random(36, 66), grow: 70, colour: 0xe8eef0, alpha: 0.26, erode: 0.5, drag: 0.2, fadeIn: 0.15 });
+            // Spray thrown up where the water strikes, more and bigger the wider and higher the fall.
+            const big = Math.min(3, fall.width / 160) * (0.6 + Math.min(1, fall.top / 300) * 0.4), sx = -fall.dy, sz = fall.dx;
+            for (let i = this.often(2.2 + 4 * big, delta); i--;) {
+                const across = random(-0.5, 0.5) * fall.width, out = random(0, 60);
+                this.sprite(PUFF, fx + sx * across + fall.dx * out, random(2, 20), fz + sz * across + fall.dy * out, { vx: fall.dx * random(8, 30) + random(-6, 6), vy: random(14, 34), vz: fall.dy * random(8, 30) + random(-6, 6), life: random(2.4, 3.8), size: random(40, 70) * (0.8 + big * 0.35), grow: 60 + 40 * big, colour: 0xeef3f5, alpha: 0.24, erode: 0.5, drag: 0.25, fadeIn: 0.15 });
+            }
         }
     }
 

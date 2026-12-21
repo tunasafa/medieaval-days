@@ -70,12 +70,11 @@ const GAME_CONFIG = {
         'emerald-isles': { name: 'Emerald Isles', climate: 'coast', wildlife: ['tortoise', 'peafowl'], note: 'Home islands joined by causeways. Fleets decide it.' },
         'dune-sea': { name: 'Dune Sea', climate: 'desert', wildlife: ['gazelle', 'ostrich'], note: 'Open dunes, rock outcrops and a handful of oases.' },
         'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', wildlife: ['moose', 'aurochs'], note: 'Dark woods, winding water and old granite tors.' },
-        'great-waterfall': { name: 'Great Waterfall', climate: 'highland', wildlife: ['ibex', 'chamois'], note: 'A sheer plateau with twin falls in the middle. Few ramps lead up.' },
+        'great-waterfall': { name: 'Great Waterfall', climate: 'highland', wildlife: ['ibex', 'chamois'], note: 'A great fall pours off a high plateau into a lake. The river below has no bridges: build your own.' },
         volcano: { name: 'Volcano', climate: 'volcanic', wildlife: ['goat', 'mouflon'], note: 'Lava runs down the mountain between the towns. The gold lies near the heat.' },
         'sunken-ruins': { name: 'Sunken Ruins', climate: 'ruins', wildlife: ['buffalo', 'junglefowl'], note: 'A drowned city of canals, old streets and colonnades. Fight for the bridges.' },
-        'autumn-forest': { name: 'Autumn Forest', climate: 'autumn', wildlife: ['brownBear', 'wapiti'], note: 'Deep red and gold woods with small clearings. Fell your own way through.' },
-        fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' },
-        'kings-road': { name: "King's Road", climate: 'farmland', wildlife: ['wildHorse', 'pheasant'], note: 'Fields, hedges and windmills along one great paved road. Travel on it is fast.' }
+        'autumn-forest': { name: 'Autumn Forest', climate: 'autumn', wildlife: ['brownBear', 'wapiti'], note: 'Deep red and gold woods cut by a river with no bridges. Fell your own way through and build your own crossings.' },
+        fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' }
     },
     // Game animals. Speeds are steps per tick, as for units: a villager does 1.5 and
     // cavalry 2.3. `wind` is how many seconds an animal can run flat out before it

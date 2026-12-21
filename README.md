@@ -42,8 +42,15 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- waterfalls redone: the river runs to the brink, curls over and falls in an arc clear of the rock, white with air further down, into a pool of spreading foam and spray. All of it moves by colour cycling (as Mark Ferrari painted water), so it costs next to nothing
+- Great Waterfall: one great fall off a high plateau in the corner farthest from the towns, into a lake, and a river winding on across the map. No bridges: build your own
+- Volcano: the lava is worked out as lava flows. It runs in narrow channels down steep ground and spreads into wide lobes on the flat, cools as it goes and sets as basalt. A crater lake of lava spills through notches in the rim, and older flows lie cold over the flanks (walkable). In view it is a black crust of plates with glowing cracks and molten gaps, and the glow runs downstream
+- Fjords: far higher mountains, sheer walls out of the water, longer and more winding fjords with side arms, and taller falls
+- Sunken Ruins: a ruined theatre on a hillside in a free corner, ruins all over the map (shrines, villas, colonnades, lone arches, old road stubs) and an aqueduct of arches
+- Autumn Forest and Great Waterfall start without bridges; players build their own from the craftery, and a computer rival cut off by water bridges the river itself
+- King's Road is gone; another map will take its place
 - climbing redone with inverse kinematics: hands and feet hold still on the rock and nothing sinks into it. Going down a sheer face, troops climb down facing the rock; down a slope that is less steep, they turn and scramble down facing out, crouched, a hand trailing on each side
-- six new maps, twelve in all: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (see [Maps](#maps))
+- six new maps: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (since removed; see [Maps](#maps))
 - twelve new kinds of game, so no two maps share an animal: ibex, chamois, wild goat, mouflon, water buffalo, red junglefowl, brown bear, wapiti, musk ox, capercaillie, wild horse and pheasant
 - online matches send about 95% less: only what changed since the last update, so a big battle no longer stutters on a home connection
 - picking another building in the build menu switches the order to it; the same button again, right-click or Esc cancels, and Esc no longer drops you out of full screen in Chrome, Edge and Brave
@@ -121,12 +128,11 @@ Each map has its own ground, trees, weather and two kinds of game.
 | Emerald Isles | Home islands joined by causeways. Fleets decide it. | giant tortoise, peafowl |
 | Dune Sea | Open dunes, rock outcrops and a handful of oases. | gazelle, ostrich |
 | Blackwood Moor | Dark woods, winding water and old granite tors. | moose, aurochs |
-| Great Waterfall | A sheer plateau in the middle with two waterfalls into a pool. Only a few ramps lead up, and the high ground holds the best gold and stone. | ibex, chamois |
-| Volcano | Lava runs down the mountain between the towns. Nobody can cross it, and the gold lies close to the heat. Smoke and sparks rise from the vents. | wild goat, mouflon |
-| Sunken Ruins | A drowned city of straight canals, paved streets, colonnades and a temple island. Paving is quicker to walk on. | water buffalo, red junglefowl |
-| Autumn Forest | Red and gold woods with small clearings, with more wood than any other map. Fell your own way through. | brown bear, wapiti |
-| Fjords | High country cut by long arms of the sea, with falls over the cliffs. Ships can land troops far inland. | musk ox, capercaillie |
-| King's Road | Fields, hedges, stone walls and windmills along one great paved road. Travel on it is fast, so it is easy to raid. | wild horse, pheasant |
+| Great Waterfall | A high plateau in one corner, a great waterfall into a lake and a river winding on across the map. No bridges: build your own. Only a few ramps lead up, and the high ground holds the best gold and stone. | ibex, chamois |
+| Volcano | A lava lake in the crater spills down the mountain between the towns. Live lava cannot be crossed; old cold flows can. The gold lies close to the heat. Smoke and sparks rise from the vents. | wild goat, mouflon |
+| Sunken Ruins | A drowned city of straight canals, paved streets, colonnades and a temple island, a ruined theatre on a hill, and ruins and an aqueduct all over the country. Paving is quicker to walk on. | water buffalo, red junglefowl |
+| Autumn Forest | Red and gold woods with small clearings, with more wood than any other map, cut by a river with no bridges. Fell your own way through and build your own crossings. | brown bear, wapiti |
+| Fjords | Snowy mountains cut by long, winding arms of the sea, valleys from every town to the middle, and falls over the cliffs. Ships can land troops far inland. | musk ox, capercaillie |
 
 Mountain streams on Great Waterfall and Fjords slow walkers down.
 

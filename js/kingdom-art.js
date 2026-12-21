@@ -235,7 +235,7 @@ const KingdomArt = (() => {
     }
 
     // Ruins, hedges, walls and spires have no painted sprite: a plain shape from above.
-    const FIXTURE_LOOK = { column:['#d4c8aa',9], stump:['#c8bb9c',9], wallruin:['#bcae8e',14], drums:['#cdc0a0',18], arch:['#c6b898',16], hedge:['#4e6a34',16], drywall:['#948e80',13], haystack:['#c4a456',16], windmill:['#e4ddcc',30], spire:['#3a3634',18] };
+    const FIXTURE_LOOK = { column:['#d4c8aa',9], stump:['#c8bb9c',9], wallruin:['#bcae8e',14], drums:['#cdc0a0',18], seats:['#cbbd9d',14], arch:['#c6b898',16], hedge:['#4e6a34',16], drywall:['#948e80',13], haystack:['#c4a456',16], windmill:['#e4ddcc',30], spire:['#3a3634',18] };
     function drawFixture(ctx,name,x,y,scale) {
         const look = FIXTURE_LOOK[name];
         if (!look) return false;

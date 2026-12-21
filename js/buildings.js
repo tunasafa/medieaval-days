@@ -465,6 +465,29 @@ function startPlacingBuilding(type) {
     );
 }
 
+// A bridge goes up at once, over a span computeBridgeBlockAt has found.
+function raiseBridge(owner, blk) {
+    const bridge = {
+        id: generateId(),
+        type: 'bridge',
+        player: owner,
+        x: blk.x,
+        y: blk.y,
+        width: blk.width,
+        height: blk.height,
+        orientation: blk.orientation,
+        waterSpan: blk.waterSpan,
+        costMultiplier: blk.costMultiplier,
+        color: '#A66C3C'
+    };
+    gameState.worldObjects.push(bridge);
+    if (typeof tilemap !== 'undefined' && tilemap && tilemap.isLoaded && typeof tilemap.applyBridgeTerrain === 'function') {
+        tilemap.applyBridgeTerrain(bridge);
+    }
+    if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+    return bridge;
+}
+
 function placeBuilding(type, x, y, options = {}) {
     if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return;
     if (type === 'lift') { Lifts.build(options.owner || getLocalPlayerId(), options.workerIds || gameState.placingWorkerIds || [], x, y); return; }
@@ -515,24 +538,7 @@ function placeBuilding(type, x, y, options = {}) {
             return;
         }
         deductResources(bridgeCost, owner);
-        const bridge = {
-            id: generateId(),
-            type: 'bridge',
-            player: owner,
-            x: blk.x,
-            y: blk.y,
-            width: blk.width,
-            height: blk.height,
-            orientation: blk.orientation,
-            waterSpan: blk.waterSpan,
-            costMultiplier: blk.costMultiplier,
-            color: '#A66C3C'
-        };
-        gameState.worldObjects.push(bridge);
-        if (tilemap && tilemap.isLoaded && typeof tilemap.applyBridgeTerrain === 'function') {
-            tilemap.applyBridgeTerrain(bridge);
-        }
-        if (typeof markPathfindingDirty === 'function') markPathfindingDirty();
+        raiseBridge(owner, blk);
         if (typeof SFX !== 'undefined') SFX.signal(owner,'complete');
         if (owner === getLocalPlayerId()) showNotification(`Bridge built (${formatCost(bridgeCost)}).`);
         return;

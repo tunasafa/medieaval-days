@@ -348,6 +348,17 @@ const FIXTURES = {
         f.use(0x56703a, 'leaf', { jitter: 0.2 }).ball(-12, 34, 4, 6, { seg: 6, rings: 4, sy: 0.6 }).ball(10, 14, -6, 5, { seg: 6, rings: 4, sy: 0.7 });
         for (let i = 0; i < 4; i++) f.use(stone[i % 3], 'ashlar').at(-20 + i * 13, 1.5, 12 + hash(i, 1) * 6, () => f.box(0, 0, 0, 10, 7, 9), { ry: hash(i, 2) * 1.2 });
     },
+    // Three tiers of a theatre's stone benches, rising to the back (+z). Some blocks have
+    // tumbled out, and grass grows in the joints.
+    seats(f) {
+        const stone = [0xd0c2a2, 0xc2b494, 0xd8ccae];
+        for (let tier = 0; tier < 3; tier++) for (let k = 0; k < 4; k++) {
+            if (hash(tier, k) < 0.12) continue;
+            f.use(stone[(tier + k) % 3], 'ashlar', { jitter: 0.06 }).box(-24 + k * 16 + (hash(k, tier) - 0.5) * 1.2, -4 + tier * 7, -13 + tier * 13, 15.4, 9 + tier * 7, 13);
+        }
+        f.use(0x5e7038, 'leaf', { jitter: 0.25 }).ball(-8, 6, -6, 3.4, { seg: 5, rings: 3, sy: 0.4 }).ball(14, 13, 7, 3, { seg: 5, rings: 3, sy: 0.4 });
+        for (let i = 0; i < 2; i++) f.use(stone[i], 'ashlar').at(-18 + i * 30, 0, -22 - hash(i, 9) * 6, () => f.box(0, 0, 0, 12, 6, 9), { ry: hash(i, 8) * 1.4 - 0.7 });
+    },
     drums(f) {
         const stone = 0xcdc0a0;
         for (let i = 0; i < 4; i++) f.use(stone, 'sandstone', { jitter: 0.05 }).at(-30 + i * 17, 6.6, sin(i * 1.4) * 4, () => f.cyl(0, -7.5, 0, 7.4, 15, { seg: 14 }), { rz: PI / 2, ry: 0.12 * i });

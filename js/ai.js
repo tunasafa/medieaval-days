@@ -172,6 +172,28 @@ function finishUnitAttack(unit, config, failed = false) {
     }
 }
 
+// On a map without bridges, a computer town cut off by water from its target bridges the river
+// at the crossing that brings it nearest, one bridge a wave.
+function bridgeTowards(town, target) {
+    const sites = typeof Terrain !== 'undefined' && Terrain.active() && Terrain.data.sites;
+    if (!sites || !sites.length || typeof computeBridgeBlockAt !== 'function') return null;
+    const from = getCombatCenter(town), to = getCombatCenter(target);
+    if (Terrain.sameLand(from.x, from.y, to.x, to.y)) return null;
+    let best = null;
+    for (const site of sites) {
+        const blk = computeBridgeBlockAt(site.x, site.y);
+        if (!blk.ok) continue;
+        const across = blk.orientation === 'horizontal';
+        const ends = across ? [[blk.x + 16, blk.y + blk.height / 2], [blk.x + blk.width - 16, blk.y + blk.height / 2]]
+            : [[blk.x + blk.width / 2, blk.y + 16], [blk.x + blk.width / 2, blk.y + blk.height - 16]];
+        const ours = ends.findIndex(([x, y]) => Terrain.sameLand(from.x, from.y, x, y));
+        if (ours < 0 || Terrain.sameLand(from.x, from.y, ...ends[1 - ours])) continue;
+        const far = Math.hypot(site.x - to.x, site.y - to.y);
+        if (!best || far < best.far) best = { blk, far };
+    }
+    return best ? raiseBridge(town.player, best.blk) : null;
+}
+
 function selectWaveTarget(enemyTC) {
     return findNearestHostileBuilding(enemyTC, Infinity, 'town-center') ||
         findNearestHostileBuilding(enemyTC);
@@ -322,6 +344,7 @@ const AIManager = (function() {
                 gameState.enemyUnits.filter(unit => unit.player === enemyTC.player && unit.health > 0).length;
             if (remaining <= 0) return;
             const targetBuilding = selectWaveTarget(enemyTC);
+            if (targetBuilding) bridgeTowards(enemyTC, targetBuilding);
             let baseSpawnedCount = 0;
             composition.forEach(group => {
                 for (let i = 0; i < group.count; i++) {

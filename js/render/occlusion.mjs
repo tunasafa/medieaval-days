@@ -59,8 +59,9 @@ export class Occlusion {
         shared.depthMap.value = this.depth.depthTexture;
     }
 
-    render(renderer, scene, camera, strength = 1) {
-        const frame = shared.occlusionFrame.value, size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    // `size` is the picture the scene is drawn into, in pixels (js/render/upscale.mjs).
+    render(renderer, scene, camera, strength = 1, size = renderer.getDrawingBufferSize(new THREE.Vector2())) {
+        const frame = shared.occlusionFrame.value;
         if (!this.enabled) { frame.z = 0; return; }
         const w = Math.ceil(size.x * this.scale), h = Math.ceil(size.y * this.scale);
         if (this.depth.width !== w || this.depth.height !== h) for (const target of [this.depth, ...this.shade]) target.setSize(w, h);

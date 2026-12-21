@@ -142,3 +142,12 @@ export function surfaceTextures(set, anisotropy = 4, ready = () => {}) {
 
 if (globalThis.document && location.protocol !== 'file:') for (const set of [models, ground, foliage]) load(set).catch(() => {});
 export const surfacesReady = () => Promise.all([load(models), load(ground), load(foliage)]);
+
+// After the graphics card was reset the uploaded pictures are gone, and so are their copies
+// here: fetch them again (the browser keeps the files) with the next surfaceTextures().
+export function forgetSurfaces() {
+    for (const set of [models, ground, foliage]) {
+        set.tone = set.relief = null;
+        loaded.delete(set);
+    }
+}

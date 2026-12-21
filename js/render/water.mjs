@@ -51,6 +51,8 @@ async function makeWaves() {
     waves.value = texture;
 }
 if (globalThis.document && location.protocol !== 'file:') setTimeout(() => makeWaves(), 400);
+// After a graphics card reset: the waves were dropped from memory once uploaded, so work them out again.
+export const remakeWaves = () => makeWaves();
 
 export function waterMaterial(own) {
     const uniforms = { ...own, waves, ...Object.fromEntries(['worldVision', 'worldSize', 'worldEdge', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]])) };

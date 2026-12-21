@@ -28,6 +28,8 @@ async function loadFilms() {
     films.value = texture;
 }
 if (globalThis.document && location.protocol !== 'file:') loadFilms().catch(error => console.warn('Effect films did not load', error));
+// After a graphics card reset: the films were dropped from memory once uploaded, so fetch them again.
+export const reloadFilms = () => loadFilms().catch(error => console.warn('Effect films did not load', error));
 
 const vertexShader = /* glsl */`
     attribute vec4 spot, look, paint, aim;

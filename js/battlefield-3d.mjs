@@ -2,9 +2,11 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { shared, prepareShading, modelMaterial, skyEnvironment } from './render/shading.mjs';
 import { Landscape, WEATHER } from './render/terrain.mjs';
 import { Occlusion } from './render/occlusion.mjs';
-import { surfacesReady, LAYER } from './render/surfaces.mjs';
+import { Upscaler } from './render/upscale.mjs';
+import { remakeWaves } from './render/water.mjs';
+import { surfacesReady, forgetSurfaces, LAYER } from './render/surfaces.mjs';
 import { natureModel, coverModel, haunchModel, plantFor, plantHeight } from './render/nature.mjs';
-import { Effects } from './render/effects.mjs';
+import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
 import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
@@ -25,7 +27,7 @@ const radians = THREE.MathUtils.degToRad;
 const restingYaw = radians(viewSettings.heading), restingPitch = radians(viewSettings.elevation);
 const minPitch = radians(viewSettings.minElevation), maxPitch = radians(viewSettings.maxElevation);
 let yaw = restingYaw, pitch = restingPitch;
-let occlusion = null;
+let occlusion = null, upscaler = null;
 let renderer = null, unavailable = false;
 let landscape = null, effects = null, wakes = null, sun = null, sunDirection = new THREE.Vector3();
 let solidMaterial, siteMaterial, plantMaterial, ghostMaterial, rings;
@@ -39,16 +41,17 @@ let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0;
 // while even the coarsest resolution of a level cannot keep up. Normal is the floor.
 // `finest` is drawn pixels per screen point: Ultra draws twice as finely as any screen and
 // shrinks the picture (supersampling), High goes as fine as the screen, Normal one per point
-// at most, so a sharp (Retina) screen shows Normal softer. `shade` is the contact shading's
-// resolution, `blur` the shadow edge.
+// at most. A picture smaller than the screen is enlarged with FSR 1 (js/render/upscale.mjs),
+// which wants smooth edges to start from, so every level smooths them: `samples` a pixel.
+// `shade` is the contact shading's resolution, `blur` the shadow edge.
 const LEVELS = [
-    { name: 'Ultra', pixels: 8.3e6, finest: 2, beyondScreen: true, lowest: 0.9, shadow: 4096, blur: 1.4, soft: true, shade: 1, smooth: true },
-    { name: 'High', pixels: 3.7e6, finest: 1.5, lowest: 0.7, shadow: 2048, blur: 2.4, soft: true, shade: 0.5, smooth: true },
-    { name: 'Normal', pixels: 2.1e6, finest: 1, lowest: 0.55, shadow: 1024, blur: 1, soft: false, shade: 0, smooth: false }
+    { name: 'Ultra', pixels: 8.3e6, finest: 2, beyondScreen: true, lowest: 0.9, shadow: 4096, blur: 1.4, soft: true, shade: 1, samples: 4 },
+    { name: 'High', pixels: 3.7e6, finest: 1.5, lowest: 0.7, shadow: 2048, blur: 2.4, soft: true, shade: 0.5, samples: 4 },
+    { name: 'Normal', pixels: 2.1e6, finest: 1, lowest: 0.55, shadow: 1024, blur: 1, soft: false, shade: 0, samples: 4 }
 ];
 const NORMAL = LEVELS.length - 1;
 const readGraphics = readGraphicsSetting, saveGraphics = saveGraphicsSetting;
-let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '', smoothEdges = false;
+let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '';
 
 // The level Auto uses: what the machine suggests, or lower if this card already proved slower.
 function autoLevel() {
@@ -71,6 +74,7 @@ function applyLevel(next) {
     sun.shadow.radius = look.blur;
     occlusion.enabled = look.shade > 0;
     occlusion.scale = look.shade;
+    upscaler.setSmoothing(look.samples);
     // A new level shows at once, sharper or softer; slow frames still pull it down from there.
     resolution = finestResolution();
     resolutionAt = performance.now();
@@ -93,17 +97,16 @@ function activate(inputCanvas) {
     const layer = document.createElement('canvas');
     layer.className = 'battlefield-3d';
     layer.setAttribute('aria-hidden', 'true');
-    // Edge smoothing is chosen with the drawing surface. Auto decides from the card's name.
+    // The screen itself needs no edge smoothing: the picture brought to it has its own (js/render/upscale.mjs).
     graphicsCard = graphicsSupport().card || '';
-    const smooth = smoothEdges = LEVELS[graphicsChoice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[graphicsChoice]].smooth;
-    const graphics = layer.getContext('webgl2', { alpha: false, antialias: smooth, powerPreference: 'high-performance' });
+    const graphics = layer.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
     if (!graphics) {
         unavailable = true;
         showBattlefieldNotice(graphicsSupport().why || 'The graphics card refused to draw the battlefield. Restart the browser and try again.');
         return false;
     }
     graphicsCard = graphicsCardName(graphics);
-    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: smooth });
+    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: false });
     renderer.info.autoReset = false;            // count every pass of a picture, not just the last
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -112,11 +115,12 @@ function activate(inputCanvas) {
     inputCanvas.parentElement.classList.add('has-battlefield-3d');
     // A driver reset takes the drawing surface away for a moment; three.js rebuilds it.
     layer.addEventListener('webglcontextlost', () => showBattlefieldNotice('The graphics card was reset. The battlefield comes back in a moment.'));
-    layer.addEventListener('webglcontextrestored', () => showBattlefieldNotice(''));
+    layer.addEventListener('webglcontextrestored', restoreLostPictures);
 
     setTimeout(() => window.dispatchEvent(new Event('battlefield-ready')));
     prepareShading(renderer);
     occlusion = new Occlusion();
+    upscaler = new Upscaler();
     surfacesReady().then(refreshPortraits, () => {});
     solidMaterial = modelMaterial();
     siteMaterial = modelMaterial({ cut: true });
@@ -142,6 +146,18 @@ function activate(inputCanvas) {
     setGraphics(graphicsChoice);
     if (typeof drawUIIcons === 'function') setTimeout(() => { drawUIIcons(); if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding); }, 0);
     return true;
+}
+
+// A driver reset loses everything on the graphics card. three.js uploads again what it still
+// holds; what was made there once, or dropped from memory after upload, is made again here.
+function restoreLostPictures() {
+    forgetSurfaces();
+    prepareShading(renderer);
+    reloadFilms();
+    remakeWaves();
+    landRevision = -1;                       // the ground and the sky's light, made once per map
+    studio.scene = null;                     // the portrait studio has a sky of its own
+    surfacesReady().then(() => { refreshPortraits(); showBattlefieldNotice(''); }, () => showBattlefieldNotice(''));
 }
 
 function raiseLandscape() {
@@ -887,8 +903,13 @@ function drawOverlay(ctx) {
 // A big screen can ask for ten million pixels. Three million look nearly as sharp and
 // leave the graphics card, and its fan, at rest.
 function finestResolution() {
-    const { width, height, pixelRatio } = GAME_CONFIG.canvas, look = LEVELS[level];
-    return Math.min(look.beyondScreen ? look.finest : Math.min(pixelRatio || 1, look.finest), Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
+    const { width, height } = GAME_CONFIG.canvas, look = LEVELS[level];
+    return Math.min(look.beyondScreen ? look.finest : Math.min(screenSharpness(width, height), look.finest), Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
+}
+
+// Pixels per point on the screen: its own, up to two, and no more than a 4K screen holds.
+function screenSharpness(width, height) {
+    return Math.min(2, window.devicePixelRatio || 1, Math.sqrt(8.3e6 / (width * height)));
 }
 
 // Trade resolution for frame rate on slow graphics hardware. What counts
@@ -923,11 +944,13 @@ function render(inputCanvas, ctx, now) {
     const { width, height } = GAME_CONFIG.canvas;
     if (!resolutionAt) { resolution = finestResolution(); resolutionAt = now; }
     tuneResolution(now, elapsed);
-    const size = `${width},${height},${resolution}`;
+    // The screen gets its own sharpness; the battlefield is drawn at `resolution` and brought to it.
+    const sharpness = screenSharpness(width, height), size = `${width},${height},${resolution},${sharpness}`;
     if (size !== overlaySize) {
         overlaySize = size;
-        renderer.setPixelRatio(resolution);
+        renderer.setPixelRatio(sharpness);
         renderer.setSize(width, height, false);
+        upscaler.setSize(Math.max(1, Math.round(width * resolution)), Math.max(1, Math.round(height * resolution)));
     }
     shared.time.value = now * 0.001 % 10000;
     if (focusHeight !== null) {
@@ -957,8 +980,8 @@ function render(inputCanvas, ctx, now) {
     effects.update(now / 1000, delta);
     wakes.update(delta);
     renderer.info.reset();
-    occlusion.render(renderer, scene, camera);
-    renderer.render(scene, camera);
+    occlusion.render(renderer, scene, camera, 1, upscaler.size);
+    upscaler.render(renderer, scene, camera);
     drawOverlay(ctx);
     return true;
 }
@@ -1158,13 +1181,11 @@ function portrait(kind, type, owner, size = 200) {
 
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
     screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundView, portrait,
-    stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, particles: effects.sprites.length,
+    stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, upscale: upscaler.mode, particles: effects.sprites.length,
         // Each model drawn: how many, and the triangles in one.
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, ((b.geometry.index || b.geometry.attributes.position).count / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
     active: () => !!renderer, failed: () => unavailable,
-    // Edge smoothing belongs to the drawing surface, made once per page: a change waits for a reload.
-    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer,
-        reloadForEdges: !!renderer && LEVELS[level].smooth !== smoothEdges }),
+    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer }),
     setGraphics: choice => renderer ? setGraphics(choice) : (graphicsChoice = choice, saveGraphics({ choice })),
     setHoverPoint: point => { hoverPoint = point; } };

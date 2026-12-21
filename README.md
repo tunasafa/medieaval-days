@@ -42,6 +42,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- sharper pictures on every computer with AMD FSR 1 upscaling: when the battlefield is drawn below the screen's resolution (High and Normal on a Retina screen, or any level on a slow computer), it is enlarged along its edges and lightly sharpened instead of stretched and blurred. Edge smoothing is on at every level and changes without a reload, and the graphics levels now differ visibly: Ultra draws twice as finely as the screen, with crisp shadows and full contact shading
+- a graphics driver reset during a match no longer leaves the battlefield dark: textures, the sky's light and the water come back by themselves
 - one battlefield for every computer: the flat 2D map is gone, with its painted troops, buildings, trees and rocks (about 135 MB of pictures and 3,300 lines of drawing code). The game plays in 3D or tells you on the start menu why this computer cannot: a browser without WebGL 2, one drawing without its graphics card, or a page opened from a file
 - graphics levels are now Ultra, High and Normal. Auto reads the graphics card and starts strong cards at Ultra, most laptops at High and older or integrated chips at Normal, then steps down if the pictures come too slowly. Normal is the floor
 - the battlefield no longer downloads the old 3 MB painting of trees and rocks before a match, and starting a match no longer waits on two old 2D textures

@@ -109,10 +109,6 @@ const ProjectileSystem = (function () {
             SFX.arrowHit(x, y);
         } else {
             SFX.siegeHit(x, y);
-            if (gameState.camera) {
-                gameState.camera.shakeTime = 300;
-                gameState.camera.shakeIntensity = 6;
-            }
         }
     }
 

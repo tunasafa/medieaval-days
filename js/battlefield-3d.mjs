@@ -577,8 +577,6 @@ function settleLosses(now) {
         remains.push({ building, people, x, y, z, height, at: now, fall: building.type === 'town-center' ? 2.8 : 1.5, tone: teamTone(building).clone(), spin: Math.random() - 0.5 });
         const palace = building.type === 'town-center';
         if (typeof SFX !== 'undefined') SFX.collapse(x, z, wall ? 0 : palace ? 2 : 1);
-        gameState.camera.shakeTime = wall ? 180 : palace ? 1500 : 420;
-        gameState.camera.shakeIntensity = wall ? 3 : palace ? 11 : 7;
     }
     for (const [id, performer] of performers) {
         if (performer.seen === now) continue;
@@ -982,15 +980,6 @@ function render(inputCanvas, ctx, now) {
         focusHeight = Math.abs(gap) < 0.4 ? goal : focusHeight + gap * Math.min(1, delta * 5);
     }
     updateCamera();
-    const shake = gameState.camera;
-    if (shake.shakeTime > 0) {
-        shake.shakeTime -= elapsed;
-        const amount = shake.shakeIntensity * Math.min(1, shake.shakeTime / 200) * 0.6;
-        camera.position.x += Math.sin(now * 0.09) * amount;
-        camera.position.y += Math.cos(now * 0.11) * amount;
-        camera.updateMatrixWorld();
-        lastCamera = [];
-    }
     landscape.waterUniforms.viewDirection.value.setFromMatrixColumn(camera.matrixWorld, 2);
     landscape.update(focusX, focusY, reach, gameState.zoomLevel > 0.42);
     aimSun();

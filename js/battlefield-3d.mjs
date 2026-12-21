@@ -37,14 +37,18 @@ let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0;
 
 // Graphics levels. Auto starts where js/machine.js places this computer and steps down
 // while even the coarsest resolution of a level cannot keep up. Normal is the floor.
+// `finest` is drawn pixels per screen point: Ultra draws twice as finely as any screen and
+// shrinks the picture (supersampling), High goes as fine as the screen, Normal one per point
+// at most, so a sharp (Retina) screen shows Normal softer. `shade` is the contact shading's
+// resolution, `blur` the shadow edge.
 const LEVELS = [
-    { name: 'Ultra', pixels: 6e6, finest: 2, lowest: 0.8, shadow: 4096, soft: true, occlusion: true, smooth: true },
-    { name: 'High', pixels: 3.1e6, finest: 1.5, lowest: 0.7, shadow: 2048, soft: true, occlusion: true, smooth: true },
-    { name: 'Normal', pixels: 1.6e6, finest: 1, lowest: 0.55, shadow: 1024, soft: false, occlusion: false, smooth: false }
+    { name: 'Ultra', pixels: 8.3e6, finest: 2, beyondScreen: true, lowest: 0.9, shadow: 4096, blur: 1.4, soft: true, shade: 1, smooth: true },
+    { name: 'High', pixels: 3.7e6, finest: 1.5, lowest: 0.7, shadow: 2048, blur: 2.4, soft: true, shade: 0.5, smooth: true },
+    { name: 'Normal', pixels: 2.1e6, finest: 1, lowest: 0.55, shadow: 1024, blur: 1, soft: false, shade: 0, smooth: false }
 ];
 const NORMAL = LEVELS.length - 1;
 const readGraphics = readGraphicsSetting, saveGraphics = saveGraphicsSetting;
-let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '';
+let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '', smoothEdges = false;
 
 // The level Auto uses: what the machine suggests, or lower if this card already proved slower.
 function autoLevel() {
@@ -64,8 +68,12 @@ function applyLevel(next) {
         sun.shadow.map = null;
         scene.traverse(mesh => { for (const material of [].concat(mesh.material || [])) material.needsUpdate = true; });
     }
-    occlusion.enabled = look.occlusion;
-    resolution = Math.min(resolution, finestResolution());
+    sun.shadow.radius = look.blur;
+    occlusion.enabled = look.shade > 0;
+    occlusion.scale = look.shade;
+    // A new level shows at once, sharper or softer; slow frames still pull it down from there.
+    resolution = finestResolution();
+    resolutionAt = performance.now();
     frameCost = 16;
     slowChecks = 0;
     overlaySize = '';
@@ -87,7 +95,7 @@ function activate(inputCanvas) {
     layer.setAttribute('aria-hidden', 'true');
     // Edge smoothing is chosen with the drawing surface. Auto decides from the card's name.
     graphicsCard = graphicsSupport().card || '';
-    const smooth = LEVELS[graphicsChoice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[graphicsChoice]].smooth;
+    const smooth = smoothEdges = LEVELS[graphicsChoice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[graphicsChoice]].smooth;
     const graphics = layer.getContext('webgl2', { alpha: false, antialias: smooth, powerPreference: 'high-performance' });
     if (!graphics) {
         unavailable = true;
@@ -117,7 +125,7 @@ function activate(inputCanvas) {
     sun = new THREE.DirectionalLight(0xffffff, 3);
     sun.castShadow = true;
     sun.shadow.mapSize.setScalar(LEVELS[level].shadow);
-    sun.shadow.radius = 2.4;
+    sun.shadow.radius = LEVELS[level].blur;
     scene.add(sun, sun.target);
     const world = GAME_CONFIG.world;
     shared.worldSize.value.set(world.width, world.height);
@@ -880,7 +888,7 @@ function drawOverlay(ctx) {
 // leave the graphics card, and its fan, at rest.
 function finestResolution() {
     const { width, height, pixelRatio } = GAME_CONFIG.canvas, look = LEVELS[level];
-    return Math.min(pixelRatio || 1, look.finest, Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
+    return Math.min(look.beyondScreen ? look.finest : Math.min(pixelRatio || 1, look.finest), Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
 }
 
 // Trade resolution for frame rate on slow graphics hardware. What counts
@@ -1155,6 +1163,8 @@ window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); re
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, ((b.geometry.index || b.geometry.attributes.position).count / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
     active: () => !!renderer, failed: () => unavailable,
-    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer }),
+    // Edge smoothing belongs to the drawing surface, made once per page: a change waits for a reload.
+    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer,
+        reloadForEdges: !!renderer && LEVELS[level].smooth !== smoothEdges }),
     setGraphics: choice => renderer ? setGraphics(choice) : (graphicsChoice = choice, saveGraphics({ choice })),
     setHoverPoint: point => { hoverPoint = point; } };

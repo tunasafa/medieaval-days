@@ -2,7 +2,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { shared } from './shading.mjs';
 
 // Contact shade: corners, eaves, feet and tree roots gather soft shade. The
-// solid scene is drawn once at half size for its depth, the shade is gathered
+// solid scene is drawn once (at full size on Ultra, half on High) for its depth, the shade is gathered
 // around every point, and the materials read the result while they are lit.
 
 const vertexShader = 'varying vec2 vAt; void main() { vAt = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -54,6 +54,7 @@ export class Occlusion {
         this.sheet.frustumCulled = false;
         this.scene.add(this.sheet);
         this.enabled = true;
+        this.scale = 0.5;                   // of the drawn picture: full at Ultra, half at High
         shared.occlusionMap.value = this.shade[0].texture;
         shared.depthMap.value = this.depth.depthTexture;
     }
@@ -61,7 +62,7 @@ export class Occlusion {
     render(renderer, scene, camera, strength = 1) {
         const frame = shared.occlusionFrame.value, size = renderer.getDrawingBufferSize(new THREE.Vector2());
         if (!this.enabled) { frame.z = 0; return; }
-        const w = Math.ceil(size.x / 2), h = Math.ceil(size.y / 2);
+        const w = Math.ceil(size.x * this.scale), h = Math.ceil(size.y * this.scale);
         if (this.depth.width !== w || this.depth.height !== h) for (const target of [this.depth, ...this.shade]) target.setSize(w, h);
         frame.set(size.x, size.y, 0);
         // Borrow the depth materials the shadow pass already uses.

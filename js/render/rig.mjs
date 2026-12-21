@@ -1,4 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
+import { CLIMB, DESCEND } from './climbs.mjs';
 
 // Rigid skeletons whose clips are baked into one float texture per figure: three
 // texels per bone, one row per frame. The vertex shader in shading.mjs reads it.
@@ -156,12 +157,20 @@ export function personWork(kind, t) {
 }
 
 // Hand over hand up a rock face. The body leans with the slope, so the wall is straight ahead.
-export function personClimb(t) {
-    const a = t * TAU, right = 0.5 + 0.5 * cos(a), left = 1 - right, reachUp = k => ramp(0, 1, k), r = reachUp(right), l = reachUp(left), pull = Math.abs(sin(a));
-    return { hips: [0.06, (r - l) * 0.1, (r - l) * 0.07, 0, -2 + pull * 1.8, 1.4], chest: [0.1, (r - l) * 0.16, (l - r) * 0.06], head: [-0.42, (r - l) * 0.16, 0],
-        armR: [-1.75 - r * 1.2, 0.1, 0.16], handR: [-1.25 + r * 1.05], armL: [-1.75 - l * 1.2, -0.1, -0.16], handL: [-1.25 + l * 1.05],
-        legR: [-0.2 - l * 1.25, 0, 0.3], shinR: [0.35 + l * 1.35], legL: [-0.2 - r * 1.25, 0, -0.3], shinL: [0.35 + r * 1.35], cape: [0.12] };
-}
+// Climbing clips come from scripts/solve-climbs.mjs (inverse kinematics): hands and feet hold
+// still on the rock while the body moves past them, and nothing goes into the rock.
+const fromWaves = (table, t, extra) => {
+    const pose = { ...extra };
+    for (const [bone, channels] of Object.entries(table)) {
+        const out = pose[bone] = [0, 0, 0, 0, 0, 0, 1];
+        for (const [channel, c] of Object.entries(channels)) { let v = c[0]; for (let h = 1; 2 * h < c.length; h++) v += c[2 * h - 1] * cos(TAU * h * t) + c[2 * h] * sin(TAU * h * t); out[channel] = v; }
+    }
+    return pose;
+};
+// Facing the rock. Played backwards it is the climb down.
+export const personClimb = t => fromWaves(CLIMB, t, { cape: [0.12] });
+// Facing down a slope too steep to walk, crouched, with a hand trailing on each side.
+export const personDescend = t => fromWaves(DESCEND, t, { cape: [0.3] });
 
 export function personFall(t) {
     const a = ramp(0, 0.62, t), k = ramp(0.55, 0.75, t) * (1 - ramp(0.75, 1, t)) * 0.06;

@@ -56,7 +56,7 @@ Heights are real, and every town is connected to every other by land or bridge. 
 Nobody hops up a cliff. Troops have three ways up, and the route finder weighs them against each other:
 
 - **Walk round.** Natural slopes are used where they exist. Large heights without one get a narrow mountain trail with bends (`planTrails` in `js/terrain.js`), so a new map with high mountains needs no hand-made ramps.
-- **Climb.** People on foot climb steps of up to `climbHeight` (about twice their own height), hand over hand, in 2–6 seconds (`js/climbing.js`). Riders and engines cannot.
+- **Climb.** People on foot climb steps of up to `climbHeight` (about twice their own height), hand over hand, in 2–6 seconds (`js/climbing.js`). Riders and engines cannot. Down a face steeper than 52 degrees they climb down facing the rock; down a gentler one they face out and scramble. The steepest part of the leg decides, once (`unit.way` is `climb`, `down` or `scramble`). The two clips are worked out by inverse kinematics in `scripts/solve-climbs.mjs`, which writes `js/render/climbs.mjs`: hands and feet hold still on the rock while the body moves past them, nothing goes into the rock, and the weight rests between the holds. Clips are baked when the page loads, so the figure files need no new bake.
 - **Take a lift.** Each people can research its own invention at the university (`LIFT_KINDS` in `js/lifts.js`). Villagers build a station at the foot and one on top, so they first have to walk or climb to both. Computer rivals climb and use trails, but do not build lifts.
 
 | People | Lift | Carries |

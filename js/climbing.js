@@ -6,6 +6,7 @@
 const CLIMB_COST = 8;                   // one 32-unit cell of rock, in cells of level walking
 const CLIMB_EDGE_COST = 2.5;            // the rough ground at its foot and its brow
 const CLIMB_RATE = 0.3;                 // height gained per step, hand over hand
+const SCRAMBLE_GRADE = 1.28;            // down faces steeper than this (52 degrees) are climbed down facing the rock
 const LEG_REACH = 18;                   // how near the start of a leg one must stand
 const ON_FOOT = new Set(['villager', 'militia', 'warrior', 'axeman', 'elite', 'archer', 'crossbowman']);
 
@@ -48,7 +49,10 @@ function advanceLeg(unit, config) {
         const rise = Terrain.grade(unit.x - ux * 6, unit.y - uy * 6, unit.x + ux * 8, unit.y + uy * 8), steep = Math.abs(rise);
         const rate = CLIMB_RATE * (1 + (isHumanFaction(unit) ? getModifiersForPlayer(unit.player).climbSpeed : 0));
         pace = Math.min(config.speed * walkPace(rise), rate / Math.max(steep, 0.05));
-        unit.way = steep > (unit.way ? 0.5 : 0.62) ? 'climb' : null;
+        // Up the rock facing it. Down it facing it where it is sheer, or facing out where one can scramble
+        // down; the steepest part of the leg decides, once, so that nobody turns round halfway (js/render/figures.mjs).
+        leg.steepest ??= steepestAlong(unit.x, unit.y, leg.x, leg.y);
+        unit.way = steep > (unit.way ? 0.5 : 0.62) ? (rise > 0 ? 'climb' : leg.steepest > SCRAMBLE_GRADE ? 'down' : 'scramble') : null;
     }
     if (left <= pace) {
         unit.x = leg.x;
@@ -59,6 +63,13 @@ function advanceLeg(unit, config) {
         unit.y += dy / left * pace;
     }
     updateUnitSpatialIndexEntry(unit);
+}
+
+function steepestAlong(x0, y0, x1, y1) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8)), ux = (x1 - x0) / steps, uy = (y1 - y0) / steps;
+    let most = 0;
+    for (let i = 0; i < steps; i++) { const x = x0 + ux * i, y = y0 + uy * i; most = Math.max(most, Math.abs(Terrain.grade(x, y, x + ux, y + uy))); }
+    return most;
 }
 
 // Uphill is slower. Level ground and downhill are walked at full speed.

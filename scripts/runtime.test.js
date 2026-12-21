@@ -935,7 +935,7 @@ test('troops go up a height step by step: round by the slope, hand over hand, or
                 gameState.units.forEach((u, n) => {
                     const [x, y, h] = before[n], now = u.way?.lift ? Lifts.place(Lifts.liftOf(u.way.lift), u.way.at).h : Terrain.elevation(u.x, u.y);
                     seen.step = Math.max(seen.step, Math.hypot(u.x - x, u.y - y));
-                    if (u.way === 'climb') { seen.climbed++; seen.rise = Math.max(seen.rise, Math.abs(now - h)); }
+                    if (u.way === 'climb' || u.way === 'down' || u.way === 'scramble') { seen.climbed++; seen.rise = Math.max(seen.rise, Math.abs(now - h)); }
                     if (u.way?.lift) seen.rode++;
                     u.onWall = !u.leg && Terrain.cliffWithin(u.x, u.y, 0) ? (u.onWall || 0) + 1 : 0; seen.wall = Math.max(seen.wall, u.onWall);          // one leg may end there and the next begin
                 });

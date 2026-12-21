@@ -42,6 +42,7 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- climbing redone with inverse kinematics: hands and feet hold still on the rock and nothing sinks into it. Going down a sheer face, troops climb down facing the rock; down a slope that is less steep, they turn and scramble down facing out, crouched, a hand trailing on each side
 - six new maps, twelve in all: Great Waterfall, Volcano, Sunken Ruins, Autumn Forest, Fjords and King's Road (see [Maps](#maps))
 - twelve new kinds of game, so no two maps share an animal: ibex, chamois, wild goat, mouflon, water buffalo, red junglefowl, brown bear, wapiti, musk ox, capercaillie, wild horse and pheasant
 - online matches send about 95% less: only what changed since the last update, so a big battle no longer stutters on a home connection

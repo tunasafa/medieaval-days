@@ -1,7 +1,8 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { workshop, sculptures } from './workshop.mjs';
-import { Rig, TAU, BEASTS, RIDE, ramp, keys, personBones, personIdle, personWalk, personStride, personAttack, personWork, personClimb, personFall, beastBones, beastGait, beastStride, beastIdle, beastAttack, beastFall } from './rig.mjs';
+import { Rig, TAU, BEASTS, RIDE, ramp, keys, personBones, personIdle, personWalk, personStride, personAttack, personWork, personClimb, personDescend, personFall, beastBones, beastGait, beastStride, beastIdle, beastAttack, beastFall } from './rig.mjs';
 import { describeGame, isGame } from './wild.mjs';
+import { FACE, CLIMB_STEP, DESCEND_SLOPE, DESCEND_STEP } from './climbs.mjs';
 
 const { sin, cos, PI, abs, max, min } = Math;
 const METAL = 0xaeb4bb, GOLD = 0xe6a032, IRON = 0x6f757d, BLACK = 0x2a2a31, STEEL = 0xb6bcc4;
@@ -112,6 +113,7 @@ function foot(people, type) {
         walk: { seconds: 0.9, pose: t => shown(personWalk(hold, t, { run })) },
         attack: { seconds: 1.1, pose: t => shown(personAttack(o.attack || 'swing', hold, t), 'toolHammer') },
         climb: { seconds: 1.5, pose: t => shown(personClimb(t)) },
+        descend: { seconds: 1.2, pose: t => shown(personDescend(t)) },
         die: { seconds: 1, loop: false, pose: t => shown(personFall(t)) }
     };
     if (worker) {
@@ -324,7 +326,7 @@ export function figureModel(type, people) {
 
 // ---------------------------------------------------------------- performance
 
-const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'climb', 'run', 'f.walk', 'f.run']);
+const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'climb', 'descend', 'run', 'f.walk', 'f.run']);
 const turnTo = (from, to, amount) => { let gap = (to - from) % TAU; if (gap > PI) gap -= TAU; if (gap < -PI) gap += TAU; return from + gap * min(1, amount); };
 
 // Turns what the simulation says about a unit into a clip, a phase and a pose.
@@ -363,9 +365,11 @@ export class Performer {
         const faced = this.heading;
         if (this.aim !== undefined) this.heading = turnTo(this.heading, this.aim, delta * (figure.vessel ? 3 : figure.wheeled ? 4.5 : figure.wild ? 16 : figure.tilt ? 7 : 12));
         this.turned = Math.abs(turnTo(0, this.heading - faced, 9));
-        const height = figure.vessel ? 0 : this.line ? this.line.h : Terrain.elevation(x, z), rise = height - this.y; this.y = height; this.outX = this.outZ = 0;
+        const height = figure.vessel ? 0 : this.line ? this.line.h : Terrain.elevation(x, z), rise = height - this.y; this.y = height;
         if (this.line) this.aim = this.line.heading;
-        if (unit.way === 'climb' && figure.rows.climb) this.climb(delta, x, z, figure); else if (!figure.tilt && this.tiltX) this.tiltX *= max(0, 1 - delta * 9);
+        const climbing = (unit.way === 'climb' || unit.way === 'down' || unit.way === 'scramble') && figure.rows.climb;
+        if (climbing) this.climb(delta, x, z, unit.way === 'scramble' && figure.rows.descend); else { this.facing = null; if (!figure.tilt && this.tiltX) this.tiltX *= max(0, 1 - delta * 9); }
+        this.outX = this.outY = this.outZ = 0; if (climbing && this.lean) { this.outX = this.lean.x; this.outY = this.lean.y; this.outZ = this.lean.z; } else this.lean = null;
         if (!effects) { this.blend = 1; return; }
         if (figure.tilt) {
             const s = sin(this.heading), c = cos(this.heading), e = 16, rise = (px, pz) => (Terrain.elevation(x + px * e, z + pz * e) - Terrain.elevation(x - px * e, z - pz * e)) / (2 * e), k = min(1, delta * 9) ;
@@ -374,8 +378,10 @@ export class Performer {
         let impact = null; const last = this.phase;
         if (state === 'gathering' && unit.targetResource) this.meat = !!unit.targetResource.species;
         this.hauling = false;
-        if (unit.way === 'climb' && figure.rows.climb) {
-            this.play('climb', figure); this.phase += Math.hypot(moved, rise) / 34;
+        if (climbing) {
+            // The holds stay put on the rock: the loop runs on as far as the body has gone along it, backwards on the way down.
+            const along = Math.hypot(moved, rise), out = this.facing === 'out' && figure.rows.descend;
+            this.play(out ? 'descend' : 'climb', figure); this.phase += out ? along / DESCEND_STEP : unit.way === 'climb' ? along / CLIMB_STEP : -along / CLIMB_STEP;
             if (effects && Math.floor(this.phase * 2) !== Math.floor(last * 2)) effects.debris(x + this.outX, height + 14, z + this.outZ, { count: 1, size: 1.8, speed: 16, spread: 6, colour: 0x9a8f7e, dusty: true });       // a hold crumbles
         } else if (figure.wild) this.roam(now, delta, figure, effects, (this.speed > (this.afoot ? 2 : 4) && moved < 120) || this.turned > delta * 0.25, moved);
         else if (moving) {
@@ -404,13 +410,24 @@ export class Performer {
         return !!LIFT_KINDS[lift.people].seats && at > course.from - 2 && at < course.to + 2;
     }
 
-    // Facing the rock, whichever way one is going, and leaning with it.
-    climb(delta, x, z) {
+    // Climbing: lying along the rock, facing it, up or down. Down a slope that is not too steep
+    // (js/climbing.js decides) one faces out instead and scrambles down.
+    climb(delta, x, z, out) {
         const e = 9, gx = (Terrain.elevation(x + e, z) - Terrain.elevation(x - e, z)) / (2 * e), gz = (Terrain.elevation(x, z + e) - Terrain.elevation(x, z - e)) / (2 * e), g = Math.hypot(gx, gz);
         if (g < 0.05) return;
-        const slope = Math.atan(g), out = 5.5 * sin(slope);
-        this.aim = Math.atan2(gx, gz); this.tiltX += ((PI / 2 - slope) * 0.86 - this.tiltX) * min(1, delta * 7);
-        this.outX = -gx / g * out; this.outZ = -gz / g * out;
+        const slope = Math.atan(g), k = min(1, delta * 7);
+        this.facing = out ? 'out' : 'in';
+        if (this.facing === 'out') {
+            // The clip was worked out on one slope: lean with the difference. The feet stand on the rock.
+            this.aim = Math.atan2(-gx, -gz); this.tiltX += (slope - DESCEND_SLOPE * PI / 180 - this.tiltX) * k;
+            this.lean = this.lean ? { x: this.lean.x * (1 - k), y: this.lean.y * (1 - k), z: this.lean.z * (1 - k) } : { x: 0, y: 0, z: 0 };
+            return;
+        }
+        // Lying along the rock with the rock FACE in front of the body: stand off along the rock's normal.
+        this.aim = Math.atan2(gx, gz); this.tiltX += (PI / 2 - slope - this.tiltX) * k;
+        const n = FACE / Math.hypot(gx, 1, gz), want = { x: -gx * n, y: n, z: -gz * n };
+        const from = this.lean || { x: 0, y: 0, z: 0 };
+        this.lean = { x: from.x + (want.x - from.x) * k, y: from.y + (want.y - from.y) * k, z: from.z + (want.z - from.z) * k };
     }
 
     // Game: grazes, looks about, walks and runs. The gait follows the speed over ground.

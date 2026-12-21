@@ -686,7 +686,7 @@ function drawUnits(now, delta) {
         const distant = lightFigures();
         const batch = batchFor(`figure:${people}:${unit.type}${distant ? ':far' : ''}`, () => distant ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
         const { x, y, z, heading } = performer;
-        dummy.position.set(x + (performer.outX || 0), y - (dead ? Math.max(0, dead - 7) * 4 : 0), z + (performer.outZ || 0));
+        dummy.position.set(x + (performer.outX || 0), y + (performer.outY || 0) - (dead ? Math.max(0, dead - 7) * 4 : 0), z + (performer.outZ || 0));
         dummy.rotation.set(performer.tiltX - performer.jolt * 0.2, heading, performer.tiltZ, 'YXZ');
         dummy.scale.setScalar(figure.scale || 1);
         dummy.updateMatrix();

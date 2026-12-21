@@ -132,6 +132,8 @@ A building that goes up, comes down or opens its gate redoes only the routing gr
 
 ## Menus and battle screen
 
+The start menu uses the [Royal Atlas map](../assets/ui/menu/atlas.webp) with live lettering and controls. [Menu art](menu/art.md) includes the First Light illustration saved for future use and the other design studies.
+
 The stone, oak, iron and gold of the interface are carved by code: `scripts/ui-relief.js` turns shapes into heights and lights them, `scripts/ui-pieces.js` holds one entry per picture, and `npm run bake:ui` writes them to `assets/ui`. Add a piece name to bake only that one: `node scripts/bake-ui.js gate`. The frames stretch (`border-image` in `css/style.css`), so one picture serves every window size. Only `menu.webp` and the five `civ-*.webp` pictures are screenshots of the game.
 
 The kingdom cards of the New game screen show one invented leader of each people in front of their palace. `scripts/bake-heroes.py` holds the description of each, paints them with an open image model on your own computer and grades them alike. Order buttons use live portraits from `Battlefield3D.portrait`, cut to the edge of the subject. Headings and buttons are set in Almendra and small text in Alegreya, both in `assets/fonts` with their licences.

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40" fill="#f3ce88" stroke="#f3ce88" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+  <!-- Crossed blades -->
+  <g stroke="none">
+    <path d="M4 3l7 2 17 20-3 3L6 10zm32 0-2 7-10 9-3-4 8-10zM15 21l4 4-4 3-3-3z"/>
+    <path id="grip" d="M21 33l2-5 6-6 5-2-4 6 5 5a3 3 0 1 1-3 3l-5-5z"/>
+    <use href="#grip" transform="translate(40) scale(-1 1)"/>
+  </g>
+  <!-- Armillary sphere -->
+  <g transform="translate(60 20) rotate(24)" fill="none">
+    <circle r="15"/><ellipse rx="7" ry="15"/><path d="M-15 0h30M-12-9q12 4 24 0M-12 9q12-4 24 0"/>
+  </g>
+  <!-- Rallying flags -->
+  <g transform="translate(80)" stroke="none">
+    <path d="M5 8l2-5 2 5-1 1v25H6V9zm5 2q6-4 12 0v15q-6-4-12 0z"/>
+    <path d="M24 13l2-5 2 5-1 1v22h-2V14zm5 3h10l-5 6 5 6H29zM11 28q6-4 11 0v2q-6-3-11 0z"/>
+  </g>
+  <!-- Toothed wheel -->
+  <g transform="translate(140 20)" stroke="none">
+    <path fill-rule="evenodd" d="M-3-17h6l1 5 2 1 5-3 4 4-3 5 1 2 4 1v5l-5 1-1 2 3 5-4 4-5-3-2 1-1 4h-5l-1-5-2-1-5 3-4-4 3-5-1-2-4-1v-5l5-1 1-2-3-5 4-4 5 3 2-1zM0-8a8 8 0 1 0 0 16A8 8 0 1 0 0-8"/>
+    <circle r="3"/>
+  </g>
+</svg>

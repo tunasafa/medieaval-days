@@ -31,7 +31,7 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 
 <img width="100%" alt="v3: a Crown Kingdom palace and houses on the Mediterranean map, with the game screen around it" src="assets/screenshots/version-2026-12-21-town.webp" />
 
-<img width="32.5%" alt="v3 start menu" src="assets/screenshots/version-2026-12-21-menu.webp" /> <img width="32.5%" alt="v3: Crown Kingdom and Sun Emirate troops fighting on River Valley" src="assets/screenshots/version-2026-12-21-battle.webp" /> <img width="32.5%" alt="v3: the waterfall on the Great Waterfall map" src="assets/screenshots/version-2026-12-21-waterfall.webp" />
+<img width="32.5%" alt="Royal Atlas start menu" src="docs/menu/atlas.webp" /> <img width="32.5%" alt="v3: Crown Kingdom and Sun Emirate troops fighting on River Valley" src="assets/screenshots/version-2026-12-21-battle.webp" /> <img width="32.5%" alt="v3: the waterfall on the Great Waterfall map" src="assets/screenshots/version-2026-12-21-waterfall.webp" />
 
 ## What's new in v3
 

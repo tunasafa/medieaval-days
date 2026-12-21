@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 99 37" shape-rendering="crispEdges">
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="white"/><stop offset=".46" stop-color="#defdff"/>
+      <stop offset=".46" stop-color="#8acaef"/><stop offset=".85" stop-color="#d8f6ff"/>
+      <stop offset=".85" stop-color="#92cbfb"/><stop offset="1" stop-color="#7fa3ed"/>
+    </linearGradient>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#fffddd"/><stop offset=".46" stop-color="#ffe28b"/>
+      <stop offset=".46" stop-color="#ffac46"/><stop offset=".84" stop-color="#ffdc68"/>
+      <stop offset=".84" stop-color="#ffa943"/><stop offset="1" stop-color="#ef7629"/>
+    </linearGradient>
+    <path id="M" d="M0 13v-2h1V2H0V0h4v2h1v2h1v2h1V4h1V2h1V0h4v2h-1v9h1v2H8v-2h1V6H8v2H7v2H6V8H5V6H4v5h1v2Z"/>
+    <path id="E" d="M0 0h9v4H7V2H4v3h3v2H4v4h3V9h2v4H0v-2h1V2H0Z"/>
+    <path id="D" fill-rule="evenodd" d="M0 0h8v1h1v1h1v9H9v1H8v1H0v-2h1V2H0ZM4 2h2v1h1v7H6v1H4Z"/>
+    <path id="I" d="M0 0h5v2H4v9h1v2H0v-2h1V2H0Z"/>
+    <path id="V" d="M0 0h5v2H4v5h1v2h1V7h1V2H6V0h5v2h-1v5H9v2H8v2H7v2H4v-2H3V9H2V7H1V2H0Z"/>
+    <path id="A" fill-rule="evenodd" d="M0 13v-2h1V5h1V3h1V1h1V0h3v1h1v2h1v2h1v6h1v2H6v-2h1V9H4v2h1v2ZM4 7h3V5H6V3H5v2H4Z"/>
+    <path id="L" d="M0 0h5v2H4v9h3V8h2v5H0v-2h1V2H0Z"/>
+    <path id="Y" d="M0 0h5v2H4v2h1v2h1V4h1V2H6V0h5v2h-1v2H9v2H8v2H7v3h1v2H3v-2h1V8H3V6H2V4H1V2H0Z"/>
+    <path id="S" d="M1 0h8v4H7V2H4v1H3v2h5v1h1v1h1v4H9v1H8v1H0V9h2v2h4v-1h1V8H2V7H1V6H0V1h1Z"/>
+    <g id="medieval" transform="translate(0 2)">
+      <use href="#M" x="4"/><use href="#E" x="19"/><use href="#D" x="30"/><use href="#I" x="42"/>
+      <use href="#E" x="49"/><use href="#V" x="60"/><use href="#A" x="73"/><use href="#L" x="86"/>
+    </g>
+    <g id="days" transform="translate(0 20)">
+      <use href="#D" x="25"/><use href="#A" x="37"/><use href="#Y" x="50"/><use href="#S" x="63"/>
+    </g>
+    <g id="star" fill="#70ffdd">
+      <path d="M14 22h1v3h1v1h3v1h-3v1h-1v3h-1v-3h-1v-1h-3v-1h3v-1h1Z"/>
+      <path fill="white" d="M14 25h1v1h1v1h-1v1h-1v-1h-1v-1h1Z"/>
+      <path d="M7 23h1v1H7zm12 6h1v1h-1zM9 31h1v1H9z"/>
+    </g>
+  </defs>
+  <g stroke="#060726" stroke-width="2" fill="#060726">
+    <use href="#medieval"/><use href="#medieval" y="2"/>
+    <use href="#days"/><use href="#days" y="2"/>
+  </g>
+  <use href="#medieval" y="2" fill="#383b94"/><use href="#medieval" y="1" fill="#5484ca"/>
+  <use href="#medieval" fill="url(#ice)"/>
+  <use href="#days" y="2" fill="#8f3828"/><use href="#days" y="1" fill="#b8542c"/>
+  <use href="#days" fill="url(#gold)"/>
+  <use href="#star"/><use href="#star" transform="translate(99) scale(-1 1)"/>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 196 94" fill="url(#brass)">
+  <defs>
+    <linearGradient id="brass" x2="0" y2="1">
+      <stop stop-color="#b97526"/><stop offset=".18" stop-color="#ffeba5"/>
+      <stop offset=".4" stop-color="#d89640"/><stop offset=".65" stop-color="#ffe89a"/>
+      <stop offset="1" stop-color="#995319"/>
+    </linearGradient>
+    <linearGradient id="enamel" x2="1" y2="1">
+      <stop stop-color="#254883"/><stop offset=".5" stop-color="#0e2852"/><stop offset="1" stop-color="#070d1e"/>
+    </linearGradient>
+    <g id="laurel">
+      <path d="M92 90Q48 81 39 33Q50 78 92 88Z"/>
+      <path d="M40 43Q29 36 36 18Q44 32 40 43M44 54Q31 54 22 37Q37 43 44 54M54 68Q40 70 27 57Q45 57 54 68M68 79Q55 86 39 73Q56 70 68 79M83 86Q70 96 55 87Q69 81 83 86"/>
+      <path d="M44 52Q40 39 51 24Q53 41 44 52M53 66Q44 53 57 40Q58 54 53 66M65 77Q55 72 61 54Q70 68 65 77M80 85Q71 82 70 67Q80 73 80 85"/>
+    </g>
+  </defs>
+  <use href="#laurel"/><use href="#laurel" transform="translate(196) scale(-1 1)"/>
+  <path d="M98 2Q112 11 133 12C133 47 128 65 98 82C68 65 63 47 63 12Q84 11 98 2Z" stroke="#ffe8a0" stroke-width=".7"/>
+  <path d="M98 7Q111 15 129 16C128 46 123 63 98 77C73 63 68 46 67 16Q85 15 98 7Z" fill="url(#enamel)" stroke="#754419"/>
+  <path d="M98 11Q109 18 125 19C124 46 119 61 98 73C77 61 72 46 71 19Q87 18 98 11Z" fill="none" stroke="#e1ae5a" stroke-width=".9"/>
+  <path d="M98 16C87 31 96 33 96 46H94C90 23 71 32 78 42Q81 46 85 43C78 35 89 36 91 46H88V50H93Q92 56 85 55Q92 63 96 51Q96 56 93 60L98 67L103 60Q100 56 100 51Q104 63 111 55Q104 56 103 50H108V46H105C107 36 118 35 111 43Q115 46 118 42C125 32 106 23 102 46H100C100 33 109 31 98 16Z"/>
+</svg>

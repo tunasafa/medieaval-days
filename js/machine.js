@@ -69,13 +69,13 @@ function graphicsSupport() {
 function showGraphicsRequirement() {
     const support = graphicsSupport();
     if (support.ok) return true;
-    const gate = document.querySelector('.menu-gate');
-    if (gate && !document.getElementById('graphics-requirement')) {
+    const menu = document.querySelector('.menu-content');
+    if (menu && !document.getElementById('graphics-requirement')) {
         const note = document.createElement('p');
         note.id = 'graphics-requirement';
         note.className = 'graphics-requirement';
         note.textContent = support.why;
-        gate.append(note);
+        menu.append(note);
         // From a file, LAN Multiplayer still opens: it explains the launcher.
         for (const id of support.file ? ['btn-menu-start', 'btn-menu-mp'] : ['btn-menu-start', 'btn-menu-mp', 'btn-menu-lan']) {
             const button = document.getElementById(id);

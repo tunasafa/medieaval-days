@@ -13,19 +13,20 @@
         const modules = Object.fromEntries(['surfaces', 'shading', 'occlusion', 'upscale', 'shapes', 'nature', 'water', 'falls', 'terrain', 'effects', 'wakes', 'props', 'ornament', 'palaces', 'architecture', 'lifts', 'climbs', 'rig', 'workshop', 'wild', 'figures']
             .map(name => `./js/render/${name}.mjs`).map(path => [path, path + assetVersion]));
         document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
+            <link rel="stylesheet" href="css/menu.css${assetVersion}">
             <script type="importmap">${JSON.stringify({ imports: modules })}<\/script>`);
     </script>
 </head>
 
 <body class="menu-open">
     <div class="main-menu open" id="main-menu" aria-hidden="false">
-        <div class="menu-gate">
-            <h1 class="menu-title"><img src="assets/ui/title.webp" alt="Medieval Days"></h1>
+        <div class="menu-content">
+            <h1 class="menu-title">Medieval <span>Days</span></h1>
             <div class="menu-actions">
-                <button id="btn-menu-start" class="plank go"><i class="goods sword"></i><span>Solo game</span></button>
-                <button id="btn-menu-mp" class="plank"><i class="goods compass"></i><span>Online multiplayer</span></button>
-                <button id="btn-menu-lan" class="plank"><i class="goods people"></i><span>LAN multiplayer</span></button>
-                <button id="btn-menu-settings" class="plank"><i class="goods settings"></i><span>Settings</span></button>
+                <button id="btn-menu-start" class="ribbon"><span>Solo game</span></button>
+                <button id="btn-menu-mp">Online multiplayer</button>
+                <button id="btn-menu-lan">LAN multiplayer</button>
+                <button id="btn-menu-settings">Settings</button>
             </div>
         </div>
     </div>

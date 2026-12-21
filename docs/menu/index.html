@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Medieval Days · Menu previews</title>
+    <style>
+        @font-face { font-family: Alegreya; src: url("../../assets/fonts/alegreya.woff2"); font-weight: 400 800; }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            background: #0c1116;
+            color: #e7dcc6;
+            font: 600 clamp(14px, 1.65vw, 21px) Alegreya, Georgia, serif;
+            height: 100dvh;
+            display: grid;
+            grid-template-rows: minmax(0, 1fr) auto;
+        }
+        picture { display: block; min-height: 0; }
+        img { width: 100%; height: 100%; object-fit: contain; }
+        footer, fieldset { display: flex; align-items: center; justify-content: center; }
+        footer { flex-wrap: wrap; border-top: 1px solid #ffffff20; padding: 0.35em 0; }
+        fieldset { margin: 0; border: 0; padding: 0; min-width: 0; flex-wrap: wrap; }
+        label, a {
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+            padding: 0.45em clamp(4px, 1.4vw, 24px);
+            cursor: pointer;
+        }
+        label:has(:checked) { color: #ffdc8c; box-shadow: inset 0 -2px currentColor; }
+        label:hover, a:hover { color: white; }
+        label:has(:focus-visible), a:focus-visible { outline: 2px solid #ffdc8c; }
+        input { position: absolute; opacity: 0; pointer-events: none; }
+        b { margin-right: 0.45em; font-size: 0.8em; color: #c59756; }
+        a { color: #ffdc8c; text-underline-offset: 0.22em; }
+        @media (max-width: 600px) {
+            fieldset { max-width: 23em; }
+            label { padding-inline: 0.55em; }
+        }
+        [hidden] { display: none; }
+    </style>
+</head>
+<body>
+    <picture>
+        <source media="(orientation: portrait)" srcset="atlas-portrait.webp">
+        <img src="atlas.webp" alt="Royal Atlas title screen">
+    </picture>
+    <footer>
+        <fieldset aria-label="Choose a title screen">
+            <label><input type="radio" name="menu" value="dawn"><b>1</b>First Light</label>
+            <label><input type="radio" name="menu" value="atlas" checked><b>2</b>Royal Atlas</label>
+            <label><input type="radio" name="menu" value="dusk"><b>3</b>Last Stand</label>
+            <label><input type="radio" name="menu" value="council"><b>4</b>War Council</label>
+            <label><input type="radio" name="menu" value="frost"><b>5</b>Frostfall</label>
+        </fieldset>
+        <a href="../../index.html" hidden>Open game ↗</a>
+    </footer>
+    <script>
+        const play = document.querySelector('a');
+        play.hidden = location.protocol === 'file:';
+        function showSelection() {
+            const radio = document.querySelector('input:checked');
+            document.querySelector('source').srcset = radio.value + '-portrait.webp';
+            const img = document.querySelector('img');
+            img.src = radio.value + '.webp';
+            img.alt = radio.labels[0].lastChild.textContent + ' title screen';
+        }
+        document.addEventListener('change', showSelection);
+        document.addEventListener('keydown', event => {
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            if (/^[1-9]$/.test(event.key)) document.querySelectorAll('input')[Number(event.key) - 1]?.click();
+        });
+        showSelection();
+    </script>
+</body>
+</html>

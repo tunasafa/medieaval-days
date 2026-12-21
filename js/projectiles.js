@@ -93,10 +93,10 @@ const ProjectileSystem = (function () {
         const impact = { x: bomb.targetX, y: bomb.targetY, id: ++nextImpactId, time: gameState.gameTime || 0 };
         navalImpacts.push(impact);
         for (const unit of getNearbyUnits(impact, radius)) {
-            if (areHostile(bomb.fromPlayer, unit) && getCombatDistance(impact, unit) <= radius) damageTarget(unit, bomb.damage);
+            if (caughtInBlast(unit) && getCombatDistance(impact, unit) <= radius) damageTarget(unit, bomb.damage);       // friend or foe
         }
         for (const building of getAllBuildings()) {
-            if (building.health > 0 && areHostile(bomb.fromPlayer, building) &&
+            if (building.health > 0 && caughtInBlast(building) &&
                 getBuildingBoundaryDistance(impact.x, impact.y, building) <= radius) damageTarget(building, bomb.damage);
         }
     }

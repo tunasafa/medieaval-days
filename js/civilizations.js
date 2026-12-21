@@ -286,6 +286,12 @@ function strikeInMelee(unit, target, config) {
     return damage;
 }
 
+// Blasts and burning ground hurt whoever stands there, friend or foe, so siege and ships must be
+// aimed with care. Only neutral things are spared. (A melee sweep is a swing at the enemy, not a blast.)
+function caughtInBlast(entity) {
+    return getFactionId(entity) !== 'neutral';
+}
+
 const burningGround = [];
 
 function splashDamage(shot) {
@@ -293,7 +299,7 @@ function splashDamage(shot) {
     const centre = { x: shot.targetX, y: shot.targetY };
     const source = { type: shot.attackerType, player: shot.fromPlayer };
     for (const unit of getNearbyUnits(centre, splash)) {
-        if (unit === shot.target || !isUnitOnBattlefield(unit) || !areHostile(shot.fromPlayer, unit)) continue;
+        if (unit === shot.target || !isUnitOnBattlefield(unit) || !caughtInBlast(unit)) continue;
         if (getCombatDistance(centre, unit) <= splash) wound(unit, strikeDamage(source, unit, shot.damage * 0.5), source);
     }
     if (burn) burningGround.push({ ...centre, player: shot.fromPlayer, radius: splash, burn, until: (gameState.gameTime || 0) + 5000 });
@@ -311,7 +317,7 @@ function updateSupportEffects(deltaTime) {
         const fire = burningGround[i];
         if (fire.until < now) { burningGround.splice(i, 1); continue; }
         for (const unit of getNearbyUnits(fire, fire.radius)) {
-            if (isUnitOnBattlefield(unit) && areHostile(fire.player, unit) && getCombatDistance(fire, unit) <= fire.radius &&
+            if (isUnitOnBattlefield(unit) && caughtInBlast(unit) && getCombatDistance(fire, unit) <= fire.radius &&
                 !GAME_CONFIG.units[unit.type]?.vessel) wound(unit, fire.burn * step);
         }
     }

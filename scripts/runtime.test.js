@@ -259,7 +259,7 @@ test('a guest archer continues after a manual kill, closes to range and returns 
     assert.equal(result.state, 'idle');
 });
 
-test('a warship moves into range on water and its shore bombardment damages only enemies near impact', () => {
+test('a warship moves into range on water and its shore bombardment damages everyone near impact, its own side too', () => {
     const context = loadCombatSimulation();
     const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
         gameState.worldObjects.push({ type: 'water', x: 1050, y: 600, width: 510, height: 1900 });
@@ -268,7 +268,9 @@ test('a warship moves into range on water and its shore bombardment damages only
         const dodger = combatUnit(3, 'militia', 'enemy-1', 1740, 1720, 40);
         const friendly = combatUnit(4, 'militia', 'player', 1700, 1700, 40);
         const house = { type: 'house', player: 'enemy-1', x: 1740, y: 1670, width: 100, height: 100, health: 100 };
+        const shed = { type: 'house', player: 'player', x: 1600, y: 1650, width: 100, height: 100, health: 100 };
         gameState.enemyBuildings.push(house);
+        gameState.buildings.push(shed);
         gameState.selectedUnits = [ship];
         handleRightClick(1720, 1700, null, true);
         let stayedInWater = true;
@@ -286,14 +288,37 @@ test('a warship moves into range on water and its shore bombardment damages only
         }
         const [impact] = ProjectileSystem.serializeNavalImpacts(() => true);
         return { stayedInWater, distance, shot: shot?.type, impact: [impact?.x, impact?.y],
-            health: [victim.health, dodger.health, friendly.health, house.health], orderComplete: !ship.bombardPoint };
+            health: [victim.health, dodger.health, friendly.health, house.health, shed.health], orderComplete: !ship.bombardPoint };
     })())`, context));
     assert.equal(result.stayedInWater, true);
     assert.ok(result.distance <= 640 && result.distance > 600);
     assert.deepEqual(result.impact, [1720, 1700]);
-    assert.deepEqual(result.health, [20, 40, 40, 80]);
+    assert.deepEqual(result.health, [20, 40, 20, 80, 80]);
     assert.equal(result.shot, 'naval_bomb');
     assert.equal(result.orderComplete, true);
+});
+
+test('catapult splash and burning pitch hurt their own side as much as the enemy, and spare those out of reach', () => {
+    const context = loadCombatSimulation();
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        const target = combatUnit(1, 'militia', 'enemy-1', 1600, 1600, 100);
+        const foe = combatUnit(2, 'militia', 'enemy-1', 1640, 1600, 100);
+        const friend = combatUnit(3, 'militia', 'player', 1600, 1640, 100);
+        const away = combatUnit(4, 'militia', 'player', 1800, 1600, 100);
+        buildUnitSpatialIndex();
+        splashDamage({ blast: { splash: 80, burn: 6 }, targetX: 1600, targetY: 1600, fromPlayer: 'player', attackerType: 'archer', damage: 40, target });
+        const splashed = [target.health, foe.health, friend.health, away.health];
+        gameState.gameTime += 1000;
+        updateSupportEffects(1000);
+        return { splashed, burnt: [foe.health, friend.health, away.health] };
+    })())`, context));
+    assert.equal(result.splashed[0], 100);
+    assert.ok(result.splashed[1] < 100);
+    assert.equal(result.splashed[2], result.splashed[1]);
+    assert.equal(result.splashed[3], 100);
+    assert.ok(result.burnt[0] < result.splashed[1]);
+    assert.equal(result.burnt[1], result.burnt[0]);
+    assert.equal(result.burnt[2], 100);
 });
 
 test('LAN and single-player tower crews add projectiles and each shot receives one ammunition bonus', () => {

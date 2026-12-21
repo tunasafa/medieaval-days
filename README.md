@@ -42,7 +42,8 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
-- villagers repair damaged buildings: select them and right-click the building. Repairing costs half the building's price for its whole health, paid as the work goes. Buildings no longer shake when hit, and the camera no longer shakes for siege hits or collapses; as they take damage, battlements, chimneys, turret roofs and domes break off, and they go back up when repaired. A building site raises dust only once its builders have arrived
+- blasts hurt friend and foe alike: catapult splash, burning pitch and warship bombs damage your own troops (and bombs your own buildings) as much as the enemy's, so aim siege and ships with care. The camera no longer shakes for any hit or collapse
+- villagers repair damaged buildings: select them and right-click the building. Repairing costs half the building's price for its whole health, paid as the work goes. Buildings no longer shake when hit; as they take damage, battlements, chimneys, turret roofs and domes break off, and they go back up when repaired. A building site raises dust only once its builders have arrived
 - sharper pictures on every computer with AMD FSR 1 upscaling: when the battlefield is drawn below the screen's resolution (High and Normal on a Retina screen, or any level on a slow computer), it is enlarged along its edges and lightly sharpened instead of stretched and blurred. Edge smoothing is on at every level and changes without a reload, and the graphics levels now differ visibly: Ultra draws twice as finely as the screen, with crisp shadows and full contact shading
 - a graphics driver reset during a match no longer leaves the battlefield dark: textures, the sky's light and the water come back by themselves
 - one battlefield for every computer: the flat 2D map is gone, with its painted troops, buildings, trees and rocks (about 135 MB of pictures and 3,300 lines of drawing code). The game plays in 3D or tells you on the start menu why this computer cannot: a browser without WebGL 2, one drawing without its graphics card, or a page opened from a file
@@ -165,7 +166,7 @@ In **Settings**, in the menu or during a game, music, ambience, effects, alerts 
 
 In every mode, idle combat units engage visible enemies near their posts and prioritize enemies attacking their faction. They pursue until they can strike, switch targets while threats remain nearby, and return to their posts when the area is clear. Ridges can block direct ranged fire.
 
-Warships lob bombs at ships, coastal troops, and buildings up to 640 world units away. Select a warship and **Shift + right-click** a point to fire one volley there. Bombs damage enemies within 64 world units of impact, and warships stay in navigable water when moving into range.
+Warships lob bombs at ships, coastal troops, and buildings up to 640 world units away. Select a warship and **Shift + right-click** a point to fire one volley there. Bombs damage everything within 64 world units of impact, your own troops, ships and buildings included, and warships stay in navigable water when moving into range.
 
 ## Play on a local network
 

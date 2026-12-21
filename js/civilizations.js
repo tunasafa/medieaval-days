@@ -30,7 +30,7 @@ const CIVILIZATIONS = {
                 note: 'Fast, long lance, and horses shy from the smell of camel.' },
             elite: { name: 'Dune Runner', health: 72, attack: 9, speed: 2, attackRange: 270, reloadMs: 1200, projectile: 'javelin', ranged: true,
                 note: 'Throws javelins and is gone before the answer comes.' },
-            catapult: { name: 'War Elephant', health: 540, attack: 42, speed: 0.95, attackRange: 48, reloadMs: 1500, vsBuildings: 1.6, sweep: 62, melee: true, projectile: null,
+            catapult: { name: 'War Elephant', health: 540, attack: 42, speed: 0.95, attackRange: 48, reloadMs: 1500, vsBuildings: 1.6, sweep: 62, melee: true, projectile: null, separation: 80,
                 note: 'Breaks walls and ranks alike with tusk and weight.' },
             vehicle: { name: 'Kite Chariot', health: 135, attack: 8, speed: 2.1, attackRange: 460, reloadMs: 900, projectile: 'arrow',
                 note: 'Two archers behind a pair of racing camels.' },
@@ -77,7 +77,7 @@ const CIVILIZATIONS = {
         creed: 'Bear riders, longships and hammers. Walls are only a delay.',
         mount: 'bear',
         units: {
-            cavalry: { name: 'Bear Rider', health: 215, attack: 17, speed: 1.65, sweep: 48, reloadMs: 1200,
+            cavalry: { name: 'Bear Rider', health: 215, attack: 17, speed: 1.65, sweep: 48, reloadMs: 1200, separation: 56,
                 note: 'Each swipe catches everyone in reach.' },
             elite: { name: 'Rift Walker', health: 100, attack: 12, speed: 1.4, vsBuildings: 2,
                 note: 'Two axes and no patience for doors.' },

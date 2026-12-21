@@ -5,8 +5,11 @@
  */
 
 const UNIT_SPATIAL_CELL_SIZE = 64;
-const UNIT_MIN_SEPARATION = 24;
+// Centre to centre: a body's width and a hand's breadth between neighbours. Mounts, engines and
+// elephants set their own (`separation` in js/config.js and js/civilizations.js).
+const UNIT_MIN_SEPARATION = 36;
 const VESSEL_MIN_SEPARATION = 32;
+const WIDEST_SEPARATION = 80;
 let __unitSpatialIndex = null;
 
 function buildUnitSpatialIndex() {
@@ -80,8 +83,14 @@ function getNearbyUnits(unit, radius) {
 }
 
 function getUnitSeparationDistance(unit) {
-    const config = GAME_CONFIG.units[unit.type];
-    return config?.vessel ? VESSEL_MIN_SEPARATION : config?.separation || UNIT_MIN_SEPARATION;
+    // Looked up once per unit: each people's own troops can be broader than the common ones.
+    if (unit.__spaceType !== unit.type || unit.__spacePlayer !== unit.player) {
+        const config = typeof getCivilizationModifiedUnit === 'function' ? getCivilizationModifiedUnit(unit.type, unit.player) : GAME_CONFIG.units[unit.type];
+        unit.__space = config?.vessel ? VESSEL_MIN_SEPARATION : config?.separation || UNIT_MIN_SEPARATION;
+        unit.__spaceType = unit.type;
+        unit.__spacePlayer = unit.player;
+    }
+    return unit.__space;
 }
 
 function getDeterministicSeparationDirection(unit, other) {
@@ -347,11 +356,18 @@ function resolveUnitCrowding() {
     const units = allUnits
         .filter(unit => isUnitOnBattlefield(unit) &&
             unit.state !== 'building' && !unit.leg && Number.isFinite(unit.x) && Number.isFinite(unit.y) &&
-            !GAME_CONFIG.units[unit.type]?.vessel && !isUnderWay(unit));
+            !GAME_CONFIG.units[unit.type]?.vessel);
     if (units.length < 2) return;
 
-    units.forEach((unit, index) => { unit.__crowdOrder = index; unit.__shove = CROWD_SHOVE; });
-    const maxDistance = Math.max(UNIT_MIN_SEPARATION, VESSEL_MIN_SEPARATION);
+    // Those on their way still never walk through anybody, but they are only ever pushed to the
+    // side of their route, never back along it, so a crowd cannot jam; and they may brush closer.
+    units.forEach((unit, index) => {
+        unit.__crowdOrder = index; unit.__shove = CROWD_SHOVE; unit.__aside = null;
+        if (!isUnderWay(unit)) return;
+        const next = unit[ROUTES[unit.state]][0], gx = next.x - unit.x, gy = next.y - unit.y, length = Math.hypot(gx, gy);
+        unit.__aside = length > 1 ? { x: -gy / length, y: gx / length } : null;
+    });
+    const sideways = (unit, x, y) => { const a = unit.__aside; if (!a) return [x, y]; const s = x * a.x + y * a.y; return [a.x * s, a.y * s]; };
     buildUnitSpatialIndex();
 
     // Multiple short passes converge dense groups without teleporting them or
@@ -360,15 +376,14 @@ function resolveUnitCrowding() {
         let moved = false;
 
         for (const unit of units) {
-            for (const other of getNearbyUnits(unit, maxDistance)) {
-                if (other === unit || other.state === 'building' ||
-                    !Number.isInteger(other.__crowdOrder) ||
-                    other.__crowdOrder <= unit.__crowdOrder) continue;
+            // Each pair is settled once, by the broader of the two, which looks far enough to see it.
+            const space = getUnitSeparationDistance(unit);
+            for (const other of getNearbyUnits(unit, space)) {
+                if (other === unit || other.state === 'building' || !Number.isInteger(other.__crowdOrder)) continue;
+                const otherSpace = getUnitSeparationDistance(other);
+                if (otherSpace > space || (otherSpace === space && other.__crowdOrder <= unit.__crowdOrder)) continue;
 
-                const desired = Math.max(
-                    getUnitSeparationDistance(unit),
-                    getUnitSeparationDistance(other)
-                );
+                const desired = space * (unit.__aside || other.__aside ? 0.8 : 1);
                 const dx = unit.x - other.x;
                 const dy = unit.y - other.y;
                 const distance = Math.hypot(dx, dy);
@@ -378,11 +393,16 @@ function resolveUnitCrowding() {
                     ? { x: dx / distance, y: dy / distance }
                     : getDeterministicSeparationDirection(unit, other);
                 const correction = Math.min(6, (desired - distance) * 0.5);
-                const shoveUnit = Math.min(correction, unit.__shove), shoveOther = Math.min(correction, other.__shove);
-                const unitX = unit.x + direction.x * shoveUnit;
-                const unitY = unit.y + direction.y * shoveUnit;
-                const otherX = other.x - direction.x * shoveOther;
-                const otherY = other.y - direction.y * shoveOther;
+                // Whoever is settled gives way to a walker; two walkers share it.
+                const unitShare = unit.__aside && !other.__aside ? 0.25 : !unit.__aside && other.__aside ? 1.75 : 1;
+                let shoveUnit = Math.min(correction * unitShare, unit.__shove), shoveOther = Math.min(correction * (2 - unitShare), other.__shove);
+                const [ux, uy] = sideways(unit, direction.x * shoveUnit, direction.y * shoveUnit);
+                const [ox, oy] = sideways(other, -direction.x * shoveOther, -direction.y * shoveOther);
+                shoveUnit = Math.hypot(ux, uy); shoveOther = Math.hypot(ox, oy);
+                const unitX = unit.x + ux;
+                const unitY = unit.y + uy;
+                const otherX = other.x + ox;
+                const otherY = other.y + oy;
                 const moveUnit = shoveUnit > 0.01 && canTakeSeparationStep(unit, unitX, unitY);
                 const moveOther = shoveOther > 0.01 && canTakeSeparationStep(other, otherX, otherY);
 

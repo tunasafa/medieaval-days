@@ -62,7 +62,7 @@ const GAME_CONFIG = {
     // Battlefields. js/terrain.js holds the recipe for each id. Colours are the
     // ones used on the minimap and the map picker.
     maps: {
-        'river-valley': { name: 'River Valley', climate: 'temperate', wildlife: ['deer', 'boar'], note: 'Green hills split by a forked river. Hold the bridges.' },
+        'river-valley': { name: 'River Valley', climate: 'temperate', wildlife: ['deer', 'boar'], note: 'Green hills split by a forked river. Bridge it where the roads meet the water.' },
         'red-canyon': { name: 'Red Canyon', climate: 'canyon', wildlife: ['bison', 'bighorn'], note: 'Stepped mesas above a deep river gorge. Few ways down.' },
         'frost-peaks': { name: 'Frost Peaks', climate: 'alpine', wildlife: ['reindeer', 'snowBear'], note: 'A snowbound massif with narrow passes and cold lakes.' },
         'emerald-isles': { name: 'Emerald Isles', climate: 'coast', wildlife: ['tortoise', 'peafowl'], note: 'Home islands joined by causeways. Fleets decide it.' },
@@ -70,7 +70,7 @@ const GAME_CONFIG = {
         'blackwood-moor': { name: 'Blackwood Moor', climate: 'moor', wildlife: ['moose', 'aurochs'], note: 'Dark woods, winding water and old granite tors.' },
         'great-waterfall': { name: 'Great Waterfall', climate: 'highland', wildlife: ['ibex', 'chamois'], note: 'A great fall pours off a high plateau into a lake. The river below has no bridges: build your own.' },
         volcano: { name: 'Volcano', climate: 'volcanic', wildlife: ['goat', 'mouflon'], note: 'Lava wells up in the crater and runs down every side of the mountain. Ridges between the flows lead up to flat shelves you can build on. Old cold flows can be crossed; live lava cannot. The gold lies near the heat.' },
-        'sunken-ruins': { name: 'Sunken Ruins', climate: 'ruins', wildlife: ['buffalo', 'junglefowl'], note: 'A drowned city of canals, old streets and colonnades. Fight for the bridges.' },
+        'sunken-ruins': { name: 'Sunken Ruins', climate: 'ruins', wildlife: ['buffalo', 'junglefowl'], note: 'A drowned city of canals, old streets and colonnades. Bridge the canals to reach your rivals.' },
         'autumn-forest': { name: 'Autumn Forest', climate: 'autumn', wildlife: ['brownBear', 'wapiti'], note: 'Deep red and gold woods cut by a river with no bridges. Fell your own way through and build your own crossings.' },
         fjords: { name: 'Fjords', climate: 'fjord', wildlife: ['muskox', 'capercaillie'], note: 'High country cut by long arms of the sea. Ships can land troops far inland.' },
         // Four lands round an inland sea. Each town starts on its own land; only ships cross.
@@ -191,7 +191,7 @@ const GAME_CONFIG = {
             attackRange: 34,
             buildTime: 42,
             mounted: true,
-            separation: 34
+            separation: 50
         },
         elite: {
             cost: { food: 90, gold: 90 },
@@ -211,7 +211,7 @@ const GAME_CONFIG = {
             speed: 1.2,
             attackRange: 420,
             buildTime: 52,
-            separation: 46
+            separation: 66
         },
     catapult: {
             cost: { wood: 200, gold: 200 },
@@ -222,7 +222,7 @@ const GAME_CONFIG = {
             speed: 0.8,
             attackRange: 960,
             buildTime: 60,
-            separation: 48
+            separation: 72
         },
         ballista: {
             cost: { wood: 120, gold: 150 },
@@ -232,7 +232,8 @@ const GAME_CONFIG = {
             attack: 25,
             speed: 0.9,
             attackRange: 780,
-            buildTime: 50
+            buildTime: 50,
+            separation: 64
         },
         transportSmall: {
             cost: { wood: 120 },

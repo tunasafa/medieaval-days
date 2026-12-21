@@ -731,7 +731,6 @@ const Terrain = (() => {
         },
         'great-waterfall': {
             seeds: [218003, 7741, 90481, 330517],
-            bridges: false,
             // A high table of rock at the top of the map, in a corner if the towns leave one free.
             // A broad river comes in over its edge from beyond the map and soon pours over the
             // brink in one great fall, straight towards the viewer, into a lake; from the lake it
@@ -971,7 +970,6 @@ const Terrain = (() => {
         },
         'autumn-forest': {
             seeds: [83117, 411, 52009, 700001],
-            bridges: false,
             // A brown river through the woods and still ponds in the clearings.
             water({ river, lake }) {
                 river([[-0.04, 0.36, 110], [0.12, 0.4, 118], [0.27, 0.33, 124], [0.42, 0.42, 130], [0.55, 0.56, 138], [0.7, 0.6, 140], [0.84, 0.72, 145], [1.04, 0.74, 150]],
@@ -1420,7 +1418,7 @@ const Terrain = (() => {
         kit.highwayLine = highway ? roads[0] : null;
 
         // Decide every river crossing now, so both players derive the same fords.
-        const crossings = [], passedOver = [];
+        const crossings = [];
         // A shallow causeway follows the bend of the road.
         const causeway = (road, a, b) => {
             for (let i = Math.max(0, a - 3); i <= Math.min(road.length - 1, b + 3); i += 3) {
@@ -1438,17 +1436,14 @@ const Terrain = (() => {
                 const middle = road[deepest];
                 const axis = !recipe.sea && water.kindAt(middle.x, middle.y) === 'river' && bridgeAxis(water, middle.x, middle.y);
                 if (axis) {
+                    // Two bridge sites never lie side by side.
                     if (!crossings.some(c => Math.hypot(c.x - middle.x, c.y - middle.y) < 520)) crossings.push({ x: middle.x, y: middle.y, axis });
-                    else passedOver.push([road, a, b]);
                 } else {
                     causeway(road, a, b);
                 }
                 a = b;
             }
         }
-        // Two bridges cannot stand side by side. Where a road needs the second one, it fords.
-        const open = recipe.bridges !== false && passedOver.length && floodFrom(towns[0], new Uint8Array(cells * cellRows), shore, crossings);
-        if (open && towns.some(town => !open[Math.floor((town.y + 420) / cell) * cells + Math.floor(town.x / cell)])) for (const ford of passedOver) causeway(...ford);
         for (const cut of water.landCuts.slice(firstCut)) {
             const reach = Math.max(cut.rx, cut.ry) + 1200;
             for (let j = Math.max(0, Math.floor((cut.y - reach) / cell)); j <= Math.min(cellRows, (cut.y + reach) / cell); j++) {
@@ -1561,9 +1556,9 @@ const Terrain = (() => {
 
         const sheer = findSheer(height, blocked), some = mask => mask && mask.some(value => value) ? mask : null;
         if (lava) for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) if (lava[j * nodes + i] > 100) sheer[j * cells + i] = 1;
-        // Where the map leaves bridging to the players, the crossings stay places one may build on.
-        const bridged = recipe.bridges !== false;
-        field = { key, map, seed, townCount, towns, roads, crossings: bridged ? crossings : [], sites: bridged ? [] : crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer, water, noise,
+        // No map comes with bridges: where a road meets a river, players (and the computer's
+        // peoples, js/ai.js) build their own. The crossings stay places one may build on.
+        field = { key, map, seed, townCount, towns, roads, sites: crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer, water, noise,
             sea: !!recipe.sea, apart: !!recipe.apart, settled: new Set(), climate: GAME_CONFIG.maps[map].climate,
             lava, basalt: kit.basalt || null, lavaArrival: kit.lavaArrival || null, brook: some(brook), paved: some(paved), farm: null, falls: kit.falls, streams: kit.streams, vents: kit.vents, city, counts: recipe.counts || null };
         recipe.dress?.(field);

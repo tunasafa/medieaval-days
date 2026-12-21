@@ -42,6 +42,9 @@ Each civilization also has its own buildings, costumes, ships, elite troop and i
 
 latest changes:
 
+- no map comes with bridges any more: where a road meets a river, players build their own from the craftery, and a computer rival cut off by water bridges the river itself. River Valley and Sunken Ruins used to start with stone bridges
+- troops keep a body's width apart: a crowd sits close with a little room between neighbours, and walkers go round each other instead of through. Horses, engines and elephants keep more room
+- the New game box opens at once: its map pictures are drawn ahead of time (`npm run bake:maps`) instead of each map being shaped first, which froze the box for seconds
 - blasts hurt friend and foe alike: catapult splash, burning pitch and warship bombs damage your own troops (and bombs your own buildings) as much as the enemy's, so aim siege and ships with care. The camera no longer shakes for any hit or collapse
 - villagers repair damaged buildings: select them and right-click the building. Repairing costs half the building's price for its whole health, paid as the work goes. Buildings no longer shake when hit; as they take damage, battlements, chimneys, turret roofs and domes break off, and they go back up when repaired. A building site raises dust only once its builders have arrived
 - sharper pictures on every computer with AMD FSR 1 upscaling: when the battlefield is drawn below the screen's resolution (High and Normal on a Retina screen, or any level on a slow computer), it is enlarged along its edges and lightly sharpened instead of stretched and blurred. Edge smoothing is on at every level and changes without a reload, and the graphics levels now differ visibly: Ultra draws twice as finely as the screen, with crisp shadows and full contact shading
@@ -133,7 +136,7 @@ Each map has its own ground, trees, weather and two kinds of game.
 
 | Map | What it is like | Game |
 | --- | --- | --- |
-| River Valley | Green hills split by a forked river. Hold the bridges. | red deer, wild boar |
+| River Valley | Green hills split by a forked river. Bridge it where the roads meet the water. | red deer, wild boar |
 | Red Canyon | Stepped mesas above a deep river gorge. Few ways down. | bison, bighorn |
 | Frost Peaks | A snowbound massif with narrow passes and cold lakes. | reindeer, snow bear |
 | Emerald Isles | Home islands joined by causeways. Fleets decide it. | giant tortoise, peafowl |

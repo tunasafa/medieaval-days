@@ -117,29 +117,11 @@ function createWorldObjects() {
     gameState.waterLayout = map;
     gameState.waterSeed = seed;
     Terrain.settleBuildings();
-    addNeutralBridges();
     addStartingResources();
     // A forest map has more trees to fell, a farmland map fewer.
     const counts = Terrain.counts();
     scatterResourcesAcrossWorld(counts.wood ? { woodCount: counts.wood } : {});
     scatterDecorationsAcrossWorld({ count: counts.decorations || 630, positionFor: Terrain.decorationPosition });
-}
-
-// Roads cross rivers on stone bridges that nobody owns.
-function addNeutralBridges() {
-    const { bridgeBlockSize: lane, bridgeBankApron: apron, tileSize } = GAME_CONFIG.terrain;
-    const snap = value => Math.round(value / tileSize) * tileSize;
-    for (const { x, y, axis } of Terrain.data.crossings) {
-        const horizontal = axis.name === 'horizontal';
-        const start = snap((horizontal ? x : y) - axis.reach[0] - apron);
-        const end = snap((horizontal ? x : y) + axis.reach[1] + apron);
-        const side = snap((horizontal ? y : x) - lane / 2);
-        gameState.worldObjects.push({
-            id: generateId(), type: 'bridge', player: 'neutral', orientation: axis.name, color: '#8d8472',
-            x: horizontal ? start : side, y: horizontal ? side : start,
-            width: horizontal ? end - start : lane, height: horizontal ? lane : end - start
-        });
-    }
 }
 
 function createStartingVillagerForTownCenter(playerTC) {

@@ -387,7 +387,7 @@ test('every map is deterministic, keeps all towns connected (by sea where the la
         const towns = data.towns.map(t => ({ x: t.x, y: t.y }));
         // Lands that lie apart each hold one town, and every one of them reaches the open sea.
         const sea = t => { for (let r = 1500; r < 7000; r += 250) for (let a = 0; a < 6.28; a += 0.1) { const x = t.x + Math.cos(a) * r, y = t.y + Math.sin(a) * r; if (data.shore[Math.round(y / cell) * Terrain.nodes + Math.round(x / cell)] < -600) return true; } return false; };
-        const linked = data.apart ? towns.every((a, i) => towns.every((b, j) => i === j || !Terrain.sameLand(a.x, a.y, b.x, b.y)) && sea(a)) : towns.every(t => Terrain.sameLand(towns[0].x, towns[0].y, t.x, t.y) || data.sites.length || data.crossings.length);
+        const linked = data.apart ? towns.every((a, i) => towns.every((b, j) => i === j || !Terrain.sameLand(a.x, a.y, b.x, b.y)) && sea(a)) : towns.every(t => Terrain.sameLand(towns[0].x, towns[0].y, t.x, t.y) || data.sites.length);
         const result = { map, towns: towns.length, linked, reachable: towns.every(t => Terrain.isReachable(t.x, t.y) && validateTerrainMovement(probe, t.x, t.y)),
             cliff: cliff && !validateTerrainMovement(probe, cliff[0], cliff[1]), relief: data.height.some(h => h > 100) };
         gameState.waterField = build();

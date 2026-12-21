@@ -39,7 +39,7 @@ Each building shows its trade: bays and a drill yard for the barracks, butts and
 | River Valley | A river between meadows and rocky hills | Deer, wild boar |
 | Red Canyon | Stepped mesas, dry gulches and a river in the gorge, with junipers, Joshua trees and cacti | Bison, bighorn sheep |
 | Frost Peaks | A snowbound massif with lakes and passes | Reindeer, snow bears |
-| Emerald Isles | Wooded islands joined by stone bridges, best held by a fleet | Giant tortoises, peafowl |
+| Emerald Isles | Wooded islands joined by causeways, best held by a fleet | Giant tortoises, peafowl |
 | Dune Sea | Dunes and sandstone outcrops around an oasis, with cacti | Gazelles, ostriches |
 | Blackwood Moor | Heather hills, dark woods and tarns | Moose, aurochs |
 | Great Waterfall | A high plateau in the top left corner (or along the top or left edge when a town holds it), with a few ramps; a broad river comes in over the map's edge and pours in one fall about 400 high, straight towards the camera (south-east), into a lake; the whole of it is laid out from the brink (`fallAnchor`), and leaves it winding across the map; no bridges; spruce and birch | Ibex, chamois |
@@ -49,7 +49,7 @@ Each building shows its trade: bays and a drill yard for the barracks, butts and
 | Fjords | Sheer walls out of the sea onto a high fell with snowy peaks, long winding fjords with side arms, valleys from every town to the middle, skerries offshore, falls over the sea cliffs | Musk oxen, capercaillie |
 | Mediterranean | Four lands in the corners parted by an inland sea in the shape of a rough cross: winding straits, a basin in the middle, bays, gulfs and coves, a few small isles; low rolling ground, limestone hills in steps, flat-topped headlands with white cliffs, sandy coves below the towns; olives, cypresses and umbrella pines. The towns have their own sites (`sites` in the map's config), one to a land | Wild horses, pheasants |
 
-Heights are real, and every town is connected to every other by land or bridge, or, on a map with `bridges: false` (Autumn Forest, Great Waterfall), by a place where one can be built: `field.sites` lists them. A computer rival cut off by water builds one there (`bridgeTowards` in `js/ai.js`, using `Terrain.sameLand`). The Mediterranean (`apart: true`) is the exception: its lands are joined only by sea, its roads end at the shore, and a computer rival ships each wave across (`ferryWave`), landing it on the shore nearest its target. Each land is flooded from its own town, or from its middle where no town stands (`anchors`), so all four have game, wood and stone. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
+Heights are real, and every town is connected to every other by land, or by a place where a bridge can be built: no map comes with bridges, and `field.sites` lists the places where the roads meet a river. A computer rival cut off by water builds one there (`bridgeTowards` in `js/ai.js`, using `Terrain.sameLand`). The Mediterranean (`apart: true`) is the exception: its lands are joined only by sea, its roads end at the shore, and a computer rival ships each wave across (`ferryWave`), landing it on the shore nearest its target. Each land is flooded from its own town, or from its middle where no town stands (`anchors`), so all four have game, wood and stone. The land is computed from the map, its seed and the number of towns, so both players of a network match build the same one.
 
 ## Getting up a height
 

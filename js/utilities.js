@@ -703,7 +703,9 @@ function getDropOffPointOutside(unit, building, margin = EDGE_CLEARANCE) {
 }
 
 // Hulls need room to swing: a fleet takes up wider berths than a troop of soldiers.
-const formationSpacing = units => units.some(unit => GAME_CONFIG.units[unit.type]?.vessel) ? 128 : 28;
+// Ships keep well apart; troops are placed as far apart as the broadest among them stands.
+const formationSpacing = units => units.some(unit => GAME_CONFIG.units[unit.type]?.vessel) ? 128
+    : Math.max(28, ...units.map(unit => typeof getUnitSeparationDistance === 'function' ? getUnitSeparationDistance(unit) : 28));
 
 function computeFormationOffsets(count, spacing = 24) {
     const offsets = [];

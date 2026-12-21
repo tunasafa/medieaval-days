@@ -18,21 +18,45 @@ function isUnderWay(unit) {
 // Someone may stand here. Maps without ground plans also keep clear of buildings by hand.
 const mayStep = (unit, x, y) => canTakeNavigationStep(unit, x, y) && (!!pathfindingGrid?.useGroundPlans || !isPositionOccupied(x, y, unit, 8, true));
 
-// One step towards a point, sliding along whatever is in the way. False if hemmed in.
+// Nobody walks into anybody: would this step close on someone already within arm's reach?
+// The one being fought is fair game.
+const BRUSH = 0.75;                     // of the spacing two settled neighbours keep
+function closesOnSomeone(unit, x, y) {
+    if (typeof __unitSpatialIndex === 'undefined' || !__unitSpatialIndex) return false;
+    const own = getUnitSeparationDistance(unit) * BRUSH, size = UNIT_SPATIAL_CELL_SIZE;
+    const cx = Math.floor(x / size), cy = Math.floor(y / size);
+    // Walked often: the index is read in place rather than copied out.
+    for (let row = cy - 1; row <= cy + 1; row++) for (let col = cx - 1; col <= cx + 1; col++) {
+        const bucket = __unitSpatialIndex.get(row * 4096 + col);
+        if (bucket) for (const other of bucket) {
+            if (other === unit || other === unit.target) continue;
+            const ax = other.x - x, ay = other.y - y, after = ax * ax + ay * ay;
+            if (after >= (WIDEST_SEPARATION * BRUSH) ** 2) continue;
+            const room = Math.max(own, getUnitSeparationDistance(other) * BRUSH), bx = other.x - unit.x, by = other.y - unit.y;
+            if (after < room * room && after < bx * bx + by * by - 0.01 && isUnitOnBattlefield(other) && !GAME_CONFIG.units[other.type]?.vessel) return true;
+        }
+    }
+    return false;
+}
+
+// One step towards a point, sliding along whatever is in the way and round whoever stands in it.
+// False if hemmed in by the ground; somebody in the way only means waiting a moment.
 function stepTowards(unit, x, y, speed) {
     if (GAME_CONFIG.units[unit.type]?.vessel) return sailTowards(unit, x, y, speed);
     const dx = x - unit.x, dy = y - unit.y, left = Math.hypot(dx, dy);
     if (!(left > 0)) return true;
     const pace = Math.min(speed, left), angle = Math.atan2(dy, dx), side = unit.__side || 1;
+    let blocked = false;
     for (const slip of SLIPS) {
         const nx = unit.x + Math.cos(angle + slip * side) * pace, ny = unit.y + Math.sin(angle + slip * side) * pace;
         if (!mayStep(unit, nx, ny)) continue;
-        if (slip < 0) unit.__side = -side;          // that side is closed: try the other one from now on
+        if (closesOnSomeone(unit, nx, ny)) { blocked = true; continue; }
+        if (slip < 0 && !blocked) unit.__side = -side;      // that side is closed: try the other one from now on
         unit.x = nx;
         unit.y = ny;
         return true;
     }
-    return false;
+    return blocked;                     // people all round: wait for them to move on
 }
 
 // One step along a route. Returns true while the route lasts.

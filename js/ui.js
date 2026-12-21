@@ -870,23 +870,27 @@ function setupMapPicker() {
     for (const [id, map] of Object.entries(GAME_CONFIG.maps)) {
         const option = document.createElement('label');
         option.className = 'map-option';
+        // Pictures drawn ahead of time (scripts/bake-map-previews.js): shaping a map takes a moment.
         option.innerHTML = `<input type="radio" name="solo-map" value="${id}" ${id === GAME_CONFIG.defaultMap ? 'checked' : ''}>
-            <canvas width="192" height="147" aria-hidden="true"></canvas><span>${map.name}</span>`;
+            <img src="assets/ui/maps/${id}.webp" width="192" height="147" alt="" decoding="async"><span>${map.name}</span>`;
+        option.querySelector('img').addEventListener('error', () => {
+            option.dataset.missing = 'true';
+            if (document.getElementById('solo-modal')?.classList.contains('open')) paintMapPreviews();
+        }, { once: true });
         option.querySelector('input').addEventListener('change', updateSoloSetup);
         root.append(option);
         hosted.add(new Option(map.name, id));
     }
 }
 
-// One map per task keeps the menu responsive while the land is generated.
+// Only for a map whose picture is missing: shape it here, one map per task so the menu stays responsive.
 function paintMapPreviews() {
-    const options = [...document.querySelectorAll('.map-option')].filter(option => !option.dataset.painted);
+    const options = [...document.querySelectorAll('.map-option[data-missing]')].filter(option => !option.dataset.painted);
     const next = () => {
         const option = options.shift();
         if (!option || gameState.ui.hasStarted || gameState.ui.gameLoading) return;
         option.dataset.painted = 'true';
-        const canvas = option.querySelector('canvas');
-        canvas.getContext('2d').drawImage(Terrain.preview(option.querySelector('input').value, 3, canvas.width, canvas.height), 0, 0);
+        option.querySelector('img').replaceWith(Terrain.preview(option.querySelector('input').value, 3, 192, 147));
         setTimeout(next, 20);
     };
     setTimeout(next, 60);

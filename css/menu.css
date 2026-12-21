@@ -1,15 +1,15 @@
-/* Royal Atlas. Keep the controls on the unpainted side of the parchment. */
+/* First Light. The knight and castle stay to the right of the controls. */
 .main-menu {
-    --atlas: url("../assets/ui/menu/atlas.webp");
+    --dawn: url("../assets/ui/menu/dawn.webp");
     position: fixed;
     inset: 0;
     z-index: 1100;
     display: none;
     align-items: flex-start;
-    justify-content: flex-end;
     overflow: auto;
-    padding-right: 10vw;
-    background: var(--atlas) 60% center / cover #f7ddb4;
+    padding-left: 6vw;
+    background: linear-gradient(90deg, #020f1aad, #0519278c 29%, transparent 46%),
+        var(--dawn) 76% 32% / cover #081c28;
     font-size: clamp(17px, min(2vw, 3.35dvh), 44px);
     text-align: center;
 }
@@ -22,108 +22,119 @@
     padding-block: 0.6em;
 }
 .menu-title {
-    color: #25283e;
-    letter-spacing: -0.035em;
-    font-size: 3.95em;
+    color: #fff0c7;
+    font-size: 3.6em;
     line-height: 0.98;
-    text-shadow: 0.011em 0.015em #dea742;
+    filter: drop-shadow(0 0.045em 0.035em #000a);
+    text-shadow: 0 2px #976b3b;
 }
-.menu-title::first-letter, .menu-title span { color: #982818; }
+.menu-title::before {
+    content: "";
+    display: block;
+    height: 0.48em;
+    margin-bottom: 0.14em;
+    background: url("../assets/ui/menu/crown.svg") center / contain no-repeat;
+}
 .menu-title span {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.28em;
-    font-size: 0.78em;
+    gap: 0.18em;
+    margin-top: 0.1em;
+    color: #f0c77d;
+    font: 600 0.59em/1 var(--text);
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    padding-left: 0.22em;
 }
 .menu-title span::before, .menu-title span::after {
     content: "";
-    width: 0.83em;
+    width: 1.05em;
     height: 0.12em;
-    background: #a06b2d;
+    background: currentColor;
     clip-path: polygon(0 50%, 83% 38%, 90% 0, 100% 50%, 90% 100%, 83% 62%);
 }
+.menu-title span::before { margin-right: 0.22em; }
 .menu-title span::after { transform: scaleX(-1); }
-.menu-actions { display: flex; flex-direction: column; margin-top: 1.4em; }
-.menu-actions::after {
-    content: "";
-    height: 1.42em;
-    margin-top: 0.7em;
-    background: url("../assets/ui/menu/fleuron.svg") center / contain no-repeat;
+.menu-actions {
+    display: flex;
+    flex-direction: column;
+    margin: 1.5em 0.7em 0;
+    gap: 0.2em;
 }
 .menu-actions button {
     display: flex;
     align-items: center;
-    justify-content: center;
     gap: 0.7em;
     min-height: max(44px, 2.4em);
-    padding: 0.35em 0.6em;
-    font: 700 1.1em/1.15 var(--display);
-    color: #352416;
-    text-shadow: 0 1px #ffefc2;
-    outline-color: #832815;
+    padding: 0.35em 0.6em 0.35em 1.2em;
+    border-block: 1px solid transparent;
+    font: 600 1em/1.1 var(--text);
+    color: #fff3d3;
+    text-shadow: 0 2px 4px #041016;
 }
-.menu-actions .ribbon {
-    color: #fff2c5;
-    text-shadow: 0 2px #521b0c;
-    background: linear-gradient(#741c10 6%, #e8ad51 6% 9%, transparent 9% 91%, #e8ad51 91% 94%, #651607 94%),
-        linear-gradient(90deg, #7d1710, #b8331b, #7d1710);
-    clip-path: polygon(0 0, 100% 0, 95% 50%, 100% 100%, 0 100%, 5% 50%);
-    margin: 0 0.32em 0.45em;
-}
-.menu-actions .ribbon:focus-visible { box-shadow: inset 0 0 0 4px #202f4a; }
-.menu-actions .ribbon:enabled:hover { filter: brightness(1.18); }
-.menu-actions button:not(.ribbon):is(:enabled:hover, :focus-visible) { color: #952719; }
-.menu-actions button:enabled:active { transform: translateY(1px); }
-.menu-actions button:disabled { filter: grayscale(0.7); opacity: 0.65; }
-.menu-actions button::before, .menu-actions button::after {
+.menu-actions button::before {
     content: "";
-    width: 0.3em;
-    height: 0.3em;
+    flex: none;
+    width: 1.08em;
+    height: 1.08em;
+    background: url("../assets/ui/menu/icons.svg") left center / 400% 100% no-repeat;
+}
+#btn-menu-mp::before { background-position: 33.333% center; }
+#btn-menu-lan::before { background-position: 66.667% center; }
+#btn-menu-settings::before { background-position: right; }
+.menu-actions button::after {
+    content: "";
+    margin-left: auto;
+    width: 0.31em;
+    height: 0.31em;
+    border: 1px solid #f5cb79;
     transform: rotate(45deg);
-    background-color: currentColor;
     opacity: 0;
 }
-.menu-actions button:is(.ribbon, :enabled:hover, :focus-visible)::before,
-.menu-actions button:is(.ribbon, :enabled:hover, :focus-visible)::after { opacity: 1; }
+.menu-actions button:is(.primary, :enabled:hover, :focus-visible) {
+    background: linear-gradient(90deg, #16435b44, #245575b8 30%, #14394cc4 72%, #0c303e18);
+    border-image: linear-gradient(90deg, transparent, #ddae62 14%, #ffebac, #ddae62 86%, transparent) 1;
+    color: #ffe3a2;
+}
+.menu-actions button:is(.primary, :enabled:hover, :focus-visible)::after { opacity: 1; }
+.menu-actions button:is(:enabled:hover, :focus-visible) { background-color: #3a6a7c91; color: white; }
+.menu-actions button:enabled:active { transform: translateY(1px); }
+.menu-actions button:disabled { filter: grayscale(0.7); opacity: 0.65; }
+@media (prefers-reduced-motion: no-preference) {
+    .menu-actions button { transition: color 150ms, background-color 150ms; }
+}
 .graphics-requirement {
     margin: 1em auto 0;
     padding: 0.7em 1em;
-    background: #ffefd5e6;
-    border: 1px solid #a06b2d;
-    color: #352416;
+    background: #07181fee;
+    border: 1px solid #deb879;
+    color: #fff4d6;
     font-size: clamp(14px, 0.68em, 21px);
 }
 
-/* In portrait, use the parchment as a base and show the coast above the title. */
+/* In portrait the painting sits above the controls. */
 @media (orientation: portrait) {
     .main-menu {
         justify-content: center;
         padding: 0 0 3dvh;
-        background-position: 86% center;
+        background: #061926;
         font-size: clamp(17px, min(5.35vw, 2.85dvh), 34px);
     }
     .main-menu::before {
         content: "";
         position: absolute;
         inset: 0 0 auto;
-        height: min(87vw, 100% - 22em);
-        background: var(--atlas) left 26% / 182% auto;
-        mask-image: linear-gradient(black 60%, transparent 100%);
+        height: calc(100% - 15.5em);
+        background: var(--dawn) 94% top / cover;
+        mask-image: linear-gradient(black 42%, transparent 96%);
     }
     .main-menu:has(.graphics-requirement)::before { opacity: 0.3; }
     .menu-content { margin: auto 0 0; }
-    .menu-actions::after { visibility: hidden; }
-}
-@media (orientation: landscape) and (max-width: 760px) {
-    .main-menu { background-position: 76% center; padding-right: 4vw; }
-    .menu-content { width: min(15em, 46vw); }
-    .menu-title { font-size: min(3.95em, 10vw); }
-    .menu-actions button { padding-inline: 0; gap: 0.35em; }
 }
 @media (max-height: 430px) {
     .menu-actions { margin-top: 0.7em; }
-    .menu-title { font-size: min(2.85em, 10vw); }
-    .menu-actions::after { display: none; }
-    .main-menu { padding-right: 2vw; }
+    .menu-title { font-size: 2.85em; }
+    .menu-title::before { display: none; }
+    .main-menu { padding-left: 2vw; }
 }

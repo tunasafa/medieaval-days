@@ -12,7 +12,6 @@ A medieval real-time strategy game that runs in the browser: five civilizations,
 
 It's a showcase of what has been built so far rather than a story-driven game. A game like this has thousands of moving parts, so if you run into a bug or a crash, please let me know.
 
-**I am open to partnering to develop this game further.**
 
 ## From the first version to the latest
 

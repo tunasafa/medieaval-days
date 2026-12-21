@@ -722,6 +722,7 @@ function updateUnits(deltaTime) {
     driftApart();
     if (typeof updateConstructionSites === 'function') {
         updateConstructionSites(deltaTime);
+        updateRepairs(deltaTime);
     }
     updateTrainingQueue(deltaTime);
 }

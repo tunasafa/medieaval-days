@@ -1,3 +1,4 @@
+import * as THREE from '../../vendor/three/three.module.min.js';
 import { crag } from './nature.mjs';
 import { kingdomPalace, emiratePalace, ironPalace, nightPalace, clanPalace } from './palaces.mjs';
 import { lancet, courses } from './ornament.mjs';
@@ -659,10 +660,51 @@ export function build(key, draw, options) {
         const f = new Form(key.length * 31 + key.charCodeAt(key.length - 1) * 7 + 5);
         draw(f);
         const geometry = f.settle().settle(0.09).finish(options);
-        geometry.userData = { vents: f.vents, guests: f.guests, triangles: f.triangles };
+        geometry.userData = { vents: f.vents, guests: f.guests, triangles: f.triangles, pieces: options?.breaks ? breakApart(geometry) : [] };
         built.set(key, geometry);
     }
     return built.get(key);
+}
+
+// Which parts of a building come down as it is battered: the pieces that stand up on their own
+// above the walls (battlements, chimneys, dormers, turret roofs, finials). A piece is a run of
+// triangles that share corners. Neighbouring pieces break at about the same damage, the higher
+// first, and some never do, so even a near-ruin keeps its outline. Each corner gets the damage
+// (0 to 1) at which its piece is gone in `crack`; 0 means it never breaks. Returns the pieces,
+// for the dust and stones that fall when one breaks.
+function breakApart(geometry) {
+    const position = geometry.attributes.position, colour = geometry.attributes.color, n = position.count, triangles = n / 3;
+    const parent = new Int32Array(triangles).map((_, i) => i), root = i => { while (parent[i] !== i) i = parent[i] = parent[parent[i]]; return i; };
+    const corners = new Map();
+    for (let v = 0; v < n; v++) {
+        const key = Math.round(position.getX(v) * 20) + ',' + Math.round(position.getY(v) * 20) + ',' + Math.round(position.getZ(v) * 20), t = v / 3 | 0;
+        const other = corners.get(key);
+        if (other === undefined) corners.set(key, t); else parent[root(t)] = root(other);
+    }
+    const box = geometry.boundingBox, tall = box.max.y, wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z), groups = new Map();
+    for (let t = 0; t < triangles; t++) {
+        const r = root(t); let g = groups.get(r);
+        if (!g) groups.set(r, g = { lo: [Infinity, Infinity, Infinity], hi: [-Infinity, -Infinity, -Infinity], rgb: [0, 0, 0], corners: [] });
+        for (let v = t * 3; v < t * 3 + 3; v++) {
+            g.corners.push(v);
+            for (let a = 0; a < 3; a++) { const p = position.getComponent(v, a); g.lo[a] = Math.min(g.lo[a], p); g.hi[a] = Math.max(g.hi[a], p); g.rgb[a] += colour.getComponent(v, a); }
+        }
+    }
+    const crack = new Uint8Array(n), pieces = [], seed = (tall * 13.7 + wide * 3.1) % 6.28;
+    for (const g of groups.values()) {
+        const [x0, y0, z0] = g.lo, [x1, y1, z1] = g.hi, size = [x1 - x0, y1 - y0, z1 - z0];
+        // Standing clear above the ground floor, solid rather than a panel on a wall, and not a whole wing.
+        if (y0 < Math.max(18, tall * 0.3) || Math.min(...size) < 3.5 || Math.max(size[0], size[2]) > wide * 0.4) continue;
+        const x = (x0 + x1) / 2, y = (y0 + y1) / 2, z = (z0 + z1) / 2, u = x / wide * 6.5, w = z / wide * 6.5;
+        const patch = 0.5 + 0.32 * Math.sin(u + seed) * Math.cos(w * 0.8 - seed * 1.7) + 0.14 * Math.sin(u * 2.3 - w * 1.9 + seed * 3);
+        const at = patch - 0.16 * (y / tall) + 0.08 * (Math.sin(x * 12.9898 + z * 78.233) * 43758.5453 % 1);
+        if (at > 0.84) continue;                                          // this one outlasts the rest
+        const breaks = Math.min(0.94, Math.max(0.3, 0.3 + at * 0.7)), mark = Math.round(breaks * 255), k = 3 / g.corners.length;
+        for (const v of g.corners) crack[v] = mark;
+        pieces.push({ at: mark / 255, x, y, z, size: Math.max(...size), colour: (Math.min(255, g.rgb[0] * k * 255) << 16) | (Math.min(255, g.rgb[1] * k * 255) << 8) | Math.min(255, g.rgb[2] * k * 255) });
+    }
+    geometry.setAttribute('crack', new THREE.BufferAttribute(crack, 1, true));
+    return pieces;
 }
 
 const typeOf = type => type === 'town-center' ? 'townCenter' : type;
@@ -670,13 +712,14 @@ const SIZES = { townCenter: [1100, 900], house: [180, 156], barracks: [288, 244]
 
 export function buildingModel(building, people) {
     const type = typeOf(building.type), [w, h] = SIZES[type] || [building.width, building.height];
-    const base = build(`${people}:${type}`, f => (peoples[people][type] || peoples[people].house)(f), { ground: 26 });
+    const base = build(`${people}:${type}`, f => (peoples[people][type] || peoples[people].house)(f), { ground: 26, breaks: true });
     if (Math.abs(building.width - w) < 2 && Math.abs(building.height - h) < 2) return base;
     // Old saves and other maps may use different footprints.
     const key = `${people}:${type}:${building.width}:${building.height}`;
     if (!built.has(key)) {
         const scaled = base.clone().scale(building.width / w, (building.width / w + building.height / h) / 2, building.height / h);
-        scaled.userData = { vents: base.userData.vents.map(([x, y, z, ...rest]) => [x * building.width / w, y * building.width / w, z * building.height / h, ...rest]), guests: base.userData.guests.map(g => ({ ...g, x: g.x * building.width / w, y: g.y * building.width / w, z: g.z * building.height / h, s: g.s * Math.min(building.width / w, building.height / h) })) };
+        scaled.userData = { vents: base.userData.vents.map(([x, y, z, ...rest]) => [x * building.width / w, y * building.width / w, z * building.height / h, ...rest]), guests: base.userData.guests.map(g => ({ ...g, x: g.x * building.width / w, y: g.y * building.width / w, z: g.z * building.height / h, s: g.s * Math.min(building.width / w, building.height / h) })),
+            pieces: base.userData.pieces.map(p => ({ ...p, x: p.x * building.width / w, y: p.y * building.width / w, z: p.z * building.height / h })) };
         scaled.computeBoundingBox();
         scaled.computeBoundingSphere();
         built.set(key, scaled);
@@ -687,7 +730,7 @@ export function buildingModel(building, people) {
 export const buildingVents = (building, people) => buildingModel(building, people).userData.vents;
 // Plants, animals, engines and statues that belong to a yard but have models of their own
 export const buildingGuests = (building, people) => buildingModel(building, people).userData.guests;
-export const wallModel = (length, depth, opening, people) => build(`${people}:wall:${Math.round(length)}:${depth}:${opening}`, f => peoples[people].wall(f, length, depth, opening));
+export const wallModel = (length, depth, opening, people) => build(`${people}:wall:${Math.round(length)}:${depth}:${opening}`, f => peoples[people].wall(f, length, depth, opening), { breaks: true });
 export const gateModel = (people, opening) => build(`${people}:gate:${opening}`, f => peoples[people].gate(f, opening));
 
 // The deck top sits at 13. Abutments reach down to the banks.

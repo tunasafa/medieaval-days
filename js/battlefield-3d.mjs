@@ -315,7 +315,9 @@ function batchFor(key, geometry, material, capacity = 64) {
 
 function createBatch(source, material, capacity) {
     const geometry = new THREE.BufferGeometry();
-    for (const name of ['position', 'normal', 'uv', 'color', 'make', 'rim', 'skin']) if (source.attributes[name]) geometry.setAttribute(name, source.attributes[name]);
+    for (const name of ['position', 'normal', 'uv', 'color', 'make', 'rim', 'skin', 'crack']) if (source.attributes[name]) geometry.setAttribute(name, source.attributes[name]);
+    // Solid models read which pieces break off under damage; those that never break say so here.
+    if (!geometry.attributes.crack && !source.attributes.skin) geometry.setAttribute('crack', new THREE.BufferAttribute(new Uint8Array(source.attributes.position.count), 1, true));
     if (source.index) geometry.setIndex(source.index);
     geometry.boundingBox = source.boundingBox;
     geometry.boundingSphere = source.boundingSphere;
@@ -434,6 +436,28 @@ function fireSpots(building, geometry, height) {
 }
 
 // Damage comes in stages: threads of smoke, small fires that spread and grow, then a blaze that sheds masonry.
+// Somebody is at the site with tools out, not just on the way. Opponents' builders do not
+// say which site they work on, so anyone hard at work close by counts.
+function atWork(building) {
+    const x = building.x + building.width / 2, z = building.y + building.height / 2, reach = Math.hypot(building.width, building.height) / 2 + 50;
+    return getNearbyUnits({ x, y: z }, reach).some(unit => unit.state === 'building' && unit.player === building.player && (!unit.buildTargetId || unit.buildTargetId === building.id));
+}
+
+// Pieces that just broke off fall in a spray of stones and dust; mended ones go back up in a puff.
+function breakPieces(building, people, x, y, z, was, wear) {
+    const wall = building.wallFootprint, model = wall ? wallModel(wall.length, wall.depth, getWallOpening(building), people) : buildingModel(building, people);
+    const angle = wall ? -Math.atan2(wall.uy, wall.ux) : 0, c = Math.cos(angle), s = Math.sin(angle);
+    for (const piece of model.userData.pieces) {
+        const broke = was < piece.at && wear >= piece.at, mended = was >= piece.at && wear < piece.at;
+        if (!broke && !mended) continue;
+        const px = x + piece.x * c + piece.z * s, pz = z - piece.x * s + piece.z * c, py = y + piece.y, size = Math.min(1.6, Math.max(0.5, piece.size / 30));
+        if (broke) {
+            effects.debris(px, py, pz, { count: Math.round(4 + size * 5), speed: 55, size: 2.5 + size * 2.5, spread: piece.size * 0.3, dusty: true, colour: piece.colour });
+            effects.dust(px, pz, { count: Math.round(3 + size * 3), size: 12 + size * 8, spread: 6 + piece.size * 0.4, alpha: 0.45 });
+        } else effects.dust(px, pz, { count: 2, size: 10 + size * 4, spread: 4 + piece.size * 0.3, alpha: 0.3 });
+    }
+}
+
 function drawDamage(building, x, y, z, height, wear, wall, people, delta) {
     const spots = fireSpots(building, wall ? null : batches.get(`building:${people}:${building.type}:${building.width}:${building.height}`)?.geometry, height), base = wall ? 15 : 20 + Math.min(building.width, 700) * 0.04;
     spots.forEach(([fx, fy, fz], i) => {
@@ -480,14 +504,13 @@ function drawBuilding(building, now, delta) {
     const people = getCivilizationId(building.player), tone = teamTone(building), wall = building.wallFootprint;
     const y = building.type === 'navy' ? dockLevel(building) : Terrain.elevation(x, z), done = building.underConstruction ? getConstructionProgressPct(building) / 100 : 1;
     const wear = done < 1 ? 0 : Math.max(0, 1 - building.health / (building.maxHealth || building.health));
-    const before = standing.get(building.id), shaken = wear > (before?.wear ?? wear) + 1e-4 ? now : before?.shaken ?? -1e9;
-    const jolt = Math.max(0, 1 - (now - shaken) / 260) * 1.5, sway = Math.sin(now * 0.085) * jolt;
+    const before = standing.get(building.id);
     let height;
     if (wall) {
         const opening = getWallOpening(building), angle = -Math.atan2(wall.uy, wall.ux), half = wall.length / 2;
         const rise = (Terrain.elevation(wall.cx + wall.ux * half, wall.cy + wall.uy * half) - Terrain.elevation(wall.cx - wall.ux * half, wall.cy - wall.uy * half)) / wall.length;
         const key = `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${opening}`;
-        const place = setPlace(x + sway, y - 2, z, angle).clone().multiply(shear.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        const place = setPlace(x, y - 2, z, angle).clone().multiply(shear.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
         const batch = batchFor((done < 1 ? 'site:' : '') + key, () => wallModel(wall.length, wall.depth, opening, people), done < 1 ? siteMaterial : solidMaterial, 32);
         height = batch.geometry.boundingBox.max.y;
         put(batch, place, tone, wear, height * (0.12 + done * 0.9));
@@ -504,7 +527,7 @@ function drawBuilding(building, now, delta) {
         const key = `building:${people}:${building.type}${lift ? lift.end : ''}:${building.width}:${building.height}`;
         const batch = batchFor((done < 1 ? 'site:' : '') + key, () => lift ? stationModel(people, lift.end) : buildingModel(building, people), done < 1 ? siteMaterial : solidMaterial, 16);
         height = batch.geometry.boundingBox.max.y;
-        put(batch, setPlace(x + sway, y, z + sway * 0.6, turn), tone, wear, height * (0.05 + done * 0.97));
+        put(batch, setPlace(x, y, z, turn), tone, wear, height * (0.05 + done * 0.97));
         if (done === 1 && !lift) drawGuests(building, people, x, y, z, tone, wear, now);
         if (done < 1) {
             const tall = Math.min(height, building.type === 'town-center' ? 260 : 96);
@@ -522,7 +545,8 @@ function drawBuilding(building, now, delta) {
         if (before.done < 1 && done === 1) effects.finish(x, y, z, building.width, building.height);
         if (before.studied > 88 && !research) effects.triumph(x, y, z, Math.min(building.width, building.height), height);
     }
-    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible, done, wear, shaken, studied: research ? getResearchProgressPct(research) : 0 });
+    if (visible && before?.visible && done === 1 && wear !== before.wear && !building.lift) breakPieces(building, people, x, y, z, before.wear, wear);
+    standing.set(building.id, { building, x, y, z, height, people, seen: now, visible, done, wear, studied: research ? getResearchProgressPct(research) : 0 });
     if (visible) {
         const busy = research || building.trainingQueue?.length;
         // Torches always burn, chimneys and hearths only while the building works.
@@ -531,7 +555,7 @@ function drawBuilding(building, now, delta) {
             if (kind !== 'smoke') effects.blaze(x + vx, y + vy + (kind === 'torch' ? 2 : -3), z + vz, 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
             else for (let n = effects.often(rate * 1.6, delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });
         }
-        if (done < 1 && getConstructionWorkers(building).length) for (let n = effects.often(3.5, delta); n--;) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 14 });
+        if (done < 1 && atWork(building)) for (let n = effects.often(3.5, delta); n--;) effects.dust(x + (Math.random() - 0.5) * building.width * 0.8, z + (Math.random() - 0.5) * building.height * 0.8, { count: 2, size: 14 });
         if (wear > 0.16) drawDamage(building, x, y, z, height, wear, wall, people, delta);
     }
     if (building.isSelected && !wall) ring(x, z, building.width * 1.04, building.height * 1.04, 0xe9f5b4, 1);

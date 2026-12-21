@@ -546,6 +546,41 @@ test('single-player wall runs validate all sections and preserve independent hea
         large: true, sameRun: true, sections: [['smallGate', 456], ['largeGate', 460]] });
 });
 
+test('villagers mend a damaged building for half its price, stop when the stores run dry and stand down when it is whole', () => {
+    const notes = [];
+    const context = load([
+        'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js',
+        'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js'
+    ], { showNotification: text => notes.push(text), checkWinConditions: () => {}, displayName: type => type });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        Object.assign(Terrain, { active: () => true, isCliffCell: () => false, cliffWithin: () => false, intersectsCliff: () => false,
+            cliffDistances: () => new Float32Array(1e6).fill(Infinity) });
+        Terrain.elevation = () => 0;
+        gameState.resources = { wood: 20, food: 0, gold: 0, stone: 0 };
+        const barracks = { id: 50, type: 'barracks', player: 'player', x: 1500, y: 1500, width: 288, height: 244, health: 600, maxHealth: 1200 };
+        const site = { id: 51, type: 'house', player: 'player', x: 900, y: 900, width: 180, height: 156, health: 30, maxHealth: 550, underConstruction: true };
+        gameState.buildings.push(barracks, site);
+        const worker = { id: 1, type: 'villager', player: 'player', x: 1400, y: 1400, health: 25, state: 'idle' };
+        gameState.units.push(worker);
+        const whole = canRepairBuilding({ ...barracks, health: 1200 }) || canRepairBuilding(site) || canRepairBuilding({ ...barracks, health: 0 });
+        const assigned = assignWorkersToConstruction(barracks, [worker]);
+        Object.assign(worker, worker.buildSpot);
+        updateRepairs(9000);                     // 9 of 45 seconds: a fifth of its health
+        const mended = Math.round(barracks.health), paid = +(20 - gameState.resources.wood).toFixed(2), working = worker.state;
+        gameState.resources.wood = 0;
+        updateRepairs(9000);
+        const stalled = Math.round(barracks.health);
+        gameState.resources.wood = 1000;
+        for (let i = 0; i < 6; i++) updateRepairs(9000);
+        return { whole, assigned, mended, paid, working, stalled, health: barracks.health, left: !barracks.repair,
+            free: worker.state === 'idle' && worker.buildTargetId === null, spent: +(1000 - gameState.resources.wood).toFixed(2) };
+    })())`, context));
+    result.warned = notes.filter(note => note.startsWith('Not enough')).length;
+    assert.deepEqual(result, { whole: false, assigned: 1, mended: 840, paid: 17.5, working: 'building', stalled: 840, warned: 1,
+        health: 1200, left: true, free: true, spent: 26.25 });
+});
+
 test('gate routes respect allegiance and vehicle size, and destroying one diagonal wall section opens a breach', () => {
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js',

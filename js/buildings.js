@@ -92,9 +92,16 @@ function getConstructionProgressPct(building) {
     return Math.max(0, Math.min(100, (1 - (remaining / building.construction.totalTime)) * 100));
 }
 
+// A finished building that has taken damage and still stands can be mended by villagers.
+function canRepairBuilding(building) {
+    return !!building && !building.underConstruction && building.health > 0 && building.health < (building.maxHealth || 0);
+}
+
+// The villagers on a site: building it, or mending it once it is up.
 function getConstructionWorkers(building) {
-    if (!building?.construction) return [];
-    return getBuilderUnitsFromIds(building.construction.workerIds || [], building.player)
+    const crew = building?.construction || building?.repair;
+    if (!crew) return [];
+    return getBuilderUnitsFromIds(crew.workerIds || [], building.player)
         .filter(unit => unit.buildTargetId === building.id);
 }
 
@@ -227,8 +234,8 @@ function releaseUnitFromConstruction(unit, nextState = 'idle') {
     const building = typeof findBuildingById === 'function'
         ? findBuildingById(unit.buildTargetId)
         : [...gameState.buildings, ...gameState.enemyBuildings].find(b => b.id === unit.buildTargetId);
-    if (building?.construction?.workerIds) {
-        building.construction.workerIds = building.construction.workerIds.filter(id => id !== unit.id);
+    for (const crew of [building?.construction, building?.repair]) {
+        if (crew?.workerIds) crew.workerIds = crew.workerIds.filter(id => id !== unit.id);
     }
     unit.buildTargetId = null;
     unit.buildSlotIndex = null;
@@ -238,8 +245,11 @@ function releaseUnitFromConstruction(unit, nextState = 'idle') {
     }
 }
 
+// Send villagers to raise a site, or to mend a damaged building.
 function assignWorkersToConstruction(building, workers) {
-    if (!building?.underConstruction || !building.construction) return 0;
+    if (building && !building.underConstruction && canRepairBuilding(building)) building.repair ||= { workerIds: [] };
+    const crew = building?.underConstruction ? building.construction : building?.repair;
+    if (!crew) return 0;
     const owner = building.player || 'player';
     const settings = getConstructionSettings();
     // A* ends at cell centres, so its final point can be several pixels away
@@ -254,7 +264,7 @@ function assignWorkersToConstruction(building, workers) {
     const reservedSpots = existingWorkers
         .map(worker => worker.buildSpot)
         .filter(Boolean);
-    building.construction.workerIds = existingWorkers.map(worker => worker.id);
+    crew.workerIds = existingWorkers.map(worker => worker.id);
     let added = 0;
 
     for (const worker of workers) {
@@ -273,7 +283,7 @@ function assignWorkersToConstruction(building, workers) {
         const workSpot = findConstructionWorkSpot(building, worker, slotIndex, reservedSpots);
         reservedSpots.push(workSpot);
         existingIds.add(worker.id);
-        building.construction.workerIds.push(worker.id);
+        crew.workerIds.push(worker.id);
 
         clearConstructionMovement(worker);
         worker.buildTargetId = building.id;
@@ -389,6 +399,58 @@ function updateConstructionSites(deltaTime) {
             completeConstruction(building);
         }
     }
+}
+
+// Mending: one villager restores a building in about the time it took to build, more go faster,
+// each one a little less. It costs half the building's price for the whole of its health, paid as
+// the work goes; when the stores run dry the work stops until they fill again. Once the building
+// is whole, or gone, the villagers stand down.
+function updateRepairs(deltaTime) {
+    for (const building of getAllBuildings()) {
+        if (!building.repair) continue;
+        const workers = getConstructionWorkers(building);
+        if (!canRepairBuilding(building) || !workers.length) { finishRepair(building); continue; }
+        building.repair.workerIds = workers.map(worker => worker.id);
+        let active = 0;
+        workers.forEach((worker, index) => { if (updateConstructionWorker(building, worker, index)) active++; });
+        if (!active) continue;
+        const maxHealth = building.maxHealth, crew = 1 + (active - 1) * 0.5;
+        const buildMs = getBuildingBuildTimeMs(building.wallFootprint && !getBuildingConfig(building.type)?.buildTime ? 'cityWall' : building.type);
+        const health = Math.min(maxHealth - building.health, maxHealth / buildMs * deltaTime * crew * getBuildMultiplier(building.player));
+        const price = repairPrice(building, health);
+        if (price && !canAfford(price, building.player)) {
+            if (!building.repair.short && building.player === getLocalPlayerId()) showNotification(`Not enough resources to repair the ${displayName(building.type)}.`);
+            building.repair.short = true;
+            continue;
+        }
+        building.repair.short = false;
+        if (price) deductResources(price, building.player);
+        building.health = Math.min(maxHealth, building.health + health);
+        if (building.health >= maxHealth) finishRepair(building);
+    }
+}
+
+// What mending `health` points costs: half the building's price, in proportion. Only players keep
+// stores; the computer's peoples pay nothing.
+function repairPrice(building, health) {
+    if (typeof isHumanFaction === 'function' && !isHumanFaction(building.player)) return null;
+    const cost = getBuildingConfig(building.type)?.cost || (building.wallFootprint ? getBuildingConfig('cityWall')?.cost : null);
+    if (!cost) return null;
+    const share = health / (building.maxHealth || 1) * 0.5, price = {};
+    for (const [resource, amount] of Object.entries(cost)) if (amount > 0) price[resource] = amount * share;
+    return Object.keys(price).length ? price : null;
+}
+
+function finishRepair(building) {
+    for (const unit of getAllUnits()) {
+        if (unit.buildTargetId !== building.id) continue;
+        clearConstructionMovement(unit);
+        unit.buildTargetId = null;
+        unit.buildSlotIndex = null;
+        unit.buildSpot = null;
+        if (unit.state === 'building') unit.state = 'idle';
+    }
+    delete building.repair;
 }
 
 // Light the build button of the building being placed, so that it reads as the current order.

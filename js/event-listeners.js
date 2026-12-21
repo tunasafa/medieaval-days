@@ -545,7 +545,10 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     const tower = hasFortifications() && getBuildingsForPlayer(getLocalPlayerId()).find(building =>
         building.type === 'defenseTower' && !building.underConstruction &&
         (picked === building || pointOnBuildingGround(x, y, building)));
-    if (tower) {
+    // Villagers alone at a damaged tower mend it rather than being told to send archers.
+    const mendingTower = tower && canRepairBuilding(tower) && !gameState.selectedUnits.some(canCrewDefenseTower) &&
+        gameState.selectedUnits.some(unit => unit.type === 'villager' && isLocalPlayerEntity(unit));
+    if (tower && !mendingTower) {
         const archers = gameState.selectedUnits.filter(canCrewDefenseTower);
         if (archers.length && typeof SFX !== 'undefined') SFX.speak('move',archers);
         if (!archers.length) showNotification('Select archers or crossbowmen to crew the tower.');
@@ -553,8 +556,9 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         else if (!assignTowerCrew(tower, archers)) showNotification('No crew can reach a free slot at this tower.');
         return;
     }
+    // A site to raise, or a damaged building to mend
     const constructionTarget = getBuildingsForPlayer(getLocalPlayerId()).find(building =>
-        building.underConstruction &&
+        (building.underConstruction || canRepairBuilding(building)) &&
         (picked === building || pointOnBuildingGround(x, y, building))
     );
     if (constructionTarget && typeof assignWorkersToConstruction === 'function') {
@@ -564,32 +568,36 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         const builders = gameState.selectedUnits
             .filter(unit => unit.type === 'villager' && isLocalPlayerEntity(unit) && unit.health > 0)
             .slice(0, settings.maxWorkers);
-        if (builders.length === 0) {
+        const mending = !constructionTarget.underConstruction, work = mending ? 'repair' : 'build';
+        // Without villagers, a right-click on a damaged building of one's own is an ordinary move.
+        if (builders.length === 0 && !mending) {
             showNotification(`Select villager(s) to build ${displayName(constructionTarget.type)}.`);
             return;
         }
-        if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
+        if (builders.length > 0 && typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
             if (typeof SFX !== 'undefined') SFX.speak('build',builders);
             Multiplayer.sendCommand({
                 action: 'ASSIGN_BUILDERS',
                 buildingId: constructionTarget.id,
                 unitIds: builders.map(unit => unit.id)
             });
-            showNotification(`${builders.length} villager(s) assigned to ${displayName(constructionTarget.type)}.`);
+            showNotification(`${builders.length} villager(s) sent to ${work} the ${displayName(constructionTarget.type)}.`);
             return;
         }
-        const added = assignWorkersToConstruction(constructionTarget, builders);
-        if (added && typeof SFX !== 'undefined') SFX.speak('build',builders);
-        const currentWorkers = typeof getConstructionWorkers === 'function'
-            ? getConstructionWorkers(constructionTarget).length
-            : 0;
-        showNotification(added > 0
-            ? `${added} villager(s) assigned to ${displayName(constructionTarget.type)}.`
-            : currentWorkers >= settings.maxWorkers
-                ? `${displayName(constructionTarget.type)} already has the maximum builders.`
-                : `Those villager(s) are already building ${displayName(constructionTarget.type)}.`
-        );
-        return;
+        if (builders.length > 0) {
+            const added = assignWorkersToConstruction(constructionTarget, builders);
+            if (added && typeof SFX !== 'undefined') SFX.speak('build',builders);
+            const currentWorkers = typeof getConstructionWorkers === 'function'
+                ? getConstructionWorkers(constructionTarget).length
+                : 0;
+            showNotification(added > 0
+                ? `${added} villager(s) sent to ${work} the ${displayName(constructionTarget.type)}.`
+                : currentWorkers >= settings.maxWorkers
+                    ? `The ${displayName(constructionTarget.type)} already has the most workers it can take.`
+                    : `Those villager(s) are already working on the ${displayName(constructionTarget.type)}.`
+            );
+            return;
+        }
     }
 
     if (typeof releaseUnitFromConstruction === 'function') {

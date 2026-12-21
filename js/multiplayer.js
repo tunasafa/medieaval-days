@@ -1477,7 +1477,7 @@ const Multiplayer = (() => {
             case 'ASSIGN_BUILDERS': {
                 const building = getOwnedCommandBuilding(command.buildingId, owner);
                 const workers = getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'villager');
-                if (building && building.underConstruction && workers.length && typeof assignWorkersToConstruction === 'function') {
+                if (building && (building.underConstruction || canRepairBuilding(building)) && workers.length && typeof assignWorkersToConstruction === 'function') {
                     assignWorkersToConstruction(building, workers);
                 }
                 break;

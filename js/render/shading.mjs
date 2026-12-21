@@ -151,13 +151,14 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
     const deform = (shader, depthOnly) => {
         attachShared(shader);
         if (clips) shader.uniforms.clipMap = clipUniform;
-        shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${clips ? '' : 'attribute vec4 rim;'}\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${plant && depthOnly ? 'varying vec4 vMake; varying vec2 vTile;' : ''}${depthOnly ? '' : `${plant ? 'varying float vKin;' : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}`}
+        shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${clips ? '' : 'attribute vec4 rim;'}\n${clips || plant ? '' : 'attribute float crack;'}\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${plant && depthOnly ? 'varying vec4 vMake; varying vec2 vTile;' : ''}${depthOnly ? '' : `${plant ? 'varying float vKin;' : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}`}
             ${clips ? skinning : ''}\n` + shader.vertexShader
             .replace('#include <beginnormal_vertex>', clips
                 ? 'mat4 bone = skinMatrix(); vec3 objectNormal = mat3(bone) * normal;' : 'vec3 objectNormal = normal;')
             .replace('#include <begin_vertex>', `vec3 transformed = position;
                 ${clips ? `${depthOnly ? 'mat4 bone = skinMatrix();' : ''} transformed = (bone * vec4(position, 1.0)).xyz;` : ''}
                 ${plant && depthOnly ? 'vMake = make; vTile = uv;' : ''}
+                ${clips || plant ? '' : 'if (crack > 0.0 && tint.a >= crack) transformed = vec3(0.0);       // this piece has broken off'}
                 ${cut ? 'vCut = vec2(position.y + sin(position.x * 0.21) * 4.0 + sin(position.z * 0.17) * 4.0, pose.x);' : ''}`);
         if (cut) shader.fragmentShader = 'varying vec2 vCut;\n' + shader.fragmentShader.replace('void main() {', 'void main() { if (vCut.x > vCut.y) discard;');
         if (plant && depthOnly) shader.fragmentShader = `varying vec4 vMake; varying vec2 vTile;\n${leafPars}` + shader.fragmentShader.replace('void main() {', `void main() { if (vMake.x > ${LEAVES}.0 - 0.5 && leafCover(vTile, floor(vMake.x + 0.5) - ${LEAVES}.0) < 0.5) discard;`);

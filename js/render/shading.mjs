@@ -294,7 +294,8 @@ export function skyEnvironment(renderer, { zenith, horizon, ground }) {
     }));
     sky.add(dome);
     const generator = new THREE.PMREMGenerator(renderer);
-    const { texture } = generator.fromScene(sky, 0.04);
+    // This sky is a smooth colour gradient. A 128px cube face is ample for its reflections.
+    const { texture } = generator.fromScene(sky, 0.04, 0.1, 100, { size: 128 });
     generator.dispose();
     dome.geometry.dispose();
     dome.material.dispose();

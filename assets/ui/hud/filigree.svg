@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160" fill="none">
+  <defs>
+    <linearGradient id="brass" x2=".8" y2=".6">
+      <stop stop-color="#fff5c3"/><stop offset=".35" stop-color="#d19b49"/>
+      <stop offset=".62" stop-color="#ffe3a2"/><stop offset="1" stop-color="#b58140"/>
+    </linearGradient>
+    <g id="corner">
+      <path d="M5 80V29L9 25V9H25L29 5H80M15 80V46L22 39V22H39L46 15H80" stroke="#dcaf63" stroke-width="1.5"/>
+      <path d="M8 80V50L14 44V29L18 25V18H25L29 14H44L50 8H80" stroke="#c89d51"/>
+      <path fill="url(#brass)" fill-rule="evenodd" d="M4 4L14 8 18 2 22 8 33 8Q16 12 13 24L8 33V22L2 18 8 14ZM17 17H31L23 22 17 31ZM26 26Q41 29 49 19Q43 30 33 32Q39 33 46 31Q38 38 32 35Q32 44 19 49Q30 41 26 26ZM14 56L10 62 14 69 18 62ZM56 14L62 10 69 14 62 18Z"/>
+      <path fill="#f3ce88" d="M30 30Q54 3 55 18Q55 25 48 22Q54 18 50 17Q47 15 30 30M30 30Q3 54 18 55Q25 55 22 48Q18 54 17 50Q15 47 30 30"/>
+    </g>
+  </defs>
+  <use href="#corner"/><use href="#corner" transform="rotate(90 80 80)"/>
+  <use href="#corner" transform="rotate(180 80 80)"/><use href="#corner" transform="rotate(270 80 80)"/>
+</svg>

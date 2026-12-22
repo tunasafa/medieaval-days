@@ -52,6 +52,12 @@ const LEVELS = [
 const NORMAL = LEVELS.length - 1;
 const readGraphics = readGraphicsSetting, saveGraphics = saveGraphicsSetting;
 let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '';
+let contextLost = false, recoveryMode = false, awaitingFrame = false, recoveryTimer = 0;
+// Safari reports a generic GPU even on Retina displays. Avoid allocating both
+// a 4x multisample target and a full Retina upscaling pass on Auto.
+const webKit = navigator.vendor === 'Apple Computer, Inc.';
+const compactBuffers = () => recoveryMode || (webKit && graphicsChoice === 'auto');
+const selectedLevel = () => graphicsChoice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[graphicsChoice];
 
 // The level Auto uses: what the machine suggests, or lower if this card already proved slower.
 function autoLevel() {
@@ -74,7 +80,7 @@ function applyLevel(next) {
     sun.shadow.radius = look.blur;
     occlusion.enabled = look.shade > 0;
     occlusion.scale = look.shade;
-    upscaler.setSmoothing(look.samples);
+    upscaler.setSmoothing(compactBuffers() ? 0 : look.samples);
     // A new level shows at once, sharper or softer; slow frames still pull it down from there.
     resolution = finestResolution();
     resolutionAt = performance.now();
@@ -85,8 +91,9 @@ function applyLevel(next) {
 
 function setGraphics(choice) {
     graphicsChoice = choice;
-    saveGraphics({ choice });
-    applyLevel(choice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[choice]);
+    recoveryMode = false;
+    saveGraphics({ choice, recoveryCard: null });
+    applyLevel(selectedLevel());
 }
 const performers = new Map(), standing = new Map(), remains = [], corpses = [];
 const gates = new WeakMap(), bars = [], settledWear = new Set();
@@ -113,15 +120,13 @@ function activate(inputCanvas) {
     renderer.toneMapping = THREE.NeutralToneMapping;
     inputCanvas.before(layer);
     inputCanvas.parentElement.classList.add('has-battlefield-3d');
-    // A driver reset takes the drawing surface away for a moment; three.js rebuilds it.
-    layer.addEventListener('webglcontextlost', () => showBattlefieldNotice('The graphics card was reset. The battlefield comes back in a moment.'));
+    layer.addEventListener('webglcontextlost', losePictures);
     layer.addEventListener('webglcontextrestored', restoreLostPictures);
 
     setTimeout(() => window.dispatchEvent(new Event('battlefield-ready')));
     prepareShading(renderer);
     occlusion = new Occlusion();
     upscaler = new Upscaler();
-    surfacesReady().then(refreshPortraits, () => {});
     solidMaterial = modelMaterial();
     siteMaterial = modelMaterial({ cut: true });
     plantMaterial = modelMaterial({ plant: true });
@@ -142,22 +147,41 @@ function activate(inputCanvas) {
     effects.takeOver(ParticleSystem);
     wakes = new Wakes(scene);
     rings = ringBatch();
+    recoveryMode = readGraphics().recoveryCard === graphicsCard;
+    applyLevel(recoveryMode ? NORMAL : selectedLevel());
     raiseLandscape();
-    setGraphics(graphicsChoice);
-    if (typeof drawUIIcons === 'function') setTimeout(() => { drawUIIcons(); if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding); }, 0);
+    preparePortraits();
     return true;
+}
+
+function losePictures(event) {
+    event.preventDefault();
+    contextLost = true;
+    recoveryMode = true;
+    awaitingFrame = true;
+    saveGraphics({ recoveryCard: graphicsCard });
+    console.warn('Battlefield WebGL context lost', event.statusMessage, graphicsCard, LEVELS[level].name, renderer.domElement.width, renderer.domElement.height);
+    showBattlefieldNotice('The browser lost the 3D view. Restoring it at lower graphics settings…');
+    clearTimeout(recoveryTimer);
+    recoveryTimer = setTimeout(() => {
+        if (contextLost) showBattlefieldNotice('The browser could not restore the 3D view. Reload to restart with lower graphics settings.');
+    }, 12000);
 }
 
 // A driver reset loses everything on the graphics card. three.js uploads again what it still
 // holds; what was made there once, or dropped from memory after upload, is made again here.
 function restoreLostPictures() {
+    clearTimeout(recoveryTimer);
+    contextLost = false;
+    lastNow = 0;
+    applyLevel(NORMAL);
     forgetSurfaces();
     prepareShading(renderer);
     reloadFilms();
     remakeWaves();
     landRevision = -1;                       // the ground and the sky's light, made once per map
     studio.scene = null;                     // the portrait studio has a sky of its own
-    surfacesReady().then(() => { refreshPortraits(); showBattlefieldNotice(''); }, () => showBattlefieldNotice(''));
+    preparePortraits();
 }
 
 function raiseLandscape() {
@@ -926,12 +950,13 @@ function drawOverlay(ctx) {
 // leave the graphics card, and its fan, at rest.
 function finestResolution() {
     const { width, height } = GAME_CONFIG.canvas, look = LEVELS[level];
-    return Math.min(look.beyondScreen ? look.finest : Math.min(screenSharpness(width, height), look.finest), Math.max(look.lowest + 0.1, Math.sqrt(look.pixels / (width * height))));
+    return Math.min(look.beyondScreen ? look.finest : Math.min(screenSharpness(width, height), look.finest), Math.sqrt(look.pixels / (width * height)));
 }
 
 // Pixels per point on the screen: its own, up to two, and no more than a 4K screen holds.
 function screenSharpness(width, height) {
-    return Math.min(2, window.devicePixelRatio || 1, Math.sqrt(8.3e6 / (width * height)));
+    const limit = compactBuffers() ? LEVELS[level].pixels : LEVELS[0].pixels;
+    return Math.min(2, window.devicePixelRatio || 1, Math.sqrt(limit / (width * height)));
 }
 
 // Trade resolution for frame rate on slow graphics hardware. What counts
@@ -959,7 +984,7 @@ function tuneResolution(now, elapsed) {
 }
 
 function render(inputCanvas, ctx, now) {
-    if (!activate(inputCanvas)) return false;
+    if (!activate(inputCanvas) || contextLost || renderer.getContext().isContextLost()) return false;
     raiseLandscape();
     const elapsed = now - (lastNow || now - 16), delta = Math.min(0.1, Math.max(0, elapsed / 1000));
     lastNow = now;
@@ -970,8 +995,7 @@ function render(inputCanvas, ctx, now) {
     const sharpness = screenSharpness(width, height), size = `${width},${height},${resolution},${sharpness}`;
     if (size !== overlaySize) {
         overlaySize = size;
-        renderer.setPixelRatio(sharpness);
-        renderer.setSize(width, height, false);
+        renderer.setDrawingBufferSize(width, height, sharpness);
         upscaler.setSize(Math.max(1, Math.round(width * resolution)), Math.max(1, Math.round(height * resolution)));
     }
     shared.time.value = now * 0.001 % 10000;
@@ -996,6 +1020,10 @@ function render(inputCanvas, ctx, now) {
     occlusion.render(renderer, scene, camera, 1, upscaler.size);
     upscaler.render(renderer, scene, camera);
     drawOverlay(ctx);
+    if (awaitingFrame && !renderer.getContext().isContextLost()) {
+        awaitingFrame = false;
+        showBattlefieldNotice('');
+    }
     return true;
 }
 
@@ -1105,8 +1133,20 @@ function groundView() {
 }
 
 // Render one model on its own, for the command panel.
-const studio = { scene: null, portraits: new Map() };
-const refreshPortraits = () => { studio.portraits.clear(); if (typeof drawUIIcons === 'function') drawUIIcons(); };
+const studio = { scene: null, portraits: new Map(), pending: new WeakSet() };
+function preparePortraits() {
+    // Reuse finished 2D portraits after a reset. Only portraits taken with
+    // the placeholder surfaces need another GPU readback.
+    surfacesReady().then(() => {
+        if (contextLost) return;
+        if (studio.placeholder) {
+            studio.portraits.clear();
+            studio.placeholder = false;
+        }
+        drawUIIcons();
+        if (gameState.selectedBuilding) showBuildingActions(gameState.selectedBuilding);
+    }, () => {});
+}
 // Photograph one mesh against nothing. The camera looks down by `lift` and sees `half` either way.
 function photograph(mesh, half, tall, lift, size, middle = tall * 0.45) {
     if (!studio.scene) {
@@ -1116,7 +1156,7 @@ function photograph(mesh, half, tall, lift, size, middle = tall * 0.45) {
         key.position.set(-0.5, 0.9, 0.9);
         studio.scene.add(key);
         studio.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
-        studio.target = new THREE.WebGLRenderTarget(size * 2, size * 2, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+        studio.target = new THREE.WebGLRenderTarget(size * 2, size * 2, { samples: compactBuffers() ? 0 : 4, colorSpace: THREE.SRGBColorSpace });
         studio.clear = new THREE.DataTexture(new Uint8Array([255]), 1, 1, THREE.RedFormat);
         studio.clear.needsUpdate = true;
     }
@@ -1177,11 +1217,18 @@ function trimmed(canvas) {
 }
 
 function portrait(kind, type, owner, size = 200) {
-    if (!renderer) return null;
+    if (!renderer || contextLost || renderer.getContext().isContextLost()) return null;
     const people = getCivilizationId(owner), hex = getFactionColor(owner), key = [kind, type, people, hex, size].join();
     if (studio.portraits.has(key)) return studio.portraits.get(key);
     const config = getBuildingConfig(type), figure = kind === 'unit' ? figureModel(type, people) : null;
-    if (figure && !figure.geometry) { figure.ready.then(refreshPortraits, () => {}); return null; }
+    if (figure && !figure.geometry) {
+        if (!studio.pending.has(figure)) {
+            studio.pending.add(figure);
+            figure.ready.then(() => drawUIIcons(), () => {});
+        }
+        return null;
+    }
+    if (shared.toneMap.value.image.width === 4) studio.placeholder = true;
     const source = figure ? figure.geometry : type === 'cityWall' || getWallOpening({ type }) ? wallModel(160, 40, getWallOpening({ type }), people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
     const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
     put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
@@ -1198,7 +1245,7 @@ window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); re
         // Each model drawn: how many, and the triangles in one.
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, ((b.geometry.index || b.geometry.attributes.position).count / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
-    active: () => !!renderer, failed: () => unavailable,
-    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer }),
-    setGraphics: choice => renderer ? setGraphics(choice) : (graphicsChoice = choice, saveGraphics({ choice })),
+    active: () => !!renderer && !contextLost, failed: () => unavailable, contextLost: () => contextLost,
+    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer, recoveryMode }),
+    setGraphics,
     setHoverPoint: point => { hoverPoint = point; } };

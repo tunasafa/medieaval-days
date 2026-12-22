@@ -125,7 +125,9 @@ export function surfaceTextures(set, anisotropy = 4, ready = () => {}) {
     if (!set.tone) {
         set.tone = array(4, set.names.length, true, anisotropy, [149, 149, 149, set === foliage ? 255 : 128]);
         set.relief = array(4, set.names.length, false, anisotropy, [128, 128, 230, 220]);
-        load(set).then(pictures => {
+        const request = load(set);
+        request.then(pictures => {
+            if (loaded.get(set) !== request) return; // replaced during context recovery
             for (const name of ['tone', 'relief']) {
                 const old = set[name];
                 set[name] = array(set.size, set.names.length, name === 'tone', anisotropy, null, pictures[name]);

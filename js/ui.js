@@ -1056,6 +1056,16 @@ function toggleMainMenu(forceOpen = null) {
     menu.classList.toggle('open', open);
     menu.setAttribute('aria-hidden', open ? 'false' : 'true');
     document.body.classList.toggle('menu-open', open);
+    if (gameState.ui.hasStarted && document.documentElement.dataset.hud) {
+        document.body.classList.toggle('match-menu', open);
+        document.querySelector('.game-container').inert = open;
+        if (open) {
+            menu.querySelector('.menu-title').hidden = true;
+            menu.querySelector('.match-title').hidden = false;
+            document.getElementById('match-map').textContent = GAME_CONFIG.maps[gameState.waterLayout]?.name || '';
+            document.getElementById('btn-menu-start').focus({ preventScroll: true });
+        }
+    }
     gameState.ui.modalOpen = open ? 'main-menu' : null;
     if (!open) {
         const firstLaunch = !gameState.ui.hasStarted;
@@ -1404,11 +1414,12 @@ function setupGraphicsSetting() {
     const show = () => {
         const view = typeof Battlefield3D !== 'undefined' ? Battlefield3D.graphics() : null;
         select.value = readGraphicsSetting().choice || 'auto';
-        now.textContent = view?.live && select.value === 'auto' ? `(now ${view.level.toLowerCase()})` : '';
+        now.textContent = view?.recoveryMode ? '(normal after graphics reset)' :
+            view?.live && select.value === 'auto' ? `(now ${view.level.toLowerCase()})` : '';
     };
     select.addEventListener('change', () => {
         if (typeof Battlefield3D !== 'undefined') Battlefield3D.setGraphics(select.value);
-        else saveGraphicsSetting({ choice: select.value });
+        else saveGraphicsSetting({ choice: select.value, recoveryCard: null });
         show();
     });
     window.addEventListener('settings-opened', show);

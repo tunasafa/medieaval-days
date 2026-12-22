@@ -70,7 +70,9 @@ async function initGame() {
     showNotification('Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival town center.');
 }
 
+let iconRequest = 0;
 async function drawUIIcons() {
+    const request = ++iconRequest;
     const idle = document.getElementById('idle-portrait');
     if (idle) idle.src = getUnitPortraitSrc('villager');
     // A figure's portrait can arrive after its card was drawn.
@@ -83,11 +85,20 @@ async function drawUIIcons() {
     // Building cards show the same models as the battlefield, once it is up.
     layOutOrders();
     const player = getLocalPlayerId();
+    let drawn = 0;
     for (const type of ['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall', 'lift']) {
         const icon = document.querySelector(`.building-icon.${type}`);
         if (!icon) continue;
+        // Reading a portrait back stalls the GPU. Share the work across frames
+        // and let a newer request take over if another model became ready.
+        if (drawn === 2) {
+            await new Promise(requestAnimationFrame);
+            if (request !== iconRequest) return;
+            drawn = 0;
+        }
         const ctx = icon.getContext('2d'), model = typeof Battlefield3D !== 'undefined' && Battlefield3D.portrait('building', type, player);
         if (!model) continue;
+        drawn++;
         icon.width = model.width;
         icon.height = model.height;
         ctx.drawImage(model, 0, 0);

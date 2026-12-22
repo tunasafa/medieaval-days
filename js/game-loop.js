@@ -63,7 +63,8 @@ function gameLoop(timestamp) {
     const rawDeltaTime = Math.min(100, Math.max(0, now - (__gameFrameAt ?? now)));
     __gameFrameAt = now;
     gameState.lastUpdate = Date.now();
-    const uiPaused = !!gameState.ui?.modalOpen;
+    // Keep serving multiplayer, but don't let a solo match run blind.
+    const uiPaused = !!gameState.ui?.modalOpen || (typeof Battlefield3D !== 'undefined' && Battlefield3D.contextLost?.());
     // Multiplayer client skips all simulation — state comes from host snapshots
     const isClientMP = typeof Multiplayer !== 'undefined' && Multiplayer.isClient;
     const isHostMP = typeof Multiplayer !== 'undefined' && Multiplayer.isHost;

@@ -15,6 +15,12 @@
         document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
             <link rel="stylesheet" href="css/menu.css${assetVersion}">
             <script type="importmap">${JSON.stringify({ imports: modules })}<\/script>`);
+        // Opt-in previews for the battlefield and its menus.
+        const hud = new URLSearchParams(location.search).get('hud');
+        if (hud === 'crown' || hud === 'journal') {
+            document.documentElement.dataset.hud = hud;
+            document.write(`<link rel="stylesheet" href="css/hud.css${assetVersion}">`);
+        }
     </script>
 </head>
 
@@ -22,6 +28,7 @@
     <div class="main-menu open" id="main-menu" aria-hidden="false">
         <div class="menu-content">
             <h1 class="menu-title">Medieval <span>Days</span></h1>
+            <h1 class="match-title" hidden>Game menu<span id="match-map"></span></h1>
             <div class="menu-actions">
                 <button id="btn-menu-start" class="primary"><span>Solo game</span></button>
                 <button id="btn-menu-mp">Online multiplayer</button>

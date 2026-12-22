@@ -93,11 +93,35 @@ function showBrowserAdvice() {
     const safari = navigator.vendor === 'Apple Computer, Inc.' && !/Mobile|CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
     const menu = document.querySelector('.menu-content');
     if (!safari || !menu || !graphicsSupport().ok || document.getElementById('browser-advice')) return;
-    const note = document.createElement('p');
+    const note = document.createElement('div');
     note.id = 'browser-advice';
     note.className = 'browser-advice';
-    note.textContent = 'Medieval Days plays best in Chrome, Edge or Brave. In Safari it can run slowly or lose its 3D view.';
+    // Most used first, from StatCounter's 2026 desktop figures; Yandex and Vivaldi are too small to
+    // be counted there and come last.
+    const browsers = ['Google Chrome', 'Microsoft Edge', 'Opera and Opera GX', 'Brave', 'Yandex Browser', 'Vivaldi'];
+    note.innerHTML = `<p>Medieval Days plays best in a Chromium-based browser
+        <button type="button" class="info" aria-expanded="false" aria-controls="browser-list" aria-label="Which browsers are Chromium-based?">i</button>.
+        In Safari it can run slowly or lose its 3D view.</p>
+        <div class="bubble" id="browser-list" role="dialog" aria-label="Chromium-based browsers" hidden>
+            <p>Chromium-based browsers, most used first:</p>
+            <ol>${browsers.map(name => `<li>${name}</li>`).join('')}</ol>
+        </div>`;
     menu.append(note);
+    const button = note.querySelector('.info'), bubble = note.querySelector('.bubble');
+    const show = open => {
+        bubble.hidden = !open;
+        button.setAttribute('aria-expanded', String(open));
+        // The bubble stands over the note, as near the (i) as fits, its point on the (i)
+        // wherever the line wrapped.
+        if (!open) return;
+        const centre = button.offsetLeft + button.offsetWidth / 2, width = bubble.offsetWidth;
+        const left = Math.max(0, Math.min(note.clientWidth - width, centre - width / 2));
+        bubble.style.left = `${left}px`;
+        bubble.style.setProperty('--point', `${centre - left}px`);
+    };
+    button.addEventListener('click', event => { event.stopPropagation(); show(bubble.hidden); });
+    document.addEventListener('click', event => { if (!bubble.hidden && !bubble.contains(event.target)) show(false); });
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && !bubble.hidden) { show(false); button.focus(); } });
 }
 globalThis.addEventListener?.('DOMContentLoaded', showBrowserAdvice);
 

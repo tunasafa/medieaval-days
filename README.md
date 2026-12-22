@@ -2,7 +2,21 @@
 
 A medieval real-time strategy game that runs in the browser: five civilizations, twelve maps, and play alone against the computer or with a friend online or on a local network.
 
-**Click the picture to play in your browser.** It plays best in Chrome, Edge or Brave on a computer; Safari can run it slowly or lose its 3D view.
+**Click the picture to play in your browser.** It plays best on a computer in a Chromium-based browser; Safari can run it slowly or lose its 3D view.
+
+<details>
+<summary>ⓘ Which browsers are Chromium-based?</summary>
+
+Most used first:
+
+1. Google Chrome
+2. Microsoft Edge
+3. Opera and Opera GX
+4. Brave
+5. Yandex Browser
+6. Vivaldi
+
+</details>
 
 <div align="center">
   <a href="https://tunasafa.github.io/medieaval-days/">

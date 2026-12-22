@@ -105,6 +105,7 @@
     .menu-actions button { transition: color 150ms, background-color 150ms; }
 }
 .graphics-requirement, .browser-advice {
+    position: relative;
     margin: 1em auto 0;
     padding: 0.7em 1em;
     background: #07181fee;
@@ -112,6 +113,51 @@
     color: #fff4d6;
     font-size: clamp(14px, 0.68em, 21px);
 }
+
+.browser-advice p { margin: 0; }
+/* The (i) beside "Chromium-based": a small gold ring, and the list in a bubble above it. */
+.browser-advice .info {
+    display: inline-grid;
+    width: 1.3em;
+    height: 1.3em;
+    margin: 0 0.1em;
+    place-items: center;
+    padding: 0;
+    border: 1px solid #deb879;
+    border-radius: 50%;
+    background: transparent;
+    color: #deb879;
+    font: italic 700 0.85em/1 Georgia, serif;
+    vertical-align: 0.1em;
+    cursor: pointer;
+}
+.browser-advice .info:is(:hover, :focus-visible, [aria-expanded="true"]) { background: #deb879; color: #07181f; outline: none; }
+.browser-advice .bubble {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 0;
+    z-index: 2;
+    width: max-content;
+    max-width: 90vw;
+    padding: 0.7em 1.1em 0.8em;
+    background: #07181f;
+    border: 1px solid #deb879;
+    border-radius: 6px;
+    box-shadow: 0 8px 24px #000a;
+    text-align: left;
+}
+.browser-advice .bubble::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: var(--point, 50%);
+    border: 9px solid transparent;
+    border-top-color: #deb879;
+    transform: translateX(-50%);
+}
+.browser-advice .bubble p { color: #deb879; }
+.browser-advice .bubble ol { margin: 0.4em 0 0; padding-left: 1.4em; }
+.browser-advice .bubble li { padding: 0.1em 0; }
 
 /* In portrait the painting sits above the controls. */
 @media (orientation: portrait) {

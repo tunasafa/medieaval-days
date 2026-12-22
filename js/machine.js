@@ -86,6 +86,21 @@ function showGraphicsRequirement() {
 }
 globalThis.addEventListener?.('DOMContentLoaded', showGraphicsRequirement);
 
+// The game is made for Chrome-based browsers. Desktop Safari gives a page far less room on the
+// graphics card and plays it slowly or loses the 3D view, so it says so on the menu, without
+// stopping anyone. (On an iPhone or iPad every browser is Safari underneath: no use naming others.)
+function showBrowserAdvice() {
+    const safari = navigator.vendor === 'Apple Computer, Inc.' && !/Mobile|CriOS|FxiOS|EdgiOS/.test(navigator.userAgent);
+    const menu = document.querySelector('.menu-content');
+    if (!safari || !menu || !graphicsSupport().ok || document.getElementById('browser-advice')) return;
+    const note = document.createElement('p');
+    note.id = 'browser-advice';
+    note.className = 'browser-advice';
+    note.textContent = 'Medieval Days plays best in Chrome, Edge or Brave. In Safari it can run slowly or lose its 3D view.';
+    menu.append(note);
+}
+globalThis.addEventListener?.('DOMContentLoaded', showBrowserAdvice);
+
 // A message over the battlefield, for when the graphics card cannot draw it. Empty text hides it.
 function showBattlefieldNotice(text) {
     let notice = document.getElementById('battlefield-notice');

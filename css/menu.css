@@ -104,7 +104,7 @@
 @media (prefers-reduced-motion: no-preference) {
     .menu-actions button { transition: color 150ms, background-color 150ms; }
 }
-.graphics-requirement {
+.graphics-requirement, .browser-advice {
     margin: 1em auto 0;
     padding: 0.7em 1em;
     background: #07181fee;

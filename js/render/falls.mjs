@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { shared, visionPars } from './shading.mjs';
+import { shared, visionPars, VISION } from './shading.mjs';
 
 // Waterfalls and the rivers that feed them, as one mesh. All movement is palette cycling
 // (as Mark Ferrari painted water): every point carries the time the water takes to get there,
@@ -125,7 +125,7 @@ export function fallsMesh(falls, streams, { shallow, deep, sun }) {
     geometry.setAttribute('side', new THREE.Float32BufferAttribute(side, 2));
     geometry.setIndex(index);
     const uniforms = { shallow: { value: new THREE.Color(shallow) }, deep: { value: new THREE.Color(deep) }, sunColour: { value: new THREE.Color(sun) },
-        ...Object.fromEntries(['worldVision', 'worldSize', 'worldEdge', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]])) };
+        ...Object.fromEntries(VISION.map(name => [name, shared[name]])) };
     const material = new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide,
         vertexShader: `attribute vec4 flow; attribute vec2 side; varying vec4 vFlow; varying vec2 vSide; varying vec3 vPlace;
             void main() { vFlow = flow; vSide = side; vPlace = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }`,

@@ -26,7 +26,7 @@ async function open(people) {
 }
 
 // Undo the baker's byte planes and differences.
-function unpack(bytes, at, { count, near, far }) {
+export function unpackArrays(bytes, at, { count, near, far }) {
     const read = (Type, step, n) => {
         const total = n * step, size = Type.BYTES_PER_ELEMENT, raw = new Uint8Array(total * size);
         for (let b = 0; b < size; b++) for (let i = 0, from = at + b * total; i < total; i++) raw[i * size + b] = bytes[from + i];
@@ -35,7 +35,11 @@ function unpack(bytes, at, { count, near, far }) {
         for (let c = 0; c < step; c++) for (let i = 0, last = 0, from = c * n; i < n; i++) out[i * step + c] = last = last + words[from + i] << (32 - size * 8) >> (32 - size * 8);
         return out;
     };
-    const place = read(Int16Array, 3, count), tile = read(Int16Array, 2, count), facing = read(Int8Array, 3, count), hue = read(Uint8Array, 3, count), make = read(Uint8Array, 4, count), skin = read(Uint8Array, 4, count), faces = read(Int32Array, 1, near), coarse = read(Int32Array, 1, far);
+    return { place: read(Int16Array, 3, count), tile: read(Int16Array, 2, count), facing: read(Int8Array, 3, count), hue: read(Uint8Array, 3, count), make: read(Uint8Array, 4, count), skin: read(Uint8Array, 4, count), near: read(Int32Array, 1, near), far: read(Int32Array, 1, far) };
+}
+
+function unpack(bytes, at, entry) {
+    const { count } = entry, { place, tile, facing, hue, make, skin, near: faces, far: coarse } = unpackArrays(bytes, at, entry);
     const position = Float32Array.from(place, v => v / 64), uv = Float32Array.from(tile, v => v / 32), color = Uint16Array.from(hue, v => (v / 255) ** 2 * 65535);
     const shape = new THREE.BufferGeometry();
     shape.setAttribute('position', new THREE.BufferAttribute(position, 3));

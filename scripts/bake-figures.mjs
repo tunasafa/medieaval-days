@@ -29,8 +29,8 @@ mkdirSync(out, { recursive: true });
 
 if (process.env.FIGURE_WORKER) {
     process.on('message', ({ people, type }) => {
-        const started = Date.now(), { f } = describeFigure(type, people);
-        f.shade(); const packed = f.pack();
+        const started = Date.now(), { f, inner } = describeFigure(type, people);
+        f.shade(); const packed = f.pack(inner && (bone => inner.has(bone)));
         process.send({ people, type, packed, ms: Date.now() - started });
     });
     process.send({ ready: true });

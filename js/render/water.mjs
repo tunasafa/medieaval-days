@@ -1,12 +1,13 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { shared, visionPars } from './shading.mjs';
+import { shared, visionPars, VISION } from './shading.mjs';
 import { forgetAfterUpload } from './surfaces.mjs';
 
 // Lakes and sea. The surface is a spectrum of wind waves turned into a looping,
 // tiling film of slopes by a Fourier transform, the way film oceans are made. It
 // is worked out once while the menu is up and needs no download.
 
-const SIZE = 256, FRAMES = 32, SECONDS = 6.2, TILE = 460;
+// The shortest wave runs 22 times across the tile: six points each are enough to draw it.
+const SIZE = 128, FRAMES = 32, SECONDS = 6.2, TILE = 460;
 const { PI, sin, cos, sqrt, exp, hypot, min, max } = Math;
 
 // In-place inverse transform of `count` numbers that lie `step` apart
@@ -55,7 +56,7 @@ if (globalThis.document && location.protocol !== 'file:') setTimeout(() => makeW
 export const remakeWaves = () => makeWaves();
 
 export function waterMaterial(own) {
-    const uniforms = { ...own, waves, ...Object.fromEntries(['worldVision', 'worldSize', 'worldEdge', 'mist', 'time', 'cloudShade', 'noiseMap'].map(name => [name, shared[name]])) };
+    const uniforms = { ...own, waves, ...Object.fromEntries(VISION.map(name => [name, shared[name]])) };
     return new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
         vertexShader: `attribute vec2 corner; varying vec3 vPlace; uniform float time, swell;
             void main() { vec3 p = position; p.xz += corner;

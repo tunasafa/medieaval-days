@@ -311,14 +311,34 @@ export function describeFigure(type, people) {
     return isGame(type) && people.startsWith('wild-') ? describeGame(type) : YARD[people]?.includes(type) ? yardThing(type, people) : VESSELS.has(type) ? ship(people, type) : type === 'cavalry' ? mounted(people) : type === 'vehicle' ? vehicles[people]() : type === 'catapult' ? SIEGE[people]() : type === 'ballista' ? boltThrower(people) : foot(people, type);
 }
 
-// Rig, clips and measures at once; `geometry` and `distant` when its file has arrived.
+// The same points with other faces between them
+function faces(shape, list) {
+    const made = new THREE.BufferGeometry();
+    for (const name in shape.attributes) made.setAttribute(name, shape.attributes[name]);
+    made.boundingBox = shape.boundingBox; made.boundingSphere = shape.boundingSphere;
+    return made.setIndex(new THREE.BufferAttribute(list, 1));
+}
+const outside = ({ index, attributes: { skin } }, inner) => { const kept = [], list = index.array; for (let i = 0; i < list.length; i += 3) if (!inner.has(skin.getX(list[i]))) kept.push(list[i], list[i + 1], list[i + 2]); return list.constructor.from(kept); };
+// The fine faces, then the light ones: the picture draws the first, the shadow map the second.
+function castLightly(shape, near, far) {
+    const both = new near.constructor(near.length + far.length); both.set(near); both.set(far, near.length);
+    const made = faces(shape, both); made.setDrawRange(0, near.length); made.userData.shadow = [near.length, far.length];
+    return made;
+}
+
+// Rig, clips and measures at once. When its file has arrived: `geometry` and `distant`, all of it,
+// fine and light, and `alive` and `aliveDistant`, what is drawn of a living one.
 export function figureModel(type, people) {
     const key = people + type;
     if (!library.has(key)) {
-        const { f, rig, clips, ...rest } = describeFigure(type, people), { texture, rows } = rig.bake(clips), figure = { ...rest, type, geometry: null, distant: null, clips: texture, rows, wheeled: 'axleF' in rig.index };
-        figure.posed = () => frozen(figure.geometry, texture.image, rows.idle[0]);
+        const { f, rig, clips, inner, ...rest } = describeFigure(type, people), { texture, rows } = rig.bake(clips), figure = { ...rest, type, geometry: null, distant: null, clips: texture, rows, wheeled: 'axleF' in rig.index };
+        figure.posed = (light = false) => frozen(light ? figure.aliveDistant : figure.geometry, texture.image, rows.idle[0]);
         library.set(key, figure);
-        figure.ready = sculptures(people).then(shapes => { const shape = shapes.get(type); figure.geometry = shape.near; figure.distant = shape.far; return figure; });
+        figure.ready = sculptures(people).then(shapes => { const shape = shapes.get(type); figure.geometry = shape.near; figure.distant = shape.far;
+            // What is drawn of the living: game without its insides, which only a carcass shows.
+            const [near, far] = [shape.near, shape.far].map(part => inner ? outside(part, inner) : part.index.array);
+            figure.alive = castLightly(shape.near, near, far);
+            figure.aliveDistant = inner ? faces(shape.far, far) : shape.far; return figure; });
         figure.ready.catch(error => console.error(error));
     }
     return library.get(key);

@@ -1,8 +1,8 @@
 import { waterMaterial } from './water.mjs';
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { GROUND_LAYER, groundScale, TONE_LEVEL } from './surfaces.mjs';
-import { shared, visionPars, occlusionPars, occlusionFragment, attachShared } from './shading.mjs';
-import { coverModel, natureModel, plantHeight } from './nature.mjs';
+import { shared, visionPars, occlusionPars, occlusionFragment, skyPars, skyFragment, mistNoise, attachShared } from './shading.mjs';
+import { coverModel, natureModel, castingLightly, shadeLightly, plantHeight } from './nature.mjs';
 import { fallsMesh } from './falls.mjs';
 
 const CHUNK = 512;
@@ -61,6 +61,7 @@ const landPars = /* glsl */`
     uniform sampler2D coverMap;
     uniform sampler2D featureMap;
     uniform sampler2D lavaMap;
+    uniform sampler2D broadMap;
 `;
 
 export class Landscape {
@@ -84,7 +85,7 @@ export class Landscape {
         const kinds = new Set([...this.look.cover.map(([kind]) => kind), this.look.bank, 'rock']);
         for (const kind of kinds) this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 9000));
         for (const kind of new Set(ground.thorns.map(thorn => thorn.spriteName))) if (kind !== 'none') this.covers.set(kind, this.coverBatch(coverModel(kind, ground.climate), 2400, true));
-        for (const kind of this.look.wild) { this.covers.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate), 1400, true)); this.distant.set('wild:' + kind, this.coverBatch(natureModel(kind, ground.climate, true), 1400, true)); }
+        for (const kind of this.look.wild) { const light = natureModel(kind, ground.climate, true); this.covers.set('wild:' + kind, this.coverBatch(castingLightly(natureModel(kind, ground.climate), light), 1400, true)); this.distant.set('wild:' + kind, this.coverBatch(light, 1400, true)); }
     }
 
     coverBatch(geometry, capacity, shadows = false) {
@@ -95,6 +96,7 @@ export class Landscape {
         batch.castShadow = shadows;
         batch.receiveShadow = true;
         batch.customDepthMaterial = this.plantMaterial.userData.depth;
+        shadeLightly(batch);
         this.group.add(batch);
         return batch;
     }
@@ -114,6 +116,18 @@ export class Landscape {
         [lava, brook, paved, farm].forEach((mask, c) => { if (mask) for (let k = 0; k < mask.length; k++) features[k * 4 + c] = mask[k]; });
         this.featureTexture = new THREE.DataTexture(features, nodes, nodeRows, THREE.RGBAFormat);
         Object.assign(this.featureTexture, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
+        // Patterns too broad to be worked out in every pixel: where the third cover lies, damp
+        // hollows, warm and cool country, and the slide that hides each picture's repeat.
+        const broad = new Uint8Array(nodes * nodeRows * 4), { cell } = Terrain;
+        for (let j = 0, o = 0; j < nodeRows; j++) for (let i = 0; i < nodes; i++, o += 4) {
+            const x = i * cell, y = j * cell;
+            broad[o] = 255 * (mistNoise(x / 840 + 17, y / 840 + 17) * 0.6 + mistNoise(x / 240 + 5, y / 240 + 5) * 0.4);
+            broad[o + 1] = 255 * (mistNoise(x / 360 + 12, y / 360 + 12) * 0.65 + mistNoise(x / 130 - 7, y / 130 - 7) * 0.35);
+            broad[o + 2] = 255 * (mistNoise(x / 1300 + 31, y / 1300 + 31) * 0.72 + mistNoise(x / 410 - 23, y / 410 - 23) * 0.28);
+            broad[o + 3] = 255 * mistNoise(x / 290 + 7.3, y / 290 + 7.3);
+        }
+        this.broadTexture = new THREE.DataTexture(broad, nodes, nodeRows, THREE.RGBAFormat);
+        Object.assign(this.broadTexture, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
         // Lava fields: heat, the flows old and new, and when the lava reached each spot.
         const { basalt, lavaArrival } = this.ground;
         if (basalt) {
@@ -125,6 +139,12 @@ export class Landscape {
         this.half = half;
         this.encode({ i0: 0, i1: nodes - 1, j0: 0, j1: nodeRows - 1 });
         this.ground.footpath.forEach((d, k) => { if (d < 72) this.coverPixels[k * 4 + 3] = 46 * Math.min(1, (72 - d) / 48); });
+    }
+
+    // The next map brings its own
+    dispose() {
+        for (const texture of [this.landTexture, this.coverTexture, this.featureTexture, this.lavaTexture, this.broadTexture]) texture.dispose();
+        this.group.traverse(mesh => { mesh.geometry?.dispose(); mesh.dispose?.(); });
     }
 
     encode({ i0, i1, j0, j1 }) {
@@ -174,7 +194,7 @@ export class Landscape {
     }
 
     makeGround() {
-        const { look } = this, P = Terrain.PARCEL, uniforms = { landMap: { value: this.landTexture }, coverMap: { value: this.coverTexture }, featureMap: { value: this.featureTexture }, lavaMap: { value: this.lavaTexture },
+        const { look } = this, P = Terrain.PARCEL, uniforms = { landMap: { value: this.landTexture }, coverMap: { value: this.coverTexture }, featureMap: { value: this.featureTexture }, lavaMap: { value: this.lavaTexture }, broadMap: { value: this.broadTexture },
             pavingTint: { value: srgb(look.paving || look.path[1]) }, shallowTint: { value: srgb(this.weather.shallow) },
             peakLine: { value: look.peak[2] }, rockBand: { value: srgb(look.rock[2]) }, bedColour: { value: srgb(look.bed) }, sunken: { value: this.ground.sea ? 1 : 0 } };
         const names = ['a', 'b', 'c', 'path', 'rock', 'shore', 'peak', 'wood'];
@@ -203,8 +223,8 @@ export class Landscape {
                 uniform float peakLine, sunken; uniform vec3 rockBand, bedColour, pavingTint, shallowTint;
                 const vec3 CROPS[6] = vec3[6](vec3(0.56, 0.42, 0.14), vec3(0.44, 0.39, 0.16), vec3(0.2, 0.29, 0.08), vec3(0.22, 0.14, 0.08), vec3(0.6, 0.5, 0.08), vec3(0.24, 0.29, 0.1));
                 ${names.map(n => `uniform int ${n}Layer; uniform vec3 ${n}Tint;`).join(' ')}
-                ${landPars}${visionPars}${occlusionPars}
-                vec3 groundTone; vec4 groundRelief; float groundHeight; vec3 groundNormal;
+                ${landPars}${visionPars}${occlusionPars}${skyPars}
+                float slideHere; vec3 groundTone; vec4 groundRelief; float groundHeight; vec3 groundNormal;
                 // Plates of lava crust: how far inside its plate a point lies (0 on the crack between
                 // two), which way the border is (the plate rises away from it), and a number for the plate.
                 float lavaPlates(vec2 p, out vec2 border, out float plate) {
@@ -223,7 +243,7 @@ export class Landscape {
                 // Two looks at the same picture, slid apart by slow noise, hide the repeat.
                 void look(int layer, vec2 at, out vec4 tone, out vec4 relief) {
                     vec2 uv = at * groundScale[layer], dx = dFdx(uv), dy = dFdy(uv);
-                    float slide = mistNoise(at / 290.0 + float(layer) * 7.3) * 7.0, i = floor(slide), f = fract(slide);
+                    float slide = slideHere * 7.0 + float(layer) * 0.37, i = floor(slide), f = fract(slide);
                     vec2 one = sin(vec2(3.0, 7.0) * i), two = sin(vec2(3.0, 7.0) * (i + 1.0));
                     // Over most of the ground one look has already won, so only it is read.
                     if (f < 0.3 || f > 0.7) {
@@ -249,16 +269,17 @@ export class Landscape {
             ` + shader.fragmentShader
                 .replace('#include <color_fragment>', `
                 vec2 at = vPlace.xz, landUv = (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows});
-                vec4 land = texture2D(landMap, landUv), mask = texture2D(coverMap, landUv), feature = texture2D(featureMap, landUv);
+                vec4 land = texture2D(landMap, landUv), mask = texture2D(coverMap, landUv), feature = texture2D(featureMap, landUv), wide = texture2D(broadMap, landUv);
+                slideHere = wide.a;
                 vec3 lavaGlow = vec3(0.0); float glaze = 0.0;
                 vec3 N = normalize(vec3(-land.b, 1.0, -land.a));
                 float slope = length(land.ba), shoreline = land.g;
                 float broad = mask.b;                                      // the same drifts the plants follow, see drift()
-                float fine = mistNoise(at / 38.0) - 0.5, speck = mistNoise(at / 11.0) - 0.5, third = mistNoise(at / 840.0 + 17.0) * 0.6 + mistNoise(at / 240.0 + 5.0) * 0.4;
+                float fine = mistNoise(at / 38.0) - 0.5, speck = mistNoise(at / 11.0) - 0.5, third = wide.r;
                 groundTone = vec3(0.0); groundRelief = vec4(0.5, 0.5, 0.95, 1.0); groundHeight = 0.0;
                 float steep = smoothstep(0.46, 0.8, slope + fine * 0.16);
                 float ofC = smoothstep(0.52, 0.72, third + fine * 0.12) * 0.92, ofB = smoothstep(0.46, 0.66, broad + fine * 0.14), ofWood = smoothstep(0.58, 0.9, mask.g + fine * 0.24) * 0.9;
-                float ofPeak = smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)), damp = smoothstep(0.28, 0.74, mistNoise(at / 360.0 + 12.0) * 0.65 + mistNoise(at / 130.0 - 7.0) * 0.35), ofShore = 1.0 - smoothstep(0.0, 1.0, (shoreline + fine * 40.0 - mix(damp * 150.0 - 62.0, damp * 70.0 - 8.0, sunken)) / mix(30.0 + damp * 100.0, 56.0, sunken));
+                float ofPeak = smoothstep(peakLine - 40.0, peakLine + 70.0, vPlace.y + (broad - 0.5) * 150.0) * (1.0 - smoothstep(0.55, 1.05, slope)), damp = smoothstep(0.28, 0.74, wide.g), ofShore = 1.0 - smoothstep(0.0, 1.0, (shoreline + fine * 40.0 - mix(damp * 150.0 - 62.0, damp * 70.0 - 8.0, sunken)) / mix(30.0 + damp * 100.0, 56.0, sunken));
                 // Covers that a later one hides completely are never read.
                 float shoreOn = step(0.86, ofShore), peakOn = max(shoreOn, step(0.86, ofPeak)), woodOn = max(peakOn, step(0.86, ofWood)), bOn = max(woodOn, step(0.86, ofB)), cOn = max(bOn, step(0.86, ofC));
                 if (steep < 0.97) {
@@ -267,7 +288,9 @@ export class Landscape {
                 if (woodOn < 0.5) cover(bLayer, bTint, at * 0.94 + 37.0, ofB);
                 // Hollows stay green and dark, crowns dry out.
                 groundTone *= 0.78 + broad * 0.46;
-                groundTone *= mix(vec3(1.0), vec3(1.1, 1.02, 0.84), smoothstep(0.45, 0.8, mistNoise(at / 1300.0 + 31.0)));
+                // Whole districts lean warm and dry or cool and fresh, and small patches differ within them.
+                groundTone *= mix(vec3(0.93, 1.0, 0.98), vec3(1.13, 1.03, 0.82), smoothstep(0.3, 0.78, wide.b + fine * 0.1));
+                groundTone *= 1.0 + vec3(0.09, 0.03, -0.06) * (fine + speck * 0.5);
                 if (peakOn < 0.5) cover(woodLayer, woodTint, at, ofWood);
                 if (shoreOn < 0.5) cover(peakLayer, peakTint, at, ofPeak);
                 cover(shoreLayer, shoreTint, at, ofShore);
@@ -420,6 +443,7 @@ export class Landscape {
                 groundNormal = normalize(N + vec3(groundRelief.x * 2.0 - 1.0, 0.0, -(groundRelief.y * 2.0 - 1.0)) * mix(0.95, 1.35, steep));
                 diffuseColor.rgb = groundTone;`)
                 .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(groundRelief.b, 0.35, wet * 0.7), 0.12, glaze);')
+                .replace('#include <lights_fragment_maps>', skyFragment)
                 .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += lavaGlow * 1.5;')
                 .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(groundNormal, 0.0)).xyz);')
                 .replace('#include <aomap_fragment>', occlusionFragment)
@@ -430,7 +454,8 @@ export class Landscape {
         depth.customProgramCacheKey = () => 'groundDepth';
         // One corner per height on the map: finer would only repeat what lies between them.
         this.landMesh = new THREE.Mesh(this.patch(16, 420), material);
-        Object.assign(this.landMesh, { frustumCulled: false, receiveShadow: true, castShadow: true, customDepthMaterial: depth });
+        Object.assign(this.landMesh, { frustumCulled: false, receiveShadow: true, castShadow: true, customDepthMaterial: depth,
+            renderOrder: 1 });               // the dearest pixels last: what stands on the ground hides it, unpainted
         this.group.add(this.landMesh);
     }
 

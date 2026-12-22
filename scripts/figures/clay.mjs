@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { Form } from '../../js/render/shapes.mjs';
 import { LAYER } from '../../js/render/surfaces.mjs';
+import { lighten } from './lighten.mjs';
 
 // Modelling clay for figures. A lump is a set of soft volumes that melt into one
 // another; it is turned into an even skin, thinned out where the surface is flat,
@@ -240,7 +241,8 @@ export class Clay extends Form {
     }
 
     // Pack into small indexed arrays, with a second, coarser set of faces for far views.
-    pack() {
+    // `inner(bone)`: parts hidden while an animal lives (lighten.mjs).
+    pack(inner) {
         const total = this.position.length / 3, seen = new Map(), keep = [], index = new Uint32Array(total), round = (list, at, n, k) => { let s = ''; for (let i = 0; i < n; i++) s += Math.round(list[at + i] * k) + ','; return s; };
         for (let i = 0; i < total; i++) { const key = round(this.position, i * 3, 3, 64) + round(this.normal, i * 3, 3, 24) + round(this.uv, i * 2, 2, 8) + round(this.make, i * 4, 3, 0.25) + round(this.make, i * 4 + 3, 1, 0.06) + round(this.skin, i * 4, 4, 0.2) + round(this.color, i * 3, 3, 50); if (!seen.has(key)) { seen.set(key, keep.length); keep.push(i); } index[i] = seen.get(key); }
         const n = keep.length, place = new Float32Array(n * 3), out = { count: n, place: new Int16Array(n * 3), facing: new Int8Array(n * 3), tile: new Int16Array(n * 2), hue: new Uint8Array(n * 3), make: new Uint8Array(n * 4), skin: new Uint8Array(n * 4) };
@@ -250,8 +252,8 @@ export class Clay extends Form {
             for (let c = 0; c < 4; c++) { out.make[i * 4 + c] = Math.round(this.make[from * 4 + c]); out.skin[i * 4 + c] = Math.round(this.skin[from * 4 + c]); }
         });
         const faces = []; for (let i = 0; i < index.length; i += 3) if (index[i] !== index[i + 1] && index[i + 1] !== index[i + 2] && index[i] !== index[i + 2]) faces.push(index[i], index[i + 1], index[i + 2]);
-        out.near = new Uint32Array(faces); const goal = Math.round(faces.length / 3 * 0.24) * 3;
-        [out.far] = MeshoptSimplifier.simplifySloppy(out.near, place, 3, null, goal, 0.05);
+        out.near = new Uint32Array(faces);
+        out.far = lighten({ near: out.near, place, facing: out.facing, hue: out.hue, skin: out.skin, inner });
         return out;
     }
 }

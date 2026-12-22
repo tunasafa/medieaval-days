@@ -1,11 +1,11 @@
 import * as THREE from '../vendor/three/three.module.min.js';
-import { shared, prepareShading, modelMaterial, skyEnvironment } from './render/shading.mjs';
+import { shared, prepareShading, modelMaterial, skyTable } from './render/shading.mjs';
 import { Landscape, WEATHER } from './render/terrain.mjs';
 import { Occlusion } from './render/occlusion.mjs';
 import { Upscaler } from './render/upscale.mjs';
 import { remakeWaves } from './render/water.mjs';
 import { surfacesReady, forgetSurfaces, LAYER } from './render/surfaces.mjs';
-import { natureModel, coverModel, haunchModel, plantFor, plantHeight } from './render/nature.mjs';
+import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plantHeight } from './render/nature.mjs';
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
@@ -196,13 +196,14 @@ function restoreLostPictures() {
 function raiseLandscape() {
     if (landRevision === Terrain.revision) return;
     landRevision = Terrain.revision;
-    if (landscape) scene.remove(landscape.group);
+    if (landscape) { scene.remove(landscape.group); landscape.dispose(); }
     const weather = WEATHER[Terrain.data.climate];
     shared.mist.value.set(weather.mist);
     // Shade is lit by the whole sky, clouds included, so it stays softer than pure blue.
-    scene.environment?.dispose();          // the last map's sky, 12 MB on the graphics card
-    scene.environment = skyEnvironment(renderer, { zenith: colour.set(weather.zenith).lerp(normalHue.set(weather.horizon), 0.55).getHex(), horizon: weather.horizon, ground: weather.earth });
-    scene.environmentIntensity = weather.ambient * 1.15;
+    shared.skyLight.value?.dispose();
+    shared.skyLight.value = skyTable({ zenith: colour.set(weather.zenith).lerp(normalHue.set(weather.horizon), 0.55).getHex(), horizon: weather.horizon, ground: weather.earth });
+    shared.skyPower.value = weather.ambient * 1.15;
+    shared.airTone.value.set(weather.horizon).lerp(normalHue.set(weather.sun), 0.25).multiplyScalar(0.8);
     renderer.toneMappingExposure = weather.exposure * 0.95;
     // Backgrounds skip the tone mapping, so do it here: the land must fade into exactly this colour.
     const beyond = shared.mist.value.clone().multiplyScalar(renderer.toneMappingExposure), darkest = Math.min(beyond.r, beyond.g, beyond.b);
@@ -217,8 +218,32 @@ function raiseLandscape() {
     Terrain.settleBuildings();
     landscape = new Landscape(scene, Terrain.data, plantMaterial);
     landscape.waterUniforms.sunDirection.value.copy(sunDirection);
+    prepareShaders();
     for (const key of [...batches.keys()]) if (key.startsWith('nature:')) { scene.remove(batches.get(key)); batches.delete(key); }
     settledWear.clear();
+}
+
+// Have every shader built before the first picture. A driver takes from a few hundredths of a
+// second to whole seconds over one, and otherwise would do so in the middle of the first
+// blast, the first building site or the first soldier.
+function prepareShaders() {
+    const stage = new THREE.Group(), shape = new THREE.BufferGeometry(), clips = modelMaterial({ clips: new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType) });
+    for (const name of ['position', 'normal', 'color']) shape.setAttribute(name, new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+    shape.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(6), 2));
+    for (const material of [solidMaterial, siteMaterial, plantMaterial, ghostMaterial, clips]) stage.add(createBatch(shape, material, 1));
+    const before = renderer.getRenderTarget(), shades = new THREE.Group();
+    for (const material of [solidMaterial, siteMaterial, plantMaterial, clips]) shades.add(new THREE.InstancedMesh(shape, material.userData.depth, 1));
+    const debris = new THREE.InstancedMesh(shape, solidMaterial.userData.depth, 1);      // flying pieces have a colour each
+    debris.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+    shades.add(debris);
+    renderer.setRenderTarget(upscaler?.scene || null);
+    renderer.compile(scene, camera);
+    renderer.compile(stage, camera, scene);
+    renderer.setRenderTarget(occlusion.depth);       // the shadow map's kind of target: plain, no screen colours
+    renderer.compile(shades, camera, scene);
+    renderer.setRenderTarget(before);
+    for (const batch of [...stage.children, ...shades.children]) batch.dispose();
+    shape.dispose();
 }
 
 // Flat rings and brackets on the ground under the selection.
@@ -275,6 +300,9 @@ function updateCamera() {
     camera.position.set(focusX + Math.sin(yaw) * Math.cos(pitch) * distance, focusHeight + Math.sin(pitch) * distance, focusY + Math.cos(yaw) * Math.cos(pitch) * distance);
     camera.lookAt(focusX, focusHeight, focusY);
     camera.updateMatrixWorld();
+    // Haze gathers towards the far edge of the view, more of it the more land is in sight.
+    const deep = 1 / (2 * groundHalfDepth), x = -Math.sin(yaw) * deep, z = -Math.cos(yaw) * deep;
+    shared.air.value.set(x, z, 0.35 - focusX * x - focusY * z, 0.18 * THREE.MathUtils.smoothstep(groundHalfDepth, 350, 1900));
 }
 
 // The shadow map follows the view and moves in whole texels, so edges hold still.
@@ -352,6 +380,8 @@ function createBatch(source, material, capacity) {
     // Solid models read which pieces break off under damage; those that never break say so here.
     if (!geometry.attributes.crack && !source.attributes.skin) geometry.setAttribute('crack', new THREE.BufferAttribute(new Uint8Array(source.attributes.position.count), 1, true));
     if (source.index) geometry.setIndex(source.index);
+    geometry.setDrawRange(source.drawRange.start, source.drawRange.count);
+    geometry.userData = source.userData;
     geometry.boundingBox = source.boundingBox;
     geometry.boundingSphere = source.boundingSphere;
     const batch = new THREE.InstancedMesh(geometry, material, capacity);
@@ -362,7 +392,7 @@ function createBatch(source, material, capacity) {
     }
     Object.assign(batch, { count: 0, frustumCulled: false, castShadow: true, receiveShadow: true, customDepthMaterial: material.userData.depth });
     batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    return batch;
+    return shadeLightly(batch);
 }
 
 const white = new THREE.Color(1, 1, 1);
@@ -401,11 +431,19 @@ function stageOf(object, x, z) {
     return Math.min(3, stage);
 }
 
+// A plant for close views throws the shadow of its light version.
+const plantIn = (name, climate, far, stage = 0) => far ? natureModel(name, climate, true, stage) : castingLightly(natureModel(name, climate, false, stage), natureModel(name, climate, true, stage));
+
 function drawScenery(now) {
     const climate = Terrain.data.climate, wide = (gameState.zoomLevel || 1) * resolution < 0.5;
+    // Nearest first: what a tree hides is then never painted.
+    const inView = [], aheadX = Math.sin(yaw), aheadZ = Math.cos(yaw);
     for (const object of gameState.worldObjects) {
         const x = object.x + object.width / 2, z = object.y + object.height / 2;
-        if (!onScreen(x, z, object.width) || !FogOfWar.isLandmarkKnown(object)) continue;
+        if (onScreen(x, z, object.width) && FogOfWar.isLandmarkKnown(object)) inView.push({ object, x, z, near: x * aheadX + z * aheadZ });
+    }
+    inView.sort((a, b) => b.near - a.near);
+    for (const { object, x, z } of inView) {
         if (object.type === 'bridge') {
             const vertical = object.orientation === 'vertical', length = vertical ? object.height : object.width, width = vertical ? object.width : object.height;
             const people = object.player && object.player !== 'neutral' ? getCivilizationId(object.player) : 'stone';
@@ -418,7 +456,7 @@ function drawScenery(now) {
         if (object.type === 'resource' && !(object.amount > 0) && !felled) continue;
         const plant = plantFor(object.spriteName, climate), tall = plantHeight[plant];
         const seed = (object.id * 0.6180339) % 1, scale = (tall ? object.height * (object.type === 'decoration' ? 0.85 : 1.15) / tall * (tall < 40 ? 0.36 : 1) : object.width / 104) * (0.88 + seed * 0.24);
-        const batch = batchFor((wide ? 'nature:far:' : 'nature:') + plant + (stage ? ':' + stage : ''), () => natureModel(plant, climate, wide, stage), plantMaterial, stage ? 16 : 256);
+        const batch = batchFor((wide ? 'nature:far:' : 'nature:') + plant + (stage ? ':' + stage : ''), () => plantIn(plant, climate, wide, stage), plantMaterial, stage ? 16 : 256);
         dummy.position.set(x, Terrain.elevation(x, z) - 1, z);
         if (felled && felled.angle) {
             const heading = felled.heading ?? (felled.sign || 1) * Math.PI / 2;
@@ -503,10 +541,10 @@ function drawDamage(building, x, y, z, height, wear, wall, people, delta) {
 
 // A stone copy of a figure in its resting pose, for plinths.
 const statues = new Map();
-function statueOf(type, people) {
-    const key = people + type, figure = figureModel(type, people);
+function statueOf(type, people, light) {
+    const key = people + type + light, figure = figureModel(type, people);
     if (!statues.has(key) && figure.geometry) {
-        const shape = figure.posed(), n = shape.attributes.position.count, pale = new THREE.Color({ 'night-court': 0x9a97a4, 'iron-host': 0x8f8a80 }[people] || 0xa89f8c), tint = new Float32Array(n * 3), make = new Uint8Array(n * 4);
+        const shape = figure.posed(light), n = shape.attributes.position.count, pale = new THREE.Color({ 'night-court': 0x9a97a4, 'iron-host': 0x8f8a80 }[people] || 0xa89f8c), tint = new Float32Array(n * 3), make = new Uint8Array(n * 4);
         for (let i = 0; i < n; i++) { pale.toArray(tint, i * 3); make[i * 4] = LAYER.plaster; make[i * 4 + 3] = 255; }
         shape.setAttribute('color', new THREE.BufferAttribute(tint, 3)); shape.setAttribute('make', new THREE.BufferAttribute(make, 4)); shape.setAttribute('rim', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
         statues.set(key, shape);
@@ -520,12 +558,12 @@ function drawGuests(building, people, x, y, z, tone, wear, now) {
         const [kind, name] = guest.kind.split(':'), place = () => setPlace(x + guest.x, y + guest.y, z + guest.z, guest.ry, guest.s);
         if (kind === 'plant') {
             if (name.startsWith('crop') && zoom < 0.3) return;
-            const far = zoom < 0.5 && !name.startsWith('crop'); put(batchFor((far ? 'nature:far:' : 'nature:') + name, () => natureModel(name, climate, far), plantMaterial, 256), place());
+            const far = zoom < 0.5 && !name.startsWith('crop'); put(batchFor((far ? 'nature:far:' : 'nature:') + name, () => plantIn(name, climate, far), plantMaterial, 256), place());
         } else if (kind === 'statue') {
-            const shape = statueOf(name, people); if (shape) put(batchFor(`statue:${people}:${name}`, () => shape, solidMaterial, 16), place(), tone, wear);
+            const light = zoom < 1.4, shape = statueOf(name, people, light); if (shape) put(batchFor(`statue:${people}:${name}${light ? ':far' : ''}`, () => shape, solidMaterial, 16), place(), tone, wear);
         } else {
             const figure = figureModel(name, people); if (!figure.geometry || (wear > 0.55 && name !== 'engine' && name !== 'dummy')) return;       // the animals bolt when it burns
-            const far = lightFigures(), batch = batchFor(`figure:${people}:${name}${far ? ':far' : ''}`, () => far ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+            const far = lightFigures(), batch = batchFor(`figure:${people}:${name}${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
             const [start, frames, seconds] = figure.rows.idle, phase = (now / 1000 / seconds + i * 0.37 + building.id * 0.13) % 1; dummy.position.set(x + guest.x, y + guest.y, z + guest.z); dummy.rotation.set(0, guest.ry, 0); dummy.scale.setScalar(guest.s * (figure.scale || 1)); dummy.updateMatrix();
             put(batch, dummy.matrix, tone, 0, start + phase * frames, start + phase * frames, 1, 0);
         }
@@ -744,7 +782,8 @@ function drawUnits(now, delta) {
         const people = performer.people, figure = figureModel(unit.type, people);
         if (!figure.geometry) return figure.height * (figure.scale || 1);
         const distant = lightFigures();
-        const batch = batchFor(`figure:${people}:${unit.type}${distant ? ':far' : ''}`, () => distant ? figure.distant : figure.geometry, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+        // Only game that is being cut up shows what is inside.
+        const batch = batchFor(`figure:${people}:${unit.type}${performer.cut > 0 ? ':cut' : ''}${distant ? ':far' : ''}`, () => performer.cut > 0 ? distant ? figure.distant : figure.geometry : distant ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
         const { x, y, z, heading } = performer;
         dummy.position.set(x + (performer.outX || 0), y + (performer.outY || 0) - (dead ? Math.max(0, dead - 7) * 4 : 0), z + (performer.outZ || 0));
         dummy.rotation.set(performer.tiltX - performer.jolt * 0.2, heading, performer.tiltZ, 'YXZ');
@@ -989,7 +1028,11 @@ function tuneResolution(now, elapsed) {
         if (slowChecks >= 2 && graphicsChoice === 'auto' && level < LEVELS.length - 1) {
             saveGraphics({ auto: level + 1, card: graphicsCard });
             applyLevel(level + 1);
-        } else if (frameCost > 25) resolution = Math.max(lowest, resolution - 0.2);
+        } else if (frameCost > 25) {
+            // On Normal, half the edge smoothing goes before any sharpness does.
+            if (level === NORMAL && upscaler?.samples > 2) upscaler.setSmoothing(2);
+            else resolution = Math.max(lowest, resolution - 0.2);
+        }
         else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
         if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
         resolutionAt = now;
@@ -1170,7 +1213,7 @@ function preparePortraits() {
 function photograph(mesh, half, tall, lift, size, middle = tall * 0.45) {
     if (!studio.scene) {
         studio.scene = new THREE.Scene();
-        studio.scene.environment = skyEnvironment(renderer, { zenith: 0x8fb0d0, horizon: 0xfaf2e0, ground: 0x8a7a60 });
+        studio.sky = skyTable({ zenith: 0x8fb0d0, horizon: 0xfaf2e0, ground: 0x8a7a60 });
         const key = new THREE.DirectionalLight(0xfff0d8, 2.8);
         key.position.set(-0.5, 0.9, 0.9);
         studio.scene.add(key);
@@ -1185,7 +1228,10 @@ function photograph(mesh, half, tall, lift, size, middle = tall * 0.45) {
     studio.camera.updateProjectionMatrix();
     studio.camera.position.set(Math.sin(0.72) * Math.cos(lift) * 1500, Math.sin(lift) * 1500 + middle, Math.cos(0.72) * Math.cos(lift) * 1500);
     studio.camera.lookAt(0, middle, 0);
-    const vision = shared.worldVision.value, cloud = shared.cloudShade.value, shade = shared.occlusionFrame.value.z;
+    const vision = shared.worldVision.value, cloud = shared.cloudShade.value, shade = shared.occlusionFrame.value.z, sky = shared.skyLight.value, power = shared.skyPower.value, haze = shared.air.value.w;
+    shared.skyLight.value = studio.sky;
+    shared.skyPower.value = 1;
+    shared.air.value.w = 0;
     shared.occlusionFrame.value.z = 0;
     shared.worldVision.value = studio.clear;
     shared.cloudShade.value = 0;
@@ -1205,6 +1251,9 @@ function photograph(mesh, half, tall, lift, size, middle = tall * 0.45) {
     shared.worldVision.value = vision;
     shared.cloudShade.value = cloud;
     shared.occlusionFrame.value.z = shade;
+    shared.skyLight.value = sky;
+    shared.skyPower.value = power;
+    shared.air.value.w = haze;
     shared.worldEdge.value = 1;
     studio.scene.remove(mesh);
     const canvas = document.createElement('canvas');
@@ -1262,7 +1311,7 @@ window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); re
     screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundView, portrait,
     stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, upscale: direct ? 'direct' : upscaler.mode, particles: effects.sprites.length,
         // Each model drawn: how many, and the triangles in one.
-        batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, ((b.geometry.index || b.geometry.attributes.position).count / 3) | 0]])) }),
+        batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, (Math.min(b.geometry.drawRange.count, (b.geometry.index || b.geometry.attributes.position).count) / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
     active: () => !!renderer && !contextLost, failed: () => unavailable, contextLost: () => contextLost,
     graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer, recoveryMode,

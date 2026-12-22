@@ -3,10 +3,18 @@ import { surfaceTextures, models, ground, foliage, layerScale, groundScale, TONE
 
 // Random numbers on a grid. One filtered read of it replaces four hashes of sines, which
 // used to be most of the work in every ground pixel.
-function noisePicture() {
+const grains = (() => {
     let seed = 99991;
-    const data = Uint8Array.from({ length: 65536 }, () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return (seed ^ seed >>> 13) >>> 24; });
-    const picture = new THREE.DataTexture(data, 256, 256, THREE.RedFormat);
+    return Uint8Array.from({ length: 65536 }, () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return (seed ^ seed >>> 13) >>> 24; });
+})();
+// What mistNoise() gives in the shaders, worked out here: broad patterns that never move are
+// written into a map once (terrain.mjs) instead of being worked out again in every pixel.
+export function mistNoise(x, y) {
+    const i = Math.floor(x), j = Math.floor(y), ease = f => f * f * (3 - 2 * f), u = ease(x - i), v = ease(y - j), at = (a, b) => grains[(j + b & 255) * 256 + (i + a & 255)];
+    return ((at(0, 0) * (1 - u) + at(1, 0) * u) * (1 - v) + (at(0, 1) * (1 - u) + at(1, 1) * u) * v) / 255;
+}
+function noisePicture() {
+    const picture = new THREE.DataTexture(grains, 256, 256, THREE.RedFormat);
     Object.assign(picture, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
     return picture;
 }
@@ -20,6 +28,10 @@ export const shared = {
     mist: { value: new THREE.Color(0x1b2428) },
     time: { value: 0 },
     cloudShade: { value: 0.16 },
+    air: { value: new THREE.Vector4(0, 0, 0, 0) },            // haze over the far side of the view: direction, start, strength
+    airTone: { value: new THREE.Color(0xc8d8e4) },
+    skyLight: { value: null },
+    skyPower: { value: 1 },
     noiseMap: { value: noisePicture() },
     toneMap: { value: null },
     reliefMap: { value: null },
@@ -45,7 +57,11 @@ export function prepareShading(renderer) {
     show();
 }
 
+// What applyVision() reads, for materials that list their uniforms themselves
+export const VISION = ['worldVision', 'worldSize', 'worldEdge', 'mist', 'time', 'cloudShade', 'noiseMap', 'air', 'airTone'];
 export const visionPars = /* glsl */`
+    uniform vec4 air;
+    uniform vec3 airTone;
     uniform sampler2D worldVision;
     uniform vec2 worldSize;
     uniform float worldEdge;          // 0 in the portrait studio, which lies outside every country
@@ -68,6 +84,9 @@ export const visionPars = /* glsl */`
         float explored = smoothstep(0.10, 0.40, seen + (curl - 0.37) * 0.16 * step(0.02, seen));
         float visible = smoothstep(0.52, 0.96, seen);
         light *= 1.0 - cloudCover(place.xz) * cloudShade;
+        // Air between here and there: it takes some of the light and adds the sky's. It lies
+        // thickest in the valleys, so high ground stands out of it.
+        light = mix(light, airTone, clamp((dot(place.xz, air.xy) + air.z) * exp(-max(place.y, 0.0) * 0.0035), 0.0, 1.0) * air.w);
         float grey = dot(light, vec3(0.3, 0.55, 0.15));
         light = mix(mix(vec3(grey), light, 0.45) * vec3(0.42, 0.46, 0.5), light, visible);
         vec3 fog = mist * (0.86 + curl * 0.5);
@@ -89,6 +108,24 @@ export const occlusionFragment = /* glsl */`
     reflectedLight.indirectSpecular *= contact;
     reflectedLight.directDiffuse *= mix(1.0, contact, 0.5);
     reflectedLight.directSpecular *= contact;`;
+
+// Light from the sky. Every sky here is a plain gradient from the ground up to the zenith, so all
+// it can give depends on two numbers: how far up a surface looks and how rough it is. One read of
+// a tiny table (skyTable) stands in for the cube map three.js would blur and sample many times.
+export const skyPars = /* glsl */`
+    uniform sampler2D skyLight;
+    uniform float skyPower;
+    vec3 skyAt(vec3 way, float rough) {
+        float up = (way * mat3(viewMatrix)).y;
+        return texture2D(skyLight, vec2((rough * 15.0 + 0.5) / 16.0, ((up * 0.5 + 0.5) * 63.0 + 0.5) / 64.0)).rgb * skyPower;
+    }`;
+export const skyFragment = /* glsl */`
+    #if defined( RE_IndirectDiffuse )
+        iblIrradiance += PI * skyAt(geometryNormal, 1.0);
+    #endif
+    #if defined( RE_IndirectSpecular )
+        radiance += skyAt(normalize(mix(reflect(-geometryViewDir, geometryNormal), geometryNormal, material.roughness * material.roughness)), material.roughness);
+    #endif`;
 
 // People are small: their cloth and mail are woven finer than awnings and roofs.
 const surfacePars = /* glsl */`
@@ -132,9 +169,9 @@ const skinning = /* glsl */`
 const leafPars = /* glsl */`
     precision highp sampler2DArray;
     uniform sampler2DArray leafTones;
-    float leafCover(vec2 at, float layer) {
+    float leafFat(vec2 at) {
         vec2 texel = at * 512.0; float level = max(0.0, 0.5 * log2(max(dot(dFdx(texel), dFdx(texel)), dot(dFdy(texel), dFdy(texel)))));
-        return texture(leafTones, vec3(at, layer)).a * (1.0 + level * 0.28);
+        return 1.0 + level * 0.28;
     }
 `;
 
@@ -161,7 +198,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 ${clips || plant ? '' : 'if (crack > 0.0 && tint.a >= crack) transformed = vec3(0.0);       // this piece has broken off'}
                 ${cut ? 'vCut = vec2(position.y + sin(position.x * 0.21) * 4.0 + sin(position.z * 0.17) * 4.0, pose.x);' : ''}`);
         if (cut) shader.fragmentShader = 'varying vec2 vCut;\n' + shader.fragmentShader.replace('void main() {', 'void main() { if (vCut.x > vCut.y) discard;');
-        if (plant && depthOnly) shader.fragmentShader = `varying vec4 vMake; varying vec2 vTile;\n${leafPars}` + shader.fragmentShader.replace('void main() {', `void main() { if (vMake.x > ${LEAVES}.0 - 0.5 && leafCover(vTile, floor(vMake.x + 0.5) - ${LEAVES}.0) < 0.5) discard;`);
+        if (plant && depthOnly) shader.fragmentShader = `varying vec4 vMake; varying vec2 vTile;\n${leafPars}` + shader.fragmentShader.replace('void main() {', `void main() { if (vMake.x > ${LEAVES}.0 - 0.5 && texture(leafTones, vec3(vTile, floor(vMake.x + 0.5) - ${LEAVES}.0)).a * leafFat(vTile) < 0.5) discard;`);
         if (!depthOnly) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
             vec4 placed = vec4(transformed, 1.0);
             #ifdef USE_INSTANCING
@@ -177,8 +214,9 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
     material.onBeforeCompile = shader => {
         deform(shader, false);
         if (ghost) shader.uniforms.ghostColour = ghostUniform;
-        shader.fragmentShader = `${plant ? `varying float vKin;${leafPars}uniform sampler2DArray leafReliefs;\n` : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}\nuniform vec3 ghostColour;\n${surfacePars}${visionPars}${occlusionPars}\n`
+        shader.fragmentShader = `${plant ? `varying float vKin;${leafPars}uniform sampler2DArray leafReliefs;\n` : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}\nuniform vec3 ghostColour;\n${surfacePars}${visionPars}${occlusionPars}${skyPars}\n`
             + shader.fragmentShader
+            .replace('#include <lights_fragment_maps>', skyFragment)
             .replace('#include <color_fragment>', `#include <color_fragment>
                 int layer = int(vMake.x + 0.5);
                 ${clips ? `
@@ -194,9 +232,9 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 vec4 surfaceTone = textureGrad(toneMap, vec3(tileAt * tight, float(layer)), tileX * tight, tileY * tight);
                 vec4 surfaceRelief = textureGrad(reliefMap, vec3(tileAt * tight, float(layer)), tileX * tight, tileY * tight);` : `
                 vec2 tileX = dFdx(vTile), tileY = dFdy(vTile), tile = vTile * layerScale[layer];
-                ${plant ? `bool leafy = layer >= ${LEAVES}; float cover = 1.0;
-                if (leafy) { layer -= ${LEAVES}; cover = leafCover(vTile, float(layer)); cover = clamp((cover - 0.5) / max(fwidth(cover), 0.02) + 0.5, 0.0, 1.0); if (cover < 0.02) discard; }
-                vec4 surfaceTone = leafy ? textureGrad(leafTones, vec3(vTile, float(layer)), tileX, tileY) : textureGrad(toneMap, vec3(tile, float(layer)), tileX * layerScale[layer], tileY * layerScale[layer]);
+                ${plant ? `bool leafy = layer >= ${LEAVES}; float cover = 1.0, fat = leafFat(vTile); vec4 leaf = vec4(0.0);
+                if (leafy) { layer -= ${LEAVES}; leaf = textureGrad(leafTones, vec3(vTile, float(layer)), tileX, tileY); cover = leaf.a * fat; cover = clamp((cover - 0.5) / max(fwidth(cover), 0.02) + 0.5, 0.0, 1.0); if (cover < 0.02) discard; }
+                vec4 surfaceTone = leafy ? leaf : textureGrad(toneMap, vec3(tile, float(layer)), tileX * layerScale[layer], tileY * layerScale[layer]);
                 vec4 surfaceRelief = leafy ? textureGrad(leafReliefs, vec3(vTile, float(layer)), tileX, tileY) : textureGrad(reliefMap, vec3(tile, float(layer)), tileX * layerScale[layer], tileY * layerScale[layer]);
                 // No two plants are quite the same green.
                 if (leafy) diffuseColor.rgb *= mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vKin);` : `
@@ -281,23 +319,27 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
     return material;
 }
 
-// A small painted sky gives metal, water and shaded walls something to reflect.
-export function skyEnvironment(renderer, { zenith, horizon, ground }) {
-    const sky = new THREE.Scene();
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(100, 24, 16), new THREE.ShaderMaterial({
-        side: THREE.BackSide, depthWrite: false,
-        uniforms: { zenith: { value: new THREE.Color(zenith) }, horizon: { value: new THREE.Color(horizon) }, earth: { value: new THREE.Color(ground) } },
-        vertexShader: 'varying vec3 vDirection; void main() { vDirection = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-        fragmentShader: `uniform vec3 zenith, horizon, earth; varying vec3 vDirection;
-            void main() { float h = normalize(vDirection).y;
-                gl_FragColor = vec4(h > 0.0 ? mix(horizon, zenith, pow(h, 0.55)) : mix(horizon, earth, pow(-h, 0.35)), 1.0); }`
-    }));
-    sky.add(dome);
-    const generator = new THREE.PMREMGenerator(renderer);
-    // This sky is a smooth colour gradient. A 128px cube face is ample for its reflections.
-    const { texture } = generator.fromScene(sky, 0.04, 0.1, 100, { size: 128 });
-    generator.dispose();
-    dome.geometry.dispose();
-    dome.material.dispose();
-    return texture;
+// The sky as a table: across, how rough the surface; up, how high it looks. Every entry is the
+// mean of the gradient over the directions such a surface gathers light from.
+const ROUGH = 16, UP = 64;
+export function skyTable({ zenith, horizon, ground }) {
+    const [top, rim, low] = [zenith, horizon, ground].map(hex => new THREE.Color(hex)), half = THREE.DataUtils.toHalfFloat, data = new Uint16Array(ROUGH * UP * 4), tone = [0, 0, 0];
+    const sky = (h, k) => { const to = h > 0 ? top : low, t = h > 0 ? h ** 0.55 : (-h) ** 0.35; tone[0] += (rim.r + (to.r - rim.r) * t) * k; tone[1] += (rim.g + (to.g - rim.g) * t) * k; tone[2] += (rim.b + (to.b - rim.b) * t) * k; };
+    for (let r = 0; r < ROUGH; r++) {
+        const a = Math.max(0.0005, (r / (ROUGH - 1)) ** 4), rays = [];
+        // Directions a rough mirror (GGX) sends light to, each with its share; the roughest column is the plain cosine of matt surfaces.
+        for (let i = 0; i < 24; i++) for (let k = 0; k < 8; k++) {
+            const u = (i + 0.5) / 24, turn = (k + 0.5) / 8 * Math.PI;
+            if (r === ROUGH - 1) { rays.push([Math.sqrt(1 - u), Math.sqrt(u) * Math.cos(turn), 1]); continue; }
+            const c2 = (1 - u) / (1 + (a - 1) * u), z = 2 * c2 - 1;
+            if (z > 0) rays.push([z, 2 * Math.sqrt(c2 * (1 - c2)) * Math.cos(turn), z]);
+        }
+        for (let y = 0; y < UP; y++) {
+            const up = y / (UP - 1) * 2 - 1, side = Math.sqrt(1 - up * up); let all = 0; tone.fill(0);
+            for (const [z, x, share] of rays) { sky(up * z + side * x, share); all += share; }
+            const o = (y * ROUGH + r) * 4; for (let c = 0; c < 3; c++) data[o + c] = half(tone[c] / all); data[o + 3] = half(1);
+        }
+    }
+    const table = new THREE.DataTexture(data, ROUGH, UP, THREE.RGBAFormat, THREE.HalfFloatType);
+    return Object.assign(table, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, needsUpdate: true });
 }

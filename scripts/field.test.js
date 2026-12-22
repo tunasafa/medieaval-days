@@ -83,6 +83,32 @@ test('every civilization has its own animated figure for every unit',async()=>{
     globalThis.fetch=online;
 });
 
+test('archers of every people hold the bow still in the left hand and draw with the right',async()=>{
+    const { describeFigure } = await import('../js/render/figures.mjs');
+    for(const people of peoples) {
+        const { rig, clips }=describeFigure('archer',people), { texture, rows }=rig.bake(clips), { data, width }=texture.image, [start,count]=rows.attack;
+        // Where a bone's own joint is in a frame of the shot
+        const at=(name,t)=>{ const i=rig.index[name], b=rig.bones[i], o=((start+Math.round(t*count))*width+i*3)*4; return [0,1,2].map(r=>data[o+r*4]*b.x+data[o+r*4+1]*b.y+data[o+r*4+2]*b.z+data[o+r*4+3]); };
+        const apart=(a,b)=>Math.hypot(...a.map((v,i)=>v-b[i])), size=(name,t)=>{ const o=((start+Math.round(t*count))*width+rig.index[name]*3)*4; return Math.hypot(data[o],data[o+4],data[o+8]); };
+        assert.equal(rig.bones[rig.bones[rig.index.nock].parent].name,'gripL',people+' holds the bow in the left hand');
+        const bow=apart(at('gripL',0.7),at('gripL',0.95)), pull=apart(at('gripR',0.55),at('gripR',0.95));
+        assert.ok(at('gripL',0.95)[2]>16,people+' stretches the bow arm out');
+        assert.ok(bow<2.5,`${people} moves the bow by ${bow}`);
+        assert.ok(pull>4 && at('gripR',0.95)[2]<at('gripR',0.55)[2]-3,people+' pulls the string back');
+        for(const t of [0.55,0.65,0.8,0.95]) assert.ok(apart(at('nock',t),at('arrow',t))<1.2,`${people}: the fingers are ${apart(at('nock',t),at('arrow',t))} off the string at ${t}`);
+        assert.ok(size('arrow',0.95)>0.9 && size('arrow',0)<0.01,people+' looses the arrow');
+    }
+});
+
+test('hands and feet reach where every blow, shot and job puts them',async()=>{
+    const moves=await import('../js/render/moves.mjs'), { personAttack, personWork, personIdle }=await import('../js/render/rig.mjs');
+    const worst=(name,limit,pose)=>{ for(let i=0;i<=40;i++) { moves.restStrain(); const made=pose(i/40); assert.ok(moves.strain<limit,`${name} falls ${moves.strain} short at ${i/40}`); for(const bone in made) assert.ok(made[bone].every(Number.isFinite),name+' '+bone); } };
+    for(const [kind,gear] of [['swing','sword'],['slam','halberd'],['thrust','spear'],['throw','javelin'],['pair','mace'],['shoot','bow'],['shoot','longbow'],['shoot','recurve'],['shoot','hornbow'],['crank','crossbow']]) worst(kind+' '+gear,1.3,t=>personAttack(kind,t,moves.gearOf(gear)));
+    for(const kind of ['swing','slam','thrust']) worst('mounted '+kind,1.3,t=>personAttack(kind,t,moves.gearOf('glaive'),true));
+    for(const kind of ['chop','mine','hammer','reap','butcher','winch']) worst(kind,1.3,t=>personWork(kind,t,moves.gearOf('')));
+    for(const hold of ['shield','spear','couch','two','crossbow','pair']) worst('holding '+hold,0.6,t=>personIdle(hold,t,moves.gearOf('')));
+});
+
 test('wood shivers at each blow and falls once on depletion without changing the simulation',()=>{
     let landed=0;
     const {felling} = world({ParticleSystem:{emitDust(){landed++;}}});

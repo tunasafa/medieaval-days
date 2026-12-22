@@ -90,6 +90,13 @@ export class Clay extends Form {
         this.make.push(layer, glow, team, 255); this.skin.push(bone, bone, 255, 0);
     }
 
+    // Hand the points made since `from` to other bones: ties(x, y, z) gives [bone, bone, share of the first].
+    tie(from, ties) {
+        const back = this.matrix.clone().invert();
+        for (let i = from / 3; i < this.position.length / 3; i++) { V.fromArray(this.position, i * 3).applyMatrix4(back); const [a, b, share] = ties(V.x, V.y, V.z); this.skin.splice(i * 4, 3, a, b, Math.round(share * 255)); }
+        return this;
+    }
+
     // A ready indexed skin in local space.
     stamp(points, normals, colours, makes, skins, uvs, index) {
         const n = new THREE.Vector3(), flip = this.flip;

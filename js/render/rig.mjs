@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { CLIMB, DESCEND } from './climbs.mjs';
+import { carry, gearOf, strikePose, workPose, fallPose } from './moves.mjs';
 
 // Rigid skeletons whose clips are baked into one float texture per figure: three
 // texels per bone, one row per frame. The vertex shader in shading.mjs reads it.
@@ -13,20 +14,20 @@ export class Rig {
     bone(name, parent, x, y, z) {
         this.index[name] = this.bones.length;
         this.bones.push({ name, parent: parent === null ? -1 : this.index[parent], x, y, z });
-        return this.index[name];
+        return this.bones[this.index[name]];
     }
 
-    // clips: { name: { seconds, loop, pose(t) -> { bone: [rx, ry, rz, x, y, z, scale] } } }
+    // clips: { name: { seconds, loop, fps, pose(t) -> { bone: [rx, ry, rz, x, y, z, scale] } } }
     bake(clips) {
         const rows = {}, frames = [];
-        for (const [name, { seconds = 1, loop = true, pose }] of Object.entries(clips)) {
-            const count = Math.max(2, Math.round(seconds * FRAMES_PER_SECOND));
+        for (const [name, { seconds = 1, loop = true, fps = FRAMES_PER_SECOND, pose }] of Object.entries(clips)) {
+            const count = Math.max(2, Math.round(seconds * fps));
             rows[name] = [frames.length, count, seconds, loop];
             for (let i = 0; i <= count; i++) frames.push(pose(loop && i === count ? 0 : i / count));
         }
         const width = this.bones.length * 3, data = new Float32Array(width * frames.length * 4), world = this.bones.map(() => new THREE.Matrix4());
         frames.forEach((pose, row) => this.bones.forEach((bone, i) => {
-            const [rx = 0, ry = 0, rz = 0, x = 0, y = 0, z = 0, scale = 1] = pose[bone.name] || [], parent = this.bones[bone.parent];
+            const [rx = 0, ry = 0, rz = 0, x = 0, y = 0, z = 0, scale = bone.hidden ? 0 : 1] = pose[bone.name] || [], parent = this.bones[bone.parent];
             p.set(bone.x - (parent?.x || 0) + x, bone.y - (parent?.y || 0) + y, bone.z - (parent?.z || 0) + z);
             // Poses give limb spread as outward-positive and tails as raised-negative.
             const out = /(arm|leg)[RL]$/.test(bone.name) ? -1 : 1, lift = bone.name.endsWith('tail') ? -1 : 1;
@@ -67,22 +68,14 @@ export function personBones(rig, parent = null, x = 0, y = 0, z = 0, k = '') {
     b('cape', 'chest', 0, 33, -4);
 }
 
-// Resting arms for each way of holding things.
-const HOLD = {
-    arms: { armR: [-0.1, 0, 0.1], handR: [-0.35], armL: [-0.1, 0, -0.1], handL: [-0.35] },
-    shield: { armR: [-0.2, 0, 0.16], handR: [-1.05], armL: [-0.35, 0.2, -0.16], handL: [-1.15, -0.5] },
-    two: { armR: [-0.35, -0.2, 0.1], handR: [-1.1, 0.35], armL: [-0.5, 0.45, -0.1], handL: [-1.0, 0.5] },
-    spear: { armR: [-0.25, 0, 0.2], handR: [-1.3], armL: [-0.35, 0.2, -0.16], handL: [-1.15, -0.5] },
-    bow: { armR: [-0.1, 0, 0.1], handR: [-0.4], armL: [-0.45, 0, -0.14], handL: [-0.5] },
-    crossbow: { armR: [-0.5, -0.1, 0.12], handR: [-0.95, 0.3], armL: [-0.75, 0.35, -0.1], handL: [-0.75, 0.3] },
-    pair: { armR: [-0.3, 0, 0.24], handR: [-1.0], armL: [-0.3, 0, -0.24], handL: [-1.0] }
-};
+// Resting arms. Everything carried in front of the body is in moves.mjs.
+const ARMS = { arms: { armR: [-0.1, 0, 0.1], handR: [-0.35], armL: [-0.1, 0, -0.1], handL: [-0.35] }, bow: { armR: [-0.1, 0, 0.1], handR: [-0.4], armL: [-0.3, 0, -0.16], handL: [-0.75] } };
 
-export function personIdle(hold, t) {
-    const a = sin(t * TAU), h = HOLD[hold], out = { chest: [0.03 + a * 0.02, sin(t * TAU + 1) * 0.04, 0], hips: [0, 0, 0, 0, -0.25 + a * 0.25, 0], head: [-0.02 - a * 0.02, sin(t * TAU) * 0.2, 0], cape: [0.12 + a * 0.05],
+export function personIdle(hold, t, gear) {
+    const a = sin(t * TAU), h = ARMS[hold] || {}, out = { chest: [0.03 + a * 0.02, sin(t * TAU + 1) * 0.04, 0], hips: [0, 0, 0, 0, -0.25 + a * 0.25, 0], head: [-0.02 - a * 0.02, sin(t * TAU) * 0.2, 0], cape: [0.12 + a * 0.05],
         legR: [0.06, 0, 0.07], legL: [-0.1, 0, -0.07], shinR: [0.04], shinL: [0.06] };
     for (const name in h) out[name] = [h[name][0] + a * 0.03, h[name][1] || 0, h[name][2] || 0];
-    return out;
+    return carry(out, hold, gear);
 }
 
 // Bend a two-part leg so that its foot reaches a place below the hip. `fore` points
@@ -106,55 +99,18 @@ export function footfall(t, sweep, duty, lift, lead = 0.46) {
 const pace = run => ({ sweep: 21 + run * 11, duty: max(0.34, 0.55 - run * 0.42), lift: 3 + run * 5 });
 export const personStride = run => { const { sweep, duty } = pace(run); return sweep / duty; };
 
-export function personWalk(hold, t, { run = 0.35, lean = 0.1 } = {}) {
-    const a = t * TAU, { sweep, duty, lift } = pace(run), w = 0.4 + run * 0.5, h = HOLD[hold], free = hold === 'arms' || hold === 'bow' ? 1 : 0.3, rise = -1.3 - run + cos(a * 2 - duty * TAU) * -(0.5 + run);
+export function personWalk(hold, t, { run = 0.35, lean = 0.1, gear } = {}) {
+    const a = t * TAU, { sweep, duty, lift } = pace(run), w = 0.4 + run * 0.5, h = ARMS[hold], rise = -1.3 - run + cos(a * 2 - duty * TAU) * -(0.5 + run);
     const out = { hips: [0, cos(a - 0.4) * (0.1 + run * 0.12), sin(a - 0.4) * 0.035, 0, rise, 0], chest: [lean + run * 0.2, -cos(a - 0.4) * (0.16 + run * 0.16), 0], head: [-lean * 0.8 - run * 0.14, cos(a - 0.4) * 0.07, 0], cape: [0.4 + run * 0.7 + sin(a * 2) * 0.1] };
     for (const [side, from] of [['R', 0], ['L', 0.5]]) { const [z, y] = footfall(t + from, sweep, duty, lift), [up, low] = reach(9.5, 11.5, z, y - 21 - rise); out['leg' + side] = [up, 0, side === 'R' ? 0.02 : -0.02]; out['shin' + side] = [low]; }
+    if (!h) return carry(out, hold, gear);
     for (const name in h) out[name] = [...h[name]];
-    const swing = cos(a - 0.5) * w * free; out.armR[0] += swing; out.armL[0] -= swing; out.handR[0] -= 0.5 * free * run * 2 + max(0, -swing) * 0.4; out.handL[0] -= 0.5 * free * run * 2 + max(0, swing) * 0.4;
+    const swing = cos(a - 0.5) * w; out.armR[0] += swing; out.armL[0] -= swing; out.handR[0] -= 0.5 * run * 2 + max(0, -swing) * 0.4; out.handL[0] -= 0.5 * run * 2 + max(0, swing) * 0.4;
     return out;
 }
 
-// Attack clips start on the blow itself, recover, then wind up for the next one.
-export function personAttack(kind, hold, t) {
-    const rest = personIdle(hold, 0.1), stance = { legR: [0.35, 0, 0.12], legL: [-0.5, 0, -0.1], shinR: [0.25], shinL: [0.42] };
-    const at = extra => ({ ...rest, ...stance, ...extra });
-    if (kind === 'swing') return keys([
-        [0, at({ hips: [0, 0.35, 0, 0, -1.6, 2], chest: [0.28, 0.5, 0], armR: [-1.15, 0.5, 0.1], handR: [-0.3], cape: [0.7] })], [0.14, at({ hips: [0, 0.5, 0, 0, -1.8, 2], chest: [0.36, 0.75, 0], armR: [-0.7, 1.0, 0.1], handR: [-0.35], cape: [0.5] })],
-        [0.5, at({})], [0.86, at({ hips: [0, -0.4, 0, 0, -0.6, -1.5], chest: [-0.12, -0.6, 0], armR: [-2.6, -0.5, 0.35], handR: [-1.2], armL: [-0.7, 0.3, -0.2], cape: [0.2] })], [1, at({ hips: [0, 0.2, 0, 0, -1.4, 1.4], chest: [0.18, 0.25, 0], armR: [-1.6, 0.2, 0.2], handR: [-0.5], cape: [0.6] })]], t);
-    if (kind === 'slam') return keys([
-        [0, at({ hips: [0, 0.1, 0, 0, -3, 2.5], chest: [0.62, 0.12, 0], armR: [-0.95, -0.35, 0], handR: [-0.25], armL: [-0.95, 0.5, 0], handL: [-0.3, 0.3], cape: [0.9] })], [0.2, at({ hips: [0, 0.1, 0, 0, -3.2, 2.5], chest: [0.68, 0.16, 0], armR: [-0.8, -0.35, 0], handR: [-0.25], armL: [-0.8, 0.5, 0], handL: [-0.3, 0.3], cape: [0.6] })],
-        [0.55, at({})], [0.85, at({ hips: [0, -0.2, 0, 0, 0, -1.5], chest: [-0.3, -0.25, 0], armR: [-2.9, -0.2, 0.1], handR: [-1.0], armL: [-2.8, 0.35, -0.1], handL: [-1.0, 0.2], cape: [0.1] })], [1, at({ chest: [0.35, 0, 0], hips: [0, 0, 0, 0, -2, 2], armR: [-1.5, -0.3, 0], handR: [-0.4], armL: [-1.5, 0.45, 0], handL: [-0.4, 0.2], cape: [0.7] })]], t);
-    if (kind === 'thrust') return keys([
-        [0, at({ hips: [0, 0.5, 0, 0, -2.2, 4], chest: [0.25, 0.35, 0], armR: [-1.3, 0, 0.05], handR: [-0.15], gripR: [1.42], cape: [0.6] })], [0.2, at({ hips: [0, 0.4, 0, 0, -2, 3], chest: [0.2, 0.25, 0], armR: [-1.1, 0, 0.1], handR: [-0.35], gripR: [1.42] })],
-        [0.6, at({ gripR: [0.9] })], [0.88, at({ hips: [0, -0.4, 0, 0, -1, -2], chest: [0, -0.5, 0], armR: [0.55, 0, 0.3], handR: [-1.9], gripR: [1.35] })], [1, at({ hips: [0, 0.2, 0, 0, -1.8, 2.5], chest: [0.15, 0.1, 0], armR: [-0.8, 0, 0.1], handR: [-0.8], gripR: [1.5] })]], t);
-    if (kind === 'shoot') { const aim = { hips: [0, -0.9, 0, 0, -0.6, 0], head: [0, 0.85, 0], armL: [-1.6, 0.9, 0], handL: [-0.04], legR: [0.15, 0, 0.18], legL: [-0.15, 0, -0.18], shinR: [0.05], shinL: [0.1], cape: [0.15] }; return keys([
-        [0, at({ ...aim, chest: [-0.04, 0, 0], armR: [-1.45, -0.75, 0.5], handR: [-2.15] })], [0.1, at({ ...aim, chest: [-0.07, -0.1, 0], armR: [-1.4, -1.25, 0.6], handR: [-1.5] })], [0.32, at({ ...aim, chest: [0.02, 0.1, 0], armR: [0.4, 0, 0.5], handR: [-2.4] })],
-        [0.6, at({ ...aim, chest: [0, 0, 0], armR: [-1.5, 0.4, 0.1], handR: [-0.6] })], [0.85, at({ ...aim, chest: [-0.04, 0, 0], armR: [-1.45, -0.7, 0.5], handR: [-2.1] })], [1, at({ ...aim, chest: [-0.04, 0, 0], armR: [-1.45, -0.75, 0.5], handR: [-2.15] })]], t); }
-    if (kind === 'crank') return keys([                                      // crossbow: level, loose, brace and span
-        [0, at({ chest: [-0.06, 0, 0], armR: [-1.15, -0.15, 0.2], handR: [-0.5, 0.3], armL: [-1.35, 0.4, 0], handL: [-0.25, 0.2], head: [0.12, 0, 0.08] })], [0.1, at({ chest: [-0.16, 0, 0], armR: [-1.3, -0.15, 0.2], handR: [-0.5, 0.3], armL: [-1.5, 0.4, 0], handL: [-0.25, 0.2] })],
-        [0.32, at({ chest: [0.5, 0, 0], hips: [0, 0, 0, 0, -3, 0], armR: [-0.6, -0.1, 0], handR: [-0.2], armL: [-0.6, 0.2, 0], handL: [-0.2] })], [0.58, at({ chest: [0.2, 0, 0], armR: [-0.4, -0.1, 0], handR: [-1.5], armL: [-0.4, 0.2, 0], handL: [-1.5] })], [0.82, at({ chest: [-0.04, 0, 0], armR: [-1.15, -0.15, 0.2], handR: [-0.5, 0.3], armL: [-1.35, 0.4, 0], handL: [-0.25, 0.2], head: [0.12, 0, 0.08] })], [1, at({ chest: [-0.06, 0, 0], armR: [-1.15, -0.15, 0.2], handR: [-0.5, 0.3], armL: [-1.35, 0.4, 0], handL: [-0.25, 0.2], head: [0.12, 0, 0.08] })]], t);
-    if (kind === 'throw') return keys([
-        [0, at({ hips: [0, 0.5, 0, 0, -1.5, 3], chest: [0.4, 0.6, 0], armR: [-1.5, 0.2, 0.1], handR: [-0.1], gripR: [1.3, 0, 0, 0, 0, 0, 0.01], armL: [0.5, 0, -0.3], cape: [0.7] })], [0.25, at({ chest: [0.5, 0.7, 0], armR: [-0.5, 0.4, 0], handR: [-0.2], gripR: [0, 0, 0, 0, 0, 0, 0.01] })], [0.45, at({ armR: [0.9, 0, 0.3], handR: [-2.2], gripR: [0, 0, 0, 0, 0, 0, 1] })],
-        [0.85, at({ hips: [0, -0.6, 0, 0, -1, -2], chest: [-0.2, -0.6, 0], armR: [-2.4, -0.6, 0.6], handR: [-1.1], gripR: [1.9], armL: [-1.3, 0.2, 0] })], [1, at({ hips: [0, 0.3, 0, 0, -1.3, 2], chest: [0.2, 0.3, 0], armR: [-2.1, 0.1, 0.2], handR: [-0.3], gripR: [1.5], armL: [0.1, 0, -0.2] })]], t);
-    return keys([                                                             // pair: two quick cuts
-        [0, at({ hips: [0, 0.4, 0, 0, -1.8, 3], chest: [0.3, 0.6, 0], armR: [-1.2, 0.6, 0], handR: [-0.2], armL: [-0.2, 0, -0.6], handL: [-1.2], cape: [0.8] })], [0.16, at({ hips: [0, -0.3, 0, 0, -1.8, 3], chest: [0.3, -0.5, 0], armR: [-0.3, 0, 0.6], handR: [-1.2], armL: [-1.2, -0.6, 0], handL: [-0.2], cape: [0.6] })], [0.5, at({})],
-        [0.85, at({ chest: [-0.05, -0.5, 0], armR: [-1.9, -0.6, 0.7], handR: [-1.2], armL: [-0.9, 0.2, -0.3], handL: [-1.2], cape: [0.2] })], [1, at({ hips: [0, 0.2, 0, 0, -1.5, 2], chest: [0.2, 0.3, 0], armR: [-1.5, 0.2, 0.3], handR: [-0.6], armL: [-0.5, 0, -0.4] })]], t);
-}
-
-export function personWork(kind, t) {
-    const rest = personIdle('arms', 0.2), low = { legR: [0.4, 0, 0.12], legL: [-0.55, 0, -0.1], shinR: [0.3], shinL: [0.5] };
-    if (kind === 'chop') return keys([[0, { ...rest, ...low, hips: [0, 0.5, 0, 0, -1.8, 1], chest: [0.35, 0.6, 0], armR: [-1.1, 0.55, 0], handR: [-0.25], armL: [-1.1, 0.1, 0.3], handL: [-0.5] }], [0.12, { ...rest, ...low, hips: [0, 0.45, 0, 0, -1.8, 0.8], chest: [0.33, 0.52, 0], armR: [-1.05, 0.5, 0], handR: [-0.35], armL: [-1.05, 0.1, 0.3], handL: [-0.5] }],
-        [0.68, { ...rest, ...low, hips: [0, -0.5, 0, 0, -0.8, -1], chest: [0, -0.8, 0], armR: [-1.4, -0.9, 0.6], handR: [-1.3], armL: [-1.5, -0.5, 0.4], handL: [-0.8] }], [1, { ...rest, ...low, hips: [0, 0.5, 0, 0, -1.8, 1], chest: [0.35, 0.6, 0], armR: [-1.1, 0.55, 0], handR: [-0.25], armL: [-1.1, 0.1, 0.3], handL: [-0.5] }]], t);
-    if (kind === 'mine') { const hit = { ...rest, ...low, hips: [0, 0, 0, 0, -3, 1.5], chest: [0.75, 0, 0], armR: [-0.95, -0.35, 0], handR: [-0.2], armL: [-0.95, 0.5, 0], handL: [-0.25, 0.2], head: [-0.3] }; return keys([[0, hit], [0.14, { ...hit, chest: [0.66, 0, 0], armR: [-1.05, -0.35, 0], armL: [-1.05, 0.5, 0] }], [0.66, { ...rest, ...low, chest: [-0.28, 0, 0], armR: [-2.9, -0.2, 0.1], handR: [-0.9], armL: [-2.8, 0.35, -0.1], handL: [-0.9, 0.2], hips: [0, 0, 0, 0, -0.4, -1] }], [1, hit]], t); }
-    if (kind === 'hammer') { const hit = { ...rest, ...low, hips: [0, 0.2, 0, 0, -2.4, 1], chest: [0.36, 0.3, 0], armR: [-1.1, 0.1, 0], handR: [-0.35], armL: [-0.9, 0.1, 0], handL: [-0.6] }; return keys([[0, hit], [0.15, { ...hit, armR: [-1.35, 0.1, 0], handR: [-0.5] }], [0.6, { ...hit, chest: [0.14, -0.1, 0], armR: [-2.1, 0, 0.2], handR: [-1.3] }], [1, hit]], t); }
-    if (kind === 'butcher') {                                                   // down on one knee: long pulls with the knife, then a tug at the cut
-        const saw = sin(t * TAU * 3) * (1 - ramp(0.62, 0.7, t)), tug = ramp(0.7, 0.78, t) - ramp(0.9, 1, t);
-        return { ...rest, hips: [0.12 - tug * 0.2, saw * 0.05, 0, 0, -9.6, -1], chest: [0.72 - tug * 0.4, saw * 0.12, 0], head: [-0.2], legR: [0.2, 0, 0.14], shinR: [1.5], legL: [-1.5, 0, -0.16], shinL: [1.52], armR: [-0.85 + saw * 0.3 - tug * 0.2, 0.15, 0.05], handR: [-0.45 - saw * 0.35], armL: [-1.05 + tug * 0.35, -0.25, 0], handL: [-0.3 - tug * 0.9], cape: [0.2] };
-    }
-    const a = sin(t * TAU), b = cos(t * TAU);                                  // reap: bent low, both hands busy
-    return { ...rest, hips: [0.25, 0, 0, 0, -6.5, -2], chest: [0.85, a * 0.2, 0], head: [-0.45], legR: [0.15, 0, 0.1], legL: [-0.95, 0, -0.1], shinR: [0.95], shinL: [1.0], armR: [-0.95 + a * 0.35, 0.1, 0], handR: [-0.5 - b * 0.4], armL: [-0.95 - a * 0.35, -0.1, 0], handL: [-0.5 + b * 0.4], cape: [0.2] };
-}
+export const personAttack = (kind, t, gear, mounted) => strikePose(kind, gear || gearOf(''), t, mounted);
+export const personWork = (kind, t, gear) => workPose(kind, gear || gearOf(''), t);
 
 // Hand over hand up a rock face. The body leans with the slope, so the wall is straight ahead.
 // Climbing clips come from scripts/solve-climbs.mjs (inverse kinematics): hands and feet hold
@@ -172,10 +128,10 @@ export const personClimb = t => fromWaves(CLIMB, t, { cape: [0.12] });
 // Facing down a slope too steep to walk, crouched, with a hand trailing on each side.
 export const personDescend = t => fromWaves(DESCEND, t, { cape: [0.3] });
 
-export function personFall(t) {
+export function personFall(t, hold = 'arms', gear) {
     const a = ramp(0, 0.62, t), k = ramp(0.55, 0.75, t) * (1 - ramp(0.75, 1, t)) * 0.06;
-    return { hips: [-a * PI * 0.48 + k, a * 0.3, a * 0.1, 0, -a * 17.2, -a * 9], chest: [-0.18 * sin(a * PI), 0.1 * a, 0], head: [-0.3 * sin(a * PI) + a * 0.12, 0.6 * a, 0], armR: [-0.6 * sin(a * PI) - a * 0.2, 0, 0.25 + a * 1.15], handR: [-0.7 + a * 0.3], armL: [-0.9 * sin(a * PI), 0, -0.25 - a * 0.8], handL: [-0.6 * (1 - a) - 0.2],
-        legR: [-a * 0.28, 0, 0.1 + a * 0.18], shinR: [0.7 * sin(a * PI) + a * 0.5], legL: [0.05, 0, -0.1 - a * 0.14], shinL: [0.4 * sin(a * PI)], cape: [0.05] };
+    return fallPose({ hips: [-a * PI * 0.48 + k, a * 0.3, a * 0.1, 0, -a * 17.2, -a * 9], chest: [-0.18 * sin(a * PI), 0.1 * a, 0], head: [-0.3 * sin(a * PI) + a * 0.12, 0.6 * a, 0], armR: [-0.6 * sin(a * PI) - a * 0.2, 0, 0.25 + a * 1.15], handR: [-0.7 + a * 0.3], armL: [-0.9 * sin(a * PI), 0, -0.25 - a * 0.8], handL: [-0.6 * (1 - a) - 0.2],
+        legR: [-a * 0.28, 0, 0.1 + a * 0.18], shinR: [0.7 * sin(a * PI) + a * 0.5], legL: [0.05, 0, -0.1 - a * 0.14], shinL: [0.4 * sin(a * PI)], cape: [0.05] }, hold, gear || gearOf(''), t);
 }
 
 export const RIDE = { legR: [-1.15, 0, 0.62], shinR: [1.2], legL: [-1.15, 0, -0.62], shinL: [1.2] };

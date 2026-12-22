@@ -18,6 +18,10 @@ const ProjectileSystem = (function () {
         naval_bomb: { speed: 460, size: 8, width: 8, color: '#37302B', tipColor: '#F6AE55', trailLength: 7, arcHeight: 104, worldArcHeight: 104, impactFn: 'emitNavalImpact' }
     };
 
+    // Shots leave from the hands that loose them (js/render/moves.mjs), or from the crew on a wagon.
+    const HANDS = { arrow: 35, bolt: 35, javelin: 41 }, WAGON = 20;
+    const launchHeight = (type, unitType) => HANDS[type] ? HANDS[type] + (unitType === 'vehicle' ? WAGON : 0) : 22;
+
     function getProjectileType(unitType, owner = null) {
         const config = owner && typeof getCivilizationModifiedUnit === 'function' ? getCivilizationModifiedUnit(unitType, owner) : null;
         if (config?.projectile !== undefined) return config.projectile;
@@ -68,11 +72,12 @@ const ProjectileSystem = (function () {
                 target, targetPoint, { volley: true });
         }
         const totalDist = Math.max(1, dist);
+        const launch = options.firingHeight || unitConfig?.crewHeight || launchHeight(projType, fromUnit.type);
         const proj = {
             x: fromUnit.x, y: fromUnit.y, startX: fromUnit.x, startY: fromUnit.y, targetX: tx, targetY: ty,
             totalDist, traveled: 0, speed: finalSpeed, vx: dx / totalDist * finalSpeed, vy: dy / totalDist * finalSpeed,
             type: projType, config, target, damage, fromPlayer: fromUnit.player, angle: Math.atan2(dy, dx),
-            trail: [], arcOffset: 0, height: options.firingHeight || unitConfig?.crewHeight || 22, alive: true, attackerType: options.type ? null : fromUnit.type, shooter: options.volley || options.type ? null : fromUnit,
+            trail: [], arcOffset: 0, height: launch, launch, alive: true, attackerType: options.type ? null : fromUnit.type, shooter: options.volley || options.type ? null : fromUnit,
             blast: unitConfig?.splash ? { splash: unitConfig.splash, burn: unitConfig.burn } : null
         };
         if (options.firingHeight || unitConfig?.crewHeight) proj.firingHeight = options.firingHeight || unitConfig.crewHeight;
@@ -131,7 +136,7 @@ const ProjectileSystem = (function () {
             p.x = p.startX + (p.targetX - p.startX) * t;
             p.y = p.startY + (p.targetY - p.startY) * t;
             p.arcOffset = (p.config.arcHeight || 0) * arc;
-            p.height = 22 + ((p.firingHeight || 22) - 22) * (1 - t) + (p.config.worldArcHeight || 0) * arc;
+            p.height = 22 + (p.launch - 22) * (1 - t) + (p.config.worldArcHeight || 0) * arc;
 
             if (t >= 1) {
                 if (p.type === 'naval_bomb') blastNavalBomb(p);

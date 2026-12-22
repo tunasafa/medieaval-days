@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three/three.module.min.js';
 import { workshop, sculptures } from './workshop.mjs';
 import { Rig, TAU, BEASTS, RIDE, ramp, keys, personBones, personIdle, personWalk, personStride, personAttack, personWork, personClimb, personDescend, personFall, beastBones, beastGait, beastStride, beastIdle, beastAttack, beastFall } from './rig.mjs';
 import { describeGame, isGame } from './wild.mjs';
+import { BOWS, gearBones, gearOf, seatedHips } from './moves.mjs';
 import { FACE, CLIMB_STEP, DESCEND_SLOPE, DESCEND_STEP } from './climbs.mjs';
 
 const { sin, cos, PI, abs, max, min } = Math;
@@ -76,13 +77,14 @@ const ROLE_FALLBACK = { ballista: 'crew', catapult: 'crew' };
 function dress(f, b, people, role, only = null) {
     const o = { people, skin: SKINS[people], ...WARDROBE[people][role] };
     person(f, b, o);
-    for (const [i, kind] of (only || o.arms || []).entries()) SHIELDS.has(kind) ? shield(f, b, kind, o) : weapon(f, b, kind, { side: i && o.hold === 'pair' ? 'L' : kind.includes('bow') && !kind.startsWith('cross') ? 'L' : 'R', wide: o.wide });
+    for (const [i, kind] of (only || o.arms || []).entries()) SHIELDS.has(kind) ? shield(f, b, kind, o) : weapon(f, b, kind, { side: i && o.hold === 'pair' ? 'L' : BOWS[kind] ? 'L' : 'R', wide: o.wide });
     return o;
 }
 
 const prefixed = (pose, k) => k ? Object.fromEntries(Object.entries(pose).map(([name, v]) => [k + name, v])) : pose;
 const namesWith = (rig, k) => Object.fromEntries(Object.entries(rig.index).filter(([name]) => name.startsWith(k)).map(([name, i]) => [name.slice(k.length), i]));
-const seated = (pose, k = '') => { const { hips, ...rest } = pose; return prefixed({ ...rest, ...RIDE, hips: [0, (hips?.[1] || 0) * 0.3, 0] }, k); };
+const seated = (pose, k = '') => { const { hips, ...rest } = pose; return prefixed({ ...rest, ...RIDE, hips: seatedHips(hips) }, k); };
+const gearFor = (o, i = 0) => gearOf(o.arms?.[i] || '', o.wide);
 
 // ------------------------------------------------------------------- on foot
 
@@ -90,8 +92,8 @@ const TOOLS = { chop: 'toolAxe', mine: 'toolPick', hammer: 'toolHammer', reap: '
 
 function foot(people, type) {
     const rig = new Rig(), f = workshop.form(type.length * 13 + people.length), o = WARDROBE[people][type] || WARDROBE[people].militia, hold = o.hold || 'arms', run = o.run ?? 0.3;
-    personBones(rig);
-    const b = rig.index, worker = type === 'villager';
+    personBones(rig); gearBones(rig, o.arms);
+    const b = rig.index, worker = type === 'villager', gear = gearFor(o), tool = kind => gearOf(kind === 'chop' ? people === 'warlike-clan' ? 'greataxe' : 'woodaxe' : kind, o.wide);
     if (worker) {
         for (const name of ['toolAxe', 'toolPick', 'toolHammer', 'toolSickle']) rig.bone(name, 'gripR', -7.6, 18.4, 0);
         rig.bone('toolSack', 'chest', 0, 30, -6);
@@ -109,18 +111,18 @@ function foot(people, type) {
     }
     const shown = (pose, tool = null) => worker ? { ...pose, ...Object.fromEntries(Object.values(TOOLS).map(name => [name, [0, 0, 0, 0, 0, 0, name === tool ? 1 : 0]])) } : pose;
     const clips = {
-        idle: { seconds: 3.2, pose: t => shown(personIdle(hold, t)) },
-        walk: { seconds: 0.9, pose: t => shown(personWalk(hold, t, { run })) },
-        attack: { seconds: 1.1, pose: t => shown(personAttack(o.attack || 'swing', hold, t), 'toolHammer') },
+        idle: { seconds: 3.2, pose: t => shown(personIdle(hold, t, gear)) },
+        walk: { seconds: 0.9, pose: t => shown(personWalk(hold, t, { run, gear })) },
+        attack: { seconds: 1.1, fps: 44, pose: t => shown(personAttack(o.attack || 'swing', t, gear), 'toolHammer') },
         climb: { seconds: 1.5, pose: t => shown(personClimb(t)) },
         descend: { seconds: 1.2, pose: t => shown(personDescend(t)) },
-        die: { seconds: 1, loop: false, pose: t => shown(personFall(t)) }
+        die: { seconds: 1, loop: false, pose: t => shown(personFall(t, hold, gear)) }
     };
     if (worker) {
-        for (const kind of ['chop', 'mine', 'hammer', 'reap']) clips[kind] = { seconds: { chop: 1, mine: 1.15, hammer: 0.75, reap: 1.5 }[kind], pose: t => shown(personWork(kind, t), TOOLS[kind]) };
+        for (const kind of ['chop', 'mine', 'hammer', 'reap']) clips[kind] = { seconds: { chop: 1, mine: 1.15, hammer: 0.75, reap: 1.5 }[kind], fps: 32, pose: t => shown(personWork(kind, t, tool(kind)), TOOLS[kind]) };
         // Hunting with the axe, kneeling over the kill, and a haunch of meat on the shoulder
-        clips.hunt = { seconds: 1.1, pose: t => shown(personAttack('swing', 'arms', t), 'toolAxe') };
-        clips.butcher = { seconds: 1.6, pose: t => shown(personWork('butcher', t), 'toolSickle') };
+        clips.hunt = { seconds: 1.1, fps: 44, pose: t => shown(personAttack('swing', t, tool('chop')), 'toolAxe') };
+        clips.butcher = { seconds: 1.6, pose: t => shown(personWork('butcher', t, tool('reap')), 'toolSickle') };
         clips.haul = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [-2.2, 0, 0.25], handR: [-1.75] }) };
         const up = people === 'emirate' ? { armR: [-2.7, 0, 0.1], handR: [-0.5] } : people === 'warlike-clan' ? { armR: [-2.1, 0, 0.3], handR: [-1.5], armL: [-2.1, 0, 0.3], handL: [-1.5] } : {};
         clips.carry = { seconds: 0.95, pose: t => { const p = personWalk('arms', t, { run: 0.1, lean: people === 'emirate' ? 0.02 : 0.24 }); return shown({ ...p, ...up }, 'toolSack'); } };
@@ -141,27 +143,26 @@ const MOUNTS = {
 function mounted(people) {
     const { kind, seat, z, look, s = 1 } = MOUNTS[people], rig = new Rig(), f = workshop.form(kind.length * 17), o = WARDROBE[people].rider;
     beastBones(rig, kind); const mountBones = { ...rig.index };
-    personBones(rig, 'body', 0, seat, z, 'r.');
+    personBones(rig, 'body', 0, seat, z, 'r.'); const gear = gearFor(o), march = people === 'kingdom' || people === 'emirate' ? 'couch' : o.hold;
     beast(f, mountBones, kind, look);
     f.at(0, seat, z, () => dress(f, namesWith(rig, 'r.'), people, 'rider'));
-    const couch = people === 'kingdom' || people === 'emirate' ? { gripR: [1.15] } : {};
     return { f, rig, scale: s, height: seat + 48, radius: BEASTS[kind].l + 8, stride: beastStride(kind, 0.85), tilt: 0.8, dust: kind === 'wolf' ? 0.4 : 1, clips: {
-        idle: { seconds: 3.4, pose: t => ({ ...beastIdle(kind, t), ...seated(personIdle(o.hold, t), 'r.') }) },
-        walk: { seconds: 0.8, pose: t => ({ ...beastGait(kind, t, 0.85), ...seated({ ...personIdle(o.hold, 0.1), chest: [0.17 + cos(t * TAU - 1.6) * 0.06, 0, 0], head: [-0.08 - cos(t * TAU - 1.6) * 0.04, 0, 0], cape: [0.95 + sin(t * TAU + 0.6) * 0.14], ...couch }, 'r.') }) },
-        attack: { seconds: 1.1, pose: t => ({ ...beastAttack(kind, t), ...seated(personAttack(o.attack, o.hold, t), 'r.') }) },
-        die: { seconds: 1.15, loop: false, pose: t => ({ ...beastFall(kind, t), ...seated({ ...personIdle(o.hold, 0), chest: [0.5 * t, 0, -0.3 * t], armR: [-1 * t, 0, 1.2 * t], armL: [-0.7 * t, 0, 1.1 * t] }, 'r.') }) } } };
+        idle: { seconds: 3.4, pose: t => ({ ...beastIdle(kind, t), ...seated(personIdle(o.hold, t, gear), 'r.') }) },
+        walk: { seconds: 0.8, pose: t => ({ ...beastGait(kind, t, 0.85), ...seated({ ...personIdle(march, 0.1, gear), chest: [0.17 + cos(t * TAU - 1.6) * 0.06, 0, 0], head: [-0.08 - cos(t * TAU - 1.6) * 0.04, 0, 0], cape: [0.95 + sin(t * TAU + 0.6) * 0.14] }, 'r.') }) },
+        attack: { seconds: 1.1, fps: 44, pose: t => ({ ...beastAttack(kind, t), ...prefixed(personAttack(o.attack, t, gear, true), 'r.') }) },
+        die: { seconds: 1.15, loop: false, pose: t => ({ ...beastFall(kind, t), ...seated({ ...personIdle(o.hold, 0, gear), chest: [0.5 * t, 0, -0.3 * t], armR: [-1 * t, 0, 1.2 * t], armL: [-0.7 * t, 0, 1.1 * t] }, 'r.') }) } } };
 }
 
 function elephant() {
     const rig = new Rig(), f = workshop.form(71); beastBones(rig, 'elephant'); const b = { ...rig.index };
-    personBones(rig, 'neck', 0, 46, 22, 'm.'); personBones(rig, 'body', 0, 60, -9, 'a.'); personBones(rig, 'body', 0, 60, -2, 'c.');
+    personBones(rig, 'neck', 0, 46, 22, 'm.'); personBones(rig, 'body', 0, 60, -9, 'a.'); gearBones(rig, WARDROBE.emirate.archer.arms, 'a.', 0, 60, -9); personBones(rig, 'body', 0, 60, -2, 'c.');
     beast(f, b, 'elephant', { cloth: 24, plates: 0xcaa45a, tusks: true, bells: true });
-    workshop.engine(f, rig, 'howdah');
+    workshop.engine(f, rig, 'howdah'); const bow = gearFor(WARDROBE.emirate.archer), spear = gearOf('longspear');
     f.at(0, 46, 22, () => dress(f, namesWith(rig, 'm.'), 'emirate', 'crew')); f.at(0, 60, -9, () => dress(f, namesWith(rig, 'a.'), 'emirate', 'archer')); f.at(0, 60, -2, () => dress(f, namesWith(rig, 'c.'), 'emirate', 'militia', ['longspear']));
-    const crew = t => ({ ...seated(personIdle('arms', t), 'm.'), ...prefixed(personIdle('bow', t), 'a.'), ...prefixed(personIdle('spear', t), 'c.') });
+    const crew = t => ({ ...seated(personIdle('arms', t), 'm.'), ...prefixed(personIdle('bow', t), 'a.'), ...prefixed(personIdle('spear', t, spear), 'c.') });
     return { f, rig, height: 128, radius: 40, stride: beastStride('elephant', 0.1), tilt: 0.8, dust: 1.4, stomp: true, scale: 1.08, clips: {
         idle: { seconds: 4, pose: t => ({ ...beastIdle('elephant', t), ...crew(t) }) }, walk: { seconds: 1.5, pose: t => ({ ...beastGait('elephant', t, 0.14), ...crew(t) }) },
-        attack: { seconds: 1.5, pose: t => ({ ...beastAttack('elephant', t), ...seated(personIdle('arms', t), 'm.'), ...prefixed(personAttack('shoot', 'bow', t), 'a.'), ...prefixed(personAttack('thrust', 'spear', t), 'c.') }) },
+        attack: { seconds: 1.5, fps: 36, pose: t => ({ ...beastAttack('elephant', t), ...seated(personIdle('arms', t), 'm.'), ...prefixed(personAttack('shoot', t, bow), 'a.'), ...prefixed(personAttack('thrust', t, spear), 'c.') }) },
         die: { seconds: 1.8, loop: false, pose: t => ({ ...beastFall('elephant', t), ...crew(0) }) } } };
 }
 
@@ -173,10 +174,10 @@ const mixed = (a, b, t) => a + (b - a) * t;
 const rolling = t => ({ axleF: [t * TAU], axleB: [t * TAU], base: [0, 0, sin(t * TAU * 2) * 0.008, 0, abs(sin(t * TAU)) * 0.7, 0] });
 const wreck = t => ({ base: [0.05 * ramp(0, 0.6, t), 0, 0.24 * ramp(0, 0.7, t), 0, -9 * ramp(0, 0.8, t), 0], axleF: [0, 0, 0, 0, -4 * t, 6 * t], axleB: [0, 0, 0.2 * t, 0, -4 * t, 0] });
 
-function addCrew(rig, f, people, spots, role = 'crew', size = 1) { spots.forEach(([x, y, z, ry = 0], i) => { const k = `c${i}.`; rig.bone(k + 'at', 'base', x, y, z); personBones(rig, k + 'at', x, y, z, k); f.at(x, y, z, () => dress(f, namesWith(rig, k), people, role)); rig.turn = { ...rig.turn, [k + 'at']: [0, ry, 0, 0, 0, 0, size] }; }); return spots.length; }
+function addCrew(rig, f, people, spots, role = 'crew', size = 1) { spots.forEach(([x, y, z, ry = 0], i) => { const k = `c${i}.`; rig.bone(k + 'at', 'base', x, y, z); personBones(rig, k + 'at', x, y, z, k); gearBones(rig, WARDROBE[people][role].arms, k, x, y, z); f.at(x, y, z, () => dress(f, namesWith(rig, k), people, role)); rig.turn = { ...rig.turn, [k + 'at']: [0, ry, 0, 0, 0, 0, size] }; }); return spots.length; }
 const crewPose = (rig, n, pose) => Object.assign({ ...rig.turn }, ...Array.from({ length: n }, (_, i) => prefixed(pose(i), `c${i}.`)));
 
-function engineClips(rig, crew, attackPose, { seconds = 2.5, idle = {}, work = 'hammer', march = 'arms' } = {}) {
+function engineClips(rig, crew, attackPose, { seconds = 2.5, idle = {}, work = 'winch', march = 'arms' } = {}) {
     return { idle: { seconds: 3, pose: t => ({ ...idle, ...crewPose(rig, crew, i => personIdle('arms', (t + i * 0.37) % 1)) }) }, walk: { seconds: 1.5, pose: t => ({ ...idle, ...rolling(t), ...crewPose(rig, crew, i => personWalk(march, (t * 2 + i * 0.4) % 1, { run: 0.05, lean: 0.3 })) }) },
         attack: { seconds, pose: t => ({ ...idle, ...attackPose(t), ...crewPose(rig, crew, i => personWork(work, (t * 3 + i * 0.5) % 1)) }) },
         die: { seconds: 1.2, loop: false, pose: t => ({ ...idle, ...wreck(t), ...crewPose(rig, crew, () => personFall(t)) }) } };
@@ -228,12 +229,12 @@ function drawn(people, { kind, count = 2, gap = 24, at = 74, s = 1, look = {}, w
     teams.forEach((k, i) => { const x = count === 1 ? 0 : (i - (count - 1) / 2) * gap; rig.bone(k + 'at', null, x, 0, at); beastBones(rig, kind, k + 'at', x, 0, at, s, k); f.at(x, 0, at, () => beast(f, namesWith(rig, k), kind, look), { s }); });
     f.bone(rig.index.base); const hitch = BEASTS[kind].h * s, ahead = at + BEASTS[kind].l * s * 0.6; f.use(0x6b4a2e, 'planks'); for (const x of count === 1 ? [-gap / 2, gap / 2] : [0]) f.rod([[x, wheels.r + 4, wheels.front - 6], [x, mixed(wheels.r + 4, hitch, 0.35), (wheels.front + at) / 2], [x, hitch, ahead]], [2.1, 1.8, 1.4], 7); if (count > 1) f.rod([[-gap * 0.72, hitch + 1, ahead - 2], [-gap * 0.36, hitch + 3.4, ahead], [0, hitch + 1.4, ahead + 1], [gap * 0.36, hitch + 3.4, ahead], [gap * 0.72, hitch + 1, ahead - 2]], 1.6, 7);
     workshop.engine(f, rig, `wagon-${people}`, { people, wheels }); f.bone(rig.index.base);
-    const n = addCrew(rig, f, people, crew, role), o = WARDROBE[people][role], mix = fn => Object.assign({}, ...teams.map((k, i) => fn(k, i))), sit = (i, p) => crew[i][4] ? seated(p) : p;
+    const n = addCrew(rig, f, people, crew, role), o = WARDROBE[people][role], gear = gearFor(o), mix = fn => Object.assign({}, ...teams.map((k, i) => fn(k, i))), sit = (i, p) => crew[i][4] ? seated(p) : p;
     return { f, rig, height, radius, stride: beastStride(kind, walkSpeed) * s, tilt: 0.9, dust: 1, clips: {
-        idle: { seconds: 3.4, pose: t => ({ ...mix((k, i) => beastIdle(kind, (t + i * 0.3) % 1, k)), ...crewPose(rig, n, i => sit(i, personIdle(o.hold || 'arms', t))), ...extra?.(t, 0) }) },
-        walk: { seconds: 0.95, pose: t => ({ ...rolling(t), ...mix((k, i) => beastGait(kind, t, walkSpeed, k, i * 0.22, s)), ...crewPose(rig, n, i => sit(i, personIdle(o.hold || 'arms', t))), ...extra?.(t, 1) }) },
-        attack: { seconds, pose: t => ({ ...mix((k, i) => beastIdle(kind, (t + i * 0.3) % 1, k)), ...crewPose(rig, n, i => sit(i, crew[i][4] ? personIdle('arms', t) : personAttack(o.attack || 'shoot', o.hold || 'bow', t))), ...extra?.(t, 2) }) },
-        die: { seconds: 1.3, loop: false, pose: t => ({ ...wreck(t), ...mix(k => beastFall(kind, t, k, s)), ...crewPose(rig, n, () => personFall(t)), ...extra?.(0, 0) }) } } };
+        idle: { seconds: 3.4, pose: t => ({ ...mix((k, i) => beastIdle(kind, (t + i * 0.3) % 1, k)), ...crewPose(rig, n, i => sit(i, personIdle(o.hold || 'arms', t, gear))), ...extra?.(t, 0) }) },
+        walk: { seconds: 0.95, pose: t => ({ ...rolling(t), ...mix((k, i) => beastGait(kind, t, walkSpeed, k, i * 0.22, s)), ...crewPose(rig, n, i => sit(i, personIdle(o.hold || 'arms', t, gear))), ...extra?.(t, 1) }) },
+        attack: { seconds, fps: 36, pose: t => ({ ...mix((k, i) => beastIdle(kind, (t + i * 0.3) % 1, k)), ...crewPose(rig, n, i => sit(i, crew[i][4] ? personIdle('arms', t) : personAttack(o.attack || 'shoot', t, gear))), ...extra?.(t, 2) }) },
+        die: { seconds: 1.3, loop: false, pose: t => ({ ...wreck(t), ...mix(k => beastFall(kind, t, k, s)), ...crewPose(rig, n, () => personFall(t, o.hold, gear)), ...extra?.(0, 0) }) } } };
 }
 
 const vehicles = {
@@ -262,12 +263,12 @@ function ship(people, type) {
     // People on deck
     const spots = { fishingBoat: [[0, deck - 2, -L * 0.2, 0]], transportSmall: [[0, deck - 2, -L * 0.3, 0], [0, deck - 2, L * 0.14, 0]], transportLarge: [[0, deck, L * 0.3, 0.4], [-B * 0.2, deck, -8, 0]], warship: people === 'iron-host' ? [] : [[-B * 0.22, deck, 12, -1.2], [B * 0.22, deck, -14, 1.2], [0, deck, L * 0.27, 0]] }[type];
     const n = addCrew(rig, f, people, spots, war ? 'archer' : 'crew', SAILORS);
-    const crew = (t, fn) => crewPose(rig, n, i => fn((t + i * 0.31) % 1)), bob = (t, k = 1) => ({ hull: [sin(t * TAU) * 0.022 * k, 0, sin(t * TAU + 1.2) * 0.035 * k, 0, sin(t * TAU + 0.5) * 1.1 * k, 0], sail: [0, sin(t * TAU) * 0.05, 0] }), row = t => { const a = t * TAU; return { oarsR: [0, sin(a) * 0.3, -max(0, cos(a)) * 0.3], oarsL: [0, -sin(a) * 0.3, max(0, cos(a)) * 0.3] }; }, hold = war ? 'bow' : 'arms';
+    const crew = (t, fn) => crewPose(rig, n, i => fn((t + i * 0.31) % 1)), bob = (t, k = 1) => ({ hull: [sin(t * TAU) * 0.022 * k, 0, sin(t * TAU + 1.2) * 0.035 * k, 0, sin(t * TAU + 0.5) * 1.1 * k, 0], sail: [0, sin(t * TAU) * 0.05, 0] }), row = t => { const a = t * TAU; return { oarsR: [0, sin(a) * 0.3, -max(0, cos(a)) * 0.3], oarsL: [0, -sin(a) * 0.3, max(0, cos(a)) * 0.3] }; }, hold = war ? 'bow' : 'arms', gear = gearFor(WARDROBE[people].archer);
     return { f, rig, vessel: true, height: (mastTop || L * 0.5) + 14, radius: L * 0.3, length: L, beam: B * 0.5, stride: 120, clips: {
         idle: { seconds: 4.4, pose: t => ({ ...bob(t), net: [0, 0, 0, 0, 12, 0], ...crew(t, u => personIdle(hold, u)) }) },
         walk: { seconds: 2, pose: t => ({ ...bob(t, 1.25), ...row(t), net: [0, 0, 0, 0, 12, 0], ...crew(t, u => personIdle(hold, u)) }) },
         work: { seconds: 3.2, pose: t => ({ ...bob(t), net: [0, sin(t * TAU) * 0.25, 0, 0, keys([[0, { v: [0] }], [0.45, { v: [-4] }], [0.6, { v: [12] }], [0.85, { v: [12] }], [1, { v: [0] }]], t).v[0], 0], ...crew(t, u => personWork('reap', u)) }) },
-        attack: { seconds: 2.4, pose: t => ({ ...bob(t), hull: [sin(t * TAU) * 0.02, 0, sin(t * 22) * 0.1 * max(0, 1 - t * 3), 0, -sin(t * 14) * 1.6 * max(0, 1 - t * 3), 0], ...crew(t, u => personAttack('shoot', hold === 'bow' ? 'bow' : 'arms', u)) }) },
+        attack: { seconds: 2.4, fps: 32, pose: t => ({ ...bob(t), hull: [sin(t * TAU) * 0.02, 0, sin(t * 22) * 0.1 * max(0, 1 - t * 3), 0, -sin(t * 14) * 1.6 * max(0, 1 - t * 3), 0], ...crew(t, u => personAttack('shoot', u, gear)) }) },
         die: { seconds: 2.6, loop: false, pose: t => ({ hull: [-0.34 * ramp(0, 1, t), 0, 0.95 * ramp(0.1, 1, t), 0, -26 * ramp(0.1, 1, t), 0], sail: [0.25 * t, 0, 0.3 * t], net: [0], ...crew(0, () => personFall(t)) }) } } };
 }
 

@@ -1218,7 +1218,15 @@ function setupUiControls() {
     syncMainMenuButtons();
 
     // ─── Multiplayer UI Controls ────────────────────
-    document.getElementById('btn-menu-mp').addEventListener('click', () => openMultiplayerMenu(false));
+    const onlineButton = document.getElementById('btn-menu-mp');
+    onlineButton.addEventListener('click', () => openMultiplayerMenu(false));
+    // The online server may be asleep: start waking it the moment online play is in view.
+    const wakeOnlineServer = () => {
+        if (typeof Multiplayer === 'undefined' || isLanPage()) return;
+        const typed = document.getElementById('mp-signal-input')?.value.trim();
+        Multiplayer.wake(typed || getDefaultMultiplayerSignalUrl());
+    };
+    for (const type of ['pointerenter', 'focus', 'click']) onlineButton.addEventListener(type, wakeOnlineServer);
 
     const mpClose = document.getElementById('mp-close');
     if (mpClose) {

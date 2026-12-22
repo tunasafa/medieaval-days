@@ -1,9 +1,12 @@
 /**
  * Medieval Days client-side multiplayer networking.
  *
- * Architecture: WebRTC data channel with WebSocket room relay fallback.
+ * Architecture: WebRTC data channels with WebSocket room relay fallback.
  * - The host runs the simulation and sends snapshots.
- * - WebRTC is preferred when the direct data channel opens.
+ * - WebRTC is preferred when the direct data channel opens. Orders, confirmations and full
+ *   copies travel on a reliable channel; the frequent updates on one that never waits for a
+ *   lost packet, since each update builds on one the guest confirmed and so stands without
+ *   any it missed.
  * - The signaling server relays gameplay packets when WebRTC cannot connect.
  * - The client renders host snapshots and sends player commands.
  */
@@ -27,9 +30,10 @@ const Multiplayer = (() => {
     let connectTimer = null;
     let gameStartInProgress = false;
     let clientGameReady = false;
-    // Guest: updates waiting for the next frame, in order, and the last one the chain reached.
+    // Guest: updates waiting for the next frame, in order, the last one applied, and whether the
+    // world it holds went wrong so that only a full copy will do.
     let pendingStates = [];
-    let chainSequence = null;
+    let keyframeNeeded = false;
     let lastAppliedSnapshot = -1;
     let keyframeAskedAt = -Infinity;
     const knownRows = new Map();
@@ -41,14 +45,22 @@ const Multiplayer = (() => {
     let lastSnapshotSent = 0;
     let lastSnapshotWasFinal = false;
     let lastSnapshotSentAt = 0;
-    // Host: what the guest was last sent, so that only changes need to travel.
-    let sentState = null;
+    // Host: the last update sent in full (`sentLatest`), and what each update before it changed
+    // (`sentSteps`, oldest first), so that a new one can carry every change since whichever
+    // update the guest last confirmed.
+    let sentLatest = null;
+    let sentSteps = [];
+    // A full copy sent because the guest had nothing to build on (or asked), not yet confirmed:
+    // until it is, updates build on it, as the guest will take nothing else meanwhile.
+    let awaitedKey = null;
+    let awaitedKeyRoad = null;
     let keyframeWanted = true;
     let lastKeyframeAt = -Infinity;
     let lastRefreshAt = -Infinity;
 
     const peers = new Map();
     const dataChannels = new Map();
+    const stateChannels = new Map();
     const pendingCandidates = new Map();
     const remoteOwners = new Map();
     const roomPeerIds = new Set();
@@ -61,6 +73,11 @@ const Multiplayer = (() => {
     const START_RETRY_MS = 1000;
     const START_RETRY_LIMIT = 10;
     const DATA_CHANNEL_LABEL = 'medieval-days-game';
+    const STATE_CHANNEL_LABEL = 'medieval-days-state';
+    // Updates the host sends ahead of the guest's confirmations (0.4 s of them), before it slows
+    // to one a second for a guest that stopped taking them; and how far back an update may build.
+    const MAX_UNCONFIRMED = 6;
+    const MAX_STEPS = 45;
     const MAX_SNAPSHOT_BUFFERED_BYTES = 256 * 1024;
     // Copies now and then, in case a change ever went astray unnoticed: troops, buildings
     // and animals whole every ten seconds, the long list of trees and resources every minute.
@@ -89,6 +106,47 @@ const Multiplayer = (() => {
         if (/^wss?:\/\//i.test(raw)) return raw;
         if (/^https?:\/\//i.test(raw)) return raw.replace(/^http/i, 'ws');
         return `ws://${raw}`;
+    }
+
+    // The online server sleeps after a quiet spell (Render's free plan) and takes up to a minute
+    // to wake. Asking for its health page wakes it: done as soon as someone looks at online play,
+    // and awaited before joining a room, so the room is not given up on while it wakes.
+    const WAKE_TIMEOUT_MS = 90000;
+    const AWAKE_FOR_MS = 5 * 60000;
+    let wakeRequest = null;
+    let awake = { url: '', at: -Infinity };
+
+    function healthUrl(signalUrl) {
+        try {
+            const url = new URL(normalizeSignalUrl(signalUrl));
+            url.protocol = url.protocol === 'wss:' ? 'https:' : 'http:';
+            url.pathname = '/healthz';
+            url.search = url.hash = '';
+            return url.href;
+        } catch {
+            return null;
+        }
+    }
+
+    // Resolves true once the server answered, false if it could not be reached; never rejects.
+    function wake(signalUrl) {
+        const url = healthUrl(signalUrl);
+        if (!url || typeof fetch !== 'function') return Promise.resolve(false);
+        if (awake.url === url && performance.now() - awake.at < AWAKE_FOR_MS) return Promise.resolve(true);
+        if (wakeRequest?.url === url) return wakeRequest.promise;
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = setTimeout(() => controller?.abort(), WAKE_TIMEOUT_MS);
+        const promise = fetch(url, { cache: 'no-store', mode: 'no-cors', signal: controller?.signal })
+            .then(() => {
+                awake = { url, at: performance.now() };
+                return true;
+            }, () => false)
+            .finally(() => {
+                clearTimeout(timer);
+                if (wakeRequest?.promise === promise) wakeRequest = null;
+            });
+        wakeRequest = { url, promise };
+        return promise;
     }
 
     function normalizeConnectOptions(optionsOrHost, roomOrPort, mode) {
@@ -243,8 +301,8 @@ const Multiplayer = (() => {
     }
 
     function closePeer(remoteId) {
-        const channel = dataChannels.get(remoteId);
-        if (channel) {
+        for (const channel of [dataChannels.get(remoteId), stateChannels.get(remoteId)]) {
+            if (!channel) continue;
             channel.onopen = null;
             channel.onmessage = null;
             channel.onclose = null;
@@ -252,6 +310,7 @@ const Multiplayer = (() => {
             if (channel.readyState === 'open' || channel.readyState === 'connecting') channel.close();
         }
         dataChannels.delete(remoteId);
+        stateChannels.delete(remoteId);
 
         const peer = peers.get(remoteId);
         if (peer) {
@@ -277,13 +336,15 @@ const Multiplayer = (() => {
         lastReceivedSnapshot = -1;
         lastSnapshotAck = lastSnapshotSent = snapshotSequence = 0;
         lastSnapshotWasFinal = false;
-        sentState = null;
+        sentLatest = null;
+        sentSteps = [];
+        awaitedKey = awaitedKeyRoad = null;
         keyframeWanted = true;
         lastKeyframeAt = lastRefreshAt = -Infinity;
         forgetReceivedRows();
         if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.resetRemoteShots();
         for (const remoteId of [...peers.keys()]) closePeer(remoteId);
-        for (const remoteId of [...dataChannels.keys()]) closePeer(remoteId);
+        for (const remoteId of [...dataChannels.keys(), ...stateChannels.keys()]) closePeer(remoteId);
         pendingCandidates.clear();
         remoteOwners.clear();
         roomPeerIds.clear();
@@ -311,76 +372,89 @@ const Multiplayer = (() => {
         return new Promise((resolve, reject) => {
             connectResolve = resolve;
             connectReject = reject;
-            connectTimer = setTimeout(() => {
-                rejectConnection(new Error('Connection timed out. Check the room code and try again.'));
-                disconnect({ quiet: true });
-            }, CONNECT_TIMEOUT_MS);
+            // Online, the server is woken first; the time to join counts from when it answers.
+            // Given up (cancelled, or another room tried) while it wakes: nothing more to do.
+            if (lan) return openSignalSocket(options);
+            const slow = setTimeout(() => {
+                if (connectReject === reject) emitStatus('Waking the online server. After a quiet spell this takes up to a minute…');
+            }, 1500);
+            wake(_signalUrl).then(() => {
+                clearTimeout(slow);
+                if (connectReject === reject) openSignalSocket(options);
+            });
+        });
+    }
 
-            let signalSocket;
+    function openSignalSocket(options) {
+        connectTimer = setTimeout(() => {
+            rejectConnection(new Error('Connection timed out. Check the room code and try again.'));
+            disconnect({ quiet: true });
+        }, CONNECT_TIMEOUT_MS);
+
+        let signalSocket;
+        try {
+            signalSocket = new WebSocket(_signalUrl);
+        } catch (err) {
+            rejectConnection(err);
+            if (lan) disconnect({ quiet: true });
+            return;
+        }
+
+        ws = signalSocket;
+
+        signalSocket.onopen = () => {
+            sendSignalServerMessage({
+                type: 'join-room',
+                roomId: _roomId,
+                mode: options.mode,
+                ...(lan ? { protocolVersion: LAN_RULES.protocolVersion, civilization: options.civilization, preset: options.preset } : {})
+            });
+        };
+
+        signalSocket.onmessage = event => {
+            if (ws !== signalSocket) return;
+            let message;
             try {
-                signalSocket = new WebSocket(_signalUrl);
+                message = JSON.parse(event.data);
             } catch (err) {
-                rejectConnection(err);
-                if (lan) disconnect({ quiet: true });
+                console.warn('[MP] Bad signaling message:', err);
                 return;
             }
+            handleSignalServerMessage(message);
+        };
 
-            ws = signalSocket;
+        signalSocket.onerror = () => {
+            if (ws !== signalSocket) return;
+            const joiningLan = lan && !!connectReject;
+            rejectConnection(new Error('Could not reach the multiplayer server.'));
+            if (joiningLan) disconnect({ quiet: true });
+        };
 
-            signalSocket.onopen = () => {
-                sendSignalServerMessage({
-                    type: 'join-room',
-                    roomId: _roomId,
-                    mode: options.mode,
-                    ...(lan ? { protocolVersion: LAN_RULES.protocolVersion, civilization: options.civilization, preset: options.preset } : {})
-                });
-            };
-
-            signalSocket.onmessage = event => {
-                if (ws !== signalSocket) return;
-                let message;
-                try {
-                    message = JSON.parse(event.data);
-                } catch (err) {
-                    console.warn('[MP] Bad signaling message:', err);
-                    return;
-                }
-                handleSignalServerMessage(message);
-            };
-
-            signalSocket.onerror = () => {
-                if (ws !== signalSocket) return;
-                const joiningLan = lan && !!connectReject;
-                rejectConnection(new Error('Could not reach the multiplayer server.'));
-                if (joiningLan) disconnect({ quiet: true });
-            };
-
-            signalSocket.onclose = () => {
-                if (ws !== signalSocket) return;
-                const wasManual = manualDisconnect;
-                const keepGuestView = lan && _role === 'client' && gameState.ui?.hasStarted;
-                ws = null;
-                finishLanStart(new Error('LAN server disconnected.'));
-                lanLobby = null;
-                lan = false;
-                clearConnectTimer();
-                closeAllPeers();
-                _role = keepGuestView ? 'client' : null;
-                _playerId = null;
-                _roomId = '';
-                _relayReady = false;
-                _serverRelaySupported = false;
-                gameStartInProgress = false;
-                clientGameReady = false;
-                forgetReceivedRows();
-                if (!wasManual) {
-                    rejectConnection(new Error('Multiplayer server disconnected.'));
-                    showMultiplayerNotice('Multiplayer server disconnected.');
-                    emitStatus('Multiplayer server disconnected.', 'error');
-                }
-                manualDisconnect = false;
-            };
-        });
+        signalSocket.onclose = () => {
+            if (ws !== signalSocket) return;
+            const wasManual = manualDisconnect;
+            const keepGuestView = lan && _role === 'client' && gameState.ui?.hasStarted;
+            ws = null;
+            finishLanStart(new Error('LAN server disconnected.'));
+            lanLobby = null;
+            lan = false;
+            clearConnectTimer();
+            closeAllPeers();
+            _role = keepGuestView ? 'client' : null;
+            _playerId = null;
+            _roomId = '';
+            _relayReady = false;
+            _serverRelaySupported = false;
+            gameStartInProgress = false;
+            clientGameReady = false;
+            forgetReceivedRows();
+            if (!wasManual) {
+                rejectConnection(new Error('Multiplayer server disconnected.'));
+                showMultiplayerNotice('Multiplayer server disconnected.');
+                emitStatus('Multiplayer server disconnected.', 'error');
+            }
+            manualDisconnect = false;
+        };
     }
 
     function disconnect(options = {}) {
@@ -544,7 +618,8 @@ const Multiplayer = (() => {
 
         if (!isOfferer) {
             peer.ondatachannel = event => {
-                registerDataChannel(remoteId, event.channel);
+                if (event.channel.label === STATE_CHANNEL_LABEL) registerStateChannel(remoteId, event.channel);
+                else registerDataChannel(remoteId, event.channel);
             };
         }
 
@@ -567,6 +642,7 @@ const Multiplayer = (() => {
             if (!peer) return;
             const channel = peer.createDataChannel(DATA_CHANNEL_LABEL, { ordered: true });
             registerDataChannel(remoteId, channel);
+            registerStateChannel(remoteId, peer.createDataChannel(STATE_CHANNEL_LABEL, { ordered: false, maxRetransmits: 0 }));
             const offer = await peer.createOffer();
             await peer.setLocalDescription(offer);
             sendPeerSignal(remoteId, { description: peer.localDescription });
@@ -680,12 +756,33 @@ const Multiplayer = (() => {
         };
     }
 
-    function sendDataMessage(message, targetId = null) {
+    // The updates' own channel: nothing in it is resent, and nothing waits for what went before.
+    // Only updates are taken from it; should it fail, they go on the reliable channel instead.
+    function registerStateChannel(remoteId, channel) {
+        stateChannels.set(remoteId, channel);
+        channel.onmessage = event => {
+            let message;
+            try {
+                message = JSON.parse(event.data);
+            } catch (err) {
+                return;
+            }
+            if (message?.type === 'state-snapshot') handleDataMessage(message, remoteId);
+        };
+        channel.onclose = () => {
+            if (stateChannels.get(remoteId) === channel) stateChannels.delete(remoteId);
+        };
+    }
+
+    function sendDataMessage(message, targetId = null, reliableOnly = false) {
         let payload = null;
         let sent = false;
-        for (const [remoteId, channel] of dataChannels.entries()) {
+        const update = message.type === 'state-snapshot' && !message.state?.key && !reliableOnly;
+        for (const [remoteId, reliable] of dataChannels.entries()) {
             if (targetId != null && String(remoteId) !== String(targetId)) continue;
-            if (channel.readyState !== 'open') continue;
+            if (reliable.readyState !== 'open') continue;
+            const fast = update ? stateChannels.get(remoteId) : null;
+            const channel = fast?.readyState === 'open' && fast.bufferedAmount <= MAX_SNAPSHOT_BUFFERED_BYTES ? fast : reliable;
             if (message.type === 'state-snapshot' && channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) continue;
             payload ??= JSON.stringify(message);
             const maxMessageSize = peers.get(remoteId)?.sctp?.maxMessageSize || 65536;
@@ -756,11 +853,13 @@ const Multiplayer = (() => {
                 if (_role === 'client') receiveSnapshot(message.state);
                 break;
             case 'snapshot-ack':
-                // A guest that missed a change asks for everything again.
-                if (_role === 'host' && message.resync) keyframeWanted = true;
+                // A guest whose world went wrong asks for everything again; one copy on its way
+                // (sent within the second) is answer enough.
+                if (_role === 'host' && message.resync && (awaitedKey === null || performance.now() - lastKeyframeAt > 1000)) keyframeWanted = true;
                 if (_role === 'host' && Number.isSafeInteger(message.sequence) &&
                     message.sequence > lastSnapshotAck && message.sequence <= lastSnapshotSent) {
                     lastSnapshotAck = message.sequence;
+                    if (awaitedKey !== null && lastSnapshotAck >= awaitedKey) awaitedKey = awaitedKeyRoad = null;
                     if (lastSnapshotWasFinal && lastSnapshotAck === lastSnapshotSent) stopBroadcasting();
                 }
                 break;
@@ -796,35 +895,42 @@ const Multiplayer = (() => {
 
     function forgetReceivedRows() {
         pendingStates = [];
-        chainSequence = null;
+        keyframeNeeded = false;
         lastAppliedSnapshot = -1;
         knownRows.clear();
     }
 
-    // Each update names the one it builds on. When that is not the last one received,
-    // something went missing on the way: ask for a full copy and wait for it.
+    // The world the guest holds went wrong (or it is too far behind): ask for a full copy, and
+    // take nothing else until it comes. Asked again now and then, should the copy go astray.
     function askForKeyframe() {
+        keyframeNeeded = true;
+        pendingStates = [];
         const now = performance.now();
         if (now - keyframeAskedAt < 700) return;
         keyframeAskedAt = now;
         sendGameplayMessage({ type: 'snapshot-ack', sequence: lastAppliedSnapshot, resync: true });
     }
 
+    // Each update names its base, an update the guest confirmed, and carries every change since
+    // it: so it applies to the world as of the base or any later update. An update missed on the
+    // way costs nothing (the next one covers it), and one that comes late is simply dropped.
     function receiveSnapshot(state) {
         if (!state) return;
-        if (Number.isSafeInteger(state.sequence)) {
-            if (state.sequence <= lastReceivedSnapshot) return;
-            lastReceivedSnapshot = state.sequence;
+        const sequence = Number.isSafeInteger(state.sequence) ? state.sequence : null;
+        if (state.key) {
+            // A full copy overtaken by later updates has nothing new, unless one was asked for.
+            if (sequence !== null && sequence <= lastReceivedSnapshot && !keyframeNeeded) return;
+            pendingStates = [state];
+            keyframeNeeded = false;
+        } else {
+            if (keyframeNeeded) return askForKeyframe();
+            if (sequence === null || sequence <= lastReceivedSnapshot) return;
+            const holding = pendingStates.length ? pendingStates.at(-1).sequence : lastAppliedSnapshot;
+            if (!Number.isSafeInteger(state.base) || state.base > holding) return askForKeyframe();
+            pendingStates.push(state);
         }
-        if (state.key) pendingStates = [state];
-        else if (chainSequence !== null && state.base === chainSequence) pendingStates.push(state);
-        else return askForKeyframe();
-        chainSequence = state.sequence;
-        if (pendingStates.length > MAX_PENDING_STATES) {
-            pendingStates = [];
-            chainSequence = null;
-            return askForKeyframe();
-        }
+        if (sequence !== null) lastReceivedSnapshot = sequence;
+        if (pendingStates.length > MAX_PENDING_STATES) return askForKeyframe();
         if (clientGameReady && gameState.gameOver && !gameStartInProgress) updateClient();
     }
 
@@ -832,11 +938,16 @@ const Multiplayer = (() => {
         if (!pendingStates.length) return;
         const states = pendingStates;
         pendingStates = [];
-        for (const state of states) deserializeState(state);
-        const last = states.at(-1);
-        if (Number.isSafeInteger(last.sequence)) {
-            lastAppliedSnapshot = last.sequence;
-            sendGameplayMessage({ type: 'snapshot-ack', sequence: last.sequence });
+        let applied = null;
+        for (const state of states) {
+            deserializeState(state);
+            // It went wrong: confirm nothing, and wait for the full copy asked for.
+            if (keyframeNeeded) return;
+            if (Number.isSafeInteger(state.sequence)) applied = state.sequence;
+        }
+        if (applied !== null) {
+            lastAppliedSnapshot = applied;
+            sendGameplayMessage({ type: 'snapshot-ack', sequence: applied });
         }
     }
 
@@ -854,10 +965,10 @@ const Multiplayer = (() => {
     }
 
     async function receiveGameStart(message) {
-        if (gameStartInProgress) {
-            receiveSnapshot(message.state);
-            return;
-        }
+        // A repeat of the start while the first is being set up: the host follows every start with
+        // a full update of its own, which is the one to build on (a start's own copy is not
+        // remembered by the host, so later updates cannot build on it).
+        if (gameStartInProgress) return;
         if (clientGameReady || gameState.ui.hasStarted) {
             sendStartAck();
             return;
@@ -1023,6 +1134,17 @@ const Multiplayer = (() => {
         for (const key in row) if (row[key] !== undefined) out[key] = frozen(row[key]);
         return out;
     }
+    // The fields of `row` (frozen: `now`) that differ in any of `versions`, in the same shape.
+    function patchFromAny(versions, row, now) {
+        if (Array.isArray(row)) {
+            const patch = [row[0]];
+            for (let i = 1; i < row.length; i++) if (versions.some(version => version[i] !== now[i])) patch.push(i, row[i]);
+            return patch.length > 1 ? patch : null;
+        }
+        let patch = null;
+        for (const key in now) if (versions.some(version => version[key] !== now[key])) (patch ||= { id: row.id })[key] = row[key];
+        return patch;
+    }
     // The fields of a row that differ from what was sent: [id, index, value, ...] or { id, field: value }.
     function rowPatch(sent, row, now) {
         if (Array.isArray(row)) {
@@ -1035,35 +1157,96 @@ const Multiplayer = (() => {
         return patch;
     }
 
+    // The updates from `base` on, oldest first, when every one of them is still known.
+    function stepsSince(base) {
+        if (!sentLatest || !Number.isSafeInteger(base) || base > sentLatest.sequence) return null;
+        if (base === sentLatest.sequence) return [];
+        const first = sentSteps.findIndex(step => step.from === base);
+        return first < 0 || sentSteps.length - first >= MAX_STEPS ? null : sentSteps.slice(first);
+    }
+
     // 'full' holds everything and stands alone; 'refresh' sends the REFRESHED_LISTS whole;
-    // 'delta' only what changed since `sentState`. A whole list carries `whole: true`.
+    // 'delta' every change since the update the guest last confirmed. A whole list carries
+    // `whole: true`. A row the guest may hold in several versions (from the base or any later
+    // update) is sent with every field that differs from any of them, or whole if it may lack it.
+    // Nothing is remembered until `rememberSent(next)`: an update not sent leaves no trace.
     function encodeState(current, mode) {
-        const base = mode === 'full' || !sentState ? null : sentState;
-        const state = { sequence: ++snapshotSequence, base: base ? base.sequence : null, key: !base, lists: {},
-            gameTime: current.gameTime, gameOver: current.gameOver, soundEvents: current.soundEvents,
-            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts };
-        const next = { sequence: state.sequence, lists: {}, settings: {} };
+        const sequence = ++snapshotSequence, previous = sentLatest;
+        const latest = { sequence, lists: {}, settings: {} };
+        const step = { from: previous?.sequence ?? null, sequence, lists: {}, settings: new Set() };
+        // What changed since the last update sent; a row that did not keeps its very picture.
         for (const name of SNAPSHOT_LISTS) {
-            const whole = !base || (mode === 'refresh' && REFRESHED_LISTS.has(name));
-            const before = whole ? null : base.lists[name], after = new Map(), change = whole ? { whole: true, set: [] } : {};
-            const add = (part, value) => (change[part] ||= []).push(value);
+            const before = previous?.lists[name], after = new Map(), changed = new Map();
             for (const row of current.lists[name]) {
-                const id = rowId(row), now = freezeRow(row), sent = before?.get(id);
+                const id = rowId(row), sent = before?.get(id);
+                let now = freezeRow(row);
+                if (sent && !rowPatch(sent, row, now)) now = sent;
+                else changed.set(id, sent ?? null);
                 after.set(id, now);
-                if (!sent) { add('set', row); continue; }
-                const patch = rowPatch(sent, row, now);
-                if (patch) name === 'resourceAmounts' ? add('set', row) : add('patch', patch);
             }
-            if (before) for (const id of before.keys()) if (!after.has(id)) add('gone', id);
-            next.lists[name] = after;
-            if (whole || Object.keys(change).length) state.lists[name] = change;
+            if (before) for (const [id, sent] of before) if (!after.has(id)) changed.set(id, sent);
+            latest.lists[name] = after;
+            step.lists[name] = changed;
         }
         for (const [key, value] of Object.entries(current.settings)) {
-            const text = JSON.stringify(value ?? null);
-            next.settings[key] = text;
-            if (!base || base.settings[key] !== text) state[key] = value;
+            latest.settings[key] = JSON.stringify(value ?? null);
+            if (previous?.settings[key] !== latest.settings[key]) step.settings.add(key);
         }
-        return { state, next };
+
+        const base = awaitedKey !== null && lastSnapshotAck < awaitedKey ? awaitedKey : lastSnapshotAck;
+        const since = mode === 'full' || !previous ? null : stepsSince(base);
+        const steps = since && [...since, step];
+        const state = { sequence, base: steps ? base : null, key: !steps, lists: {},
+            gameTime: current.gameTime, gameOver: current.gameOver, soundEvents: current.soundEvents,
+            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts };
+        for (const name of SNAPSHOT_LISTS) {
+            const rows = current.lists[name];
+            if (!steps || (mode === 'refresh' && REFRESHED_LISTS.has(name))) {
+                state.lists[name] = { whole: true, set: rows };
+                continue;
+            }
+            const touched = new Set();
+            for (const { lists } of steps) for (const id of lists[name].keys()) touched.add(id);
+            if (!touched.size) continue;
+            const after = latest.lists[name], change = {}, byId = new Map();
+            const add = (part, value) => (change[part] ||= []).push(value);
+            for (const row of rows) { const id = rowId(row); if (touched.has(id)) byId.set(id, row); }
+            for (const id of touched) {
+                // The versions the guest may hold, walking back from the newest.
+                const held = [];
+                let value = after.get(id);
+                for (let k = steps.length - 1; k >= 0; k--) {
+                    if (steps[k].lists[name].has(id)) value = steps[k].lists[name].get(id);
+                    held.push(value ?? null);
+                }
+                const now = after.get(id);
+                if (!now) {
+                    if (held.some(Boolean)) add('gone', id);
+                } else if (name === 'resourceAmounts' || held.some(version => !version)) {
+                    add('set', byId.get(id));
+                } else {
+                    const patch = patchFromAny(held, byId.get(id), now);
+                    if (patch) add('patch', patch);
+                }
+            }
+            if (Object.keys(change).length) state.lists[name] = change;
+        }
+        const changedSettings = new Set();
+        if (steps) for (const { settings } of steps) for (const key of settings) changedSettings.add(key);
+        for (const [key, value] of Object.entries(current.settings)) if (!steps || changedSettings.has(key)) state[key] = value;
+        return { state, next: { latest, step: previous ? step : null } };
+    }
+
+    // The update went out: it is the new latest, and its changes join the history, which keeps
+    // only what an update built on the guest's last confirmation still needs.
+    function rememberSent({ latest, step }) {
+        sentLatest = latest;
+        if (step) sentSteps.push(step);
+        else sentSteps = [];
+        const confirmed = sentSteps.findIndex(entry => entry.from === lastSnapshotAck);
+        if (confirmed > 0) sentSteps.splice(0, confirmed);
+        else if (confirmed < 0) sentSteps = sentSteps.filter(entry => entry.sequence > lastSnapshotAck);
+        if (sentSteps.length > MAX_STEPS) sentSteps.splice(0, sentSteps.length - MAX_STEPS);
     }
 
     function ensureWorldObjectIds() {
@@ -1580,22 +1763,32 @@ const Multiplayer = (() => {
         snapshotInterval = setInterval(() => {
             if (_role !== 'host' || !_connected) return;
             const now = performance.now();
-            if (lastSnapshotSent - lastSnapshotAck >= 2 && now - lastSnapshotSentAt < 1000) return;
+            if (lastSnapshotSent - lastSnapshotAck >= MAX_UNCONFIRMED && now - lastSnapshotSentAt < 1000) return;
             if (hasOpenDataChannel()) {
                 if ([...dataChannels.values()].some(channel => channel.readyState === 'open' &&
                     channel.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES)) return;
             } else if (ws?.bufferedAmount > MAX_SNAPSHOT_BUFFERED_BYTES) return;
             try {
-                const mode = keyframeWanted || !sentState || now - lastKeyframeAt >= KEYFRAME_MS ? 'full'
+                const wanted = keyframeWanted || !sentLatest;
+                const mode = wanted || now - lastKeyframeAt >= KEYFRAME_MS ? 'full'
                     : now - lastRefreshAt >= REFRESH_MS ? 'refresh' : 'delta';
                 const { state, next } = encodeState(captureState(), mode);
-                const sent = sendGameplayMessage({
-                    type: 'state-snapshot',
-                    state
-                });
-                if (sent) {
-                    sentState = next;
+                const message = { type: 'state-snapshot', state };
+                // Built on a copy still on its way: sent reliably by the same road after it, so
+                // as not to overtake it (the direct road may open while it travels by the relay).
+                const following = state.base !== null && state.base === awaitedKey;
+                let road = null;
+                if (following && awaitedKeyRoad === 'relay') road = sendRelayMessage(message) ? 'relay' : null;
+                else if (sendDataMessage(message, null, following)) road = 'direct';
+                else if (sendRelayMessage(message)) road = 'relay';
+                if (road) {
+                    rememberSent(next);
                     if (state.key) {
+                        // A copy sent for want of anything to build on is awaited; the minute's routine one is not.
+                        if (wanted || mode !== 'full') {
+                            awaitedKey = state.sequence;
+                            awaitedKeyRoad = road;
+                        }
                         keyframeWanted = false;
                         lastKeyframeAt = now;
                     }
@@ -1671,6 +1864,7 @@ const Multiplayer = (() => {
 
     return Object.freeze({
         connect,
+        wake,
         disconnect,
         sendCommand,
         broadcastGameStart,

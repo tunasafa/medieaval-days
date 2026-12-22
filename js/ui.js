@@ -1414,8 +1414,11 @@ function setupGraphicsSetting() {
     const show = () => {
         const view = typeof Battlefield3D !== 'undefined' ? Battlefield3D.graphics() : null;
         select.value = readGraphicsSetting().choice || 'auto';
-        now.textContent = view?.recoveryMode ? '(normal after graphics reset)' :
-            view?.live && select.value === 'auto' ? `(now ${view.level.toLowerCase()})` : '';
+        const parts = [];
+        if (view?.recoveryMode) parts.push('normal after graphics reset');
+        else if (view?.live && select.value === 'auto') parts.push(`now ${view.level.toLowerCase()}`);
+        if (view?.reloadForEdges) parts.push('edge smoothing changes after reloading the page');
+        now.textContent = parts.length ? `(${parts.join('; ')})` : '';
     };
     select.addEventListener('change', () => {
         if (typeof Battlefield3D !== 'undefined') Battlefield3D.setGraphics(select.value);

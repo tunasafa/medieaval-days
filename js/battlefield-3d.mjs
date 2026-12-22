@@ -43,19 +43,25 @@ let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0;
 // shrinks the picture (supersampling), High goes as fine as the screen, Normal one per point
 // at most. A picture smaller than the screen is enlarged with FSR 1 (js/render/upscale.mjs),
 // which wants smooth edges to start from, so every level smooths them: `samples` a pixel.
+// Safari draws straight onto the screen instead (see `direct`), smoothed there where `smooth`.
 // `shade` is the contact shading's resolution, `blur` the shadow edge.
 const LEVELS = [
-    { name: 'Ultra', pixels: 8.3e6, finest: 2, beyondScreen: true, lowest: 0.9, shadow: 4096, blur: 1.4, soft: true, shade: 1, samples: 4 },
-    { name: 'High', pixels: 3.7e6, finest: 1.5, lowest: 0.7, shadow: 2048, blur: 2.4, soft: true, shade: 0.5, samples: 4 },
-    { name: 'Normal', pixels: 2.1e6, finest: 1, lowest: 0.55, shadow: 1024, blur: 1, soft: false, shade: 0, samples: 4 }
+    { name: 'Ultra', pixels: 8.3e6, finest: 2, beyondScreen: true, lowest: 0.9, shadow: 4096, blur: 1.4, soft: true, shade: 1, samples: 4, smooth: true },
+    { name: 'High', pixels: 3.7e6, finest: 1.5, lowest: 0.7, shadow: 2048, blur: 2.4, soft: true, shade: 0.5, samples: 4, smooth: true },
+    { name: 'Normal', pixels: 2.1e6, finest: 1, lowest: 0.55, shadow: 1024, blur: 1, soft: false, shade: 0, samples: 4, smooth: false }
 ];
 const NORMAL = LEVELS.length - 1;
 const readGraphics = readGraphicsSetting, saveGraphics = saveGraphicsSetting;
-let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '';
+let level = 0, graphicsChoice = readGraphics().choice, graphicsCard = '', smoothEdges = false;
 let contextLost = false, recoveryMode = false, awaitingFrame = false, recoveryTimer = 0;
 // Safari reports a generic GPU even on Retina displays. Avoid allocating both
 // a 4x multisample target and a full Retina upscaling pass on Auto.
 const webKit = navigator.vendor === 'Apple Computer, Inc.';
+// Safari gives a page far less room on the graphics card than Chrome, Edge or Firefox do. FSR's
+// pictures and passes (three to four times the memory and pixel work on a 5K screen) made it
+// drop the 3D view at the start of every map, and the frames came unevenly. There the battlefield
+// is drawn straight onto the screen, as before FSR; everywhere else it goes through FSR.
+const direct = webKit;
 const compactBuffers = () => recoveryMode || (webKit && graphicsChoice === 'auto');
 const selectedLevel = () => graphicsChoice === 'auto' ? autoLevel() : GRAPHICS_LEVELS[graphicsChoice];
 
@@ -80,7 +86,7 @@ function applyLevel(next) {
     sun.shadow.radius = look.blur;
     occlusion.enabled = look.shade > 0;
     occlusion.scale = look.shade;
-    upscaler.setSmoothing(compactBuffers() ? 0 : look.samples);
+    upscaler?.setSmoothing(compactBuffers() ? 0 : look.samples);
     // A new level shows at once, sharper or softer; slow frames still pull it down from there.
     resolution = finestResolution();
     resolutionAt = performance.now();
@@ -104,16 +110,20 @@ function activate(inputCanvas) {
     const layer = document.createElement('canvas');
     layer.className = 'battlefield-3d';
     layer.setAttribute('aria-hidden', 'true');
-    // The screen itself needs no edge smoothing: the picture brought to it has its own (js/render/upscale.mjs).
+    // Through FSR the screen needs no edge smoothing: the picture brought to it has its own
+    // (js/render/upscale.mjs). Drawn straight onto it (Safari), the screen smooths edges itself,
+    // chosen with the drawing surface, once per page; after a graphics reset, without.
     graphicsCard = graphicsSupport().card || '';
-    const graphics = layer.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
+    recoveryMode = readGraphics().recoveryCard === graphicsCard;
+    const smooth = smoothEdges = direct && !recoveryMode && LEVELS[selectedLevel()].smooth;
+    const graphics = layer.getContext('webgl2', { alpha: false, antialias: smooth, powerPreference: 'high-performance' });
     if (!graphics) {
         unavailable = true;
         showBattlefieldNotice(graphicsSupport().why || 'The graphics card refused to draw the battlefield. Restart the browser and try again.');
         return false;
     }
     graphicsCard = graphicsCardName(graphics);
-    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: false });
+    renderer = new THREE.WebGLRenderer({ canvas: layer, context: graphics, alpha: false, antialias: smooth });
     renderer.info.autoReset = false;            // count every pass of a picture, not just the last
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -126,7 +136,7 @@ function activate(inputCanvas) {
     setTimeout(() => window.dispatchEvent(new Event('battlefield-ready')));
     prepareShading(renderer);
     occlusion = new Occlusion();
-    upscaler = new Upscaler();
+    upscaler = direct ? null : new Upscaler();
     solidMaterial = modelMaterial();
     siteMaterial = modelMaterial({ cut: true });
     plantMaterial = modelMaterial({ plant: true });
@@ -147,7 +157,6 @@ function activate(inputCanvas) {
     effects.takeOver(ParticleSystem);
     wakes = new Wakes(scene);
     rings = ringBatch();
-    recoveryMode = readGraphics().recoveryCard === graphicsCard;
     applyLevel(recoveryMode ? NORMAL : selectedLevel());
     raiseLandscape();
     preparePortraits();
@@ -950,6 +959,11 @@ function drawOverlay(ctx) {
 // leave the graphics card, and its fan, at rest.
 function finestResolution() {
     const { width, height } = GAME_CONFIG.canvas, look = LEVELS[level];
+    if (direct) {
+        // Straight onto the screen: no sharper than it, except Ultra; within the level's pixels.
+        const budget = Math.sqrt(look.pixels / (width * height)), screen = Math.min(2, window.devicePixelRatio || 1);
+        return Math.min(look.beyondScreen ? look.finest : Math.min(screen, look.finest), compactBuffers() ? budget : Math.max(look.lowest + 0.1, budget));
+    }
     return Math.min(look.beyondScreen ? look.finest : Math.min(screenSharpness(width, height), look.finest), Math.sqrt(look.pixels / (width * height)));
 }
 
@@ -992,11 +1006,11 @@ function render(inputCanvas, ctx, now) {
     if (!resolutionAt) { resolution = finestResolution(); resolutionAt = now; }
     tuneResolution(now, elapsed);
     // The screen gets its own sharpness; the battlefield is drawn at `resolution` and brought to it.
-    const sharpness = screenSharpness(width, height), size = `${width},${height},${resolution},${sharpness}`;
+    const sharpness = direct ? resolution : screenSharpness(width, height), size = `${width},${height},${resolution},${sharpness}`;
     if (size !== overlaySize) {
         overlaySize = size;
         renderer.setDrawingBufferSize(width, height, sharpness);
-        upscaler.setSize(Math.max(1, Math.round(width * resolution)), Math.max(1, Math.round(height * resolution)));
+        upscaler?.setSize(Math.max(1, Math.round(width * resolution)), Math.max(1, Math.round(height * resolution)));
     }
     shared.time.value = now * 0.001 % 10000;
     if (focusHeight !== null) {
@@ -1017,8 +1031,13 @@ function render(inputCanvas, ctx, now) {
     effects.update(now / 1000, delta);
     wakes.update(delta);
     renderer.info.reset();
-    occlusion.render(renderer, scene, camera, 1, upscaler.size);
-    upscaler.render(renderer, scene, camera);
+    if (direct) {
+        occlusion.render(renderer, scene, camera);
+        renderer.render(scene, camera);
+    } else {
+        occlusion.render(renderer, scene, camera, 1, upscaler.size);
+        upscaler.render(renderer, scene, camera);
+    }
     drawOverlay(ctx);
     if (awaitingFrame && !renderer.getContext().isContextLost()) {
         awaitingFrame = false;
@@ -1241,11 +1260,13 @@ function portrait(kind, type, owner, size = 200) {
 
 window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); return project(x, y, height); },
     screenToWorld, entityAt, rotate, zoomAt, resetView, screenPanVector, groundView, portrait,
-    stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, upscale: upscaler.mode, particles: effects.sprites.length,
+    stats: () => renderer && ({ ...renderer.info.render, resolution, frameCost, upscale: direct ? 'direct' : upscaler.mode, particles: effects.sprites.length,
         // Each model drawn: how many, and the triangles in one.
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, ((b.geometry.index || b.geometry.attributes.position).count / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
     active: () => !!renderer && !contextLost, failed: () => unavailable, contextLost: () => contextLost,
-    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer, recoveryMode }),
+    graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer, recoveryMode,
+        // Drawn straight onto the screen (Safari), edge smoothing belongs to the drawing surface: a change waits for a reload.
+        reloadForEdges: direct && !!renderer && !recoveryMode && LEVELS[level].smooth !== smoothEdges }),
     setGraphics,
     setHoverPoint: point => { hoverPoint = point; } };

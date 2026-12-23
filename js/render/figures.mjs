@@ -146,7 +146,7 @@ function mounted(people) {
     personBones(rig, 'body', 0, seat, z, 'r.'); const gear = gearFor(o), march = people === 'kingdom' || people === 'emirate' ? 'couch' : o.hold;
     beast(f, mountBones, kind, look);
     f.at(0, seat, z, () => dress(f, namesWith(rig, 'r.'), people, 'rider'));
-    return { f, rig, scale: s, height: seat + 48, radius: BEASTS[kind].l + 8, stride: beastStride(kind, 0.85), tilt: 0.8, dust: kind === 'wolf' ? 0.4 : 1, clips: {
+    return { f, rig, scale: s, height: seat + 48, radius: BEASTS[kind].l + 8, stride: beastStride(kind, 0.85), tilt: 0.8, clips: {
         idle: { seconds: 3.4, pose: t => ({ ...beastIdle(kind, t), ...seated(personIdle(o.hold, t, gear), 'r.') }) },
         walk: { seconds: 0.8, pose: t => ({ ...beastGait(kind, t, 0.85), ...seated({ ...personIdle(march, 0.1, gear), chest: [0.17 + cos(t * TAU - 1.6) * 0.06, 0, 0], head: [-0.08 - cos(t * TAU - 1.6) * 0.04, 0, 0], cape: [0.95 + sin(t * TAU + 0.6) * 0.14] }, 'r.') }) },
         attack: { seconds: 1.1, fps: 44, pose: t => ({ ...beastAttack(kind, t), ...prefixed(personAttack(o.attack, t, gear, true), 'r.') }) },
@@ -160,7 +160,7 @@ function elephant() {
     workshop.engine(f, rig, 'howdah'); const bow = gearFor(WARDROBE.emirate.archer), spear = gearOf('longspear');
     f.at(0, 46, 22, () => dress(f, namesWith(rig, 'm.'), 'emirate', 'crew')); f.at(0, 60, -9, () => dress(f, namesWith(rig, 'a.'), 'emirate', 'archer')); f.at(0, 60, -2, () => dress(f, namesWith(rig, 'c.'), 'emirate', 'militia', ['longspear']));
     const crew = t => ({ ...seated(personIdle('arms', t), 'm.'), ...prefixed(personIdle('bow', t), 'a.'), ...prefixed(personIdle('spear', t, spear), 'c.') });
-    return { f, rig, height: 128, radius: 40, stride: beastStride('elephant', 0.1), tilt: 0.8, dust: 1.4, stomp: true, scale: 1.08, clips: {
+    return { f, rig, height: 128, radius: 40, stride: beastStride('elephant', 0.1), tilt: 0.8, stomp: true, scale: 1.08, clips: {
         idle: { seconds: 4, pose: t => ({ ...beastIdle('elephant', t), ...crew(t) }) }, walk: { seconds: 1.5, pose: t => ({ ...beastGait('elephant', t, 0.14), ...crew(t) }) },
         attack: { seconds: 1.5, fps: 36, pose: t => ({ ...beastAttack('elephant', t), ...seated(personIdle('arms', t), 'm.'), ...prefixed(personAttack('shoot', t, bow), 'a.'), ...prefixed(personAttack('thrust', t, spear), 'c.') }) },
         die: { seconds: 1.8, loop: false, pose: t => ({ ...beastFall('elephant', t), ...crew(0) }) } } };
@@ -230,7 +230,7 @@ function drawn(people, { kind, count = 2, gap = 24, at = 74, s = 1, look = {}, w
     f.bone(rig.index.base); const hitch = BEASTS[kind].h * s, ahead = at + BEASTS[kind].l * s * 0.6; f.use(0x6b4a2e, 'planks'); for (const x of count === 1 ? [-gap / 2, gap / 2] : [0]) f.rod([[x, wheels.r + 4, wheels.front - 6], [x, mixed(wheels.r + 4, hitch, 0.35), (wheels.front + at) / 2], [x, hitch, ahead]], [2.1, 1.8, 1.4], 7); if (count > 1) f.rod([[-gap * 0.72, hitch + 1, ahead - 2], [-gap * 0.36, hitch + 3.4, ahead], [0, hitch + 1.4, ahead + 1], [gap * 0.36, hitch + 3.4, ahead], [gap * 0.72, hitch + 1, ahead - 2]], 1.6, 7);
     workshop.engine(f, rig, `wagon-${people}`, { people, wheels }); f.bone(rig.index.base);
     const n = addCrew(rig, f, people, crew, role), o = WARDROBE[people][role], gear = gearFor(o), mix = fn => Object.assign({}, ...teams.map((k, i) => fn(k, i))), sit = (i, p) => crew[i][4] ? seated(p) : p;
-    return { f, rig, height, radius, stride: beastStride(kind, walkSpeed) * s, tilt: 0.9, dust: 1, clips: {
+    return { f, rig, height, radius, stride: beastStride(kind, walkSpeed) * s, tilt: 0.9, clips: {
         idle: { seconds: 3.4, pose: t => ({ ...mix((k, i) => beastIdle(kind, (t + i * 0.3) % 1, k)), ...crewPose(rig, n, i => sit(i, personIdle(o.hold || 'arms', t, gear))), ...extra?.(t, 0) }) },
         walk: { seconds: 0.95, pose: t => ({ ...rolling(t), ...mix((k, i) => beastGait(kind, t, walkSpeed, k, i * 0.22, s)), ...crewPose(rig, n, i => sit(i, personIdle(o.hold || 'arms', t, gear))), ...extra?.(t, 1) }) },
         attack: { seconds, fps: 36, pose: t => ({ ...mix((k, i) => beastIdle(kind, (t + i * 0.3) % 1, k)), ...crewPose(rig, n, i => sit(i, crew[i][4] ? personIdle('arms', t) : personAttack(o.attack || 'shoot', t, gear))), ...extra?.(t, 2) }) },
@@ -353,7 +353,7 @@ const turnTo = (from, to, amount) => { let gap = (to - from) % TAU; if (gap > PI
 // Turns what the simulation says about a unit into a clip, a phase and a pose.
 export class Performer {
     constructor(unit, people) {
-        Object.assign(this, { unit, people, x: unit.x, z: unit.y, y: 0, heading: ((unit.id * 2.399) % TAU) || 0, tiltX: 0, tiltZ: 0, row: 0, before: 0, blend: 1, phase: (unit.id * 0.37) % 1 || 0, clip: 'idle', walking: false, driftX: 0, driftZ: 0, health: unit.health, hit: -1e9, shown: -1e9, jolt: 0, load: 0, hurt: false, trail: 0, speed: 0, visible: false, seen: 0, cargo: 0 });
+        Object.assign(this, { unit, people, x: unit.x, z: unit.y, y: 0, heading: ((unit.id * 2.399) % TAU) || 0, tiltX: 0, tiltZ: 0, row: 0, before: 0, blend: 1, phase: (unit.id * 0.37) % 1 || 0, clip: 'idle', walking: false, driftX: 0, driftZ: 0, health: unit.health, hit: -1e9, shown: -1e9, jolt: 0, load: 0, hurt: false, speed: 0, visible: false, seen: 0, cargo: 0 });
     }
 
     play(name, figure, phase = null) {
@@ -407,7 +407,7 @@ export class Performer {
         } else if (figure.wild) this.roam(now, delta, figure, effects, (this.speed > (this.afoot ? 2 : 4) && moved < 120) || this.turned > delta * 0.25, moved);
         else if (moving) {
             const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); this.hauling = !!(laden && this.meat); this.play(this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
-            this.phase += moved / ((laden && figure.carryStride || figure.stride) * (figure.scale || 1)); this.travel(now, delta, figure, effects);
+            this.phase += moved / ((laden && figure.carryStride || figure.stride) * (figure.scale || 1));
         } else if (state === 'attacking') {
             const { reloadMs } = getCivilizationModifiedUnit(unit.type, unit.player), reload = reloadMs || 1000, since = unit.lastAttack == null ? now - (this.began ??= now) : (gameState.gameTime ?? now) - unit.lastAttack;
             this.play(unit.target?.player === 'wild' && figure.rows.hunt ? 'hunt' : 'attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';
@@ -459,7 +459,7 @@ export class Performer {
             // Turning on the spot takes steps too.
             moved = max(moved, this.turned * figure.radius * 0.6);
             const size = figure.scale || 1, run = this.speed > (this.clip.endsWith('run') ? 74 : 92); this.play(name(run ? 'run' : 'walk'), figure);
-            this.phase += moved / ((run ? figure.runStride : figure.stride) * size); if (run) this.travel(now, delta, figure, effects);
+            this.phase += moved / ((run ? figure.runStride : figure.stride) * size);
             return;
         }
         if (state === 'attacking') {
@@ -483,15 +483,6 @@ export class Performer {
         if (kind === 'hammer') { effects.sparks(px, y + 15, pz, { count: 5, speed: 62 }); effects.debris(px, y + 15, pz, { count: 3, speed: 52, size: 2.2, stretch: 2, colour: 0xb08a58, spread: 3 }); effects.dust(px, pz, { count: 2, size: 8, spread: 7 }); }
         if (kind === 'butcher') { effects.drops(px, y + 10, pz, { count: 5, speed: 34, up: 46, colour: 0x7a1712, size: 1.5, alpha: 0.8 }); effects.debris(px, y + 9, pz, { count: 2, speed: 34, size: 1.8, colour: 0x9c3a2e, spread: 4 }); }
         if (kind === 'reap') effects.debris(px, y + 10, pz, { count: 6, speed: 46, size: 2, stretch: 2, colour: 0x86a848, spread: 6 });
-    }
-
-    // Dust behind hooves and wheels, and behind boots where the ground is dry or white. Wakes: wakes.mjs.
-    travel(now, delta, figure, effects) {
-        this.trail -= delta; if (this.trail > 0) return;
-        const s = sin(this.heading), c = cos(this.heading);
-        if (figure.vessel) return;
-        if (figure.dust || figure.wheeled) { if (Terrain.elevation(this.x, this.z) < 3) return; this.trail = 0.13; effects.dust(this.x - s * figure.radius * 0.7, this.z - c * figure.radius * 0.7, { count: 1, size: 9 * (figure.dust || 0.8), spread: 8, alpha: 0.26, lift: 9 }); }
-        else { this.trail = 0.34; if (effects.climate !== 'temperate' && effects.climate !== 'moor' && Terrain.elevation(this.x, this.z) > 4) effects.dust(this.x, this.z, { count: 1, size: 4.4, spread: 4, alpha: 0.3, lift: 6, life: 0.8 }); }
     }
 
     fall(age, effects) {

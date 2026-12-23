@@ -165,5 +165,5 @@ export function describeGame(type) {
     const stride = g.bird ? [g.sweep[0] / 0.6, g.sweep[1] / 0.36] : [beastStride(g.kind, 0.15), beastStride(g.kind, 0.9)];
     // Parts nobody sees until the knife is out: drawn only for a carcass (js/render/figures.mjs).
     const inner = new Set(Object.keys(living).filter(name => living[name][6] === 0 && name in b && !(name === 'fan' && clips.display)).map(name => b[name]));
-    return { f, rig, clips, inner, wild: true, females: !!g.females, scale: s, height: g.height, radius: g.bird ? g.girth + 8 : BEASTS[g.kind].l + 9, stride: stride[0], runStride: stride[1], tilt: g.bird ? 0 : 0.8, dust: g.bird ? 0.35 : 0.8 };
+    return { f, rig, clips, inner, wild: true, females: !!g.females, scale: s, height: g.height, radius: g.bird ? g.girth + 8 : BEASTS[g.kind].l + 9, stride: stride[0], runStride: stride[1], tilt: g.bird ? 0 : 0.8 };
 }

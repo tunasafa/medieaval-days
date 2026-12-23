@@ -48,7 +48,7 @@ export function kingdomPalace(f, { k, KINGDOM, arch, GLOW }) {
     storey(0, 30, -258, 560, 268, 70, { skip: 92 }); storey(0, 100, -258, 560, 268, 56, { skip: 92, win: 13 });
     f.use(trim, 'ashlar').battlement(0, 158, -258, 564, 272, { size: 7, h: 11, gap: 7, thick: 5 }); f.box(0, 168, -258 + 134, 564, 3, 6).box(0, 168, -258 - 134, 564, 3, 6).box(282, 168, -258, 6, 3, 272).box(-282, 168, -258, 6, 3, 272);
     f.use(cream, 'ashlar').box(0, 156, -262, 452, 62, 196); storey(0, 160, -262, 452, 196, 58, { bay: 44, win: 12, skip: 84 });
-    k.roof(f, 0, 218, -262, 452, 196, 112, { dormers: 8, gable: KINGDOM.stone }); cresting(0, 336, -262, 450);
+    k.roof(f, 0, 218, -262, 452, 196, 112, { dormers: 8, gable: KINGDOM.stone }); for (const s of SIDES) cresting(s * 148, 336, -262, 150);
 
     // The state entrance: columns, balcony, rose window, royal arms in gold
     f.use(cream, 'ashlar').box(0, 26, -138, 168, 196, 62); k.roof(f, 0, 222, -150, 168, 88, 92, { turn: true, gable: KINGDOM.stone });
@@ -60,7 +60,10 @@ export function kingdomPalace(f, { k, KINGDOM, arch, GLOW }) {
     for (const s of SIDES) { k.tower(f, s * 96, -132, 25, 246); arch(f, s * 60, 148, -106, 13, 46, trim, GLOW); }
 
     // Skyline: the king's tower and its companions
-    k.tower(f, 0, -300, 56, 388); for (let i = 0; i < 8; i++) f.at(0, 300, -300, () => arch(f, 0, 0, 54, 13, 42, trim, GLOW, { glow: 0.6 }), { ry: i * PI / 4 });
+    // The king's tower rides the middle of the ridge on a square base of its own. The base is wide enough
+    // to take in the back end of the entrance roof, and the windows stand clear above the tiles.
+    f.use(KINGDOM.stone, 'masonry').box(0, 214, -262, 128, 128, 128).use(trim, 'ashlar').box(0, 342, -262, 136, 6, 136);
+    k.tower(f, 0, -262, 51, 76, { y: 346 }); for (let i = 0; i < 6; i++) f.at(0, 359, -262, () => arch(f, 0, 0, 50.5, 13, 28, trim, GLOW, { glow: 0.6 }), { ry: i * PI / 3 });      // between the arrow slits
     for (const s of SIDES) {
         k.tower(f, s * 150, -344, 31, 306); k.tower(f, s * 284, -126, 31, 206, { flag: false }); k.tower(f, s * 388, -350, 64, 238); k.tower(f, s * 388, 250, 62, 168);
         // Wings with a covered walk along the court

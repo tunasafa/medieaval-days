@@ -11,6 +11,7 @@ const gameState = {
     civilizations: null,
     soloCivilizations: null,
     matchMode: 'singleplayer',
+    difficulty: 'medium',
     selectedUnits: [],
     selectedBuilding: null,
     units: [],

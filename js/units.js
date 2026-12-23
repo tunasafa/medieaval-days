@@ -719,6 +719,7 @@ const mayWalkStraight = (unit, to) => !pathfindingGrid?.useGroundPlans || !!path
 
 function updateUnits(deltaTime) {
     updateResourceRates();
+    if (typeof PathTurns !== 'undefined') PathTurns.begin();
     buildUnitSpatialIndex();
     gameState.units.forEach(unit => {
         if (unit.health <= 0 || unit.state === 'garrisoned') return;
@@ -889,19 +890,23 @@ function updateUnit(unit, deltaTime) {
                     const firingPosition = { x: unit.x + dx * approachFraction, y: unit.y + dy * approachFraction };
                     if (validateTerrainMovement(unit, firingPosition.x, firingPosition.y)) approach = firingPosition;
                 }
-                const nextPath = findPath(unit.x, unit.y, approach.x, approach.y, unit, hunting || unit.attackPathFailCount > 0);
-                unit.attackGoal = { x: approach.x, y: approach.y };
-                unit.attackPath = nextPath?.slice(1);
-                unit.attackPathGoal = { x: tx, y: ty };
-                unit.attackPathTimer = 0;
-                unit.attackPathFailed = !unit.attackPath?.length;
-                if (unit.attackPathFailed) {
-                    unit.attackPathFailCount = (unit.attackPathFailCount || 0) + 1;
-                    unit.attackPathRetryDelay = hunting ? 700 : Math.min(4000, 500 + unit.attackPathFailCount * 600) + Math.random() * 400;
-                } else {
-                    unit.attackPathFailCount = 0;
-                    unit.attackPathRetryDelay = 0;
-                }
+                const goNear = hunting || unit.attackPathFailCount > 0;
+                const nextPath = typeof PathTurns === 'undefined' ? findPath(unit.x, unit.y, approach.x, approach.y, unit, goNear)
+                    : PathTurns.route(unit, approach.x, approach.y, goNear);
+                if (nextPath !== undefined) {
+                    unit.attackGoal = { x: approach.x, y: approach.y };
+                    unit.attackPath = nextPath?.slice(1);
+                    unit.attackPathGoal = { x: tx, y: ty };
+                    unit.attackPathTimer = 0;
+                    unit.attackPathFailed = !unit.attackPath?.length;
+                    if (unit.attackPathFailed) {
+                        unit.attackPathFailCount = (unit.attackPathFailCount || 0) + 1;
+                        unit.attackPathRetryDelay = hunting ? 700 : Math.min(4000, 500 + unit.attackPathFailCount * 600) + Math.random() * 400;
+                    } else {
+                        unit.attackPathFailCount = 0;
+                        unit.attackPathRetryDelay = 0;
+                    }
+                } else if (PathTurns.searching(unit)) return;
             }
 
             const attackGoal = unit.attackPathGoal && unit.attackGoal || attackPoint;

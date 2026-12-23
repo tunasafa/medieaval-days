@@ -900,6 +900,13 @@ function setupSoloMenu() {
         civilizations.append(option);
     }
     setupMapPicker();
+    const difficulties = document.getElementById('solo-difficulty');
+    for (const [id, { name }] of Object.entries(GAME_CONFIG.difficulties)) {
+        const option = document.createElement('label');
+        option.innerHTML = `<input type="radio" name="solo-difficulty" value="${id}" ${id === GAME_CONFIG.defaultDifficulty ? 'checked' : ''}><span>${name}</span>`;
+        option.querySelector('input').addEventListener('change', updateSoloSetup);
+        difficulties.append(option);
+    }
     document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
         input.addEventListener('change', updateSoloSetup);
     });
@@ -983,11 +990,16 @@ function getSelectedEnemyCount(online = false) {
     return Math.max(1, Math.min(4, Number.isFinite(value) ? value : 2));
 }
 
+function getSelectedDifficulty() {
+    const selected = document.querySelector('input[name="solo-difficulty"]:checked')?.value;
+    return Object.hasOwn(GAME_CONFIG.difficulties, selected) ? selected : GAME_CONFIG.defaultDifficulty;
+}
+
 function updateSoloSetup() {
     const count = getSelectedEnemyCount();
     const { player, ...rivals } = buildSoloCivilizations(count);
     document.getElementById('solo-rivals').textContent =
-        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}.`;
+        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}. ${GAME_CONFIG.difficulties[getSelectedDifficulty()].note}`;
     document.getElementById('solo-creed').textContent = CIVILIZATIONS[player].creed;
     const map = GAME_CONFIG.maps[getSelectedMap()];
     document.getElementById('solo-map-note').textContent = `${map.note} Game: ${map.wildlife.map(type => GAME_CONFIG.wildlife[type].plural.toLowerCase()).join(' and ')}.`;
@@ -1008,6 +1020,7 @@ async function beginGameFromMenu() {
     gameState.ui.gameLoading = true;
     const enemyCount = getSelectedEnemyCount(gameState.matchMode === 'online');
     gameState.soloCivilizations = gameState.matchMode === 'singleplayer' ? buildSoloCivilizations(enemyCount) : null;
+    gameState.difficulty = gameState.matchMode === 'singleplayer' ? getSelectedDifficulty() : GAME_CONFIG.defaultDifficulty;
     gameState.selectedMap = getSelectedMap(gameState.matchMode !== 'singleplayer');
     gameState.ui.selectedEnemyCount = enemyCount;
     GAME_CONFIG.world.enemyCount = enemyCount;

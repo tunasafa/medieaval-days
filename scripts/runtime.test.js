@@ -412,6 +412,29 @@ test('edge scrolling follows the inset battlefield and stays off outside its pla
     assert.ok(moves.inactive.every(([x, y]) => x === 0 && y === 0));
 });
 
+test('sheer rock divides the land as water does, so a town cut off by the great waterfall has a crossing to bridge', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js'],
+        { document: { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }, Path2D: class { moveTo() {} lineTo() {} closePath() {} } });
+    const report = JSON.parse(vm.runInContext(`JSON.stringify(Terrain.recipes['great-waterfall'].seeds.flatMap(seed => [2, 3, 4, 5].map(towns => {
+        gameState.waterLayout = 'great-waterfall';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'great-waterfall', seed, towns });
+        const { cells, cellRows, cell, nodes, data } = Terrain, seen = new Uint8Array(cells * cellRows), from = data.towns[0];
+        // Everywhere someone on foot gets to from the first town: dry, and nowhere too steep to climb.
+        const at = p => Math.floor(p.y / cell) * cells + Math.floor(p.x / cell), queue = [at(from)]; seen[queue[0]] = 1;
+        while (queue.length) { const k = queue.pop(), i = k % cells, j = (k - i) / cells;
+            for (const [x, y] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const n = y * cells + x;
+                if (x < 0 || y < 0 || x >= cells || y >= cellRows || seen[n] || data.shore[y * nodes + x] < 0 || data.sheer[n]) continue;
+                seen[n] = 1; queue.push(n); } }
+        const apart = data.towns.filter(t => !seen[at(t)]);
+        return { seed, towns, apart: apart.length, sites: data.sites.length, agrees: data.towns.every(t => Terrain.sameLand(from.x, from.y, t.x, t.y) === !!seen[at(t)]) };
+    })))`, context));
+    assert.ok(report.some(r => r.apart), 'some town lies across the river');
+    for (const r of report) {
+        assert.ok(r.agrees, JSON.stringify(r));
+        assert.ok(!r.apart || r.sites, 'nowhere to bridge: ' + JSON.stringify(r));
+    }
+});
+
 test('every map is deterministic, keeps all towns connected (by sea where the lands lie apart) and blocks movement on its cliffs and water', () => {
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js'
@@ -733,6 +756,64 @@ test('four hours of reinforcements deploy in front, stay capped, and replace los
     assert.equal(vm.runInContext('gameState.enemyUnits.every(unit => unit.y > 6100)', context), true);
     vm.runInContext('gameState.enemyUnits.splice(0,10); AIManager.tick(60000)', context);
     assert.equal(vm.runInContext('gameState.enemyUnits.length', context), 120);
+});
+
+test('difficulty sets how often, how many and how strong the waves are; medium plays as before', () => {
+    const play = difficulty => {
+        const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/units.js', 'js/ai.js'], { tilemap: null, showNotification: () => {} });
+        return JSON.parse(vm.runInContext(`gameState.difficulty=${JSON.stringify(difficulty)};
+            gameState.buildings.push({id:1,player:'player',type:'town-center',x:2000,y:2000,width:100,height:100});
+            gameState.enemyBuildings.push({id:2,player:'enemy-1',type:'town-center',x:6000,y:6000,width:100,height:100});
+            const waves=[]; let before=0, siegeAt=0;
+            for(let second=1;second<=1200;second++) { AIManager.tick(1000); const n=gameState.enemyUnits.length;
+                if(n>before) waves.push([second,n-before]); before=n;
+                if(!siegeAt && gameState.enemyUnits.some(u=>u.type==='catapult')) siegeAt=second; }
+            JSON.stringify({first:waves[0], sixth:waves[5], siegeAt, most:before})`, context));
+    };
+    const easy = play('easy'), medium = play('medium'), hard = play('hard');
+    assert.deepEqual(medium, { first: [60, 4], sixth: [360, 15], siegeAt: 360, most: 120 });
+    assert.deepEqual([easy.first[0], hard.first[0]], [90, 45]);
+    assert.ok(easy.sixth[1] < medium.sixth[1] && medium.sixth[1] < hard.sixth[1], 'waves grow with the difficulty');
+    assert.ok(easy.siegeAt > medium.siegeAt && medium.siegeAt > hard.siegeAt, 'siege engines come sooner when it is hard');
+    assert.ok(easy.most <= 60 && hard.most === 120);
+    assert.deepEqual(play('nonsense'), medium);
+});
+
+test('attackers take turns to search, and a long search is carried on without changing its result', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, performance: { now: () => 0 }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        Object.assign(GAME_CONFIG.world, { width: 6400, height: 6400 });
+        GAME_CONFIG.pathfinding.cellsPerStep = 300;
+        initializePathfinding();
+        const grid = pathfindingGrid;
+        // Exact searches, on open ground with a wall across it that leaves one gap at the far end.
+        grid.useGroundPlans = true;
+        for (const row of grid.grid) for (const cell of row) Object.assign(cell, { solidDistanceSq: Infinity, objectGap: Infinity, shoreClearance: Infinity });
+        const wall = gap => { for (let x = 0; x < grid.width; x++) grid.grid[100][x].walkable = !(x < grid.width - gap); grid.version++; __pathCache.clear(); };
+        validateTerrainMovement = (unit, x, y) => { const c = grid.worldToGrid(x, y); return grid.isValidCell(c.x, c.y) && grid.grid[c.y][c.x].walkable; };
+        const units = [1, 2, 3].map(id => ({ id, type: 'militia', player: 'enemy-1', x: 800 + id * 32, y: 2400, target: {} }));
+        const run = goNear => {
+            const routes = new Map(), most = []; let steps = 0;
+            while (routes.size < units.length && steps < 2000) {
+                steps++; const before = pathfinder.cellsSearched;
+                PathTurns.begin();
+                for (const unit of units) if (!routes.has(unit)) { const r = PathTurns.route(unit, 800, 4000, goNear); if (r !== undefined) routes.set(unit, r); }
+                most.push(pathfinder.cellsSearched - before);
+            }
+            return { steps, most: Math.max(...most), ends: units.map(u => routes.get(u)?.at(-1) || null) };
+        };
+        wall(6); const open = run(false), whole = (__pathCache.clear(), pathfinder._routes = null, findPath(units[0].x, 2400, 800, 4000, units[0], false)?.at(-1));
+        wall(0); const shut = run(false), searched = pathfinder.cellsSearched, near = run(true);
+        return JSON.stringify({ open, whole, shut, near });
+    })()`, context));
+    assert.ok(result.open.steps > 3, 'the long search is spread over steps');
+    for (const part of ['open', 'shut', 'near']) assert.ok(result[part].most <= 600, part + ' searched ' + result[part].most + ' cells in one step');
+    assert.deepEqual(result.open.ends, [result.whole, result.whole, result.whole]);
+    assert.deepEqual(result.shut.ends, [null, null, null]);
+    assert.ok(result.shut.steps < 200 && result.near.steps < 20, 'what one has found out the others know');
+    assert.ok(result.near.ends.every(end => end && end.y < 3200), 'they march to the near side of the wall');
 });
 
 test('delivery search work is bounded even when every candidate is unreachable', () => {

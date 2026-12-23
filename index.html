@@ -255,19 +255,23 @@
                     <div class="picture-options map-options" id="solo-maps"></div>
                     <p id="solo-map-note" aria-live="polite"></p>
                 </fieldset>
-                <fieldset>
-                    <legend>Rival kingdoms</legend>
-                    <div class="solo-foot">
+                <div class="solo-foot">
+                    <fieldset>
+                        <legend>Rival kingdoms</legend>
                         <div class="enemy-options">
                             <label><input type="radio" name="enemy-count" value="1"><span>1</span></label>
                             <label><input type="radio" name="enemy-count" value="2" checked><span>2</span></label>
                             <label><input type="radio" name="enemy-count" value="3"><span>3</span></label>
                             <label><input type="radio" name="enemy-count" value="4"><span>4</span></label>
                         </div>
-                        <p id="solo-rivals" aria-live="polite"></p>
-                        <button id="btn-solo-start" class="plank go" type="submit">Start game</button>
-                    </div>
-                </fieldset>
+                    </fieldset>
+                    <fieldset>
+                        <legend>Difficulty</legend>
+                        <div class="enemy-options difficulty-options" id="solo-difficulty"></div>
+                    </fieldset>
+                    <button id="btn-solo-start" class="plank go" type="submit">Start game</button>
+                </div>
+                <p id="solo-rivals" aria-live="polite"></p>
             </form>
         </div>
     </div>

@@ -1984,8 +1984,8 @@ const Terrain = (() => {
         return false;
     }
 
-    // Pieces of dry land, joined only by the bridges that stand now. Water is the one bar to an army:
-    // cliffs can be climbed. Worked out again whenever a bridge goes up or comes down.
+    // Pieces of dry land, joined only by the bridges that stand now. Water bars an army, and so does
+    // rock too sheer to climb; lower cliffs can be climbed. Worked out again whenever a bridge goes up or comes down.
     let pieces = null;
     function sameLand(x0, y0, x1, y1) {
         if (!active()) return true;
@@ -1993,7 +1993,7 @@ const Terrain = (() => {
         const key = field.key + ':' + bridges.map(b => b.id).join(',');
         if (!pieces || pieces.key !== key) {
             const total = cells * cellRows, open = new Uint8Array(total), label = new Int32Array(total).fill(-1);
-            for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) open[j * cells + i] = field.shore[j * nodes + i] >= 0 ? 1 : 0;
+            for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) open[j * cells + i] = field.shore[j * nodes + i] >= 0 && !field.sheer[j * cells + i] ? 1 : 0;
             for (const b of bridges) for (let j = Math.max(0, Math.floor(b.y / cell)); j < Math.min(cellRows, Math.ceil((b.y + b.height) / cell)); j++)
                 for (let i = Math.max(0, Math.floor(b.x / cell)); i < Math.min(cells, Math.ceil((b.x + b.width) / cell)); i++) open[j * cells + i] = 1;
             const queue = new Int32Array(total);

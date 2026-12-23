@@ -17,7 +17,6 @@ const GAME_CONFIG = {
     },
     limits: {
         unitsPerPlayer: 200,
-        unitsPerComputer: 120,
         trainingQueue: 20
     },
     production: {
@@ -31,6 +30,7 @@ const GAME_CONFIG = {
     pathfinding: {
         cellSize: 32,
         maxSearchCells: 320000,                 // every cell of the largest map
+        cellsPerStep: 4000,                     // searched per simulation step before attackers wait their turn
         cacheClusterCells: 8,
         cacheMaxEntries: 300,
         shorelineHardClearanceCells: 3,
@@ -59,6 +59,15 @@ const GAME_CONFIG = {
         bridgeBankApron: 64,   // land overlap on each bank so paths connect cleanly
         bridgeMaxSpan: 960     // maximum river width one bridge placement can cross
     },
+    // How hard computer kingdoms press in a solo game: the time between their waves, the size of each
+    // group in one, how fast the waves grow into stronger troops, and the most soldiers a kingdom keeps.
+    // Their soldiers are as strong as anybody's. Medium is also what every other kind of match uses.
+    difficulties: {
+        easy: { name: 'Easy', waveMs: 90000, size: 0.6, growth: 0.6, units: 60, note: 'Small attacks, every minute and a half.' },
+        medium: { name: 'Medium', waveMs: 60000, size: 1, growth: 1, units: 120, note: 'An attack every minute.' },
+        hard: { name: 'Hard', waveMs: 45000, size: 1.5, growth: 1.25, units: 120, note: 'Large attacks, every 45 seconds.' }
+    },
+    defaultDifficulty: 'medium',
     // Battlefields. js/terrain.js holds the recipe for each id. Colours are the
     // ones used on the minimap and the map picker.
     maps: {

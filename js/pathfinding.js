@@ -520,11 +520,15 @@ const ESCAPE_DIRS = [
     [1, 1], [-1, 1], [1, -1], [-1, -1]
 ];
 
+const SEARCH_PAUSED = Symbol('search paused');
+
 class AStarPathfinder {
     constructor(grid) {
         this.grid = grid;
         this.lastPathUsedEscape = false;
         this._allowUnsafeShoreline = false;
+        this.cellsSearched = 0;             // ever: the measure of work for PathTurns
+        this.slice = 0;                     // cells one search may cover before it is put aside; 0 for no limit
     }
 
     getClearanceCellsForUnit(unitType) {
@@ -992,25 +996,40 @@ class AStarPathfinder {
         return null;
     }
 
-    _markAreas(isShip, clearanceCells) {
-        const { width, height } = this.grid, areas = new Int32Array(width * height), queue = new Int32Array(width * height);
-        let area = 0;
-        for (let first = 0; first < areas.length; first++) {
-            if (areas[first] || !this._canCross(first % width, Math.floor(first / width), isShip, clearanceCells)) continue;
-            areas[first] = ++area;
-            queue[0] = first;
-            for (let head = 0, tail = 1; head < tail; head++) {
-                const x = queue[head] % width, y = (queue[head] - x) / width;
-                for (let i = 0; i < 4; i++) {
-                    const nx = x + ESCAPE_DIRS[i][0], ny = y + ESCAPE_DIRS[i][1], key = ny * width + nx;
-                    if (nx < 0 || ny < 0 || nx >= width || ny >= height || areas[key] || !this._canCross(nx, ny, isShip, clearanceCells)) continue;
-                    areas[key] = area;
-                    queue[tail++] = key;
-                }
-                if (!isShip) for (const link of this._liftsFrom(queue[head])) if (!areas[link.to]) { areas[link.to] = area; queue[tail++] = link.to; }
-            }
+    // The ground a failed search covered is everywhere its traveller can get to, so whoever stands
+    // on it cannot reach any goal beyond it either. Good until the ground changes.
+    _rememberSealed(links, traveller, { closed, run }) {
+        const ground = new Uint8Array(closed.length);
+        for (let i = 0; i < closed.length; i++) if (closed[i] === run) ground[i] = 1;
+        links.sealed ||= new Map();
+        const list = links.sealed.get(traveller) || [];
+        list.push({ ground, nearest: new Map() });
+        if (list.length > 6) list.shift();
+        links.sealed.set(traveller, list);
+        return list[list.length - 1];
+    }
+
+    // Somewhere a march may end: open ground, not so near the water that the walk there is refused.
+    _mayStop(x, y, isShip, clearanceCells) {
+        const cell = this.grid.grid[y][x];
+        return this.isWalkable(x, y, isShip, clearanceCells) &&
+            (isShip || cell.isBridge || (cell.shoreClearance ?? Infinity) >= this.getHardShoreClearanceCells(false, clearanceCells));
+    }
+
+    // The place on that ground nearest to a goal beyond it.
+    _nearestOnGround({ ground, nearest }, end, isShip, clearanceCells) {
+        const { width } = this.grid, goal = end.y * width + end.x;
+        if (nearest.has(goal)) return nearest.get(goal);
+        let best = -1, bestLeft = Infinity;
+        for (let key = 0; key < ground.length; key++) {
+            if (!ground[key]) continue;
+            const x = key % width, y = (key - x) / width, left = (x - end.x) ** 2 + (y - end.y) ** 2;
+            if (left >= bestLeft || !this._mayStop(x, y, isShip, clearanceCells)) continue;
+            best = key;
+            bestLeft = left;
         }
-        return areas;
+        nearest.set(goal, best);
+        return best;
     }
 
     // Goals that could not be reached, and how near a march came. Good until the ground changes,
@@ -1032,18 +1051,28 @@ class AStarPathfinder {
 
     _searchCells(start, end, isShip, clearanceCells, unitType) {
         const { width, height, gateCells } = this.grid, grid = this.grid.grid, cells = width * height;
-        if (this._scratch?.g.length !== cells) {
+        // A long search may have been put aside half way (see PathTurns): take it up again.
+        const errand = this.slice ? `${start.x},${start.y}|${end.x},${end.y}|${this._goalKey(end, clearanceCells)}|${this._allowUnsafeShoreline}|${this._goNear}|${this.grid.version}` : '';
+        const halfway = errand && this._halfway?.errand === errand ? this._halfway : null;
+        if (halfway) this._halfway = null;
+        else if (this._scratch?.g.length !== cells) {
             this._scratch = { g: new Float64Array(cells), from: new Int32Array(cells), seen: new Int32Array(cells), closed: new Int32Array(cells), run: 0 };
         }
-        const { g, from, seen, closed } = this._scratch, run = ++this._scratch.run;
+        const scratch = halfway?.scratch || this._scratch, { g, from, seen, closed } = scratch, run = halfway ? scratch.run : ++scratch.run;
         const { cost, edges } = this._fieldFor(isShip, clearanceCells);
         const pass = gateCells?.size ? `${this.pathUnit ? getFactionId(this.pathUnit) : ''}|${GAME_CONFIG.units[unitType]?.requiresLargeGate ? 1 : 0}` : '';
         if (!edges.has(pass)) edges.set(pass, { known: new Uint8Array(cells), open: new Uint8Array(cells) });
         const links = edges.get(pass), { known, open } = links;
-        // Once a search has failed, the areas that hang together are on record.
-        const traveller = this._travellerKey(), areas = links.areas?.get(traveller);
-        if (areas && !(this._goNear && this._allowUnsafeShoreline) &&
-            areas[start.y * width + start.x] !== areas[end.y * width + end.x]) return null;
+        const traveller = this._travellerKey(), startKey = start.y * width + start.x;
+        const sealed = links.sealed?.get(traveller)?.find(({ ground }) => ground[startKey] && !ground[end.y * width + end.x]);
+        if (sealed) {
+            if (!this._goNear || isShip || !this._allowUnsafeShoreline) return null;
+            const near = this._nearestOnGround(sealed, end, isShip, clearanceCells);
+            if (near < 0 || near === startKey) return null;
+            end.x = near % width;
+            end.y = Math.floor(near / width);
+            this.lastPathStopsShort = true;
+        }
         const maxSearchCells = GAME_CONFIG.pathfinding?.maxSearchCells || 60000;
         const estimate = (x, y) => {
             const dx = Math.abs(x - end.x), dy = Math.abs(y - end.y);
@@ -1051,7 +1080,7 @@ class AStarPathfinder {
             // straightening afterwards removes the small detours this may cost.
             return (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.4;
         };
-        const keys = [], nodes = [];
+        const keys = halfway?.keys || [], nodes = halfway?.nodes || [];
         const push = (key, node) => {
             let i = keys.length;
             while (i > 0) {
@@ -1081,11 +1110,13 @@ class AStarPathfinder {
             return top;
         };
 
-        const startKey = start.y * width + start.x, endKey = end.y * width + end.x;
-        g[startKey] = 0;
-        from[startKey] = -1;
-        seen[startKey] = run;
-        push(estimate(start.x, start.y), startKey);
+        const endKey = end.y * width + end.x;
+        if (!halfway) {
+            g[startKey] = 0;
+            from[startKey] = -1;
+            seen[startKey] = run;
+            push(estimate(start.x, start.y), startKey);
+        }
         const trace = last => {
             const path = [];
             for (let at = last; at >= 0; at = from[at]) {
@@ -1103,12 +1134,20 @@ class AStarPathfinder {
             }
             return path.reverse();
         };
-        let nearest = startKey, nearestLeft = Infinity;
-        for (let expanded = 0; nodes.length && expanded < maxSearchCells;) {
+        let nearest = halfway?.nearest ?? startKey, nearestLeft = halfway?.nearestLeft ?? Infinity;
+        const before = halfway?.expanded || 0;
+        for (let expanded = before; nodes.length && expanded < maxSearchCells;) {
+            if (errand && expanded - before >= this.slice) {
+                // Other searches in the meantime get arrays of their own.
+                this._halfway = { errand, scratch, keys, nodes, nearest, nearestLeft, expanded };
+                if (this._scratch === scratch) this._scratch = null;
+                throw SEARCH_PAUSED;
+            }
             const key = pop();
             if (closed[key] === run) continue;
             closed[key] = run;
             expanded++;
+            this.cellsSearched++;
             if (key === endKey) return trace(key);
             const x = key % width, y = (key - x) / width, left = (x - end.x) ** 2 + (y - end.y) ** 2;
             const onRock = this.climber && !this.isWalkable(x, y, isShip, clearanceCells);
@@ -1155,8 +1194,8 @@ class AStarPathfinder {
             }
         }
         if (!nodes.length) {
-            links.areas ||= new Map();
-            if (!links.areas.has(traveller)) links.areas.set(traveller, this._markAreas(isShip, clearanceCells));
+            const ground = this._rememberSealed(links, traveller, scratch), stop = this._goNear && this._allowUnsafeShoreline ? this._nearestOnGround(ground, end, isShip, clearanceCells) : -1;
+            if (stop >= 0) nearest = stop;
         }
         if (!this._goNear || isShip || !this._allowUnsafeShoreline || nearest === startKey) return null;
         const cell = { x: nearest % width, y: Math.floor(nearest / width) };
@@ -1370,7 +1409,7 @@ class AStarPathfinder {
         }
         // What was closed in may be open now.
         this._short = null;
-        for (const { edges } of this._fields?.values() || []) for (const links of edges.values()) links.areas = null;
+        for (const { edges } of this._fields?.values() || []) for (const links of edges.values()) links.sealed = null;
     }
 
     // What the grid allows one kind of traveller, remembered until the grid is rebuilt.
@@ -1532,6 +1571,51 @@ class AStarPathfinder {
 let pathfindingGrid = null;
 let pathfinder = null;
 const __pathCache = new Map();
+
+// An army that sets out together would search all its routes before the next picture, and the
+// game would freeze for that long. Attackers take turns instead: once a step of the simulation
+// has searched its share of cells, the rest wait in line for the next one, and a single search
+// longer than that share is carried on from step to step.
+const PathTurns = (() => {
+    const waiting = new Map();              // unit -> the step in which it last asked
+    let step = 0, from = 0, long = null;
+    const share = () => GAME_CONFIG.pathfinding.cellsPerStep, spent = () => (pathfinder?.cellsSearched || 0) - from;
+    return {
+        begin() {
+            step++;
+            from = pathfinder?.cellsSearched || 0;
+            // Whoever died, arrived or was sent elsewhere has left the line.
+            for (const [unit, asked] of waiting) if (asked < step - 1) waiting.delete(unit);
+            if (long && long.asked < step - 1) long = null;
+        },
+        // A route for this unit; null if there is none; undefined while it has to wait.
+        // Someone whose long search is under way stands still until it is done.
+        route(unit, x, y, goNear) {
+            const mine = long?.unit === unit && long.target === unit.target;
+            const first = waiting.keys().next();
+            if (!mine && (long || spent() >= share() || !(first.done || first.value === unit))) {
+                waiting.set(unit, step);
+                return undefined;
+            }
+            waiting.delete(unit);
+            const search = mine ? long : { unit, target: unit.target, fromX: unit.x, fromY: unit.y, x, y, goNear };
+            long = null;
+            if (!pathfinder) initializePathfinding();
+            pathfinder.slice = Math.max(1, share() - spent());
+            try {
+                return findPath(search.fromX, search.fromY, search.x, search.y, unit, search.goNear);
+            } catch (reason) {
+                if (reason !== SEARCH_PAUSED) throw reason;
+                long = search;
+                long.asked = step;
+                return undefined;
+            } finally {
+                pathfinder.slice = 0;
+            }
+        },
+        searching: unit => long?.unit === unit
+    };
+})();
 
 function clonePath(path) {
     return path ? path.map(point => ({ ...point })) : null;

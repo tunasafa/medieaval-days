@@ -369,7 +369,7 @@ function updateEnemyAI(unit, deltaTime = 16) {
 const AIManager = (function() {
     let timeSinceLastWave = 0;
     let waveCount = 0;
-    const waveInterval = 60000; // 60 seconds per wave
+    const difficulty = () => GAME_CONFIG.difficulties[gameState.difficulty] || GAME_CONFIG.difficulties[GAME_CONFIG.defaultDifficulty];
 
     let sinceFerries = 0;
     function tick(deltaTime) {
@@ -377,7 +377,7 @@ const AIManager = (function() {
 
         if ((sinceFerries += deltaTime) >= 500) { sinceFerries = 0; tendFerries(); }
         timeSinceLastWave += deltaTime;
-        if (timeSinceLastWave >= waveInterval) {
+        if (timeSinceLastWave >= difficulty().waveMs) {
             timeSinceLastWave = 0;
             waveCount++;
             launchWave();
@@ -391,12 +391,13 @@ const AIManager = (function() {
         );
         if (enemyTCs.length === 0) return;
 
-        // Scale wave based on waveCount
+        // Later waves are stronger; how much later depends on the difficulty.
+        const { size, growth, units } = difficulty(), stage = Math.ceil(waveCount * growth);
         const composition = [];
-        if (waveCount <= 2) {
-            composition.push({ type: 'militia', count: waveCount + 2 });
-            composition.push({ type: 'archer', count: waveCount });
-        } else if (waveCount <= 5) {
+        if (stage <= 2) {
+            composition.push({ type: 'militia', count: stage + 2 });
+            composition.push({ type: 'archer', count: stage });
+        } else if (stage <= 5) {
             composition.push({ type: 'warrior', count: 4 });
             composition.push({ type: 'archer', count: 4 });
             composition.push({ type: 'cavalry', count: 2 });
@@ -409,9 +410,11 @@ const AIManager = (function() {
             composition.push({ type: waveCount % 2 ? 'vehicle' : 'ballista', count: 1 });
         }
 
+        for (const group of composition) group.count = Math.max(1, Math.round(group.count * size));
+
         let spawnedCount = 0;
         enemyTCs.forEach(enemyTC => {
-            let remaining = (GAME_CONFIG.limits?.unitsPerComputer || 120) -
+            let remaining = units -
                 gameState.enemyUnits.filter(unit => unit.player === enemyTC.player && unit.health > 0).length;
             if (remaining <= 0) return;
             const targetBuilding = selectWaveTarget(enemyTC);

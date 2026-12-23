@@ -270,14 +270,15 @@ legend, .mp-label, .panel h3 { color: var(--gold); font: 700 21px/1.3 var(--disp
 
 /* New game */
 .solo-panel { width: min(1040px, 100%); }
-#solo-form { display: grid; gap: 12px; }
+/* Room for the scroll bar is always kept, so that nothing shifts if one appears. */
+#solo-form { display: grid; gap: 12px; scrollbar-gutter: stable; }
 #solo-form p { color: var(--dim); }
 .picture-options { display: grid; gap: 10px; margin: 5px 0 6px; padding: 3px; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .map-options { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .picture-options label { position: relative; display: block; cursor: pointer; background: var(--night); box-shadow: 0 0 0 1px #000, 0 0 0 3px #4a4c50; }
 .picture-options input, .enemy-options input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .picture-options img, .picture-options canvas { display: block; width: 100%; aspect-ratio: 396 / 252; object-fit: cover; filter: brightness(0.72); }
-.civ-options img { height: clamp(84px, calc(100dvh - 700px), 216px); aspect-ratio: auto; object-position: 50% 38%; filter: brightness(0.86); }
+.civ-options img { height: clamp(84px, calc(100dvh - 730px), 216px); aspect-ratio: auto; object-position: 50% 38%; filter: brightness(0.86); }
 /* Two rows of maps: wider pictures keep the whole setup on one screen. */
 .map-options :is(img, canvas) { aspect-ratio: 192 / 128; }
 .picture-options span { display: block; overflow: hidden; padding: 4px 6px 5px; color: #d9c8a4; font: 700 18px/1.15 var(--display); text-align: center; text-overflow: ellipsis; white-space: nowrap; }
@@ -285,12 +286,13 @@ legend, .mp-label, .panel h3 { color: var(--gold); font: 700 21px/1.3 var(--disp
 .picture-options label:has(:checked) { background: linear-gradient(#a62a1b, #701409); box-shadow: 0 0 0 1px #3a2208, 0 0 0 4px #e0b157; }
 .picture-options label:has(:checked) span { color: #fff3d0; }
 .picture-options label:has(:focus-visible), .enemy-options label:has(:focus-visible) { outline: 2px solid #fff3d0; outline-offset: 5px; }
-.solo-foot { display: flex; align-items: center; gap: 18px; margin-top: 4px; }
-.solo-foot p { flex: 1; }
-.solo-foot .plank { min-width: 200px; min-height: 54px; font-size: 26px; }
+.solo-foot { display: flex; align-items: flex-end; gap: 18px 36px; margin-top: 4px; }
+/* As wide as its longer label, "Shaping the land...": the button must not grow when it is pressed. */
+.solo-foot .plank { width: 290px; min-height: 54px; margin-left: auto; font-size: 26px; white-space: nowrap; }
 .enemy-options { display: flex; gap: 6px; }
 .enemy-options label { position: relative; display: grid; width: 46px; height: 46px; place-items: center; border: 8px solid transparent; border-image: url("../assets/ui/slot.webp") 22 fill / 10px; font-size: 19px; font-weight: 700; font-variant-numeric: lining-nums; }
 .enemy-options label:has(:checked) { border-image-source: url("../assets/ui/slot-on.webp"); color: #fff3d0; }
+.enemy-options.difficulty-options label { width: auto; min-width: 84px; padding: 0 8px; }
 
 /* Multiplayer */
 .mp-options { display: grid; gap: 14px; }
@@ -366,7 +368,7 @@ small { color: var(--dim); font-size: 14px; }
     .map-options :is(img, canvas) { aspect-ratio: 192 / 100; }
     .map-options span { padding: 2px 6px 3px; font-size: 16px; }
     #solo-form { gap: 4px; }
-    .civ-options img { height: clamp(76px, calc(100dvh - 700px), 216px); }
+    .civ-options img { height: clamp(76px, calc(100dvh - 730px), 216px); }
 }
 @media (max-width: 820px) {
     .console { height: auto; padding: 18px 8px 8px; gap: 6px; grid-template: "map tools realm" 128px "pick pick pick" auto "orders orders orders" 136px / 161px 38px minmax(0, 1fr); }
@@ -389,7 +391,6 @@ small { color: var(--dim); font-size: 14px; }
     .jobs { grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .jobs button { justify-content: center; padding: 0; gap: 3px; }
     .solo-foot { flex-wrap: wrap; }
-    .solo-foot p { flex-basis: 150px; }
     .solo-foot .plank { width: 100%; }
     .tech-tree-content { grid-template-columns: 1fr; }
 }

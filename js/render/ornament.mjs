@@ -1,3 +1,5 @@
+import { DETAIL } from './surfaces.mjs';
+
 // Finer work for the great buildings: patterned roofs, window tracery, carving, growth
 // on the walls. Everything is laid over a plain shape, so the shape itself stays simple.
 
@@ -21,12 +23,71 @@ export function slates(f, W, L, { light = 0x777a92, dark = 0x1f212b, rows = [0.3
     f.use(0x2b2c35, 'metal').box(0, 0, 0, W, 3.4, 2.2).box(0, L - 4, 0, W, 4, 2);
 }
 
+// The back of the reveal meets the glass. Its front projects beyond the glass so
+// the edge catches light and the inner wall is visible from an oblique angle.
+export function glazing(f, outline, w, h, frame, pane, { rim = 2.5, surface = 'limestone', glass = 'glass', glow = 0.55, depth = 3.8 } = {}) {
+    const ring = (margin, z) => outline.map(([x, y]) => [x * (1 + margin * 2 / w), y * (1 + margin * 2 / h) - margin, z]);
+    const join = (a, b) => {
+        for (let i = 0; i < a.length; i++) {
+            const j = (i + 1) % a.length;
+            f.quad(a[i], a[j], b[j], b[i]);
+        }
+    };
+    const lip = ring(rim * 0.82, depth), inside = ring(0, depth - 0.25);
+    f.use(frame, surface);
+    join(ring(rim, -1.6), lip);
+    join(lip, inside);
+    f.use(surface === 'planks' ? 0x321f18 : 0x343034, surface);
+    join(inside, ring(0, 0.85));
+    // A room keeps its own light, whatever the viewing direction. Some windows
+    // give back mostly daylight, others have lamplight behind the glass.
+    const room = f.random(), wheel = glass === 'rose' || glass === 'moon', paper = glass === 'cloth';
+    const dim = glow > 0 && !wheel && room < (paper ? 0.21 : 0.33);
+    const tint = dim ? (paper ? 0xbc9d74 : 0x6593a7) : pane;
+    const strength = wheel ? glow : dim ? glow * 0.13 : glow * (0.54 + 0.54 * room);
+    f.use(tint, glass, { glow: min(1, strength), detail: paper ? DETAIL.screen : 0 }).panel(outline, 0.85, w, h, wheel);
+}
+
+// A timber window, sometimes backed with paper instead of glass.
+export function sash(f, x, y, z, w, h, frame, pane, { glow = 0.48, paper = false, bars = 1, cross = h > 13 } = {}) {
+    f.at(x, y, z, () => {
+        const a = w / 2;
+        glazing(f, [[-a, 0], [a, 0], [a, h], [-a, h]], w, h, frame, pane,
+            { rim: min(2, w * 0.16), surface: 'planks', glass: paper ? 'cloth' : 'glass', glow, depth: 2.5 });
+        f.use(frame, 'planks');
+        for (let i = 1; i <= bars; i++) f.box(-a + w * i / (bars + 1), 0, 1.8, 1.15, h, 1.3);
+        if (cross) f.box(0, h * 0.52, 1.9, w, 1.2, 1.3);
+        f.box(0, -2.2, 1.4, w + 5.2, 1.8, 4.2);
+    });
+}
+
+// Radial tracery separates the twelve petals. The small gable lights can
+// share the leadwork in the picture and need only the stone surround.
+export function rose(f, x, y, z, r, frame, tint, { rim = r * 0.21, metal = 0xcaa961, glass = 'rose' } = {}) {
+    const large = r >= 20, count = large ? 36 : r > 9 ? 24 : 12;
+    const circle = Array.from({ length: count }, (_, i) => [r * cos(2 * PI * i / count), r * (1 + sin(2 * PI * i / count))]);
+    f.at(x, y - r, z, () => {
+        glazing(f, circle, r * 2, r * 2, frame, tint, { glass, glow: 0.75, depth: large ? 5 : 3, rim });
+        if (!large) return;
+        const stone = (radius, thick, out) => f.at(0, r, out, () =>
+            f.lathe(0, 0, 0, [[radius + thick, 0], [radius + thick * 0.6, 1.2], [radius - thick * 0.6, 1.2], [radius - thick, 0]], { seg: 36 }), { rx: PI / 2 });
+        f.use(metal, 'metal');
+        stone(r * 0.9, 1.05, 1.2);
+        const hub = glass === 'moon' ? 0.315 : 0.2;
+        stone(r * hub, 1.35, 2.1);
+        f.use(frame, 'limestone');
+        for (let i = 0; i < 12; i++) f.at(0, r, 1.8, () =>
+            f.box(0, r * hub, 0, r * 0.051, r * (0.89 - hub), 1.6), { rz: i * PI / 6 });
+    });
+}
+
 // A tall pointed window: deep frame, leaded glass, a mullion that forks under the point, a hood above.
 export function lancet(f, x, y, z, w, h, frame, pane, { point = 0.42, rim = 2.6, glow = 0.62, hood = true } = {}) {
-    const outline = (a, t, low = 0) => [[-a, low], [a, low], [a, t * (1 - point)], [a * 0.8, t * (1 - point * 0.52)], [0, t], [-a * 0.8, t * (1 - point * 0.52)], [-a, t * (1 - point)]];
+    const a = w / 2, spring = h * (1 - point), bend = h * (1 - point * 0.52);
     f.at(x, y, z, () => {
-        f.use(frame, 'ashlar').slab(outline(w / 2 + rim, h + rim, -2), 0, 4.4).use(pane, 'glass', { glow }).slab(outline(w / 2, h), 1.2, 3.8).use(frame, 'ashlar');
-        const t = min(1.7, w * 0.11), spring = h * (1 - point); f.box(0, 0, 3.5, t, spring, 1.2);
+        glazing(f, [[-a, 0], [a, 0], [a, spring], [a * 0.8, bend], [0, h], [-a * 0.8, bend], [-a, spring]], w, h, frame, pane, { rim, glow });
+        f.use(frame, 'limestone');
+        const t = min(1.7, w * 0.11); f.box(0, 0, 3.5, t, spring, 1.2);
         for (const s of SIDES) f.beam([0, spring - 1, 3.5], [s * w * 0.34, h * (1 - point * 0.5), 3.5], t * 0.5, t * 0.45, 4);
         if (h > 34) f.box(0, spring * 0.5, 3.4, w, t, 1.1);
         f.box(0, -4.4, 2.6, w + rim * 2 + 4, 3, 6.4);
@@ -41,7 +102,12 @@ export const corbels = (f, length, y, hex, { pitch = 9, out = 3 } = {}) => { f.u
 export function crockets(f, x, y, z, w, h, hex, pane) {
     f.use(hex, 'ashlar'); for (let i = 0; i < 8; i++) { const a = i * PI / 4; for (const [r, t] of [[0.48, 0.12], [0.4, 0.24], [0.333, 0.36], [0.267, 0.48], [0.2, 0.6], [0.133, 0.73], [0.066, 0.87]]) f.cone(x + cos(a) * r * w, y + t * h, z + sin(a) * r * w, w * 0.022 + 0.7, w * 0.05 + 2.6, { seg: 4 }); }
     if (w < 44) return;
-    for (let i = 0; i < 4; i++) f.at(x, y + h * 0.22, z, () => { const s = w / 76, out = w * 0.3; f.use(hex, 'ashlar').box(0, 0, out, 10 * s, 15 * s, 10 * s).gableWall(0, 15 * s, out, 10 * s, 11 * s, 10 * s, { turn: true }).use(pane, 'glass', { glow: 0.6 }).box(0, 3 * s, out + 5 * s, 4.4 * s, 10 * s, 0.8).use(0x2a2b36, 'slate').gable(0, 15 * s, out, 10 * s, 11 * s, 10 * s, { turn: true, over: 2 * s, thick: 1.6 }); }, { ry: i * PI / 2 + PI / 4 });
+    for (let i = 0; i < 4; i++) f.at(x, y + h * 0.22, z, () => {
+        f.use(hex, 'ashlar').box(0, -2, 24, 11, 17, 18).gableWall(0, 15, 24, 11, 11, 18, { turn: true });
+        f.use(0x2a2b36, 'slate').gable(0, 15, 24, 11, 11, 18, { turn: true, over: 2, thick: 1.6 });
+        f.at(0, 2, 33.25, () => glazing(f, [[-2.8, 0], [2.8, 0], [2.8, 9], [0, 13], [-2.8, 9]],
+            5.6, 13, hex, pane, { rim: 1.8, depth: 2.2, glow: 0.8 }));
+    }, { ry: i * PI / 2 + PI / 4, s: w / 76 });
 }
 
 // A crouching beast that leans out from a corner and spits the rain clear of the wall

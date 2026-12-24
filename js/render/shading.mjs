@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { surfaceTextures, models, ground, foliage, layerScale, groundScale, TONE_LEVEL, LAYER, LEAVES } from './surfaces.mjs';
+import { surfaceTextures, models, ground, foliage, layerScale, groundScale, TONE_LEVEL, LAYER, LEAVES, DETAIL } from './surfaces.mjs';
+import { clothVertex, finishSurface, finishLight } from './finishes.mjs';
 
 // Random numbers on a grid. One filtered read of it replaces four hashes of sines, which
 // used to be most of the work in every ground pixel.
@@ -177,24 +178,27 @@ const leafPars = /* glsl */`
 
 // Opaque material for buildings, props, plants and figures. Per vertex:
 // color   the base colour
-// make    surface layer, glow, team colour share, bone or shade
+// make    surface layer, glow, team colour share, detail or figure shade
 // Per instance: tint = team colour and a 0..1 wear value.
 export function modelMaterial({ clips = null, plant = false, ghost = false, cut = false } = {}) {
     const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0, envMapIntensity: 0.75,
         side: plant ? THREE.DoubleSide : THREE.FrontSide, shadowSide: plant ? THREE.DoubleSide : THREE.FrontSide, transparent: ghost, depthWrite: !ghost, alphaToCoverage: plant });
     const variant = (clips ? 'clips' : plant ? 'plant' : 'solid') + (ghost ? 'ghost' : '') + (cut ? 'cut' : '');
+    const solid = !clips && !plant, animate = solid && !ghost && !cut;
     const clipUniform = { value: clips };
     const ghostUniform = material.userData.ghost = { value: new THREE.Color(0xade396) };
     const deform = (shader, depthOnly) => {
         attachShared(shader);
         if (clips) shader.uniforms.clipMap = clipUniform;
         shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${clips ? '' : 'attribute vec4 rim;'}\n${clips || plant ? '' : 'attribute float crack;'}\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${plant && depthOnly ? 'varying vec4 vMake; varying vec2 vTile;' : ''}${depthOnly ? '' : `${plant ? 'varying float vKin;' : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}`}
-            ${clips ? skinning : ''}\n` + shader.vertexShader
+            ${clips ? skinning : animate ? 'uniform float time; uniform vec2 wind;' : ''}\n` + shader.vertexShader
             .replace('#include <beginnormal_vertex>', clips
                 ? 'mat4 bone = skinMatrix(); vec3 objectNormal = mat3(bone) * normal;' : 'vec3 objectNormal = normal;')
             .replace('#include <begin_vertex>', `vec3 transformed = position;
                 ${clips ? `${depthOnly ? 'mat4 bone = skinMatrix();' : ''} transformed = (bone * vec4(position, 1.0)).xyz;` : ''}
                 ${plant && depthOnly ? 'vMake = make; vTile = uv;' : ''}
+                ${animate ? clothVertex : ''}
+                ${solid ? `if (make.w == ${DETAIL.stream}.0${animate ? ' && tint.a > 0.6' : ''}) transformed = vec3(0.0);` : ''}
                 ${clips || plant ? '' : 'if (crack > 0.0 && tint.a >= crack) transformed = vec3(0.0);       // this piece has broken off'}
                 ${cut ? 'vCut = vec2(position.y + sin(position.x * 0.21) * 4.0 + sin(position.z * 0.17) * 4.0, pose.x);' : ''}`);
         if (cut) shader.fragmentShader = 'varying vec2 vCut;\n' + shader.fragmentShader.replace('void main() {', 'void main() { if (vCut.x > vCut.y) discard;');
@@ -240,17 +244,28 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 if (leafy) diffuseColor.rgb *= mix(vec3(0.84, 0.9, 0.86), vec3(1.14, 1.06, 0.92), vKin);` : `
                 vec4 surfaceTone = texture(toneMap, vec3(tile, float(layer)));
                 vec4 surfaceRelief = texture(reliefMap, vec3(tile, float(layer)));`}`}
-                diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb * (${clips ? '0.1 + dot(diffuseColor.rgb, vec3(0.36))' : '0.55 + dot(diffuseColor.rgb, vec3(0.6))'}), vMake.z / 255.0);
+                ${solid ? `float clock = ${animate ? 'time' : '0.0'};
+                ${finishSurface}` : ''}
+                diffuseColor.rgb = mix(diffuseColor.rgb, vTint.rgb * (${clips ? '0.1 + dot(diffuseColor.rgb, vec3(0.36))' : solid ? '0.33 + dot(diffuseColor.rgb, vec3(0.28))' : '0.55 + dot(diffuseColor.rgb, vec3(0.6))'}), vMake.z / 255.0);
                 diffuseColor.rgb *= surfaceTone.rgb * ${TONE_LEVEL.toFixed(4)} * mix(0.5, 1.0, surfaceRelief.a);
                 vec2 rimEdge = vec2(0.0);
                 ${clips || plant ? '' : `
                 // Weather: broad stains, streaks down the walls, damp earth at the foot, worn edges.
                 float stain = mistNoise(vTile * 0.013 + 3.7) * 0.6 + mistNoise(vec2(vTile.x * 0.09, vTile.y * 0.017)) * 0.4;
                 diffuseColor.rgb *= 0.8 + stain * 0.4;
-                float damp = smoothstep(34.0, -2.0, vLift + (mistNoise(vTile * 0.06) - 0.5) * 34.0) * (1.0 - vMake.y / 255.0);
+                bool stone = (layer >= ${LAYER.masonry} && layer <= ${LAYER.adobe}) || layer == ${LAYER.limestone};
+                if (stone || layer == ${LAYER.slate} || layer == ${LAYER.scales} || layer == ${LAYER.tile}) {
+                    // Weather gathers in the joints. Under a cornice the wall stays in shade.
+                    float age = smoothstep(0.46, 0.82, stain + (0.53 - surfaceTone.a) * 0.27);
+                    diffuseColor.rgb *= mix(vec3(1.0), stone ? vec3(0.68, 0.69, 0.59) : vec3(0.68, 0.76, 0.78), age);
+                    if (stone && vRim.w > 24.0 && abs((vNormal * mat3(viewMatrix)).y) < 0.97) {
+                        diffuseColor.rgb *= 0.66 + 0.34 * smoothstep(0.0, 14.0, vRim.w - vRim.y);
+                    }
+                }
+                float damp = (1.0 - smoothstep(-2.0, 34.0, vLift + (mistNoise(vTile * 0.06) - 0.5) * 34.0)) * (1.0 - vMake.y / 255.0);
                 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.58, 0.55, 0.42), damp * (0.45 + surfaceTone.a * 0.4));
                 if (vRim.z <= 0.0 && layer == ${LAYER.gravel} && vLift < mistNoise(vPlace.xz / 9.0) * 6.5 + surfaceTone.a * 3.0 - 2.0) discard;       // heaps peter out
-                if (vRim.z > 0.0) {
+                if (vRim.z > 0.0 && !pane && !water) {
                     // Yards are laid by hand: their edges break up into the ground.
                     if (vLift < 4.5 && min(vRim.z, vRim.w) > 40.0 && (layer == ${LAYER.dirt} || layer == ${LAYER.gravel} || layer == ${LAYER.cobble} || layer == ${LAYER.turf})) {
                         float ragged = min(min(vRim.x, vRim.z - vRim.x), min(vRim.y, vRim.w - vRim.y));
@@ -275,7 +290,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 }`}
                 ${plant ? 'diffuseColor.a = cover;' : ''}`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * surfaceRelief.b;')
-            .replace('#include <metalnessmap_fragment>', `float metalnessFactor = ${plant ? '!leafy && ' : ''}layer >= ${LAYER.mail} && layer <= ${LAYER.iron} ? 0.6 : 0.0;`)
+            .replace('#include <metalnessmap_fragment>', `float metalnessFactor = ${plant ? '!leafy && ' : ''}((layer >= ${LAYER.mail} && layer <= ${LAYER.iron}) || layer == ${LAYER.bronze}) ? 0.6 : 0.0;`)
             .replace('#include <normal_fragment_begin>', plant ? '#include <normal_fragment_begin>\nif (leafy) normal = normalize(vNormal);' : '#include <normal_fragment_begin>')
             .replace('#include <normal_fragment_maps>', `
                 {
@@ -305,7 +320,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 } else { ${occlusionFragment} }` : occlusionFragment)
             .replace('#include <emissivemap_fragment>', `
                 float glow = vMake.y / 255.0;
-                totalEmissiveRadiance += diffuseColor.rgb * glow * 2.6;
+                ${solid ? finishLight : 'totalEmissiveRadiance += diffuseColor.rgb * glow * 2.6;'}
                 ${clips || plant ? '' : 'totalEmissiveRadiance += vec3(1.1, 0.2, 0.02) * embers;'}${clips ? 'totalEmissiveRadiance += vec3(1.0, 0.42, 0.26) * vTint.a;      // the blink of a blow' : ''}`)
             .replace('#include <opaque_fragment>', ghost ? 'outgoingLight = mix(outgoingLight, ghostColour, 0.6); diffuseColor.a = 0.62;\n#include <opaque_fragment>' : `
                 outgoingLight = applyVision(outgoingLight, vPlace);

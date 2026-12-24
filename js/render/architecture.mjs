@@ -1,7 +1,8 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { crag } from './nature.mjs';
 import { kingdomPalace, emiratePalace, ironPalace, nightPalace, clanPalace } from './palaces.mjs';
-import { lancet, courses } from './ornament.mjs';
+import { glazing, sash, rose, lancet, courses } from './ornament.mjs';
+import { DETAIL } from './surfaces.mjs';
 import { Form } from './shapes.mjs';
 import { door, crate, barrel, hay, logPile, rail, yard, paving, banner, pennant, torch, dummy, rack, targetButt, anvil, forge, trough, well, cart, wheel, laundry,
     garden, tree, crane, stall, tent, beast, campfire, boatHull, jetty } from './props.mjs';
@@ -26,17 +27,29 @@ function archOutline(w, h, point = 0.34) {
     return [[-a, 0], [a, 0], [a, spring], [a * 0.82, spring + (h - spring) * 0.45], [a * 0.46, spring + (h - spring) * 0.8], [0, h], [-a * 0.46, spring + (h - spring) * 0.8], [-a * 0.82, spring + (h - spring) * 0.45], [-a, spring]];
 }
 
-function arch(f, x, y, z, w, h, frame, pane, { rim = 3, point = 0.34, glow = 0.55, surface = 'ashlar' } = {}) {
+function arch(f, x, y, z, w, h, frame, pane, { rim = 3, point = 0.34, glow = 0.55, surface = 'limestone', hearth = false, recess = 0 } = {}) {
     f.at(x, y, z, () => {
+        if (recess) {
+            glazing(f, archOutline(w, h, point), w, h, frame, pane, { rim, surface, glow: 0, glass: 'glaze', depth: recess });
+            return;
+        }
+        if (glow && !hearth) {
+            glazing(f, archOutline(w, h, point), w, h, frame, pane, { rim, surface, glow });
+            f.use(frame, surface).box(0, -rim - 1.5, 2, w + rim * 2 + 3, 2.4, 6);
+            if (w >= 11 && h >= 22) {
+                f.use(0x463d36, 'metal').box(0, 0, 2.1, 1.25, h * 0.96, 1.3);
+                f.box(0, h * 0.51, 2.1, w, 1.25, 1.4);
+            }
+            return;
+        }
+        // Doorways, blind arches and the mouths of furnaces have no glazing.
         f.use(frame, surface).slab(archOutline(w + rim * 2, h + rim, point), 0, 4);
-        f.use(pane, glow ? 'glass' : 'plain', { glow }).slab(archOutline(w, h, point), 1, 4);
+        f.use(pane, hearth ? 'rock' : 'limestone', { glow, detail: hearth ? DETAIL.hearth : 0 }).slab(archOutline(w, h, point), 1, 4);
     });
 }
 
 function lattice(f, x, y, z, w, h, frame, pane, glow = 0.3) {
-    f.use(frame, 'planks').box(x, y - 2, z, w + 5, h + 4, 3).use(pane, 'cloth', { glow }).box(x, y, z + 1, w, h, 2.4).use(frame, 'planks');
-    for (let i = 1; i < 4; i++) f.box(x - w / 2 + w * i / 4, y, z + 2.4, 1.3, h, 1.4);
-    f.box(x, y + h * 0.48, z + 2.4, w, 1.4, 1.4);
+    sash(f, x, y, z + 1, w, h, frame, pane, { glow, paper: true, bars: w > 13 ? 3 : 1, cross: true });
 }
 
 function stack(f, x, z, base, h, colour, surface = 'masonry', s = 13) {
@@ -63,7 +76,7 @@ const k = {
             for (let i = 0; i < bays; i++) {
                 const u = -length / 2 + i * pitch;
                 if (i % 2) f.bar([u + 2, y + 3, 0.6], [u + pitch - 2, y + h * 0.5, 0.6], 3, 2.6);
-                else { f.use(KINGDOM.timber, 'planks').box(u + pitch / 2, y + h * 0.5, 1, pitch * 0.55, h * 0.36, 3).use(GLOW, 'glass', { glow: 0.6 }).box(u + pitch / 2, y + h * 0.55, 2.2, pitch * 0.4, h * 0.27, 2); f.use(KINGDOM.timber, 'planks').box(u + pitch / 2, y + h * 0.55, 3, 1.2, h * 0.27, 1.6); }
+                else sash(f, u + pitch / 2, y + h * 0.55, 1.6, pitch * 0.43, h * 0.29, KINGDOM.timber, GLOW);
             }
         });
     },
@@ -76,8 +89,10 @@ const k = {
             for (const s of [-1, 1]) { f.bar([s * (W / 2 + 9), -7, D / 2 + 9], [s * (W / 2 + 9), h + 4, 0], 4).bar([s * (W / 2 + 9), -7, -D / 2 - 9], [s * (W / 2 + 9), h + 4, 0], 4); }
             for (let i = 0; i < dormers; i++) {
                 const u = (i - (dormers - 1) / 2) * W / dormers, s = D * 0.3;
-                f.use(KINGDOM.plaster, 'plaster').box(u, h * 0.2, s, 19, h * 0.34, 22).use(GLOW, 'glass', { glow: 0.7 }).box(u, h * 0.28, s + 10.6, 9, h * 0.2, 2);
-                f.gableWall(u, h * 0.54, s, 19, 11, 22, { turn: true }).use(tile, surface, { team }).gable(u, h * 0.54, s, 19, 11, 22, { turn: true, over: 3, thick: 3 });
+                f.use(KINGDOM.plaster, 'limestone').box(u, h * 0.2, s, 19, h * 0.34, 22).gableWall(u, h * 0.54, s, 19, 11, 22, { turn: true });
+                const sill = Math.max(h * 0.27, h * (0.4 - 22 / D) + 6.5);
+                sash(f, u, sill, s + 11.1, 9.5, Math.min(h * 0.21, h * 0.54 - sill - 1.6), KINGDOM.timber, GLOW);
+                f.use(tile, surface, { team }).gable(u, h * 0.54, s, 19, 11, 22, { turn: true, over: 3, thick: 3 });
             }
         }, { ry: turn ? Math.PI / 2 : 0 });
     },
@@ -88,14 +103,21 @@ const k = {
         for (let u = x0 + 9; u < x1 - 4; u += 13) f.box(u, low - 6.5, front - 1, 2.6, 3, 6);
     },
     tower(f, x, z, r, h, { roof = true, flag = true, y = 0 } = {}) {
-        f.use(KINGDOM.stone, 'masonry').lathe(x, y, z, [[r * 1.16, -8], [r * 1.14, 10], [r, 24], [r * 0.96, h - 22], [r * 1.18, h - 8], [r * 1.18, h + 2], [0, h + 2]], { seg: 18 });
-        f.use(KINGDOM.trim, 'ashlar').cyl(x, y + h * 0.55, z, r * 1.03, 4, { seg: 18 });
+        f.use(KINGDOM.stone, 'masonry').lathe(x, y, z, [[r * 1.16, -8], [r * 1.14, 10], [r, 24], [r * 0.96, h - 22], [r * 1.18, h - 8], [r * 1.18, h + 2], [0, h + 2]], { seg: 18, repeats: Math.round(r * 0.078) });
+        if (h > 100) f.use(KINGDOM.trim, 'limestone').cyl(x, y + h * 0.55, z, r * 1.03, 4, { seg: 18 });
+        f.use(0x958870, 'limestone').lathe(x, y + h - 19, z, [[r * 0.97, 0], [r * 1.08, 0], [r * 1.08, 3], [r * 1.03, 5]], { seg: 18 });
         f.at(x, y, z, () => {
+            if (r >= 35 && h >= 145) for (let i = 0; i < 6; i++)
+                f.at(0, h * 0.65, 0, () => arch(f, 0, 0, r * 0.975, 11, Math.min(34, h * 0.17), KINGDOM.trim, GLOW, { rim: 2.4, glow: 0.43 }), { ry: i * Math.PI / 3 });
+            f.use(KINGDOM.trim, 'ashlar');
             f.ringOf(10, r * 1.08, () => f.box(0, h + 2, 0, r * 0.22, 12, r * 0.38));
             f.ringOf(6, r * 0.965, i => { f.use(0x241f1c, 'plain').box(0, h * (i % 2 ? 0.36 : 0.66), 0, 2.4, 19, 4.2).use(KINGDOM.trim, 'ashlar').box(0, h * (i % 2 ? 0.36 : 0.66) - 2, 0, 2.6, 3, 9); });
             if (roof) {
                 f.use(KINGDOM.stone, 'masonry').cyl(0, h, 0, r * 0.82, 19, { seg: 14 });
-                f.use(KINGDOM.roof, 'slate', { team: 0.45 }).lathe(0, h + 14, 0, [[r * 1.12, 0], [r * 0.7, r * 0.85], [r * 0.28, r * 1.75], [0, r * 2.5]], { seg: 14 });
+                f.use(0x435268, 'scales', { team: 0.34 }).lathe(0, h + 14, 0, [[r * 1.12, 0], [r * 0.7, r * 0.85], [r * 0.28, r * 1.75], [0, r * 2.5]], { seg: 18, repeats: Math.round(r * 0.09) });
+                f.use(0x373944, 'metal').cyl(0, h + 11, 0, r * 1.12, 3, { seg: 18 });
+                f.use(0xd1a446, 'metal').cyl(0, h + 13, 0, r * 1.13, 1.6, { seg: 18, cap: false });
+                if (r > 33) f.lathe(0, h + 14 + r * 0.85, 0, [[r * 0.7, -2.6], [r * 0.75, -1.6], [r * 0.73, 1], [r * 0.67, 3]], { seg: 18 });
                 f.use(0xe0b84e, 'metal').cone(0, h + 12 + r * 2.5, 0, 1.8, 9, { seg: 6 });
                 if (flag) pennant(f, 0, h + 14 + r * 2.5, 0, KINGDOM, 25);
             } else if (flag) pennant(f, 0, h + 2, 0, KINGDOM, 44, 1.2);
@@ -123,7 +145,7 @@ const kingdom = {
         k.wall(f, -14, -16, 184, 122, 62);
         f.use(KINGDOM.stone, 'masonry').battlement(-14, 62, -16, 190, 128, { size: 11, h: 11, gap: 10, thick: 6 });
         k.wall(f, -26, -18, 132, 92, 22, 62);
-        k.roof(f, -26, 84, -18, 132, 92, 48, { team: 0.4 });
+        k.roof(f, -26, 84, -18, 132, 92, 48, { team: 0.4, dormers: 2 });
         k.tower(f, 88, -62, 30, 132);
         f.use(KINGDOM.stone, 'masonry').box(84, -6, 4, 44, 66, 62); f.battlement(84, 60, 4, 48, 66, { size: 9, h: 10, gap: 9, thick: 5 });
         door(f, -14, 46, 34, 46, KINGDOM, { arch: 0.4, frame: 6 });
@@ -185,11 +207,13 @@ const kingdom = {
         k.wall(f, 0, -44, 238, 104, 66); k.roof(f, 0, 66, -44, 238, 104, 60, { dormers: 5, gable: KINGDOM.stone, team: 0.35 });
         f.faces(0, -44, 238, 104, (length, side) => { const n = side % 2 ? 3 : 8; for (let i = 0; i < n; i++) { const u = (i + 0.5 - n / 2) * length / n; if (side || Math.abs(u) > 50) { arch(f, u, 20, 0.5, 13, 34, KINGDOM.trim, 0x9fc4e8, { glow: 0.45 }); } f.use(KINGDOM.stone, 'masonry').box(-length / 2 + i * length / n, 0, 4, 7, 54, 12, { taperZ: 0.4 }); } });
         k.wall(f, 0, 22, 84, 64, 78); k.roof(f, 0, 78, 22, 84, 64, 56, { turn: true, gable: KINGDOM.stone, team: 0.35 });
-        arch(f, 0, 40, 55, 30, 46, KINGDOM.trim, 0x88b8ec, { glow: 0.65, rim: 5 }); door(f, 0, 55, 22, 32, KINGDOM, { arch: 0.4 });
+        arch(f, 0, 40, 55, 30, 29, KINGDOM.trim, 0x88b8ec, { glow: 0.65, rim: 3 });
+        rose(f, 0, 96, 54.5, 11, KINGDOM.trim, 0xf3edff);
+        door(f, 0, 55, 22, 32, KINGDOM, { arch: 0.4 });
         k.tower(f, -98, -62, 27, 148); f.use(0xe0b84e, 'metal').at(96, 132, -60, () => { f.ringOf(16, 17, () => f.box(0, -1.5, 0, 2, 3, 7)); }, { rx: 1.1 });
         f.use(KINGDOM.stone, 'masonry').cyl(96, 60, -60, 17, 56, { seg: 12 }).use(0xe0b84e, 'metal').ball(96, 130, -60, 7, { seg: 10 });
         for (const s of [-1, 1]) { garden(f, s * 86, 88, 56, 42, [0x5d8236, 0x8f7fc0, 0xd9b23c]); tree(f, s * 124, 44, 'cypress', 1.1); }
-        f.use(KINGDOM.trim, 'ashlar').lathe(0, 0, 94, [[20, -3], [20, 9], [16, 9], [16, 3]], { seg: 14 }).use(0x4d8a94, 'metal').cyl(0, 2, 94, 16, 4, { seg: 14 }).use(KINGDOM.trim, 'ashlar').cyl(0, 4, 94, 4, 22, { r2: 2.6, seg: 8 }).ball(0, 28, 94, 5, { seg: 8 });
+        f.use(KINGDOM.trim, 'ashlar').lathe(0, 0, 94, [[20, -3], [20, 9], [16, 9], [16, 3]], { seg: 14 }).use(0x4d8a94, 'glaze', { detail: DETAIL.pool }).cyl(0, 2, 94, 16, 4, { seg: 14 }).use(KINGDOM.trim, 'ashlar').cyl(0, 4, 94, 4, 22, { r2: 2.6, seg: 8 }).ball(0, 28, 94, 5, { seg: 8 });
         yard(f, -150, 40, 150, 134, KINGDOM, { gap: 70 });
     },
     navy(f) {
@@ -217,6 +241,15 @@ const kingdom = {
 // ---------------------------------------------------------------- Sun Emirate
 
 const e = {
+    // Fit a whole number of star tiles between two brass rails.
+    inlay(f, x, y, z, w, h) {
+        const a = [x - w / 2, y, z], b = [x + w / 2, y, z], c = [x + w / 2, y + h, z], d = [x - w / 2, y + h, z];
+        const u = Math.max(1, Math.round(w / h)) * 27, v = Math.max(1, Math.round(h / w)) * 27;
+        f.use(0xc5c3b4, 'mosaic').tri(a, b, c, null, [[0, 0], [u, 0], [u, v]]).tri(a, c, d, null, [[0, 0], [u, v], [0, v]]);
+        f.use(EMIRATE.gold, 'metal');
+        if (w > h) f.bar(a, b, 1.5).bar(c, d, 1.5);
+        else f.bar(a, d, 1.5).bar(b, c, 1.5);
+    },
     block(f, x, z, w, d, h, { y = 0, parapet = true, colour = EMIRATE.plaster, windows = 0 } = {}) {
         f.use(colour, 'adobe').box(x, y - (y ? 0 : 8), z, w, h + (y ? 0 : 8), d);
         if (!y) f.use(EMIRATE.stone, 'sandstone').box(x, -8, z, w + 9, 20, d + 9, { taper: 0.97 });
@@ -225,12 +258,48 @@ const e = {
             f.use(colour, 'adobe').box(x, y + h, z, w + 2, 3, d + 2);
             for (const [length, deep, along] of [[w, d, 1], [d, w, 0]]) { const n = Math.max(3, Math.round(length / 14)); for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const u = -length / 2 + (i + 0.5) * length / n, v = s * (deep / 2 - 2.5), px = along ? x + u : x + v, pz = along ? z + v : z + u; f.box(px, y + h + 3, pz, along ? 9 : 5, 5, along ? 5 : 9).box(px, y + h + 8, pz, along ? 4 : 5, 4, along ? 5 : 4); } }
         }
-        f.faces(x, z, w, d, length => { f.use(EMIRATE.timber, 'logs'); for (let u = -length / 2 + 12; u < length / 2 - 6; u += 22) f.at(u, y + h - 19, 0, () => f.cyl(0, 0, 0, 1.9, 8, { seg: 5 }), { rx: Math.PI / 2 }); if (windows) for (let i = 0; i < Math.round(length / windows); i++) arch(f, -length / 2 + (i + 0.5) * length / Math.round(length / windows), y + h * 0.42, 0.4, 9, 19, EMIRATE.trim, 0x3b2c22, { glow: 0, surface: 'adobe', point: 0.45 }); });
+        f.faces(x, z, w, d, length => {
+            const count = windows ? Math.round(length / windows) : 0;
+            const tall = Math.min(26, h * 0.34), wide = Math.min(14, tall * 0.55);
+            if (h >= 26) {
+                f.use(EMIRATE.timber, 'logs');
+                for (let u = -length / 2 + 12; u < length / 2 - 6; u += 22)
+                    f.at(u, y + h - 15, 0, () => f.cyl(0, 0, 0, 1.9, 8, { seg: 5 }), { rx: Math.PI / 2 });
+            }
+            for (let i = 0; i < count; i++) {
+                const u = -length / 2 + (i + 0.5) * length / count;
+                arch(f, u, y + h * (h > 96 ? 0.49 : 0.29), 0.45, wide, tall, EMIRATE.trim, i % 3 === 1 ? 0xffc777 : 0x62bfc0,
+                    { glow: 0.45, surface: 'sandstone', point: 0.45, rim: 2.5 });
+            }
+        });
     },
-    dome(f, x, y, z, r, { colour = EMIRATE.dome, surface = 'glaze', team = 0.78, drum = 0.45, onion = 1 } = {}) {
-        f.use(EMIRATE.trim, 'adobe').cyl(x, y, z, r * 1.04, r * drum, { seg: 18 });
-        if (r > 12) f.at(x, y, z, () => f.ringOf(10, r * 1.03, () => f.use(0x3a5560, 'plain').box(0, r * drum * 0.2, 0, 2.6, r * drum * 0.6, r * 0.2)));
-        f.use(colour, surface, { team }).lathe(x, y + r * drum, z, [[r, 0], [r * 1.07 * onion, r * 0.26], [r * 0.98, r * 0.56], [r * 0.7, r * 0.92], [r * 0.34, r * 1.2], [r * 0.1, r * 1.42], [0, r * 1.6]], { seg: r > 50 ? 28 : r > 18 ? 20 : 12 }); f.use(EMIRATE.trim, 'adobe').cyl(x, y + r * drum - 1.5, z, r * 1.09, 3, { seg: 24 });
+    dome(f, x, y, z, r, { colour = EMIRATE.dome, surface = 'glaze', team = 0.5, drum = 0.45, onion = 1 } = {}) {
+        const great = r > 50, h = drum * r, seg = great ? 48 : r > 18 ? 20 : 12;
+        const profile = [[r, 0], [r * 1.07 * onion, r * 0.26], [r * 0.98, r * 0.56], [r * 0.7, r * 0.92], [r * 0.34, r * 1.2], [r * 0.1, r * 1.42], [0, r * 1.6]];
+        f.use(EMIRATE.trim, 'limestone').cyl(x, y, z, r * 1.04, h, { seg: great ? 36 : 18 });
+        if (h >= 13) f.at(x, y, z, () => {
+            const count = great ? 18 : 10;
+            f.ringOf(count, r * 1.04, i => f.at(0, 0, 0, () =>
+                arch(f, 0, 3.5 + h * 0.13, 0, Math.min(14, r * 0.24), h * 0.54, great ? EMIRATE.dome : EMIRATE.stone,
+                    i % 3 ? 0x64b6c8 : 0xffcd87, { glow: 0.54, surface: great ? 'glaze' : 'sandstone', rim: great ? 3 : 1.25 }), { ry: Math.PI / 2 }));
+            if (great) {
+                f.use(EMIRATE.trim, 'limestone').ringOf(count, r * 1.04, () =>
+                    f.lathe(0, 0, 0, [[4.8, 0], [4.8, 6], [3.4, 9], [3.4, h - 9], [5, h - 6], [5, h]], { seg: 8 }), Math.PI / count);
+            }
+        });
+        else if (r > 14 && h >= 6) f.use(0xdcd6c8, 'mosaic').lathe(x, y, z, [[r * 1.05, 2.5], [r * 1.05, h]], { seg, repeats: Math.round(r * 0.34) });
+        f.use(colour, surface, { team }).lathe(x, y + h, z, great ? profile.slice(1) : profile, { seg, repeats: surface === 'glaze' ? Math.max(1, Math.round(r * 0.155)) : 1 });
+        f.use(EMIRATE.trim, 'limestone').cyl(x, y + h - 1.5, z, r * 1.09, 3, { seg });
+        if (great) {
+            // The frieze is part of the shell. Its tile joints close around the
+            // dome, with one gilded rib rising between every other pair of stars.
+            f.use(0xdedacc, 'mosaic').lathe(x, y + h, z, profile.slice(0, 2), { seg, repeats: 24 });
+            f.use(EMIRATE.gold, 'metal').cyl(x, y + h - 3, z, r * 1.1, 4, { seg, cap: false })
+                .cyl(x, y + h + r * 0.26 - 1.5, z, profile[1][0] + 1, 3, { seg, cap: false });
+            for (let i = 0; i < 12; i++) f.at(x, y + h, z, () =>
+                f.curve(profile.slice(1, -1).map(([rad, high]) => [rad, high + 0.4, 0]), 1.9, 1, 5), { ry: i * Math.PI / 6 });
+            f.lathe(x, y + h, z, [[r * 0.35, r * 1.2], [r * 0.25, r * 1.32], [r * 0.13, r * 1.42], [0, r * 1.62]], { seg: 24 });
+        }
         f.use(EMIRATE.gold, 'metal').cyl(x, y + r * (drum + 1.5), z, r * 0.04 + 0.8, r * 0.42 + 4, { seg: 6 }).ball(x, y + r * (drum + 1.66), z, r * 0.07 + 1.4, { seg: 8 }).ball(x, y + r * (drum + 1.92) + 3, z, r * 0.045 + 1, { seg: 7 });
     },
     minaret(f, x, z, r, h, y = 0) {
@@ -248,9 +317,29 @@ const e = {
         f.use(EMIRATE.plaster, 'adobe').box(x, h, z - depth / 2 + 5, w + 10, 7, depth + 4, { bottom: true });
         const zf = z + 5 + 2, zb = z - depth + 3; f.use(EMIRATE.trim, 'adobe').box(x, h + 7, zf - 2, w + 10, 4, 4).box(x - w / 2 - 3, h + 7, (zf + zb) / 2, 4, 4, depth + 2).box(x + w / 2 + 3, h + 7, (zf + zb) / 2, 4, 4, depth + 2); for (let u = -w / 2 + 6; u < w / 2; u += 14) f.use(EMIRATE.timber, 'logs').at(x + u, h + 2, zf, () => f.cyl(0, 0, 0, 1.6, 6, { seg: 5 }), { rx: Math.PI / 2 });
     },
-    awning(f, x, y, z, w, d, drop = 13) { const n = Math.round(w / 10); for (let i = 0; i < n; i++) { const a = x - w / 2 + i * w / n, b = a + w / n; f.use(i % 2 ? 0xf2e6cc : 0xffffff, 'cloth', { team: i % 2 ? 0 : 1 }).quad([a, y - drop, z + d], [b, y - drop, z + d], [b, y, z], [a, y, z], true); } f.use(EMIRATE.timber, 'planks'); for (const s of [-1, 1]) f.cyl(x + s * (w / 2 - 2), 0, z + d - 1, 1.5, y - drop, { seg: 5 }); },
-    portal(f, x, z, w, h, d = 14) { f.use(EMIRATE.trim, 'adobe').box(x, -6, z, w, h + 6, d).use(EMIRATE.dome, 'glaze', { team: 0.5 }).box(x, h - 9, z + d / 2, w * 0.84, 6, 1.4); arch(f, x, 0, z + d / 2, w * 0.62, h * 0.8, EMIRATE.dome, 0x2b211c, { glow: 0, point: 0.45, surface: 'tile' }); f.at(x, 0, z + d / 2 + 2, () => f.use(EMIRATE.door, 'planks').slab(archOutline(w * 0.44, h * 0.58, 0.45), 0, 3)); },
-    pool(f, x, z, w, d) { f.use(EMIRATE.trim, 'sandstone').box(x, -4, z, w, 10, d).use(0x3a9aa4, 'metal').box(x, 0, z, w - 8, 7, d - 8); }
+    awning(f, x, y, z, w, d, drop = 13) {
+        const n = Math.round(w / 10), low = y - drop, front = z + d;
+        for (let i = 0; i < n; i++) {
+            const a = x - w / 2 + i * w / n, b = a + w / n, mid = y - drop * 0.64;
+            f.use(i % 2 ? 0xf2e6cc : 0x5da2ab, i % 2 ? 'cloth' : 'damask', { team: i % 2 ? 0 : 0.54 })
+                .quad([a, low, front], [b, low, front], [b, mid, z + d / 2], [a, mid, z + d / 2], true)
+                .quad([a, mid, z + d / 2], [b, mid, z + d / 2], [b, y, z], [a, y, z], true);
+            f.drape(DETAIL.banner, a, low, b - a, 8, () => {
+                f.quad([a, low - 5, front], [b, low - 5, front], [b, low, front], [a, low, front], true);
+                f.tri([a, low - 5, front], [(a + b) / 2, low - 8, front], [b, low - 5, front]);
+            });
+        }
+        f.use(EMIRATE.timber, 'planks').box(x, low - 2, front - 2, w + 3, 2, 2);
+        for (const s of [-1, 1]) f.cyl(x + s * (w / 2 - 2), 0, front - 1, 1.5, low + 2, { seg: 5 });
+    },
+    portal(f, x, z, w, h, d = 14) {
+        const front = z + d / 2;
+        f.use(EMIRATE.trim, 'limestone').box(x, -6, z, w, h + 6, d);
+        e.inlay(f, x, h - 9, front + 0.8, w * 0.9, 7);
+        arch(f, x, 0, front + 0.6, w * 0.62, h * 0.8, EMIRATE.dome, 0x2a373a, { recess: 5, point: 0.45, surface: 'glaze' });
+        f.at(x, 0, front + 2, () => f.use(EMIRATE.door, 'planks').slab(archOutline(w * 0.44, h * 0.58, 0.45), 0, 3));
+    },
+    pool(f, x, z, w, d) { f.use(EMIRATE.trim, 'sandstone').box(x, -4, z, w, 10, d).use(0x3a9aa4, 'glaze', { detail: DETAIL.pool }).box(x, 0, z, w - 8, 7, d - 8); }
 };
 
 const emirate = {
@@ -259,9 +348,9 @@ const emirate = {
     house(f) {
         e.block(f, -18, -4, 78, 86, 46); e.block(f, 34, 8, 44, 62, 34); e.block(f, -24, -16, 50, 50, 26, { y: 46 });
         e.dome(f, 34, 34, 2, 17, { colour: 0xeadfc6, team: 0.04, surface: 'adobe' });
-        door(f, -22, 39.5, 18, 31, EMIRATE, { arch: 0.4 }); arch(f, 34, 11, 39.5, 10, 16, EMIRATE.trim, 0x3b2c22, { glow: 0, surface: 'adobe' }); lattice(f, 4, 22, 39, 13, 16, EMIRATE.timber, GLOW, 0.5);
+        door(f, -22, 39.5, 18, 31, EMIRATE, { arch: 0.4 }); arch(f, 34, 11, 39.5, 10, 16, EMIRATE.trim, 0x76bdce, { glow: 0.45, surface: 'sandstone' }); lattice(f, 4, 22, 39, 13, 16, EMIRATE.timber, GLOW, 0.5);
         e.awning(f, 34, 33, 40, 42, 19, 8);
-        f.use(0xb5432e, 'cloth').box(-42, 46.4, 24, 22, 1.4, 28).use(0xd9a440, 'cloth').box(-42, 47, 24, 13, 1.4, 19);                          // carpets airing on the roof
+        f.use(0xb5432e, 'damask').box(-42, 46.4, 24, 22, 1.4, 28).use(0xd9a440, 'cloth').box(-42, 47, 24, 13, 1.4, 19);                          // carpets airing on the roof
         tree(f, -66, 52, 'palm', 0.9); e.pool(f, 10, 58, 30, 20); for (const [x, z, s] of [[60, 60, 1], [70, 52, 0.8], [52, 66, 0.7]]) f.use(0xb56a3c, 'plain').lathe(x, 0, z, [[4 * s, 0], [8 * s, 8 * s], [4 * s, 16 * s], [5 * s, 19 * s], [0, 18 * s]], { seg: 9 });
         yard(f, -84, 8, 84, 74, EMIRATE, { gap: 42, at: 0.36 });
     },
@@ -291,7 +380,7 @@ const emirate = {
         e.block(f, -102, 26, 70, 76, 44); door(f, -102, 64.5, 24, 34, EMIRATE, { arch: 0.4 });
         beast(f, 10, 34, 'camel', 0.4); beast(f, 74, 62, 'camel', 2.5); beast(f, 8, 92, 'camel', -0.6, 0.85); beast(f, 112, 22, 'camel', 3.5);
         e.pool(f, 44, 8, 72, 18); trough(f, 118, 92, EMIRATE, 40, 1.5, false); tree(f, 134, 60, 'palm', 1.1); tree(f, -40, 108, 'palm');
-        f.use(0xb5432e, 'cloth', { team: 0.6 }).box(-30, 0, 46, 22, 10, 14).use(0xd9a440, 'cloth').box(-30, 10, 46, 18, 7, 12); hay(f, -112, 86, 13);
+        f.use(0xb5432e, 'damask', { team: 0.6 }).box(-30, 0, 46, 22, 10, 14).use(0xd9a440, 'cloth').box(-30, 10, 46, 18, 7, 12); hay(f, -112, 86, 13);
         yard(f, -60, -6, 152, 130, EMIRATE, { gap: 60, at: 0.45 });
     },
     craftery(f) {
@@ -306,7 +395,7 @@ const emirate = {
     },
     blacksmith(f) {
         f.use(0xcfae7c, 'dirt').box(0, -5, 60, 244, 6.6, 92);
-        e.block(f, 26, -24, 130, 112, 50, { windows: 34 }); f.use(EMIRATE.plaster, 'brick').lathe(-66, 0, -26, [[34, -8], [34, 20], [27, 62], [15, 98], [12, 118], [8, 118], [8, 108]], { seg: 14 }); f.vent(-66, 122, -26, 'smoke', 6); arch(f, -66, 4, 8, 22, 26, EMIRATE.trim, 0xff8a3a, { glow: 1, surface: 'adobe' });
+        e.block(f, 26, -24, 130, 112, 50, { windows: 34 }); f.use(EMIRATE.plaster, 'brick').lathe(-66, 0, -26, [[34, -8], [34, 20], [27, 62], [15, 98], [12, 118], [8, 118], [8, 108]], { seg: 14 }); f.vent(-66, 122, -26, 'smoke', 6); arch(f, -66, 4, 8, 22, 26, EMIRATE.trim, 0xff8a3a, { glow: 1, hearth: true, surface: 'adobe' });
         e.awning(f, -30, 54, 36, 100, 48, 12); forge(f, -48, 52, EMIRATE, 0.85); f.vent(-48, 24, 54, 'fire', 4); anvil(f, 0, 64, 0.4); trough(f, 36, 56, EMIRATE, 30);
         rack(f, 78, 46, EMIRATE); door(f, 40, 32.5, 22, 34, EMIRATE, { arch: 0.4 }); for (let i = 0; i < 4; i++) f.use([0xc07a3c, 0xd9a440, 0xb5643a][i % 3], 'metal').lathe(74 + i * 13, 0, 78, [[4, 0], [7, 7], [3, 14], [5, 16]], { seg: 9 });
         f.use(0x211f1e, 'dirt').ball(-108, 0, 72, 17, { sy: 0.6, seg: 8, half: true, lump: 0.12 }); e.dome(f, 60, 50, -30, 20, { colour: 0xb87a44, team: 0.06, surface: 'shingle' });
@@ -324,7 +413,7 @@ const emirate = {
         jetty(f, 60, 42, 112, 96, EMIRATE); jetty(f, -45, 66, 128, 46, EMIRATE, 8); boatHull(f, 62, 24, 46, 112, 30, 24, 0xa87a48, { ribs: true, ry: 0.06, prow: 1.1 }); crane(f, 108, -24, EMIRATE, 2.2, 90);
         e.awning(f, -92, 42, 42, 34, 34, 8); f.use(0xb56a3c, 'plain'); for (let i = 0; i < 5; i++) f.lathe(-18 + i * 12, 8, 70 + i % 2 * 8, [[4, 0], [8, 8], [4, 17], [5, 20], [0, 19]], { seg: 9 }); crate(f, -70, 8, 72, 16);
     },
-    defenseTower(f) { f.use(EMIRATE.stone, 'sandstone').box(0, -9, 0, 88, 30, 88, { taper: 0.9 }); f.use(EMIRATE.plaster, 'adobe').box(0, 14, 0, 72, 116, 72, { taper: 0.84 }); e.block(f, 0, 0, 76, 76, 24, { y: 130 }); e.dome(f, 0, 154, 0, 25); f.faces(0, 0, 66, 66, () => { arch(f, 0, 66, 1, 11, 26, EMIRATE.trim, 0x2b211c, { glow: 0, surface: 'adobe' }); for (const s of [-1, 1]) f.use(EMIRATE.timber, 'planks').box(s * 22, 122, 6, 5, 10, 10); }); door(f, 0, 39, 20, 32, EMIRATE, { arch: 0.4 }); pennant(f, 26, 154, 26, EMIRATE, 40); },
+    defenseTower(f) { f.use(EMIRATE.stone, 'sandstone').box(0, -9, 0, 88, 30, 88, { taper: 0.9 }); f.use(EMIRATE.plaster, 'adobe').box(0, 14, 0, 72, 116, 72, { taper: 0.84 }); e.block(f, 0, 0, 76, 76, 24, { y: 130 }); e.dome(f, 0, 154, 0, 25); f.faces(0, 0, 66, 66, () => { arch(f, 0, 66, 1, 11, 26, EMIRATE.trim, 0x76bdce, { glow: 0.45, surface: 'sandstone' }); for (const s of [-1, 1]) f.use(EMIRATE.timber, 'planks').box(s * 22, 122, 6, 5, 10, 10); }); door(f, 0, 39, 20, 32, EMIRATE, { arch: 0.4 }); pennant(f, 26, 154, 26, EMIRATE, 40); },
     wall(f, length, depth, opening) {
         const run = (x, w) => { f.use(EMIRATE.stone, 'sandstone').box(x, -30, 0, w, 50, depth).use(EMIRATE.plaster, 'adobe').box(x, 20, 0, w, 70, depth - 5, { taperZ: 0.86 }).use(EMIRATE.dome, 'glaze', { team: 0.6 }).box(x, 72, 0, w, 6, depth - 7).use(EMIRATE.trim, 'adobe').box(x, 88, 0, w, 4, depth - 4);
             const n = Math.max(1, Math.round(w / 17)); for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const u = x - w / 2 + (i + 0.5) * w / n; f.use(EMIRATE.plaster, 'adobe').box(u, 92, s * (depth / 2 - 5), 11, 8, 6).cone(u, 100, s * (depth / 2 - 5), 5.4, 9, { seg: 8 }); } };
@@ -342,21 +431,54 @@ const r = {
     plinth(f, x, z, w, d, h = 16) { f.use(IRON.stone, 'masonry').box(x, -8, z, w, h + 8, d, { taper: 0.95 }).use(0xa7a49c, 'ashlar').box(x, h - 3, z, w * 0.96, 4, d * 0.96); },
     stairs(f, x, z, w, h) { for (let i = 0; i < 4; i++) f.use(0xa7a49c, 'ashlar').box(x, -4, z - i * 6, w, 4 + h * (i + 1) / 4, 7); for (const s of [-1, 1]) f.use(IRON.stone, 'ashlar').box(x + s * (w / 2 + 3), -4, z - 8, 6, h + 8, 24); },
     // Red columns, pale infill and a tiled roof with lifted corners.
-    pavilion(f, x, y, z, w, d, h, roofH, { over = 22, lift = 13, open = false, team = 0.3, bays = Math.max(3, Math.round(w / 34)), ridge = true, glow = 0.32 } = {}) {
-        if (!open) f.use(IRON.plaster, 'plaster').box(x, y, z, w - 8, h, d - 8);
+    pavilion(f, x, y, z, w, d, h, roofH, { over = 22, lift = 13, open = false, team = 0.3, bays = Math.max(3, Math.round(w / 34)), ridge = true, glow = 0.32, royal = false, entry = 1 } = {}) {
+        if (!open) f.use(IRON.plaster, 'adobe').box(x, y, z, w - 8, h, d - 8);
         f.faces(x, z, w - 4, d - 4, (length, side) => {
             const n = side % 2 ? Math.max(2, Math.round(d / 34)) : bays;
             f.use(IRON.timber, 'planks').box(0, y + h - 7, 0, length + 6, 7, 5).box(0, y, 0, length, 4, 4);
+            f.use(IRON.timber, 'cedar');
             for (let i = 0; i <= n; i++) f.cyl(-length / 2 + i * length / n, y, 0, 3.6, h, { seg: 8 });
-            if (!open) for (let i = 0; i < n; i++) { const u = -length / 2 + (i + 0.5) * length / n; if (side === 0 && n % 2 && i === (n - 1) / 2) continue; lattice(f, u, y + h * 0.3, -3, length / n * 0.62, h * 0.4, IRON.timber, 0xf2d59a, glow); }
+            if (!open) for (let i = 0; i < n; i++) {
+                const pitch = length / n, u = -length / 2 + (i + 0.5) * pitch;
+                if (!side && Math.abs(u) < entry) continue;
+                lattice(f, u, y + h * 0.3, -3, pitch * 0.62, h * 0.4, 0x632820, 0xf2d59a, glow);
+                if (royal && h > 32) {
+                    f.use(0x285356, 'cedar').box(u, y + 3, -2, pitch - 5, h * 0.3 - 5, 2.2);
+                    f.use(IRON.gold, 'bronze').box(u, y + 4, -0.5, pitch - 9, 1, 1.4);
+                    f.at(u, y + h * 0.15 + 1, -0.5, () => f.box(0, -1.7, 0, 3.4, 3.4, 1.3), { rz: Math.PI / 4 });
+                }
+            }
             f.use(IRON.gold, 'metal'); for (let i = 0; i <= n; i++) f.box(-length / 2 + i * length / n, y + h - 9, 2.4, 7, 4, 4);
         });
         f.use(IRON.dark, 'planks').box(x, y + h - 2, z, w + over * 0.9, 4, d + over * 0.9, { bottom: true });
-        f.use(IRON.roof, 'tile', { team }).swept(x, y + h + 4, z, w, roofH, d, { over, lift });
+        const trim = royal ? (eave, hip) => {
+            f.use(0x204443, 'glaze').curve(hip, 3.5, 1.9, 7);
+            f.use(IRON.gold, 'metal').curve(eave.map(([u, v, t]) => [u, v - 1.2, t]), 1.65, 1.65, 5);
+            const [px, py, pz] = hip[0], dx = Math.sign(px - x), dz = Math.sign(pz - z);
+            f.curve([hip[0], [px + 5 * dx, py + 4, pz + 5 * dz], [px + 7 * dx, py + 12, pz + 7 * dz], [px + 5 * dx, py + 17, pz + 5 * dz]], 3.8, 0.5, 6);
+        } : null;
+        f.use(0x385b56, 'pantile', { team }).swept(x, y + h + 4, z, w, roofH, d, { over, lift, trim });
         if (ridge) { const a = w >= d, L = Math.max(10, Math.abs(w - d) * 0.9 + 16); f.use(IRON.dark, 'planks').box(x, y + h + roofH + 2, z, a ? L : 7, 6, a ? 7 : L); f.use(IRON.gold, 'metal'); for (const s of [-1, 1]) { const px = x + (a ? s * L / 2 : 0), pz = z + (a ? 0 : s * L / 2); f.curve([[px, y + h + roofH + 5, pz], [px + (a ? s * 5 : 0), y + h + roofH + 13, pz + (a ? 0 : s * 5)], [px, y + h + roofH + 19, pz]], 2.6, 1, 5); } }
     },
-    lantern(f, x, z, s = 1) { f.at(x, 0, z, () => { f.use(IRON.stone, 'ashlar').box(0, -2, 0, 11, 5, 11).cyl(0, 3, 0, 3, 13, { seg: 7 }).box(0, 16, 0, 11, 3, 11).use(GLOW, 'plain', { glow: 0.9 }).box(0, 19, 0, 7, 7, 7).use(IRON.stone, 'ashlar').swept(0, 27, 0, 8, 6, 8, { over: 3, lift: 2, rows: 2, columns: 2, thick: 1 }); }, { s }); },
-    hung(f, x, y, z) { f.use(0xd8402c, 'cloth', { glow: 0.5, team: 0.5 }).ball(x, y, z, 5, { sy: 1.1, seg: 8 }).use(IRON.gold, 'metal').cyl(x, y + 4.6, z, 1.6, 2.6, { seg: 6 }).cyl(x, y - 8, z, 0.8, 3.4, { seg: 5 }); },
+    lantern(f, x, z, s = 1) {
+        f.at(x, 0, z, () => {
+            f.use(IRON.stone, 'ashlar').box(0, -2, 0, 11, 5, 11).cyl(0, 3, 0, 3, 13, { seg: 7 }).box(0, 16, 0, 11, 3, 11);
+            f.use(GLOW, 'cloth', { detail: DETAIL.lantern, glow: 0.86 }).box(0, 19, 0, 7, 8, 7).vent(0, 23, 3, 'lantern', 29 * s);
+            f.use(IRON.dark, 'cedar');
+            for (const a of [-3.3, 3.3]) for (const b of [-3.3, 3.3]) f.box(a, 19, b, 1.1, 8, 1.1);
+            f.use(IRON.stone, 'ashlar').swept(0, 27, 0, 8, 6, 8, { over: 3, lift: 2, rows: 2, columns: 2, thick: 1 });
+        }, { s });
+    },
+    hung(f, x, y, z, drop = 11) {
+        f.use(0xe54923, 'damask', { glow: 0.58, detail: DETAIL.lantern }).lathe(x, y, z,
+            [[3.5, -6], [5.4, -4], [6.1, 0], [5.4, 4], [3.5, 6]], { seg: 10, repeats: 2 });
+        f.use(IRON.gold, 'metal').cyl(x, y + 5.4, z, 3.7, 1.6, { seg: 8 }).cyl(x, y - 7, z, 3.7, 1.6, { seg: 8, cap: false });
+        if (drop > 0) {
+            f.use(IRON.dark, 'cedar').cyl(x, y + 6, z, 0.68, drop - 6, { seg: 4, cap: false });
+            f.use(0xa32a17, 'cloth').cyl(x, y - 12, z, 1.6, 5.6, { seg: 6, r2: 0.7 });
+        } else f.use(IRON.timber, 'cedar').cyl(x, y - 17, z, 2.3, 11, { seg: 6 });
+        f.vent(x, y, z + 4, 'lantern', 36);
+    },
     archway(f, x, z, w, h) { for (const s of [-1, 1]) f.use(IRON.stone, 'ashlar').box(x + s * w / 2, -4, z, 13, 12, 15).use(IRON.timber, 'planks').cyl(x + s * w / 2, 8, z, 4.4, h - 8, { seg: 9 }); f.box(x, h - 14, z, w + 16, 7, 6).box(x, h - 2, z, w + 26, 6, 9).use(IRON.cloth, 'cloth', { team: 1 }).box(x, h - 11, z + 3, w * 0.4, 12, 2); f.use(IRON.roof, 'tile', { team: 0.3 }).swept(x, h + 7, z, w + 18, 13, 14, { over: 8, lift: 7, rows: 3 }); }
 };
 
@@ -404,7 +526,7 @@ const iron = {
     },
     blacksmith(f) {
         f.use(0x6f675c, 'cobble').box(0, -5, 60, 250, 6.6, 92);
-        r.plinth(f, 18, -24, 154, 122, 12); r.pavilion(f, 26, 12, -28, 126, 96, 44, 36, { over: 16, lift: 13 }); f.use(IRON.stone, 'masonry').box(-72, -8, -26, 50, 140, 56, { taper: 0.56 }); stack(f, -72, -26, 132, 30, IRON.stone, 'masonry', 20); f.vent(-72, 168, -26, 'smoke', 6); arch(f, -72, 6, 3, 24, 28, 0x9a968c, 0xff7a2a, { glow: 1, point: 0.2 });
+        r.plinth(f, 18, -24, 154, 122, 12); r.pavilion(f, 26, 12, -28, 126, 96, 44, 36, { over: 16, lift: 13 }); f.use(IRON.stone, 'masonry').box(-72, -8, -26, 50, 140, 56, { taper: 0.56 }); stack(f, -72, -26, 132, 30, IRON.stone, 'masonry', 20); f.vent(-72, 168, -26, 'smoke', 6); arch(f, -72, 6, 3, 24, 28, 0x9a968c, 0xff7a2a, { glow: 1, hearth: true, point: 0.2 });
         r.pavilion(f, -34, 0, 74, 88, 42, 42, 18, { open: true, over: 9, lift: 8, ridge: false, bays: 2 }); forge(f, -52, 70, IRON, 0.8); f.vent(-52, 24, 72, 'fire', 5); anvil(f, -10, 78, 0.3); trough(f, 36, 62, IRON, 32); rack(f, 78, 52, IRON, { kind: 'axe' }); rack(f, 82, 80, IRON);
         f.use(0x4a4e54, 'metal').at(112, 0, 48, () => f.use(0x5c4229, 'planks').box(0, 0, 0, 3, 34, 3).box(0, 26, 0, 22, 3, 3).use(0x6c7278, 'plates', { team: 0.3 }).cyl(0, 10, 0, 9, 20, { r2: 11, seg: 9 }).use(0x6c7278, 'metal').ball(0, 37, 0, 6, { seg: 8 })); door(f, 22, 25, 24, 34, IRON, { arch: 0.05, y: 12 }); f.use(0x211f1e, 'dirt').ball(-110, 0, 74, 20, { sy: 0.6, seg: 8, half: true, lump: 0.12 });
     },
@@ -415,7 +537,7 @@ const iron = {
         f.use(IRON.stone, 'masonry').box(0, -8, 4, 96, 34, 100, { taper: 0.92 }); let y = 26; for (let i = 0; i < 5; i++) { const w = 74 - i * 10, h = 28 - i * 2; r.pavilion(f, 0, y, 0, w, w, h, 13, { over: 15, lift: 9, ridge: false, bays: 3, team: i % 2 ? 0.3 : 0.5 }); y += h + 14; }
         f.use(IRON.gold, 'metal').lathe(0, y + 2, 0, [[7, 0], [3, 6], [5, 10], [2, 16], [4, 20], [1, 26], [0, 44]], { seg: 9 });
         door(f, 0, 38, 20, 28, IRON, { arch: 0.05, y: 26 }); r.stairs(f, 0, 72, 32, 26); r.lantern(f, -48, 92, 1.3); r.lantern(f, 48, 92, 1.3); tree(f, -104, 78, 'plum', 1.2); tree(f, 112, 84, 'plum', 1.1);
-        f.use(0xe0d8c4, 'gravel').box(-92, -5, 108, 74, 8.6, 38); f.use(0x7d786e, 'rock').ball(-104, 4, 106, 9, { seg: 6, flat: true }).ball(-80, 3, 112, 6, { seg: 6, flat: true }); f.use(0x3a9aa4, 'metal').cyl(96, -2, 112, 24, 6, { seg: 14 }); yard(f, -154, -94, 154, 134, IRON, { gap: 76 });
+        f.use(0xe0d8c4, 'gravel').box(-92, -5, 108, 74, 8.6, 38); f.use(0x7d786e, 'rock').ball(-104, 4, 106, 9, { seg: 6, flat: true }).ball(-80, 3, 112, 6, { seg: 6, flat: true }); f.use(0x3a9aa4, 'glaze', { detail: DETAIL.pool }).cyl(96, -2, 112, 24, 6, { seg: 14 }); yard(f, -154, -94, 154, 134, IRON, { gap: 76 });
     },
     navy(f) {
         r.plinth(f, -45, -26, 134, 116, 14); r.pavilion(f, -45, 14, -28, 112, 88, 38, 24, { over: 20, lift: 13, ridge: false }); r.pavilion(f, -45, 70, -28, 66, 54, 22, 30, { over: 16, lift: 11, team: 0.5 }); door(f, -45, 17, 26, 34, IRON, { arch: 0.05, y: 14 });
@@ -426,7 +548,13 @@ const iron = {
         const run = (x, w) => { f.use(IRON.stone, 'masonry').box(x, -30, 0, w, 98, depth + 5, { taper: 1, taperZ: 0.7 }).use(IRON.plaster, 'plaster').box(x, 68, 0, w, 25, depth * 0.52).use(IRON.timber, 'planks').box(x, 90, 0, w, 4, depth * 0.62); const n = Math.max(1, Math.round(w / 32)); for (let i = 0; i < n; i++) { const u = x - w / 2 + (i + 0.5) * w / n; for (const s of [-1, 1]) f.use(IRON.dark, 'plain').box(u, 76, s * depth * 0.26, 4, 9, 1.4).use(IRON.timber, 'planks').box(u + w / n / 2 - 2, 68, s * depth * 0.265, 4, 24, 2); } f.use(IRON.roof, 'tile', { team: 0.32 }).gable(x, 94, 0, w - 12, 13, depth * 0.64, { over: 6, thick: 3 }); };
         if (!opening) { run(0, length + 1); return; }
         const pier = (length - opening) / 2; for (const s of [-1, 1]) f.use(IRON.stone, 'masonry').box(s * (opening + pier) / 2, -30, 0, pier, 118, depth + 9, { taperZ: 0.86, taper: 1 });
-        f.use(IRON.timber, 'planks').box(0, GATE_CLEARANCE, 0, length - 4, 8, depth + 2, { bottom: true }); r.pavilion(f, 0, 96, 0, length - 22, depth - 4, 24, 26, { over: 17, lift: 13, team: 0.5, bays: 5 }); for (const s of [-1, 1]) r.hung(f, s * opening * 0.36, 80, depth / 2 + 7);
+        f.use(IRON.timber, 'planks').box(0, GATE_CLEARANCE, 0, length - 4, 8, depth + 2, { bottom: true });
+        r.pavilion(f, 0, 96, 0, length - 22, depth - 4, 24, 26, { over: 17, lift: 13, team: 0.5, bays: 5 });
+        for (const s of [-1, 1]) {
+            const x = s * (opening / 2 + 4);
+            f.use(IRON.timber, 'cedar').box(x, 90, depth / 2 + 4, 3.2, 3, 10);
+            r.hung(f, x, 80, depth / 2 + 7);
+        }
     },
     gate(f, opening) { f.use(IRON.door, 'planks', { team: 0.25 }).box(0, 0, 0, opening - 2, GATE_CLEARANCE - 2, 7).use(0x3a3836, 'metal').box(0, 12, 0, opening - 2, 5, 8.4).box(0, 60, 0, opening - 2, 5, 8.4).box(0, 0, 0, 2, GATE_CLEARANCE - 2, 8); f.use(IRON.gold, 'metal'); for (const a of [-1, 1]) for (const s of [-1, 1]) f.ball(a * 12, 38, s * 4, 4.4, { seg: 8 }); for (let x = -opening / 2 + 10; x < opening / 2; x += 14) for (const y of [26, 48, 74]) f.ball(x, y, 4, 1.7, { seg: 5 }).ball(x, y, -4, 1.7, { seg: 5 }); }
 };
@@ -452,16 +580,25 @@ const n = {
                 }
             }, { ry: s * Math.PI });
             f.use(NIGHT.roof, 'slate', { team }).gable(0, h, 0, W, roofH, D, { over: 6, thick: 4 }); f.use(0x23242b, 'metal').box(0, h + roofH + 3, 0, W + 10, 3, 3); for (let u = -W / 2; u <= W / 2; u += 13) f.cone(u, h + roofH + 6, 0, 1.4, 7, { seg: 4 });
-            if (front) for (const s of [-1, 1]) f.at(s * W / 2, 0, 0, () => { f.use(NIGHT.trim, 'ashlar').at(0, h + roofH * 0.34, 0.4, () => f.cyl(0, 0, 0, D * 0.15, 2.4, { seg: 16 }), { rx: Math.PI / 2 }); f.use(NIGHT.glow, 'glass', { glow: 1 }).at(0, h + roofH * 0.34, 1.6, () => f.cyl(0, 0, 0, D * 0.12, 2, { seg: 16 }), { rx: Math.PI / 2 }); f.use(NIGHT.trim, 'ashlar'); for (let i = 0; i < 4; i++) f.at(0, h + roofH * 0.34, 4, () => f.box(0, -D * 0.12, 0, 1.4, D * 0.24, 1), { rz: i * Math.PI / 4 }); }, { ry: s * Math.PI / 2 });
+            if (front) for (const s of [-1, 1]) f.at(s * W / 2, 0, 0, () =>
+                rose(f, 0, h + roofH * 0.34, 0.4, D * 0.12, NIGHT.trim, 0xe7d9ff, { glass: 'moon' }), { ry: s * Math.PI / 2 });
         }, { ry: turn ? Math.PI / 2 : 0 });
     },
     spire(f, x, z, w, h, roofH, { team = 0.4, y = 0, flag = false, eight = false } = {}) {
         f.use(NIGHT.stone, 'ashlar').box(x, y - 8, z, w, h + 8, w); f.faces(x, z, w, w, () => { f.use(NIGHT.stone, 'ashlar').box(-w / 2, y - 8, 1, 7, h * 0.88 + 8, 7).box(w / 2, y - 8, 1, 7, h * 0.88 + 8, 7); lancet(f, 0, y + h * 0.56, 0, w * 0.28, h * 0.32, NIGHT.trim, GLOW); lancet(f, 0, y + h * 0.18, 0, w * 0.2, h * 0.22, NIGHT.trim, NIGHT.glow, { hood: false }); f.use(NIGHT.trim, 'ashlar').box(0, y + h * 0.48, 0, w + 4, 3, 5); });
         f.use(NIGHT.trim, 'ashlar').box(x, y + h, z, w + 7, 5, w + 7); for (const a of [-1, 1]) for (const b of [-1, 1]) n.pinnacle(f, x + a * w / 2, y + h + 4, z + b * w / 2, w / 52 + 0.28);
-        f.use(NIGHT.roof, 'slate', { team }).lathe(x, y + h + 5, z, [[w * 0.56, 0], [w * 0.4, roofH * 0.24], [w * 0.2, roofH * 0.6], [0, roofH]], { seg: 8, sharp: true }); f.use(0xb9a8d8, 'metal').cyl(x, y + h + roofH, z, 1, 16, { seg: 5 }).box(x, y + h + roofH + 9, z, 8, 1.6, 1.6);
+        f.use(0x413953, 'scales', { team }).lathe(x, y + h + 5, z,
+            [[w * 0.56, 0], [w * 0.4, roofH * 0.24], [w * 0.2, roofH * 0.6], [0, roofH]], { seg: 8, sharp: true, repeats: Math.max(1, Math.round(w * 0.044)) });
+        f.use(0xb9a8d8, 'metal').cyl(x, y + h + roofH, z, 1, 16, { seg: 5 }).box(x, y + h + roofH + 9, z, 8, 1.6, 1.6);
         if (flag) pennant(f, x, y + h + roofH + 8, z, NIGHT, 22);
     },
-    lamp(f, x, z, h = 40) { f.use(0x23242b, 'metal').cyl(x, -2, z, 3.6, 5, { seg: 6 }).cyl(x, 0, z, 1.3, h, { seg: 5 }).curve([[x, h, z], [x + 4, h + 6, z], [x + 9, h + 3, z]], 1.1, 1, 5).use(NIGHT.glow, 'plain', { glow: 1 }).cyl(x + 9, h - 8, z, 3, 8, { r2: 3.6, seg: 6, bottom: true }).use(0x23242b, 'metal').cone(x + 9, h, z, 4.6, 5, { seg: 6 }); },
+    lamp(f, x, z, h = 40) {
+        f.use(0x23242b, 'metal').cyl(x, -2, z, 3.6, 5, { seg: 6 }).cyl(x, 0, z, 1.3, h, { seg: 5 })
+            .curve([[x, h, z], [x + 4, h + 6, z], [x + 9, h + 3, z]], 1.1, 1, 5);
+        f.use(NIGHT.glow, 'glass', { glow: 0.93, detail: DETAIL.lantern }).cyl(x + 9, h - 8, z, 3, 8, { r2: 3.6, seg: 6, bottom: true });
+        f.use(0x23242b, 'metal').cone(x + 9, h, z, 4.6, 5, { seg: 6 }).cyl(x + 9, h - 10, z, 2, 2, { r2: 3.5, seg: 6 });
+        f.vent(x + 9, h - 4, z + 2.8, 'violet', 34);
+    },
     statue(f, x, z, s = 1) { f.use(NIGHT.trim, 'ashlar').box(x, -3, z, 22 * s, 7, 22 * s).box(x, 4, z, 18 * s, 13 * s, 18 * s, { taper: 0.92 }).box(x, 4 + 13 * s, z, 21 * s, 3 * s, 21 * s); f.guest('statue:elite', x, 4 + 16 * s, z, { s: s * 0.92 }); },
     grave(f, x, z, t = 0) { f.use(NIGHT.trim, 'ashlar', { jitter: 0.14 }).at(x, 0, z, () => f.slab(archOutline(10, 18, 0.3), 0, 3.4), { rz: t, ry: t * 2 }); }
 };
@@ -477,7 +614,7 @@ const night = {
         f.use(0x73717c, 'flagstone').box(0, -5, 84, 256, 6.6, 72);
         n.nave(f, -18, -20, 176, 88, 68, 62, { fly: true, bays: 5, team: 0.35 }); n.spire(f, 86, -62, 46, 128, 88, { flag: true }); n.spire(f, -14, 30, 46, 78, 60); door(f, -14, 54, 26, 46, NIGHT, { arch: 0.5, frame: 5 });
         // The masks that give the hall its name
-        for (const u of [-88, 52]) f.at(u, 54, 44, () => { f.use(0xe6dfd4, 'plain').ball(0, 0, 0, 12, { sz: 0.35, sy: 1.3, seg: 10 }).use(0x1c1822, 'plain').ball(-4.4, 3, 3.6, 2.6, { sy: 0.5, seg: 6 }).ball(4.4, 3, 3.6, 2.6, { sy: 0.5, seg: 6 }).use(0xffffff, 'cloth', { team: 1 }).ball(0, 12, 0, 8, { sz: 0.4, sy: 0.4, seg: 8 }); });
+        for (const u of [-88, 52]) f.at(u, 54, 44, () => { f.use(0xe6dfd4, 'plain').ball(0, 0, 0, 12, { sz: 0.35, sy: 1.3, seg: 10 }).use(0x1c1822, 'plain').ball(-4.4, 3, 3.6, 2.6, { sy: 0.5, seg: 6 }).ball(4.4, 3, 3.6, 2.6, { sy: 0.5, seg: 6 }).use(0xffffff, 'damask', { team: 1 }).ball(0, 12, 0, 8, { sz: 0.4, sy: 0.4, seg: 8 }); });
         dummy(f, -96, 92, NIGHT, 0.3); dummy(f, 92, 90, NIGHT, -0.4); dummy(f, 62, 102, NIGHT); rack(f, -60, 72, NIGHT, { ry: 0.2 }); rack(f, 44, 70, NIGHT, { kind: 'axe' }); n.lamp(f, -118, 60, 44); n.lamp(f, 106, 62, 44); yard(f, -134, 42, 134, 116, NIGHT, { gap: 72, at: 0.45 });
     },
     archeryRange(f) {
@@ -505,7 +642,7 @@ const night = {
     },
     blacksmith(f) {
         f.use(0x6c6870, 'flagstone').box(0, -5, 60, 246, 6.6, 92);
-        n.nave(f, 28, -28, 122, 88, 66, 58, { bays: 3, team: 0.3 }); f.use(NIGHT.stone, 'ashlar').box(-68, -8, -28, 48, 150, 50, { taper: 0.62 }); for (const a of [-1, 1]) n.pinnacle(f, -68 + a * 15, 142, -28, 0.9); f.vent(-68, 156, -28, 'smoke', 6); arch(f, -68, 6, -2, 24, 40, NIGHT.trim, 0xff6a3a, { glow: 1, point: 0.45 });
+        n.nave(f, 28, -28, 122, 88, 66, 58, { bays: 3, team: 0.3 }); f.use(NIGHT.stone, 'ashlar').box(-68, -8, -28, 48, 150, 50, { taper: 0.62 }); for (const a of [-1, 1]) n.pinnacle(f, -68 + a * 15, 142, -28, 0.9); f.vent(-68, 156, -28, 'smoke', 6); arch(f, -68, 6, -2, 24, 40, NIGHT.trim, 0xff6a3a, { glow: 1, hearth: true, point: 0.45 });
         f.use(NIGHT.timber, 'planks'); for (const x of [-78, -34, 10]) f.box(x, 0, 86, 6, 42, 6).bar([x, 28, 86], [x, 43, 70], 3.4); for (const x of [-78, 10]) f.box(x, 0, 48, 6, 50, 6); f.use(NIGHT.roof, 'slate', { team: 0.3 }).quad([-88, 44, 94], [20, 44, 94], [20, 57, 40], [-88, 57, 40]).quad([-88, 40, 94], [-88, 53, 40], [20, 53, 40], [20, 40, 94]).use(NIGHT.timber, 'planks').quad([-88, 39, 94.2], [20, 39, 94.2], [20, 44, 94.2], [-88, 44, 94.2]); for (const x of [-88, 20]) f.bar([x, 42, 94], [x, 55, 40], 3.4, 5.4);
         forge(f, -50, 64, NIGHT, 0.82); f.vent(-50, 26, 66, 'fire', 4); anvil(f, -8, 72, 0.4); trough(f, 42, 62, NIGHT, 30); rack(f, 84, 48, NIGHT); rack(f, 86, 76, NIGHT, { kind: 'axe' }); n.lamp(f, 114, 44, 42); door(f, 28, 18, 20, 38, NIGHT, { arch: 0.5 }); f.use(0x211f1e, 'dirt').ball(-108, 0, 72, 18, { sy: 0.6, seg: 8, half: true, lump: 0.12 });
     },
@@ -525,29 +662,37 @@ const night = {
         const run = (x, w) => { f.use(0x4d4d5c, 'rubble').box(x, -30, 0, w, 48, depth).use(NIGHT.stone, 'ashlar').box(x, 18, 0, w, 72, depth - 14).use(NIGHT.trim, 'ashlar').box(x, 88, 0, w, 5, depth - 7).use(0x23242b, 'metal'); for (let u = x - w / 2 + 5; u < x + w / 2; u += 9) f.box(u, 93, 0, 1.7, 16, 1.7).cone(u, 109, 0, 2.2, 8, { seg: 4 }); f.box(x, 102, 0, w, 1.8, 1.8); };
         if (!opening) { run(0, length + 1); const m = Math.round(length / 80); for (let i = 0; i < m; i++) { const u = (i + 0.5 - m / 2) * length / m; for (const s of [-1, 1]) { f.use(NIGHT.stone, 'ashlar').box(u, -30, s * (depth / 2 - 3), 11, 104, 13, { taperZ: 0.5 }); f.at(u + length / m / 2, 0, s * (depth / 2 - 7), () => arch(f, 0, 30, 0, 16, 44, NIGHT.trim, 0x2a2834, { glow: 0, point: 0.45 }), { ry: s > 0 ? 0 : Math.PI }); } n.pinnacle(f, u, 88, 0, 1); } return; }
         const pier = (length - opening) / 2; for (const s of [-1, 1]) n.spire(f, s * (opening + pier) / 2, 0, Math.max(pier, 22), 128, 52, { team: 0.55 });
-        f.use(NIGHT.stone, 'ashlar').box(0, GATE_CLEARANCE, 0, opening + 2, 26, depth - 6, { bottom: true }).gableWall(0, 114, 0, opening, 30, depth - 8, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.4 }).gable(0, 114, 0, opening * 0.62, 30, depth - 6, { turn: true, over: 3, thick: 3 }); for (const s of [0, Math.PI]) f.at(0, 0, 0, () => { f.use(NIGHT.glow, 'plain', { glow: 1 }).at(0, 124, depth / 2, () => f.cyl(0, 0, 0, 8, 2, { seg: 14 }), { rx: Math.PI / 2 }); }, { ry: s });
+        f.use(NIGHT.stone, 'ashlar').box(0, GATE_CLEARANCE, 0, opening + 2, 26, depth - 6, { bottom: true }).gableWall(0, 114, 0, opening, 30, depth - 8, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.4 }).gable(0, 114, 0, opening * 0.62, 30, depth - 6, { turn: true, over: 3, thick: 3 });
+        for (const ry of [0, Math.PI]) f.at(0, 0, 0, () => rose(f, 0, 124, depth / 2 - 3.5, 8, NIGHT.trim, 0xe7d9ff, { glass: 'moon' }), { ry });
     },
-    gate(f, opening) { const a = opening / 2; f.use(0x1f2028, 'metal'); for (let x = -a + 5; x < a; x += 9) f.box(x, 0, 0, 2.4, GATE_CLEARANCE - 8, 2.4).cone(x, GATE_CLEARANCE - 8, 0, 2.6, 7, { seg: 4 }); for (const y of [8, 40, 68]) f.box(0, y, 0, opening - 2, 3.6, 3.6); f.use(0xffffff, 'cloth', { team: 1 }); for (const s of [-1, 1]) f.at(s * opening * 0.25, 54, 0, () => f.cyl(0, -2, 0, 9, 4, { seg: 12, bottom: true }), { rx: Math.PI / 2 }); }
+    gate(f, opening) { const a = opening / 2; f.use(0x1f2028, 'metal'); for (let x = -a + 5; x < a; x += 9) f.box(x, 0, 0, 2.4, GATE_CLEARANCE - 8, 2.4).cone(x, GATE_CLEARANCE - 8, 0, 2.6, 7, { seg: 4 }); for (const y of [8, 40, 68]) f.box(0, y, 0, opening - 2, 3.6, 3.6); f.use(0xffffff, 'damask', { team: 1 }); for (const s of [-1, 1]) f.at(s * opening * 0.25, 54, 0, () => f.cyl(0, -2, 0, 9, 4, { seg: 12, bottom: true }), { rx: Math.PI / 2 }); }
 };
 
 // --------------------------------------------------------------- Warlike Clan
 
 const c = {
-    dragon(f, x, y, z, s = 1, ry = 0, colour = CLAN.trim) { f.at(x, y, z, () => { f.use(colour, 'planks').curve([[0, 0, 0], [10, 10, 0], [13, 21, 0], [21, 27, 0]], 4, 3, 6).beam([19, 27, 0], [33, 23, 0], 4, 1.8, 6).beam([20, 24, 0], [30, 17, 0], 2.4, 1, 5); f.use(CLAN.bone, 'plain').cone(17, 29, 2.4, 1.2, 8, { seg: 4 }).cone(17, 29, -2.4, 1.2, 8, { seg: 4 }); f.use(0xb5302a, 'plain').ball(25, 28, 2.8, 1.2, { seg: 5 }).ball(25, 28, -2.8, 1.2, { seg: 5 }); }, { s, ry }); },
+    dragon(f, x, y, z, s = 1, ry = 0, colour = CLAN.trim) { f.at(x, y, z, () => { f.use(colour, colour === CLAN.trim ? 'cedar' : 'bronze').curve([[0, 0, 0], [10, 10, 0], [13, 21, 0], [21, 27, 0]], 4, 3, 6).beam([19, 27, 0], [33, 23, 0], 4, 1.8, 6).beam([20, 24, 0], [30, 17, 0], 2.4, 1, 5); f.use(CLAN.bone, 'ivory').cone(17, 29, 2.4, 1.2, 8, { seg: 4 }).cone(17, 29, -2.4, 1.2, 8, { seg: 4 }); f.use(0xb5302a, 'plain').ball(25, 28, 2.8, 1.2, { seg: 5 }).ball(25, 28, -2.8, 1.2, { seg: 5 }); }, { s, ry }); },
     // Log walls under one great roof with a bowed ridge, its eaves near the ground.
-    longhouse(f, x, z, w, d, h, roofH, { turn = false, roof = CLAN.roof, surface = 'thatch', team = 0.12, shields = true, smoke = true, y = 0, heads = true, fine = false } = {}) {
+    longhouse(f, x, z, w, d, h, roofH, { turn = false, roof = CLAN.roof, surface = 'thatch', team = 0.12, shields = true, smoke = true, y = 0, heads = true, fine = false, frontGap = 0, dormers = [] } = {}) {
         f.at(x, y, z, () => {
             const [W, D] = turn ? [d, w] : [w, d];
             // Height of the thatch above a place, following the bowed ridge
             const skin = (u, z) => { const t = Math.min(4.999, Math.max(0, (u + W / 2 + 15) / (W + 30) * 5)), i = Math.floor(t), dip = k => roofH * 0.4 * (k / 5) * (1 - k / 5), top = h + roofH + dip(i) + (dip(i + 1) - dip(i)) * (t - i), low = h - 15 * roofH / (D / 2); return low + (top - low) * (1 - z / (D / 2 + 15)) + 9; };
-            f.use(CLAN.stone, 'rubble').box(0, -8, 0, W + 6, 15, D + 6).use(CLAN.timber, 'logs').box(0, 6, 0, W, h - 6, D).gableWall(0, h, 0, W, roofH, D);
+            f.use(CLAN.stone, 'rubble').box(0, -8, 0, W + 6, 15, D + 6).use(0x875d37, 'logwall').box(0, 6, 0, W, h - 6, D).gableWall(0, h, 0, W, roofH, D);
+            // High openings between the crossed poles keep the great shields
+            // and the trophies over the chief's door in the clear.
+            const lights = D > 120 ? [-D * 0.22, D * 0.22] : [0];
+            for (const s of [-1, 1]) f.at(s * W / 2, h + roofH * 0.13, 0, () => {
+                for (const u of lights) sash(f, u, 0, 0.5, Math.min(15, D * 0.17), Math.min(17, roofH * 0.27),
+                    0x39251a, 0xffb452, { cross: true, glow: 0.75 });
+            }, { ry: s * Math.PI / 2 });
             for (const a of [-1, 1]) for (const b of [-1, 1]) { f.use(0x53391f, 'logs').cyl(a * W / 2, -6, b * D / 2, 5.4, h + 8, { seg: 8 }); for (let i = 1; i < h / 12; i++) f.at(a * W / 2, i * 12, b * D / 2, () => f.cyl(0, -10, 0, 4, 20, { seg: 6 }), { rz: Math.PI / 2 }); }
             f.use(roof, surface, { team }).gable(0, h, 0, W, roofH, D, { over: 15, thick: 9, sag: -roofH * 0.1 });
             if (fine) {
                 const lean = Math.hypot(roofH, D / 2); for (const s of [0, 1]) f.at(0, 0, 0, () => courses(f, W + 30, (u, v, up) => { const z = (1 - v) * (D / 2 + 15); return [u, skin(u, z) + up * D / 2 / lean, z + up * roofH / lean]; }, { rows: Math.round(lean / 15) }), { ry: s * Math.PI });
                 // Crossed ridge poles, painted gable boards, carved corner posts
                 for (let i = 0, m = Math.round(W / 34); i <= m; i++) { const u = (i / m - 0.5) * (W + 14), top = skin(u, 0); f.use(0x53391f, 'logs', { jitter: 0.14 }); for (const s of [-1, 1]) f.beam([u, top - 10, s * 14], [u + s * 2, top + 13, s * -8], 2, 1.5, 6); }
-                for (const s of [-1, 1]) for (const q of [-1, 1]) { const e0 = s * (W / 2 + 17.8); f.use(0xffffff, 'planks', { team: 0.85 }); for (let i = 0; i < 6; i++) { const t = (i + 0.3) / 6.4, at = k => [e0, h - 4 + (roofH + 16) * k, q * (D / 2 + 10) * (1 - k)]; f.beam(at(t), at(t + 0.085), 2.9, 2.9, 5); } }
+                for (const s of [-1, 1]) for (const q of [-1, 1]) { const e0 = s * (W / 2 + 17.8); f.use(0xb6a488, 'cedar', { team: 0.83 }); for (let i = 0; i < 6; i++) { const t = (i + 0.3) / 6.4, at = k => [e0, h - 4 + (roofH + 16) * k, q * (D / 2 + 10) * (1 - k)]; f.beam(at(t), at(t + 0.085), 2.9, 2.9, 5); } }
                 for (const a of [-1, 1]) for (const b of [-1, 1]) f.use(0xd9a440, 'metal').cyl(a * W / 2, h * 0.2, b * D / 2, 6.2, 2.4, { seg: 8 }).cyl(a * W / 2, h * 0.72, b * D / 2, 6.2, 2.4, { seg: 8 });
             }
             f.use(0x53391f, 'logs'); for (let i = 0; i <= 4; i++) { const u = -W / 2 + i * W / 4; for (const s of [-1, 1]) f.beam([u, -4, s * (D / 2 + 20)], [u, h * 0.82, s * (D / 2 + 3)], 3, 2.4, 6).beam([u, skin(u, D / 2 + 13) + 1.7, s * (D / 2 + 13)], [u, skin(u, 1) + 1.7, s], 2.3, 2, 7); }
@@ -558,9 +703,41 @@ const c = {
                 const e0 = s * (W / 2 + 15); f.use(CLAN.trim, 'planks').bar([e0, h - 10, D / 2 + 14], [e0, h + roofH + 21, -9], 5, 4).bar([e0, h - 10, -D / 2 - 14], [e0, h + roofH + 21, 9], 5, 4);
                 if (heads) { c.dragon(f, e0, h + roofH + 17, -8, 0.75, Math.PI / 2 * 1); c.dragon(f, e0, h + roofH + 17, 8, 0.75, -Math.PI / 2); }
             }
-            if (shields) for (const s of [-1, 1]) for (let i = 0; i < Math.floor(W / 26); i++) f.at(-W / 2 + 18 + i * 26, h * 0.6, s * (D / 2 + 1.5), () => { f.use([0xffffff, 0xc9a24c, 0x7a3a2a][i % 3], 'planks', { team: i % 3 ? 0 : 1 }).cyl(0, 0, 0, 8.6, 2.2, { seg: 12 }).use(0x8a8d90, 'metal').ball(0, 2, 0, 2.6, { seg: 6 }); }, { rx: s * Math.PI / 2 });
+            // A small timber hood shelters each opening cut into the sod or thatch.
+            for (const u of dormers) for (const ry of [0, Math.PI]) {
+                const out = D * 0.34, sill = skin(u, out) + 2;
+                f.at(0, 0, 0, () => {
+                    f.use(0x71472e, 'logwall').box(u, sill - 6, out - 11, 24, 23, 22).gableWall(u, sill + 17, out - 11, 24, 13, 22, { turn: true });
+                    f.use(0x553826, 'shingle').gable(u, sill + 17, out - 11, 24, 13, 22, { turn: true, over: 3, thick: 3 });
+                    sash(f, u, sill + 1, out + 0.5, 13, 13, 0x422718, 0xffc15b, { glow: 0.73, cross: true });
+                }, { ry });
+            }
+            if (shields) for (const s of [-1, 1]) for (let i = 0, count = Math.floor(W / 26); i < count; i++) {
+                const u = (i + 0.5 - count / 2) * W / count;
+                if (s === 1 && Math.abs(u) < frontGap / 2) continue;
+                if (fine && Math.min(i, count - i - 1) % 3 === 2 && Math.abs(u - Math.round(4 * u / W) * W / 4) > 14) {
+                    f.at(u, h * 0.24, s * (D / 2 + 0.4), () => sash(f, 0, 0, 0, 14, h * 0.29, 0x39251a, 0xffb452, { glow: 0.8 }),
+                        { ry: s < 0 ? Math.PI : 0 });
+                } else f.at(u, h * 0.6, s * (D / 2 + 1.5), () => {
+                    f.use([0xbaab8e, 0xc9a24c, 0x7a3a2a][i % 3], 'planks', { team: i % 3 ? 0 : 0.9 }).cyl(0, 0, 0, 8.6, 2.2, { seg: 10 });
+                    f.use(0x8a8d90, 'metal').ball(0, 2, 0, 2.6, { seg: 6, half: true, rings: 2 });
+                }, { rx: s * Math.PI / 2 });
+            }
             if (smoke) { f.use(0x53391f, 'planks').box(0, h + roofH - 2, 0, 24, 13, 18).use(roof, surface).gable(0, h + roofH + 12, 0, 24, 8, 18, { over: 5, thick: 4 }); f.vent(0, h + roofH + 22, 0, 'smoke', 2.6); }
         }, { ry: turn ? Math.PI / 2 : 0 });
+    },
+    // The porch projects beyond a steeply pitched eave. Its gable lights the hall.
+    porch(f, x, z, w, h) {
+        const span = w + 15, top = h + 6, front = z + 19;
+        f.use(0x895d36, 'logwall').box(x, -3, z + 2, span, top + 3, 34).gableWall(x, top, z + 2, span, 24, 34, { turn: true });
+        f.use(0x62402c, 'shingle').gable(x, top, z + 2, span, 24, 34, { turn: true, over: 4, thick: 4 });
+        for (const s of [-1, 1]) {
+            const u = x + s * (span / 2 - 1);
+            f.use(0x4c301c, 'logs').cyl(u, -3, front, 3.1, top + 5, { seg: 7 });
+            f.use(CLAN.trim, 'cedar').bar([u + s * 5, top - 4, front + 4], [x, top + 26, front + 4], 3.8);
+        }
+        door(f, x, front + 0.5, w, h, CLAN, { arch: 0.15 });
+        sash(f, x, top + 2, front + 0.4, 10, 10, 0x372219, 0xffba57, { glow: 0.78 });
     },
     // Hides laced into one awning, sagging between its poles.
     hide(f, x0, x1, low, front, high, back) {
@@ -568,14 +745,14 @@ const c = {
         for (let i = 0; i < nx; i++) { f.use([0x8f6238, 0x7a5230, 0xa3764a][(i >> 1) % 3], 'fur', { jitter: 0.08 }); for (let j = 0; j < nz; j++) f.quad(spot(i, j), spot(i + 1, j), spot(i + 1, j + 1), spot(i, j + 1), true); }
         f.use(0xd8c69a, 'cloth'); for (let i = 2; i < nx; i += 2) f.curve(Array.from({ length: nz + 1 }, (_, j) => { const p = spot(i, j); return [p[0], p[1] + 0.5, p[2]]; }), 0.55, 0.55, 4);
     },
-    totem(f, x, z, h = 74) { f.use(CLAN.timber, 'logs').cyl(x, -4, z, 7, h, { r2: 6, seg: 8 }); for (let i = 0; i < 3; i++) { const y = h * (0.28 + i * 0.26); f.use([0xb5402c, 0xd9a440, 0x3f6a6a][i], 'planks', { team: i === 1 ? 0.8 : 0 }).cyl(x, y, z, 9.4, 13, { r2: 8, seg: 8 }).use(CLAN.bone, 'plain').ball(x - 3.4, y + 8, z + 8, 1.9, { seg: 5 }).ball(x + 3.4, y + 8, z + 8, 1.9, { seg: 5 }).use(0x2a1d15, 'plain').box(x, y + 2, z + 8.4, 8, 2.2, 2); } for (const s of [-1, 1]) f.use(CLAN.trim, 'planks').quad([x + s * 5, h - 12, z], [x + s * 27, h + 2, z], [x + s * 24, h + 9, z], [x + s * 4, h - 2, z], true); f.use(CLAN.bone, 'plain').ball(x, h, z, 6, { seg: 7 }); for (const s of [-1, 1]) f.curve([[x + s * 4, h + 2, z], [x + s * 13, h + 6, z], [x + s * 15, h + 16, z]], 1.9, 0.5, 5); },
+    totem(f, x, z, h = 74) { f.use(CLAN.timber, 'logs').cyl(x, -4, z, 7, h, { r2: 6, seg: 8 }); for (let i = 0; i < 3; i++) { const y = h * (0.28 + i * 0.26); f.use([0xb5402c, 0xd9a440, 0x3f6a6a][i], 'planks', { team: i === 1 ? 0.8 : 0 }).cyl(x, y, z, 9.4, 13, { r2: 8, seg: 8 }).use(CLAN.bone, 'ivory').ball(x - 3.4, y + 8, z + 8, 1.9, { seg: 5 }).ball(x + 3.4, y + 8, z + 8, 1.9, { seg: 5 }).use(0x2a1d15, 'plain').box(x, y + 2, z + 8.4, 8, 2.2, 2); } for (const s of [-1, 1]) f.use(CLAN.trim, 'planks').quad([x + s * 5, h - 12, z], [x + s * 27, h + 2, z], [x + s * 24, h + 9, z], [x + s * 4, h - 2, z], true); f.use(CLAN.bone, 'ivory').ball(x, h, z, 6, { seg: 7 }); for (const s of [-1, 1]) f.curve([[x + s * 4, h + 2, z], [x + s * 13, h + 6, z], [x + s * 15, h + 16, z]], 1.9, 0.5, 5); },
     palisade(f, x, z, r0, h) { f.at(x, 0, z, () => f.ringOf(Math.round(r0 / 1.35), r0, i => { f.use(CLAN.timber, 'logs', { jitter: 0.15 }); const t = h + i * 5 % 7; f.cyl(0, -8, 0, 4.4, t + 8, { seg: 6, cap: false }).cone(0, t, 0, 4.4, 11, { seg: 6 }); })); },
     // The skull of a great bull: broad brow, hollow eyes, long muzzle, horns ringed at the root
     skull(f, x, y, z, s = 1) { f.at(x, y, z, () => {
-        const big = s > 2, seg = big ? 12 : 6, bone = () => f.use(CLAN.bone, 'plaster', { jitter: 0.06 }); bone().ball(0, 1.4, -0.6, 5.4, { sx: 1.04, sy: 0.86, sz: 0.8, seg }).beam([0, 0.6, 1], [0, -10.4, 4], 4.4, 2.3, seg).ball(0, -10.6, 4, 2.5, { sx: 1.15, sy: 0.8, seg }); for (const a of [-1, 1]) f.ball(a * 3.6, 2.5, 2.2, 2.1, { sx: 1.35, sy: 0.6, seg: big ? 8 : 5 }).ball(a * 3.5, -3, 2, 1.7, { sy: 1.7, seg: big ? 8 : 5 });
+        const big = s > 2, seg = big ? 12 : 6, bone = () => f.use(CLAN.bone, 'ivory', { jitter: 0.06 }); bone().ball(0, 1.4, -0.6, 5.4, { sx: 1.04, sy: 0.86, sz: 0.8, seg }).beam([0, 0.6, 1], [0, -10.4, 4], 4.4, 2.3, seg).ball(0, -10.6, 4, 2.5, { sx: 1.15, sy: 0.8, seg }); for (const a of [-1, 1]) f.ball(a * 3.6, 2.5, 2.2, 2.1, { sx: 1.35, sy: 0.6, seg: big ? 8 : 5 }).ball(a * 3.5, -3, 2, 1.7, { sy: 1.7, seg: big ? 8 : 5 });
         f.use(0x1b1310, 'plain', { jitter: 0 }); for (const a of [-1, 1]) f.ball(a * 3.5, 0.1, 2.9, 1.75, { sx: 1.1, sz: 0.75, seg: big ? 9 : 5 }).ball(a * 1.05, -9.2, 5.9, 0.85, { sy: 1.7, sz: 0.7, seg: 6 });
-        if (big) { f.use(0xcbbf9f, 'plaster'); for (let i = -2; i <= 2; i++) f.box(i * 0.95, -13.4, 4.6, 0.8, 1.7, 1.4); f.use(0x8d8068, 'plain').beam([0, 5, 3.2], [0.5, 1.6, 4.2], 0.16, 0.12, 4).beam([0.5, 1.6, 4.2], [-0.6, -1.4, 4.8], 0.14, 0.08, 4); }
-        for (const a of [-1, 1]) { const path = big ? [[4, 3, 0], [8, 4.2, -0.4], [12, 4.6, 0], [15.6, 6.4, 1], [17.6, 10, 2.2], [17.8, 14, 3], [16.4, 17.4, 3.4]] : [[4, 2.8, 0], [10, 4.4, 0], [15.4, 6.6, 0.8], [17, 13.4, 2]], m = path.length - 2, wide = i => 1.95 * (1 - i / (path.length - 1) * 0.86); path.forEach((p, i) => { if (!i) return; const q = path[i - 1]; f.use(i > m ? 0x3a2c22 : i > m - 1 ? 0x8a7556 : 0xcdb98e, 'bark').beam([q[0] * a, q[1], q[2]], [p[0] * a, p[1], p[2]], wide(i - 1), wide(i), seg); }); if (big) { f.use(0x9a8564, 'bark'); for (let i = 0; i < 5; i++) f.beam([a * (4.6 + i * 1.15), 3.15 + i * 0.3, 0], [a * (5 + i * 1.15), 3.25 + i * 0.3, 0], 2.15 - i * 0.07, 2.15 - i * 0.07, 10); } }
+        if (big) { f.use(0xcbbf9f, 'ivory'); for (let i = -2; i <= 2; i++) f.box(i * 0.95, -13.4, 4.6, 0.8, 1.7, 1.4); f.use(0x8d8068, 'plain').beam([0, 5, 3.2], [0.5, 1.6, 4.2], 0.16, 0.12, 4).beam([0.5, 1.6, 4.2], [-0.6, -1.4, 4.8], 0.14, 0.08, 4); }
+        for (const a of [-1, 1]) { const path = big ? [[4, 3, 0], [8, 4.2, -0.4], [12, 4.6, 0], [15.6, 6.4, 1], [17.6, 10, 2.2], [17.8, 14, 3], [16.4, 17.4, 3.4]] : [[4, 2.8, 0], [10, 4.4, 0], [15.4, 6.6, 0.8], [17, 13.4, 2]], m = path.length - 2, wide = i => 1.95 * (1 - i / (path.length - 1) * 0.86); path.forEach((p, i) => { if (!i) return; const q = path[i - 1]; f.use(i > m ? 0x3a2c22 : i > m - 1 ? 0x8a7556 : 0xcdb98e, 'ivory').beam([q[0] * a, q[1], q[2]], [p[0] * a, p[1], p[2]], wide(i - 1), wide(i), seg); }); if (big) { f.use(0x9a8564, 'ivory'); for (let i = 0; i < 5; i++) f.beam([a * (4.6 + i * 1.15), 3.15 + i * 0.3, 0], [a * (5 + i * 1.15), 3.25 + i * 0.3, 0], 2.15 - i * 0.07, 2.15 - i * 0.07, 10); } }
     }, { s }); },
     hides(f, x, z, ry = 0) { f.at(x, 0, z, () => { f.use(CLAN.timber, 'logs').cyl(-14, -2, 0, 1.8, 38, { seg: 5 }).cyl(14, -2, 0, 1.8, 38, { seg: 5 }).beam([-16, 35, 0], [16, 35, 0], 1.5, 1.5, 5).use(0x8f6238, 'fur').slab([[-10, 7], [0, 4], [10, 8], [12, 30], [0, 34], [-12, 30]], 0, 1.2); }, { ry }); },
     watch(f, x, z, w, h) { f.use(CLAN.timber, 'logs'); for (const a of [-1, 1]) for (const b of [-1, 1]) f.beam([x + a * w * 0.56, -6, z + b * w * 0.56], [x + a * w * 0.42, h, z + b * w * 0.42], 4.6, 3.8, 7); for (const y of [0.1, 0.5]) for (const s of [-1, 1]) f.beam([x - w * 0.52, h * y, z + s * w * 0.5], [x + w * 0.46, h * (y + 0.38), z + s * w * 0.45], 2, 2, 5).beam([x + s * w * 0.5, h * y, z - w * 0.5], [x + s * w * 0.45, h * (y + 0.38), z + w * 0.45], 2, 2, 5); f.use(CLAN.trim, 'planks').box(x, h - 4, z, w * 1.16, 5, w * 1.16, { bottom: true }); f.faces(x, z, w * 1.12, w * 1.12, length => { for (let u = -length / 2 + 3; u < length / 2; u += 8) f.use(CLAN.timber, 'logs', { jitter: 0.14 }).cyl(u, h, 0, 3.8, 22, { seg: 6, cap: false }).cone(u, h + 22, 0, 3.8, 7, { seg: 6 }); }); for (const a of [-1, 1]) for (const b of [-1, 1]) f.use(CLAN.timber, 'logs').cyl(x + a * w * 0.46, h, z + b * w * 0.46, 2.4, 44, { seg: 6 }); f.use(CLAN.roof, 'thatch', { team: 0.06 }).hip(x, h + 42, z, w, w * 0.6, w, { over: 11, thick: 5, ridge: 0 }); }
@@ -585,16 +762,19 @@ const clan = {
     palette: CLAN,
     townCenter: f => clanPalace(f, kit),
     house(f) {
-        c.longhouse(f, -8, -10, 100, 68, 28, 60, { roof: CLAN.turf, surface: 'turf', team: 0.1, heads: true, shields: false }); door(f, -8, 25, 19, 25, CLAN, { arch: 0.15 });
-        campfire(f, -46, 56, 10, true); f.vent(-46, 8, 56, 'fire', 4); c.hides(f, 44, 54, -0.3); logPile(f, 66, 14, 30, Math.PI / 2, 3); c.skull(f, -8, 56, 29, 0.8); beast(f, 14, 60, 'sheep', 0.6); beast(f, 66, 58, 'sheep', 2.6, 0.9); barrel(f, -70, 24);
+        c.longhouse(f, -8, -10, 100, 68, 28, 60, { roof: CLAN.turf, surface: 'turf', team: 0.1, shields: false });
+        c.porch(f, -8, 24, 19, 25);
+        campfire(f, -46, 56, 10, true); c.hides(f, 44, 54, -0.3); logPile(f, 66, 14, 30, Math.PI / 2, 3); c.skull(f, -8, 58, 48, 0.8); beast(f, 14, 60, 'sheep', 0.6); beast(f, 66, 58, 'sheep', 2.6, 0.9); barrel(f, -70, 24);
         yard(f, -84, -4, 84, 74, CLAN, { gap: 46, at: 0.45, kind: 'wattle' });
     },
     barracks(f) {
         f.use(0x8a7350, 'dirt').box(0, -5, 84, 256, 6.6, 72);
-        c.longhouse(f, -12, -22, 186, 92, 44, 82); c.watch(f, 94, -62, 42, 112); door(f, -12, 25, 34, 40, CLAN, { arch: 0.15, frame: 6 }); for (const s of [-1, 1]) c.skull(f, -12 + s * 34, 42, 30, 1);
+        c.longhouse(f, -12, -22, 186, 92, 44, 82, { frontGap: 66, dormers: [-67, 67] });
+        c.watch(f, 94, -62, 42, 112); c.porch(f, -12, 24, 34, 40);
+        for (const s of [-1, 1]) c.skull(f, -12 + s * 24, 45, 50, 0.9);
         // Fighting ring
         f.at(58, 0, 88, () => f.ringOf(11, 30, i => { if (i !== 3) f.use(0x7d786e, 'rock', { jitter: 0.14 }).ball(0, 3, 0, 5, { seg: 6, flat: true, lump: 0.12 }); })); dummy(f, 58, 88, CLAN, -0.3); dummy(f, -100, 94, CLAN, 0.3); dummy(f, -66, 102, CLAN); rack(f, -62, 58, CLAN, { kind: 'axe' }); rack(f, -110, 62, CLAN, { ry: 0.5 });
-        campfire(f, 0, 92, 12); f.vent(0, 8, 92, 'fire', 5); barrel(f, 28, 52, 9, 20); barrel(f, 46, 48, 9, 20); c.totem(f, -128, 40, 78); yard(f, -134, 60, 134, 116, CLAN, { gap: 70, at: 0.5 });
+        campfire(f, 0, 92, 12); barrel(f, 28, 52, 9, 20); barrel(f, 46, 48, 9, 20); c.totem(f, -128, 40, 78); yard(f, -134, 60, 134, 116, CLAN, { gap: 70, at: 0.5 });
     },
     archeryRange(f) {
         f.use(0x8f7a54, 'dirt').box(-4, -5, 26, 230, 6.6, 92);
@@ -621,17 +801,17 @@ const clan = {
     },
     blacksmith(f) {
         f.use(0x6f5c44, 'dirt').box(0, -5, 60, 250, 6.6, 92);
-        c.longhouse(f, 26, -24, 124, 92, 32, 68, { smoke: false }); f.use(CLAN.stone, 'rock').lathe(-68, 0, -24, [[38, -8], [35, 22], [26, 58], [19, 92], [13, 94], [12, 80]], { seg: 11, sharp: true }); f.vent(-68, 100, -24, 'smoke', 7); f.vent(-68, 92, -24, 'fire', 4); arch(f, -68, 2, 12, 26, 27, CLAN.stone, 0xff6a1c, { glow: 1, point: 0.2, surface: 'rock' });
+        c.longhouse(f, 26, -24, 124, 92, 32, 68, { smoke: false }); f.use(CLAN.stone, 'rock').lathe(-68, 0, -24, [[38, -8], [35, 22], [26, 58], [19, 92], [13, 94], [12, 80]], { seg: 11, sharp: true }); f.vent(-68, 100, -24, 'smoke', 7); f.vent(-68, 92, -24, 'fire', 4); arch(f, -68, 2, 12, 26, 27, CLAN.stone, 0xff6a1c, { glow: 1, hearth: true, point: 0.2, surface: 'rock' });
         for (const [x, z, t] of [[-80, 94, 46], [10, 94, 46], [-80, 46, 57], [10, 46, 57]]) f.use(CLAN.timber, 'logs').cyl(x, -4, z, 4, t, { seg: 8 }).cone(x, t - 4, z, 4, 9, { seg: 8 }); c.hide(f, -86, 16, 43, 98, 54, 43); forge(f, -52, 68, { ...CLAN, stoneSurface: 'rock' }, 0.8); f.vent(-52, 24, 70, 'fire', 5); anvil(f, -8, 78, 0.4); trough(f, 40, 62, CLAN, 32); rack(f, 78, 50, CLAN, { kind: 'axe' }); rack(f, 84, 80, CLAN, { kind: 'axe', ry: -0.4 });
         f.at(114, 0, 50, () => { f.use(CLAN.timber, 'planks').cyl(0, -2, 0, 3, 44, { seg: 6 }).use(0x6d7176, 'metal').box(0, 38, 0, 34, 15, 15); }); door(f, 36, 22, 20, 27, CLAN, { arch: 0.15 }); f.use(0x211f1e, 'dirt').ball(-112, 0, 74, 20, { sy: 0.6, seg: 8, half: true, lump: 0.12 }); barrel(f, 62, 60);
     },
     university(f) {
         f.use(0x74804a, 'turf').box(0, -5, 64, 290, 7, 150);
         // Hall of the rune-singer behind a ring of standing stones
-        c.longhouse(f, 0, -56, 226, 76, 36, 76, { roof: CLAN.turf, surface: 'turf', shields: false }); for (const s of [-1, 1]) c.totem(f, s * 122, -10, 92);
+        c.longhouse(f, 0, -56, 226, 76, 36, 76, { roof: CLAN.turf, surface: 'turf', shields: false, dormers: [-80, -28, 28, 80] }); for (const s of [-1, 1]) c.totem(f, s * 122, -10, 92);
         f.use(CLAN.stone, 'rock').cyl(0, -6, 24, 52, 13, { seg: 16 }).use(0x9d978a, 'ashlar').cyl(0, 6, 24, 46, 3, { seg: 16 });
         f.at(0, 6, 24, () => f.ringOf(9, 43, i => { f.use(CLAN.stone, 'rock', { jitter: 0.12 }).box(0, -8, 0, 8, 52 + i % 3 * 9, 17, { taper: 0.72 }); f.use(0x6fe0c8, 'plain', { glow: 1 }); for (let j = 0; j < 3; j++) { f.box(-4.3, 11 + j * 11, 0, 1.2, 7, 1.6).bar([-4.3, 16 + j * 11, 0], [-4.3, 18 + j * 11, 4], 1.3).bar([-4.3, 13 + j * 11, 0], [-4.3, 15 + j * 11, -4], 1.3); } if (i % 3 === 0) f.use(CLAN.stone, 'rock').at(0, 43, 0, () => {}); }));
-        f.use(CLAN.stone, 'rock').box(0, 8, 24, 26, 14, 18, { taper: 0.9 }).use(0x6fe0c8, 'plain', { glow: 0.9 }).box(0, 22, 24, 13, 1, 2).box(0, 22, 24, 2, 1, 11); campfire(f, -86, 92, 13); f.vent(-86, 8, 92, 'fire', 5); campfire(f, 86, 92, 13); f.vent(86, 8, 92, 'fire', 5); tree(f, 128, 70, 'round', 1.5, 0x5d7038); tree(f, -130, 66, 'round', 1.4, 0x66783e); c.hides(f, 40, 112, 0.2); door(f, 0, -17, 24, 32, CLAN, { arch: 0.15 }); yard(f, -152, 40, 152, 134, CLAN, { gap: 90, kind: 'wattle' });
+        f.use(CLAN.stone, 'rock').box(0, 8, 24, 26, 14, 18, { taper: 0.9 }).use(0x6fe0c8, 'plain', { glow: 0.9 }).box(0, 22, 24, 13, 1, 2).box(0, 22, 24, 2, 1, 11); campfire(f, -86, 92, 13); campfire(f, 86, 92, 13); tree(f, 128, 70, 'round', 1.5, 0x5d7038); tree(f, -130, 66, 'round', 1.4, 0x66783e); c.hides(f, 40, 112, 0.2); door(f, 0, -17, 24, 32, CLAN, { arch: 0.15 }); yard(f, -152, 40, 152, 134, CLAN, { gap: 90, kind: 'wattle' });
     },
     navy(f) {
         // Boathouse shaped like an upturned hull
@@ -749,7 +929,7 @@ export function bridgeModel(length, width, people) {
             for (let i = 0; i < arches; i++) for (const m of [-1, 1]) { f.at(-a + (i + 0.5) * pitch, -46, s * (b - 6), () => { f.use(p.stone, surface); const R = pitch * 0.4, H = 40, o = []; for (let j = 0; j <= 5; j++) { const t = j / 5 * Math.PI / 2; o.push([Math.cos(t) * R, Math.sin(t) * H]); } for (let j = 0; j < 5; j++) f.slab([[pitch / 2, o[j][1]], [pitch / 2, o[j + 1][1]], o[j + 1], o[j]], 0, 11); f.slab([[pitch / 2, H], [pitch / 2, 57], [0, 57], [0, H]], 0, 11); }, { sx: m }); }
             f.use(p.stone, surface).box(0, 13, s * (b - 5), length, 13, 8).use(p.trim, p.trimSurface || 'ashlar').box(0, 26, s * (b - 5), length + 4, 4, 11);
             for (let i = 0; i <= arches; i++) f.use(p.stone, surface).box(-a + i * pitch, -80, s * (b - 5), 16, 116, 17, { taper: 0.9 });
-            if (people === 'iron-host') for (let i = 0; i <= arches; i++) r.hung(f, -a + i * pitch, 46, s * (b - 5));
+            if (people === 'iron-host') for (let i = 0; i <= arches; i++) r.hung(f, -a + i * pitch, 46, s * (b - 5), 0);
         }
         for (let i = 0; i <= arches; i++) f.use(p.stone, surface).box(-a + i * pitch, -80, 0, pitch * 0.2, 84, width - 10);
     });

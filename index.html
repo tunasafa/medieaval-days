@@ -10,7 +10,7 @@
         // GitHub Pages lets browsers reuse each file for ten minutes, so a reload could
         // pair this page with older scripts. Every deploy changes lastModified.
         const assetVersion = '?v=' + (Date.parse(document.lastModified) || Date.now());
-        const modules = Object.fromEntries(['surfaces', 'shading', 'occlusion', 'upscale', 'shapes', 'nature', 'water', 'falls', 'terrain', 'effects', 'wakes', 'props', 'ornament', 'palaces', 'architecture', 'lifts', 'climbs', 'rig', 'workshop', 'wild', 'figures']
+        const modules = Object.fromEntries(['surfaces', 'finishes', 'shading', 'occlusion', 'upscale', 'shapes', 'nature', 'water', 'falls', 'terrain', 'effects', 'wakes', 'props', 'ornament', 'palaces', 'architecture', 'lifts', 'climbs', 'rig', 'workshop', 'wild', 'figures']
             .map(name => `./js/render/${name}.mjs`).map(path => [path, path + assetVersion]));
         document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
             <link rel="stylesheet" href="css/menu.css${assetVersion}">

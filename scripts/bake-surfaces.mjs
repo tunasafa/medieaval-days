@@ -120,7 +120,140 @@ const hash = (x, y, s) => { const v = Math.sin(x * 127.1 + y * 311.7 + s * 74.7)
 const noise = (u, v, n, s) => { const x = u * n, y = v * n, i = Math.floor(x), j = Math.floor(y), a = (x - i) ** 2 * (3 - 2 * (x - i)), b = (y - j) ** 2 * (3 - 2 * (y - j)), h = (p, q) => hash((p + n) % n, (q + n) % n, s); return (h(i, j) * (1 - a) + h(i + 1, j) * a) * (1 - b) + (h(i, j + 1) * (1 - a) + h(i + 1, j + 1) * a) * b; };
 const cloud = (u, v, n, s) => noise(u, v, n, s) * 0.5 + noise(u, v, n * 2, s + 1) * 0.28 + noise(u, v, n * 4, s + 2) * 0.22;
 const soft = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const { abs, sin, cos, PI, hypot, min, max, floor } = Math;
+const fract = x => x - floor(x);
+const seam = x => abs(fract(x + 0.5) - 0.5);
+
+// Building patterns. Most return a height and a single value for the model to dye.
+// The enamels and rose have their own colours, expressed in linear light.
+const architecture = {
+    // Hewn logs, stacked with moss and mud packed into the narrow joints.
+    logwall: (u, v) => {
+        const grain = cloud(u, v * 8, 14, 280), bark = cloud(u, v, 14, 281);
+        const y = v * 8 + (noise(u, v, 5, 283) - 0.5) * 0.12 + (grain - 0.5) * 0.052;
+        const d = seam(y), row = (floor(y) + 8) % 8, age = hash(row, 0, 284);
+        const arc = Math.sqrt(max(0, 1 - (1 - 2 * d) ** 2)), face = soft(0.018, 0.067, d);
+        const fibres = 0.63 * (grain - 0.5) + 0.45 * (bark - 0.5) + 0.11 * sin(168 * PI * v + 3.2 * grain + 10 * bark);
+        const split = soft(0.019, 0.003, abs(fract(y) - 0.21 - 0.25 * age - 0.07 * bark)) * soft(0.36, 0.6, bark);
+        return [0.18 + face * (0.53 * arc + 0.43 * fibres - 0.26 * split),
+            0.18 + face * (0.12 + arc * 0.68 + age * 0.34 + fibres - 0.6 * split)];
+    },
+    // A fine porous surface and hairline cracks on bone and horn.
+    ivory: (u, v) => {
+        const stain = cloud(u, v, 5, 290), pores = cloud(u, v, 57, 293), streak = noise(u * 7, v, 12, 294);
+        const crack = soft(0.033, 0.003, seam(u * 3 + stain + 0.08 * pores)) * soft(0.48, 0.68, streak);
+        const grain = (pores - 0.5) * 0.18 + (streak - 0.5) * 0.12 - 0.55 * crack - 0.37 * soft(0.69, 0.89, pores);
+        return [0.57 + 0.55 * grain, 0.72 + 0.46 * stain + grain];
+    },
+    // Narrow grain along the length of a post. The growth rings wander past
+    // knots and darken where they are exposed through worn lacquer.
+    cedar: (u, v) => {
+        const w = cloud(u, v, 4, 213), fine = noise(u * 7, v, 28, 215), nick = cloud(u, v, 38, 216);
+        const x = seam(u - 0.26), y = seam(v - 0.63), knot = hypot(x * 2.8, y * 1.65);
+        const bend = 0.82 * soft(0.39, 0, knot), lines = u * 19 + w * 1.6 + bend * 2.1 + 0.14 * fine;
+        const grain = 0.15 * sin(lines * PI * 2) - 0.22 * soft(0.1, 0.02, seam(lines * 2.0));
+        const scar = soft(0.14, 0, knot) * (0.6 + 0.35 * sin(knot * 145));
+        const relief = grain + (fine - 0.5) * 0.45 + (nick - 0.5) * 0.22 - scar;
+        return [0.56 + 0.27 * relief, 0.83 + w * 0.38 + relief * 0.79];
+    },
+    // Glazed pan tiles with cylindrical covers over the joints. The row below
+    // casts a small shadow and the lip of each cover catches a line of sky.
+    pantile: (u, v) => {
+        const x = u * 9, y = v * 8, s = seam(x), edge = Math.sqrt(max(0, 1 - (s / 0.18) ** 2));
+        const chip = cloud(u, v, 47, 226), line = y + edge * 0.084 + 0.03 * chip;
+        const tile = hash(floor(x + 0.5) % 9, floor(line) % 8, 225), join = soft(0.008, 0.055, seam(line));
+        const wave = cos(x * PI * 2) * 0.14, cap = soft(0.185, 0.14, s);
+        const relief = 0.26 + 0.26 * edge + wave + 0.14 * fract(line) + chip * 0.08;
+        const tone = 0.6 + 0.22 * tile + 0.19 * chip + 0.2 * cap + wave + 0.32 * fract(line);
+        return [0.09 + relief * join, 0.31 + join * (tone - 0.25 + 0.24 * soft(0.045, 0, abs(fract(line) - 0.93)))];
+    },
+    // Cast bronze. Copper shows through the cool patina on the raised metal.
+    bronze: (u, v) => {
+        const pit = cloud(u, v, 45, 196), cast = cloud(u, v, 9, 198), streaks = noise(u * 3, v, 8, 201);
+        const worn = 0.44 * cast + 0.24 * streaks + 0.17 * pit + 0.15 * cloud(u, v, 3, 202);
+        const oxide = soft(0.52, 0.28, worn), shine = soft(0.52, 0.76, worn);
+        const value = (0.61 + 0.45 * cast + 0.36 * pit + 0.35 * shine) * (0.47 + 0.53 * soft(0.12, 0.33, pit));
+        return [0.2 + 0.38 * worn + 0.29 * pit,
+            [1.18 - 0.88 * oxide, 0.75 + 0.07 * oxide, 0.43 + 0.38 * oxide].map(c => value * c)];
+    },
+    // Dressed limestone. Chiselled edges, fossils and veins in the bedding planes.
+    limestone: (u, v) => {
+        const stone = cloud(u, v, 5, 147), grit = cloud(u, v, 46, 151), grain = hash(floor(u * 512), floor(v * 512), 152);
+        const y = v * 8 + (grit - 0.5) * 0.039, j = floor(y), x = u * 4 + (j & 1) * 0.5 + (grit - 0.5) * 0.024;
+        const block = hash((floor(x) % 4 + 4) % 4, (j + 8) % 8, 148);
+        const d = min(seam(y), seam(x) * 2), face = soft(0.005, 0.058, d + min(0, grit - 0.38) * 0.09);
+        const vein = soft(0.11, 0, seam(v * 12 + sin(u * PI * 4) * 0.16 + stone * 2.4 + grit * 0.3));
+        const pores = soft(0.65, 0.89, grit * 0.7 + grain * 0.3);
+        const patina = (stone - 0.5) * 0.28 + (grit - 0.5) * 0.21 + (grain - 0.5) * 0.12 - 0.25 * pores - 0.06 * vein;
+        return [0.23 + face * 0.43 + patina * 0.61, 0.36 + face * (0.54 + 0.2 * block + patina) + 0.09 * soft(0.035, 0, abs(d - 0.06))];
+    },
+    // Scalloped slates. The tail of each course comes down over the joint below.
+    scales: (u, v) => {
+        const chip = cloud(u, v, 36, 155), y = v * 8 + (chip - 0.5) * 0.052;
+        let j = floor(y), x = u * 8 + (j & 1) * 0.5;
+        const curve = x => Math.sqrt(max(0, 0.25 - (fract(x) - 0.5) ** 2));
+        if (fract(y) < curve(x - 0.5)) { j--; x = u * 8 + (j & 1) * 0.5; }
+        const tail = 1 + curve(x) - (y - j), d = min(seam(x), tail), face = soft(0.009, 0.054, d);
+        const shade = hash((floor(x) + 8) % 8, (j + 8) % 8, 157);
+        const slate = 0.66 + 0.39 * shade + chip * 0.28 - 0.31 * soft(0.22, 0, y - j - curve(x - 0.5));
+        return [0.11 + face * (0.37 + 0.29 * (y - j) + 0.12 * chip), 0.14 + face * (slate + 0.34 * soft(0.06, 0, abs(tail - 0.065)))];
+    },
+    // A diamond trellis with a four-petalled flower in each opening. Fine silk threads
+    // alternate over and under the weft. The larger pattern survives even at town scale.
+    damask: (u, v) => {
+        const x = seam(u), y = seam(v), a = min(x, 0.5 - x), b = min(y, 0.5 - y);
+        const ring = abs(x + y - 0.5), thread = sin(PI * 128 * u) * sin(PI * 128 * v);
+        const petal = abs(hypot(a, b) - 0.135 * (1 + 0.55 * cos(4 * Math.atan2(b, a))));
+        const stitch = max(soft(0.038, 0.016, ring), soft(0.018, 0.005, abs(ring - 0.076)), soft(0.029, 0.012, petal));
+        const dye = cloud(u, v, 4, 90);
+        return [0.37 + stitch * 0.28 + 0.14 * thread + 0.12 * dye, 0.59 + stitch * 0.68 + 0.12 * thread + 0.28 * dye];
+    },
+    // Eight-pointed stars in a net of ivory and brass, made of tiny uneven tiles.
+    mosaic: (u, v) => {
+        const x = seam(u + 0.5), y = seam(v + 0.5), p = min(x, y), q = max(x, y);
+        const star = min(q, (x + y) * Math.SQRT1_2), knot = min(0.5 - p, (1 - x - y) * Math.SQRT1_2);
+        const band = min(abs(star - 0.297), abs(knot - 0.143)), edge = min(band, abs(star - 0.16), abs(star - 0.075));
+        const chip = hash(floor(u * 24), floor(v * 24), 43), glaze = cloud(u, v, 14, 87);
+        const grout = min(soft(0, 0.074, min(seam(u * 24), seam(v * 24))), soft(0, 0.012, edge));
+        const colour = star < 0.075 || knot < 0.143 || band < 0.018 ? [2, 1.17, 0.29]
+            : star < 0.16 || band < 0.047 ? [2.4, 2.35, 1.74] : star < 0.297 ? [0.04, 0.31, 0.9]
+            : q - p < 0.25 ? [0.04, 1.11, 1.16] : [0.025, 0.52, 0.77];
+        const light = (0.55 + 0.42 * chip + 0.38 * glaze) * (0.23 + 0.77 * grout);
+        return [0.2 + grout * (0.34 + 0.07 * chip + 0.12 * glaze + 0.13 * soft(0.032, 0.014, band)), colour.map(c => c * light)];
+    },
+    // Indigo, amethyst and pale moonlight. Twelve pointed lights radiate from a
+    // star. The little roundels around the outside sit between the stone ribs.
+    moon: (u, v) => {
+        const x = 2 * u - 1, y = 2 * v - 1, r = hypot(x, y), angle = Math.atan2(y, x);
+        const arc = angle * 6 / PI + 6, t = abs(fract(arc) - 0.5), light = t * r * 0.56;
+        const lancet = light + abs(r - 0.51) * 0.53, bead = hypot(light, r - 0.797);
+        const star = r - 0.17 - 0.09 * cos(6 * angle), band = abs(r - 0.924);
+        const edge = min(abs(r - 0.315), abs(star), abs(lancet - 0.117), abs(lancet - 0.062),
+            abs(bead - 0.064), abs(band - 0.037), seam(arc) * r * 0.52);
+        const glass = soft(0.005, 0.021, edge), seed = hash(floor(arc), floor(r * 3), 250);
+        const ripple = cloud(u, v, 17, 253), sparkle = 0.65 + 0.39 * seed + 0.9 * (ripple - 0.5);
+        const pearl = [1.32, 1.65, 2.33], purple = [0.65, 0.16, 1.73], indigo = [0.11, 0.11, 0.51];
+        const colour = r < 0.315 ? star < 0 ? pearl : purple : bead < 0.064 ? [2, 1.2, 0.55]
+            : band < 0.037 ? [0.54, 0.73, 1.67] : lancet < 0.062 ? pearl : lancet < 0.117 ? purple
+            : r < 0.68 || r > 0.96 ? indigo : [0.29, 0.19, 0.86];
+        return [0.84 - glass * (0.32 + ripple * 0.2), colour.map(c => c * (0.035 + glass * sparkle))];
+    },
+    // A wheel of blown glass. Each petal is a group of coloured pieces set in lead.
+    rose: (u, v) => {
+        const x = 2 * u - 1, y = 2 * v - 1, r = hypot(x, y), angle = Math.atan2(y, x) * 6 / PI + 6;
+        const i = floor(angle), a = abs(fract(angle) - 0.5) * r;
+        const petal = hypot(a * 2.65, (r - 0.58) * 0.94);
+        const d = min(abs(r - 0.2), abs(r - 0.86), abs(r - 0.935), abs(petal - 0.24), abs(petal - 0.135), seam(angle) * r * 0.52);
+        const lead = soft(0.01, 0.026, d), seed = hash(i, floor(petal * 7), 96), bubble = cloud(u, v, 15, 91);
+        const blue = [0.05, 0.24, 1.18], red = [1.03, 0.058, 0.17], gold = [2.1, 1.17, 0.27], sky = [0.28, 1.17, 1.65];
+        const colour = r < 0.2 || r > 0.86 && r < 0.935 ? gold : petal < 0.135 ? i % 2 ? red : sky
+            : petal < 0.24 ? i % 2 ? sky : blue : r > 0.72 ? red : blue;
+        const light = (0.66 + 0.4 * seed + 0.58 * (bubble - 0.5)) * (0.045 + 0.955 * lead);
+        return [0.86 - lead * (0.45 + 0.19 * (bubble - 0.5) + 0.1 * (seed - 0.5)), colour.map(c => c * light)];
+    }
+};
 const DRAWN = {
+    ...architecture,
     // Interlocking rings, every other row leaning the other way.
     mail: (u, v) => {
         let best = 0;
@@ -172,12 +305,17 @@ const coat = size => hair(size, { strands: 16000, length: [0.025, 0.055], wide: 
 const hide = size => hair(size, { strands: 42000, length: [0.014, 0.03], wide: [0.0014, 0.0024], drift: 0.6, lean: 0.25, relief: 0.6, contrast: 0.34 });
 async function drawn(name, shade, size) {
     const tone = Buffer.alloc(size * size * 3), lift = Buffer.alloc(size * size);
-    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const [h, t] = shade((x + 0.5) / size, (y + 0.5) / size), k = y * size + x; tone.fill(encode(0.3 * t), k * 3, k * 3 + 3); lift[k] = Math.min(1, Math.max(0, h)) * 255; }
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const [h, t] = shade((x + 0.5) / size, (y + 0.5) / size), k = y * size + x;
+        if (Array.isArray(t)) for (let c = 0; c < 3; c++) tone[k * 3 + c] = encode(0.3 * t[c]);
+        else tone.fill(encode(0.3 * t), k * 3, k * 3 + 3);
+        lift[k] = Math.min(1, Math.max(0, h)) * 255;
+    }
     await save('models', name, tone, lift, size);
 }
 
-// ONLY=glass,glaze bakes just a few.
-const only = process.env.ONLY?.split(','), wanted = ([name]) => !only || only.includes(name);
+// ONLY=architecture needs no scans. ONLY=glass,glaze bakes just a few.
+const only = process.env.ONLY === 'architecture' ? Object.keys(architecture) : process.env.ONLY?.split(','), wanted = ([name]) => !only || only.includes(name);
 for (const [name, spec] of Object.entries(GROUND).filter(wanted)) await surface('ground', name, spec, 1024);
 for (const [name, spec] of Object.entries(MODELS).filter(wanted)) await surface('models', name, spec, 512);
 for (const [name, shade] of Object.entries({ ...DRAWN, fur: coat(512), hide: hide(512) }).filter(wanted)) await drawn(name, shade, 512);

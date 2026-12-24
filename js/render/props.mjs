@@ -1,3 +1,5 @@
+import { DETAIL } from './surfaces.mjs';
+
 // Yard furniture: everything that tells a player what a building is for.
 // `p` is a civilization's palette from architecture.mjs. People stand 44 tall.
 
@@ -94,7 +96,7 @@ export function emblem(f, p, x, y, z, s = 1) {
         const poly = points => { for (let i = 1; i < points.length - 1; i++) f.tri([...points[0], 0], [...points[i], 0], [...points[i + 1], 0]); }, ray = (n, r0, r1, w, from = 0) => { for (let i = 0; i < n; i++) { const a = from + i / n * Math.PI * 2, c = Math.cos(a), k = Math.sin(a); poly([[c * r0 + k * w, k * r0 - c * w], [c * r1, k * r1], [c * r0 - k * w, k * r0 + c * w]]); } };
         const disc = (cx, cy, r, n = 14) => poly(Array.from({ length: n }, (_, i) => [cx + Math.cos(i / n * Math.PI * 2) * r, cy + Math.sin(i / n * Math.PI * 2) * r]));
         if (p.emblem === 'sun') { disc(0, 0, 0.46); ray(12, 0.56, 1, 0.12); }
-        else if (p.emblem === 'tiger') { for (const m of [0, 1, 2]) poly([[-0.7 + m * 0.5, 0.95], [-0.42 + m * 0.5, 0.8], [-0.2 + m * 0.5, -0.9], [-0.5 + m * 0.5, -0.2]]); }
+        else if (p.emblem === 'tiger') { for (const m of [0, 1, 2]) poly([[-0.7 + m * 0.5, 0.95], [-0.5 + m * 0.5, -0.2], [-0.2 + m * 0.5, -0.9], [-0.42 + m * 0.5, 0.8]]); }
         else if (p.emblem === 'moon') { const n = 12; for (let i = 0; i < n; i++) { const at = (t, r, dx) => [Math.cos(t) * r + dx, Math.sin(t) * r], t = k => 0.75 + k / n * 4.78, q = k => 1.12 + k / n * 4.04; poly([at(t(i), 0.95, 0), at(t(i + 1), 0.95, 0), at(q(i + 1), 0.74, 0.3), at(q(i), 0.74, 0.3)]); } ray(4, 0.1, 0.42, 0.1); }
         else if (p.emblem === 'paw') { poly([[-0.6, -0.5], [0, -0.9], [0.6, -0.5], [0.5, 0], [0, 0.2], [-0.5, 0]]); for (const [cx, cy] of [[-0.74, 0.28], [-0.27, 0.62], [0.27, 0.62], [0.74, 0.28]]) { disc(cx, cy, 0.2, 8); poly([[cx - 0.1, cy + 0.2], [cx + 0.1, cy + 0.2], [cx * 1.1, cy + 0.56]]); } }
         else { poly([[-0.8, -0.75], [0.8, -0.75], [0.8, -0.45], [-0.8, -0.45]]); for (const [cx, w, h] of [[-0.62, 0.26, 0.6], [0, 0.34, 0.95], [0.62, 0.26, 0.6]]) { poly([[cx - w, -0.38], [cx + w, -0.38], [cx * 1.3, h]]); disc(cx * 1.3, h, 0.13, 8); } }
@@ -107,22 +109,31 @@ export function banner(f, x, y, z, p, { h = 54, w = 17, ry = 0, pole = true } = 
         if (pole) { f.use(p.timber, 'planks').cyl(0, 0, 0, 1.8, h, { seg: 8 }).use(0xe0b84e, 'metal').lathe(0, h - 1, 0, [[1.9, 0], [2.9, 2], [2.2, 4.4], [0.6, 7], [0, 10]], { seg: 8 }); f.use(p.timber, 'planks').at(w / 2 - 2, h - 5.6, 0, () => f.cyl(0, -w / 2 - 3, 0, 1.2, w + 6, { seg: 7, bottom: true }), { rz: Math.PI / 2 }); }
         const t = h - 7, b = t - w * 1.9, n = 8, fold = (u, v) => 1.4 + Math.sin(u * 9.4 + 0.6) * (0.35 + v * 1.1), foot = u => b - (1 - Math.abs(u * 2 - 1)) * w * 0.48, spot = (u, v) => [1 + u * (w - 1), t + (foot(u) - t) * v, fold(u, v)];
         const strip = (v0, v1) => { for (let i = 0; i < n; i++) f.quad(spot(i / n, v1(i / n)), spot((i + 1) / n, v1((i + 1) / n)), spot((i + 1) / n, v0((i + 1) / n)), spot(i / n, v0(i / n)), true); }, hem = 2.6 / (w * 1.9);
-        f.use(p.cloth, 'cloth', { team: 1 }); for (const [c, d] of [[0, 0.33], [0.33, 0.66], [0.66, 1 - hem]]) strip(() => c, () => d);
-        f.use(0xe3b750, 'cloth'); strip(() => 1 - hem, () => 1);
-        emblem(f, p, 1 + (w - 1) / 2, t - w * 0.92, 3.3, w * 0.31);
+        f.drape(DETAIL.banner, 1, t, w - 1, w * 2.38, () => {
+            f.use(p.cloth, 'damask', { team: 1 });
+            for (const [c, d] of [[0, 0.33], [0.33, 0.66], [0.66, 1 - hem]]) strip(() => c, () => d);
+            f.use(0xe3b750, 'cloth'); strip(() => 1 - hem, () => 1);
+            emblem(f, p, 1 + (w - 1) / 2, t - w * 0.92, 3.3, w * 0.31);
+        });
     }, { ry });
 }
 
 export function pennant(f, x, y, z, p, h = 28, s = 1) {
     f.use(p.timber, 'planks').cyl(x, y, z, 1.3 * s, h, { seg: 5 });
-    f.use(p.cloth, 'cloth', { team: 1 });
-    const t = y + h - 1, w = 24 * s, b = 11 * s;
-    f.quad([x, t - b, z], [x + w * 0.5, t - b * 0.86, z + 2.4], [x + w * 0.5, t - b * 0.2, z + 2.4], [x, t, z], true);
-    f.tri([x + w * 0.5, t - b * 0.86, z + 2.4], [x + w, t - b * 0.6, z], [x + w * 0.5, t - b * 0.2, z + 2.4]).tri([x + w * 0.5, t - b * 0.86, z + 2.4], [x + w * 0.5, t - b * 0.2, z + 2.4], [x + w, t - b * 0.6, z]);
+    const t = y + h - 1, w = 28 * s, b = 13 * s;
+    const spot = (u, v) => [x + w * u, t - b * (u * 0.62 + v * (1 - u)), z + sinFold(u) * s];
+    const sinFold = u => Math.sin(2 * Math.PI * u) * 1.6;
+    f.drape(DETAIL.pennant, x, t, w, b, () => {
+        f.use(p.cloth, 'damask', { team: 1 });
+        for (let i = 0; i < 7; i++) {
+            const u = i / 7, v = (i + 1) / 7;
+            f.quad(spot(u, 1), spot(v, 1), spot(v, 0), spot(u, 0), true);
+        }
+    });
 }
 
 export function torch(f, x, y, z, h = 34) {
-    f.use(0x4a3626, 'planks').cyl(x, y, z, 1.8, h, { seg: 5 }).use(0x2c2a2a, 'metal').cyl(x, y + h, z, 3, 5, { r2: 4.4, seg: 6 }).use(0xff8a2c, 'plain', { glow: 1 }).ball(x, y + h + 6, z, 3, { seg: 6 });
+    f.use(0x4a3626, 'planks').cyl(x, y, z, 1.8, h, { seg: 5 }).use(0x2c2a2a, 'metal').cyl(x, y + h, z, 3, 5, { r2: 4.4, seg: 6 }).use(0xff8a2c, 'plain', { glow: 1, detail: DETAIL.lantern }).ball(x, y + h + 6, z, 3, { seg: 6 });
 }
 
 // Straw training dummies are sculpted with the figures: scripts/figures/yard.mjs.
@@ -173,7 +184,7 @@ export function forge(f, x, z, p, s = 1, ry = 0) {
     return f.at(x, 0, z, () => {
         f.use(p.stone, p.stoneSurface || 'masonry').box(0, -3, 0, 46 * s, 25 * s, 32 * s);
         f.use(0x2a2422, 'rock').box(0, 22 * s, 0, 36 * s, 3, 23 * s);
-        for (let i = 0; i < 12; i++) f.use(i % 3 ? 0xff6a1c : 0xffb23c, 'rock', { glow: 0.9 }).ball((f.random() - 0.5) * 29 * s, 25 * s, (f.random() - 0.5) * 17 * s, 3.6 * s, { seg: 5, rings: 3, flat: true });
+        for (let i = 0; i < 12; i++) f.use(i % 3 ? 0xff6a1c : 0xffb23c, 'rock', { glow: 0.9, detail: DETAIL.hearth }).ball((f.random() - 0.5) * 29 * s, 25 * s, (f.random() - 0.5) * 17 * s, 3.6 * s, { seg: 5, rings: 3, flat: true });
         f.use(p.stone, p.stoneSurface || 'masonry').box(0, 48 * s, -5 * s, 42 * s, 30 * s, 24 * s, { taper: 0.4 });
         for (const a of [-1, 1]) f.use(p.timber, 'planks').box(a * 20 * s, 22 * s, 13 * s, 4, 27 * s, 4);
         f.use(0x6d3f26, 'cloth').at(-33 * s, 17 * s, 0, () => f.ball(0, 0, 0, 10 * s, { sx: 1.2, sy: 0.6, seg: 8 }));
@@ -183,13 +194,13 @@ export function forge(f, x, z, p, s = 1, ry = 0) {
 export function trough(f, x, z, p, w = 34, ry = 0, water = true) {
     return f.at(x, 0, z, () => {
         f.use(p.trough || p.timber, p.trough ? 'ashlar' : 'planks').box(0, 0, 6, w, 12, 2.6).box(0, 0, -6, w, 12, 2.6).box(-w / 2, 0, 0, 2.6, 12, 13).box(w / 2, 0, 0, 2.6, 12, 13);
-        f.use(water ? 0x4d8a94 : 0xd0aa55, water ? 'metal' : 'thatch').box(0, 1, 0, w - 2, 8, 10);
+        f.use(water ? 0x4d8a94 : 0xd0aa55, water ? 'glaze' : 'thatch', { detail: water ? DETAIL.pool : 0 }).box(0, 1, 0, w - 2, 8, 10);
     }, { ry });
 }
 
 export function well(f, x, z, p) {
     f.at(x, 0, z, () => {
-        f.use(p.stone, 'masonry').lathe(0, 0, 0, [[14, -3], [14, 15], [10, 15], [10, 2]], { seg: 12 }).use(0x2d5058, 'metal').cyl(0, 2, 0, 10, 5, { seg: 12 });
+        f.use(p.stone, 'masonry').lathe(0, 0, 0, [[14, -3], [14, 15], [10, 15], [10, 2]], { seg: 12 }).use(0x2d5058, 'glaze', { detail: DETAIL.pool }).cyl(0, 2, 0, 10, 5, { seg: 12 });
         f.use(p.timber, 'planks').box(-13, 12, 0, 3.4, 33, 3.4).box(13, 12, 0, 3.4, 33, 3.4).box(0, 34, 0, 28, 3.5, 3.5);
         f.use(0xb99a66, 'cloth').cyl(0, 20, 0, 0.7, 15, { seg: 4 }).use(0x8c6338, 'planks').cyl(0, 15, 0, 3.4, 6, { seg: 7 });
         f.use(p.roof, p.roofSurface).gable(0, 44, 0, 32, 13, 24, { over: 4, thick: 3 });
@@ -266,7 +277,8 @@ export function campfire(f, x, z, r = 12, pot = false) {
     f.at(x, 0, z, () => {
         f.ringOf(8, r, () => f.use(0x7d786e, 'rock').ball(0, 2, 0, 4, { seg: 5, rings: 4, flat: true, lump: 0.1 }));
         for (let i = 0; i < 4; i++) f.use(0x3a2a1e, 'logs').beam([Math.cos(i * 1.57) * r * 0.7, 2, Math.sin(i * 1.57) * r * 0.7], [0, 10, 0], 2, 1.6, 5);
-        f.use(0xff7a22, 'plain', { glow: 1 }).ball(0, 4, 0, r * 0.4, { sy: 0.6, seg: 6 });
+        f.vent(0, 6, 0, 'brazier', r * 0.68);
+        f.use(0xff7a22, 'rock', { glow: 1, detail: DETAIL.hearth }).ball(0, 4, 0, r * 0.4, { sy: 0.6, seg: 6 });
         if (pot) { f.use(0x5c4229, 'planks').bar([-16, 0, 0], [0, 36, 0], 2).bar([16, 0, 0], [0, 36, 0], 2).use(0x2b2a2a, 'metal').ball(0, 16, 0, 6.5, { seg: 8, sy: 0.8 }).beam([0, 20, 0], [0, 35, 0], 0.5, 0.5, 4); }
     });
 }

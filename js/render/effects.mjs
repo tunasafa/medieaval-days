@@ -219,6 +219,17 @@ export class Effects {
         this.sprite(PUFF, x, y, z, { vx: random(-4, 4), vy: speed * random(0.8, 1.25), vz: random(-4, 4), life: life * random(0.8, 1.25), size: size * random(1.1, 1.6), grow: size * 2.6, colour: tone, alpha: min(1, alpha * 1.5), drag: 0.12, spin: random(-0.16, 0.16), fadeIn: 0.16, erode: 0.62, glow, wind: 15 });
     }
 
+    // Soft light caught in the air immediately about a lantern.
+    lamplight(x, y, z, size, seed, violet) {
+        const flicker = 0.86 + 0.08 * sin(this.now * 4.3 + seed) + 0.06 * sin(this.now * 7.4 - seed);
+        this.hold(GLOW, x, y, z, { size, colour: violet ? 0xb374ff : 0xff9d42, alpha: 0.24 * flicker });
+    }
+
+    spray(x, y, z) {
+        this.drops(x, y, z, { count: 2, speed: 13, up: 55, size: 1.45 });
+        this.mark(RIPPLE, x, z, 2.5, { life: 0.54, grow: 13, strength: 0.62, y: y + 0.36 });
+    }
+
     // A fire that keeps burning: call it every frame with the same seed.
     blaze(x, y, z, size, seed, delta, { smoke = true, glow = 1 } = {}) {
         const s = seed * 7.31 % 1, flicker = 0.86 + 0.14 * sin(this.now * 11 + seed * 9) * sin(this.now * 7.3 + seed * 5);

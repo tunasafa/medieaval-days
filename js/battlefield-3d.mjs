@@ -539,14 +539,25 @@ function drawDamage(building, x, y, z, height, wear, wall, people, delta) {
     if (wear > 0.62 && !wall) for (let n = effects.often((wear - 0.5) * 3, delta); n--;) { const [fx, fy, fz] = spots[Math.floor(Math.random() * spots.length)]; effects.debris(x + fx, y + fy * 0.8, z + fz, { count: 2, speed: 45, size: 5, dusty: true, colour: 0x8f8676 }); }
 }
 
-// A stone copy of a figure in its resting pose, for plinths.
+// The sculpted parts of a figure have no UVs. Project the casting one triangle
+// at a time in its final pose, preserving the original shade in the folds.
 const statues = new Map();
 function statueOf(type, people, light) {
     const key = people + type + light, figure = figureModel(type, people);
     if (!statues.has(key) && figure.geometry) {
-        const shape = figure.posed(light), n = shape.attributes.position.count, pale = new THREE.Color({ 'night-court': 0x9a97a4, 'iron-host': 0x8f8a80 }[people] || 0xa89f8c), tint = new Float32Array(n * 3), make = new Uint8Array(n * 4);
-        for (let i = 0; i < n; i++) { pale.toArray(tint, i * 3); make[i * 4] = LAYER.plaster; make[i * 4 + 3] = 255; }
-        shape.setAttribute('color', new THREE.BufferAttribute(tint, 3)); shape.setAttribute('make', new THREE.BufferAttribute(make, 4)); shape.setAttribute('rim', new THREE.BufferAttribute(new Uint16Array(n * 4), 4));
+        const shape = figure.posed(light), { position, normal, color, make, uv } = shape.attributes;
+        const stone = people === 'night-court', base = new THREE.Color(stone ? 0xb7b2c4 : people === 'iron-host' ? 0x929e97 : 0xaca190);
+        for (let i = 0; i < position.count; i += 3) {
+            const axis = d => Math.abs(normal.array[i * 3 + d] + normal.array[i * 3 + d + 3] + normal.array[i * 3 + d + 6]);
+            const x = axis(0), y = axis(1), z = axis(2), up = y > Math.max(x, z);
+            for (let j = i; j < i + 3; j++) {
+                const shade = 0.26 + 0.74 * make.getW(j) / 255, grain = stone ? 3.2 : 1;
+                uv.setXY(j, grain * (up || z > x ? position.getX(j) : position.getZ(j)), grain * (up ? position.getZ(j) : position.getY(j)));
+                color.setXYZ(j, base.r * shade, base.g * shade, base.b * shade);
+                make.setXYZW(j, stone ? LAYER.rock : LAYER.bronze, 0, 0, 0);
+            }
+        }
+        shape.setAttribute('rim', new THREE.BufferAttribute(new Uint16Array(position.count * 4), 4));
         statues.set(key, shape);
     }
     return statues.get(key);
@@ -620,8 +631,19 @@ function drawBuilding(building, now, delta) {
     standing.set(building.id, { building, x, y, z, height, people, seen: now, visible, done, wear, studied: research ? getResearchProgressPct(research) : 0 });
     if (visible) {
         const busy = research || building.trainingQueue?.length;
-        // Torches always burn, chimneys and hearths only while the building works.
+        // Keep courtyard effects on the completed model. Workshops still light
+        // their fires and send up chimney smoke only while they're working.
         for (const [i, [vx, vy, vz, kind, rate]] of (done === 1 && !wall && !building.lift ? buildingVents(building, people) : []).entries()) {
+            if (kind === 'spray' || kind === 'lantern' || kind === 'violet' || kind === 'brazier') {
+                if (wear > 0.6 || !onScreen(x + vx, z + vz, 40)) continue;
+                const seed = building.id * 3 + i;
+                if (kind === 'spray') {
+                    if (gameState.zoomLevel * resolution > 0.65 && effects.often(rate, delta))
+                        effects.spray(x + vx, y + vy, z + vz);
+                } else if (kind === 'brazier') effects.blaze(x + vx, y + vy, z + vz, rate, seed, delta, { smoke: false, glow: 0.85 });
+                else effects.lamplight(x + vx, y + vy, z + vz, rate, seed, kind === 'violet');
+                continue;
+            }
             if (kind !== 'torch' && !busy) continue;
             if (kind !== 'smoke') effects.blaze(x + vx, y + vy + (kind === 'torch' ? 2 : -3), z + vz, 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
             else for (let n = effects.often(rate * 1.6, delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });

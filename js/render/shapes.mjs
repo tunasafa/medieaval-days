@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { LAYER } from './surfaces.mjs';
+import { LAYER, layerScale } from './surfaces.mjs';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
@@ -64,14 +64,31 @@ export class Form {
     }
 
     // Set the paint for the primitives that follow.
-    use(hex, surface = 'plain', { glow = 0, team = 0, jitter = 0.05 } = {}) {
+    use(hex, surface = 'plain', { glow = 0, team = 0, jitter = 0.05, detail = 0 } = {}) {
         colour.set(hex);
         const j = 1 + (this.random() - 0.5) * 2 * jitter;
-        Object.assign(this.state, { r: colour.r * j, g: colour.g * j, b: colour.b * j, layer: LAYER[surface] ?? LAYER.plain, glow: glow * 255, team: team * 255 });
+        Object.assign(this.state, { r: colour.r * j, g: colour.g * j, b: colour.b * j, layer: LAYER[surface] ?? LAYER.plain, glow: glow * 255, team: team * 255, detail });
         return this;
     }
 
     bone(index) { this.state.bone = index; return this; }
+
+    // Measure both sides of a flag (including its trim and device) from the same
+    // top corner. The two unused rim coordinates hold the fraction free to move.
+    drape(detail, x, top, w, h, draw) {
+        const first = this.position.length / 3, local = this.matrix.clone().invert();
+        draw();
+        for (let i = first; i < this.position.length / 3; i++) {
+            A.fromArray(this.position, i * 3).applyMatrix4(local);
+            const u = A.x - x, v = top - A.y;
+            this.make[i * 4 + 3] = detail;
+            this.rim[i * 4] = THREE.MathUtils.clamp(u / w, 0, 1) * 1024;
+            this.rim[i * 4 + 1] = THREE.MathUtils.clamp(v / h, 0, 1) * 1024;
+            this.uv[i * 2] = u - w / 2;
+            this.uv[i * 2 + 1] = -v;
+        }
+        return this;
+    }
 
     at(x, y, z, draw, { ry = 0, rx = 0, rz = 0, s = 1, sx = s, sy = s, sz = s } = {}) {
         const saved = this.matrix, flipped = this.flip;
@@ -90,7 +107,7 @@ export class Form {
         this.normal.push(n.x, n.y, n.z);
         this.uv.push(u, v);
         this.color.push(r, g, b);
-        this.make.push(layer, glow, team, bone);
+        this.make.push(layer, glow, team, this.state.detail || bone);
         if (this.edges) this.rim.push(...this.edges[this.corner[this.corners++ % 3]]); else this.rim.push(0, 0, 0, 0);
     }
 
@@ -162,11 +179,13 @@ export class Form {
     cone(x, y, z, r, h, options = {}) { return this.cyl(x, y, z, r, h, { ...options, r2: 0 }); }
 
     // Surface of revolution from [radius, height] pairs.
-    lathe(x, y, z, profile, { seg = 14, sharp = false } = {}) {
+    lathe(x, y, z, profile, { seg = 14, sharp = false, repeats = 0 } = {}) {
         let run = 0;
+        // A whole number of repeats follows a taper uninterrupted from foot to finial.
+        const radius = repeats / (2 * Math.PI * layerScale[this.state.layer]);
         for (let k = 1; k < profile.length; k++) {
             const [r0, y0] = profile[k - 1], [r1, y1] = profile[k], length = Math.hypot(r1 - r0, y1 - y0);
-            const ny = (r0 - r1) / (length || 1), nr = (y1 - y0) / (length || 1), mid = Math.max(r0, r1);
+            const ny = (r0 - r1) / (length || 1), nr = (y1 - y0) / (length || 1), mid = radius || Math.max(r0, r1);
             for (let i = 0; i < seg; i++) {
                 const a = Math.PI * 2 * i / seg, b = Math.PI * 2 * (i + 1) / seg;
                 const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
@@ -230,6 +249,21 @@ export class Form {
         return this;
     }
 
+    // A flat inset facing +z. Give the shader the distance from the sill and
+    // jambs even on a curved opening. A fitted picture spans the whole window.
+    panel(outline, z, w, h, fit = false) {
+        const points = outline.map(([x, y]) => [x, y, z]);
+        const uv = outline.map(([x, y]) => fit ? [x / w + 0.5, y / h] : [x, y]);
+        this.edges = outline.map(([x, y]) => [(x + w / 2) * 16, y * 16, w * 16, h * 16]);
+        for (let i = 1; i < points.length - 1; i++) {
+            this.corners = 0;
+            this.corner = this.flip ? [0, i + 1, i] : [0, i, i + 1];
+            this.tri(points[0], points[i], points[i + 1], null, [uv[0], uv[i], uv[i + 1]]);
+        }
+        this.edges = null;
+        return this;
+    }
+
     // Extrude a convex [x, y] outline along z, facing +z.
     slab(outline, z, depth) {
         const front = outline.map(([x, y]) => [x, y, z + depth / 2]), back = outline.map(([x, y]) => [x, y, z - depth / 2]);
@@ -283,7 +317,7 @@ export class Form {
     }
 
     // A concave tiled roof whose corners sweep up.
-    swept(x, y, z, w, h, d, { over = 22, lift = 13, top = 0.12, rows = 5, columns = 6, thick = 4 } = {}) {
+    swept(x, y, z, w, h, d, { over = 22, lift = 13, top = 0.12, rows = 5, columns = 6, thick = 4, trim = null } = {}) {
         const a = w / 2 + over, b = d / 2 + over, ta = Math.max(top * w, w - d > 0 ? (w - d) / 2 * 0.9 : 0, 3), tb = Math.max(top * d, d - w > 0 ? (d - w) / 2 * 0.9 : 0, 3);
         const point = (side, t, s) => {                     // t: eave to ridge, s: -1..1 along the side
             const k = t * 0.94 + 0.06 * Math.sin(t * Math.PI / 2), hx = mixed(a, ta, k), hz = mixed(b, tb, k);
@@ -302,15 +336,22 @@ export class Form {
             if (j === 0) { const q = p.slice(0, 2).map(([px, py, pz]) => [px, py - thick, pz]); this.quad(q[0], q[1], p[1], p[0]); }
         }
         const under = [0, 1, 2, 3].map(side => point(side, 0, -1)).map(([px, , pz]) => [px, y - thick, pz]);
-        return this.quad(under[3], under[2], under[1], under[0]).box(x, y + h - 1, z, ta * 2, 3, tb * 2);
+        this.quad(under[3], under[2], under[1], under[0]).box(x, y + h - 1, z, ta * 2, 3, tb * 2);
+        if (trim) for (let side = 0; side < 4; side++) {
+            const eave = Array.from({ length: columns + 1 }, (_, i) => point(side, 0, 2 * i / columns - 1));
+            const hip = Array.from({ length: rows + 1 }, (_, i) => point(side, i / rows, -1));
+            trim(eave, hip);
+        }
+        return this;
     }
 
     // A row of merlons around a rectangle.
-    battlement(x, y, z, w, d, { size: s = 9, h = 11, gap = 9, thick = 6, taper = 1 } = {}) {
+    battlement(x, y, z, w, d, { size: s = 9, h = 11, gap = 9, thick = 6, taper = 1, opening = 0 } = {}) {
         for (const [length, deep, along] of [[w, d, true], [d, w, false]]) {
             const n = Math.max(2, Math.round((length + gap) / (s + gap))), pitch = (length - s) / (n - 1);
             for (let i = 0; i < n; i++) for (const side of [-1, 1]) {
                 const u = -length / 2 + s / 2 + i * pitch, v = side * (deep / 2 - thick / 2);
+                if (opening && along && side > 0 && Math.abs(u) < (opening + s) / 2) continue;
                 if (!along && (i === 0 || i === n - 1)) continue;
                 if (along) this.box(x + u, y, z + v, s, h, thick, { taper }); else this.box(x + v, y, z + u, thick, h, s, { taper });
             }

@@ -15,7 +15,12 @@ const MODELS = {
     rock: [118, 3.4, 0.95, 0.05], turf: [70, 2.6, 1, 0], dirt: [110, 2.2, 1, 0], gravel: [74, 3, 0.9, 0.1], leaf: [40, 1.4, 0.8, 0.1],
     glass: [21, 1.5, 0.3, 0.1], glaze: [34, 1.5, 0.42, 0.12],
     // A short summer coat: fine hair lying flat, with a soft sheen.
-    hide: [18, 1, 0.8, 0.1]
+    hide: [18, 1, 0.8, 0.1],
+    // Keep baked figure layer numbers stable. The wheel window is fitted once to its opening.
+    limestone: [100, 2.4, 0.87, 0.1], scales: [68, 2.2, 0.6, 0.17], damask: [24, 1.9, 0.78, 0.2],
+    mosaic: [27, 1.5, 0.37, 0.14], rose: [1, 0.9, 0.29, 0.1], bronze: [29, 1.3, 0.52, 0.21],
+    cedar: [55, 1.3, 0.64, 0.19], pantile: [76, 2.2, 0.48, 0.12], moon: [1, 0.9, 0.29, 0.1],
+    logwall: [96, 2.1, 0.86, 0.11], ivory: [24, 1.7, 0.67, 0.18]
 };
 const GROUND = {
     grass: [210, 2.8, 0.97, 0], lush: [190, 2.8, 0.95, 0], meadow: [250, 2.6, 0.98, 0], heath: [270, 2.6, 0.97, 0], dirt: [240, 2.6, 0.98, 0], path: [215, 2.4, 0.95, 0.05], sand: [300, 2.2, 0.9, 0], beach: [280, 1.8, 0.92, 0],
@@ -35,6 +40,9 @@ export const ground = catalogue(GROUND, 'ground', 512);
 export const foliage = catalogue(FOLIAGE, 'foliage', 256);
 export const LEAVES = 64;                // `make.x` from here on counts foliage pictures
 export const LAYER = models.layer;
+// In a solid model the fourth byte of 'make' is free for details that share a
+// texture but behave differently. Figurines and foliage have their own use for it.
+export const DETAIL = { pennant: 1, banner: 2, pool: 3, stream: 4, lantern: 5, screen: 6, hearth: 7 };
 export const GROUND_LAYER = ground.layer;
 export const layerScale = models.scale;
 export const groundScale = ground.scale;

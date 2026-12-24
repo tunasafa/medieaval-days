@@ -193,6 +193,7 @@ function getUnitTooltipHTML(unitType) {
         : base;
     const notes = [cfg.note];
     if (unitType === 'villager') notes.push('Right-click an animal to hunt it, or a carcass to cut it up.');
+    if (unitType === 'warship' && cfg.deckArchers) notes.push('Archers on deck shoot at enemies close by.');
     if (unitType === 'warship') notes.push('Shift + right-click to bombard a point.');
     return tooltipHTML({
         name: unitName(unitType), cost: base.cost || {}, note: notes.filter(Boolean).join(' '), stats: [

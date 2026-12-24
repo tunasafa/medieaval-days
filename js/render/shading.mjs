@@ -296,6 +296,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                 {
                     vec3 bump = surfaceRelief.xyz * 2.0 - 1.0; bump.z = sqrt(max(0.05, 1.0 - dot(bump.xy, bump.xy)));
                     vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition);
+                    ${animate ? 'if (cloth) normal = normalize(cross(q0, q1));  // follow the folds as the wind changes' : ''}
                     vec2 st0 = tileX, st1 = tileY;
                     vec3 q1perp = cross(q1, normal), q0perp = cross(normal, q0);
                     vec3 T = q1perp * st0.x + q0perp * st1.x, B = q1perp * st0.y + q0perp * st1.y;
@@ -319,7 +320,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                     float contact = mix(1.0, contactShade(), 0.55); reflectedLight.indirectDiffuse *= contact; reflectedLight.directDiffuse *= mix(1.0, contact, 0.4); reflectedLight.indirectSpecular *= 0.35; reflectedLight.directSpecular *= 0.4;
                 } else { ${occlusionFragment} }` : occlusionFragment)
             .replace('#include <emissivemap_fragment>', `
-                float glow = vMake.y / 255.0;
+                float glow = ${solid && !animate ? '0.0' : 'vMake.y / 255.0'};
                 ${solid ? finishLight : 'totalEmissiveRadiance += diffuseColor.rgb * glow * 2.6;'}
                 ${clips || plant ? '' : 'totalEmissiveRadiance += vec3(1.1, 0.2, 0.02) * embers;'}${clips ? 'totalEmissiveRadiance += vec3(1.0, 0.42, 0.26) * vTint.a;      // the blink of a blow' : ''}`)
             .replace('#include <opaque_fragment>', ghost ? 'outgoingLight = mix(outgoingLight, ghostColour, 0.6); diffuseColor.a = 0.62;\n#include <opaque_fragment>' : `

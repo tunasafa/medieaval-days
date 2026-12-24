@@ -1,10 +1,9 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 
-// Every surface in the field is a layer of one of two texture arrays: one for
-// buildings, figures and ships, one for the ground. The pictures come from real
-// material scans (see scripts/bake-surfaces.mjs). Each has a colour whose average
-// is neutral, so a model or a climate can tint it, and a height that becomes the
-// relief. Until the files arrive the arrays hold a plain grey.
+// Buildings, figures and ships share an array of surfaces. Ground and foliage
+// have their own arrays. Material scans and drawn patterns (scripts/bake-surfaces.mjs)
+// each supply colour for tinting and height for relief. The arrays hold neutral
+// grey until those files arrive.
 
 // name: [world units per repeat, relief strength, roughness, sheen on raised parts]
 const MODELS = {
@@ -42,7 +41,7 @@ export const LEAVES = 64;                // `make.x` from here on counts foliage
 export const LAYER = models.layer;
 // In a solid model the fourth byte of 'make' is free for details that share a
 // texture but behave differently. Figurines and foliage have their own use for it.
-export const DETAIL = { pennant: 1, banner: 2, pool: 3, stream: 4, lantern: 5, screen: 6, hearth: 7 };
+export const DETAIL = { pennant: 1, banner: 2, pool: 3, stream: 4, lantern: 5, screen: 6, hearth: 7, hanging: 8 };
 export const GROUND_LAYER = ground.layer;
 export const layerScale = models.scale;
 export const groundScale = ground.scale;

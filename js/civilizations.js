@@ -51,7 +51,7 @@ const CIVILIZATIONS = {
                 note: 'An iron-shod ram under a tiled roof. Arrows barely scratch it.' },
             vehicle: { name: 'Shield Wagon', health: 350, attack: 8, speed: 1, attackRange: 420, reloadMs: 1300, projectile: 'bolt', armor: 2, guard: 0.25, aura: 230,
                 note: 'Troops around it take a quarter less damage.' },
-            fishingBoat: { name: 'River Sampan' }, transportLarge: { name: 'Iron Junk', health: 270 }, warship: { name: 'Turtle Ship', health: 300, speed: 1.2, armor: 2 }
+            fishingBoat: { name: 'River Sampan' }, transportLarge: { name: 'Iron Junk', health: 270 }, warship: { name: 'Turtle Ship', health: 300, speed: 1.2, armor: 2, deckArchers: null }
         },
         buildings: { lift: 'Cliff Gallery', barracks: 'Drill Hall', stable: 'Boar Pens', craftery: 'Ram Foundry', university: 'Star Pagoda', navy: 'Junk Yard' }
     },

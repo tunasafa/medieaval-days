@@ -18,6 +18,10 @@ The town center is a palace, the largest building on the field: a royal chateau,
 
 Each building shows its trade: bays and a drill yard for the barracks, butts and a shooting lane for the archery range, stalls and a paddock for the stable, a half-built engine and a crane for the craftery, a forge and chimney for the blacksmith, gardens and instruments for the university, and a slipway for the navy.
 
+The architectural patterns live in `scripts/bake-surfaces.mjs`. With Sharp installed, `ONLY=architecture node scripts/bake-surfaces.mjs` redraws the matching colour and height textures in `assets/surfaces/models`. The game loads those files directly. Append materials to the end of `MODELS` in `js/render/surfaces.mjs` to preserve the layer numbers stored in the figure files.
+
+Window frames have a bevel, a recessed pane and a projecting sill. Each pane carries its own local coordinates for the shadow at the edges and the light inside the room. A rose window fits one stained-glass pattern across its whole opening. Glass reflects the sky as the camera turns, while paper screens diffuse the light. Both share the opaque building mesh.
+
 ## Armies and fleets
 
 ![All eleven land roles of the five civilizations](field-army.webp)
@@ -102,13 +106,14 @@ A new map names its two species in `wildlife: [...]` in `js/config.js`. A new sp
 | `js/render/figures.mjs`, `bodies.mjs`, `rig.mjs` | Costumes, animals and engines, body parts, and bone animation |
 | `js/render/effects.mjs` | Projectiles, smoke, fire, dust, splashes, debris and collapses |
 | `js/render/surfaces.mjs`, `shading.mjs` | Material textures, lighting, fog of war and team colours |
+| `js/render/finishes.mjs` | Wind in cloth, sky reflections, lamplight, pools and jets of water |
 | `js/battlefield-3d.mjs` | Puts the scene together, picking, camera and command-panel portraits |
 
 New modules must also be listed in the import map in `index.html`.
 
 ## Performance
 
-Effects belong to actions: blows, deaths, work, deliveries, construction and collapse. Besides weather, clouds, water and torches, nothing moves for decoration. Chimneys and hearths burn only while their building is training or researching.
+Completed buildings have moving banners, changing reflections and flickering lights. The shader moves cloth in both the colour and shadow passes. `Form.drape` measures each vertex from the fixed edge so the hem and emblem move with the fabric. The fourth byte of `make` selects the effect on solid models. Houses and palaces can emit light wisps of smoke while idle. Workshop smoke follows work. Courtyard fires, lights and fountain spray use the shared effects pool and stop when damage passes 60%.
 
 A building site raises dust only once a builder has arrived and is at work; a site waiting for its workers stays still. Buildings never shake when hit, and the camera never shakes, whatever lands or falls: damage shows on the building itself. Soot and charred patches spread over it, fires start, and from about a third of its health lost the pieces that stand up on their own break off: battlements, chimneys, dormers, turret roofs, domes and minaret tops. Neighbouring pieces go at about the same damage, the higher first; a few never break, so even a near-ruin keeps its outline. Each piece falls in a spray of stones and dust (`breakApart` in `js/render/architecture.mjs` finds the pieces once per model; the shader drops a piece when the building's wear passes its mark). Villagers repair damaged buildings: select them and right-click the building. One villager restores a building in about its build time, more go faster, and the work costs half the building's price for its whole health, paid as it goes. As health comes back, the broken pieces go back up and the fires die down.
 

@@ -3,7 +3,7 @@ import { DETAIL, LAYER } from './surfaces.mjs';
 // The same displacement runs for the colour, contact shade and shadow passes.
 // The pole and crossbar stay fixed. Embroidery moves with its piece of cloth.
 export const clothVertex = /* glsl */`
-    if (make.w == ${DETAIL.pennant}.0 || make.w == ${DETAIL.banner}.0) {
+    if (make.w == ${DETAIL.pennant}.0 || make.w == ${DETAIL.banner}.0 || make.w == ${DETAIL.hanging}.0) {
         vec2 cloth = rim.xy / 1024.0;
         bool flying = make.w == ${DETAIL.pennant}.0;
         float freeEnd = flying ? cloth.x : cloth.y;
@@ -15,7 +15,11 @@ export const clothVertex = /* glsl */`
         float gust = 0.78 + 0.22 * sin(phase * 0.37 + position.y * 0.012);
         float fold = sin(phase) + 0.35 * sin(phase * 1.83 + cloth.y * 1.6);
         vec2 side = vec2(-wind.y, wind.x);
-        transformed.xz += freeEnd * gust * (flying ? 4.7 * fold * side + 1.6 * wind : (3.4 + 2.3 * fold) * wind + 1.6 * fold * side);
+        // A wall-hanging can billow out from the wall, never through it.
+        vec2 drift = (3.4 + 2.3 * fold) * wind + 1.6 * fold * side;
+        if (flying) drift = 5.2 * fold * side + 1.6 * wind;
+        if (make.w == ${DETAIL.hanging}.0) drift = vec2(1.7 * fold, 3.2 + 2.1 * fold);
+        transformed.xz += freeEnd * gust * drift;
         transformed.y += freeEnd * (flying ? 1.8 * cos(phase + 0.3) : 0.9 * gust * (fold + 1.0));
     }
 `;
@@ -24,6 +28,7 @@ export const clothVertex = /* glsl */`
 // through overlapping wave fronts. Keep everything in the opaque model batch.
 export const finishSurface = /* glsl */`
     int detail = int(vMake.w + 0.5);
+    bool cloth = detail == ${DETAIL.pennant} || detail == ${DETAIL.banner} || detail == ${DETAIL.hanging};
     bool wheel = layer == ${LAYER.rose} || layer == ${LAYER.moon};
     bool pane = (layer == ${LAYER.glass} || wheel || detail == ${DETAIL.screen}) && vRim.z > 0.0;
     bool water = detail == ${DETAIL.pool} || detail == ${DETAIL.stream};
@@ -46,7 +51,7 @@ export const finishLight = /* glsl */`
         bool paper = detail == ${DETAIL.screen};
         vec2 p = vRim.xy / max(vRim.zw, vec2(0.01));
         float phase = vMake.y * 0.91 + dot(vPlace, vec3(0.021, 0.014, 0.037));
-        float flame = 0.96 + 0.085 * sin(clock * 2.6 + phase) + 0.045 * sin(clock * 6.1 - phase * 1.3);
+        float flame = 0.96 + 0.108 * sin(clock * 2.6 + phase) + 0.055 * sin(clock * 6.1 - phase * 1.3);
         float edge = min(min(p.x, 1.0 - p.x), min(p.y, 1.0 - p.y));
         float reveal = wheel ? 1.0 : 0.45 + 0.55 * smoothstep(0.0, 0.18, edge);
         float lamp = wheel ? 1.25 : 0.44 + 1.48 * max(0.0, 1.0 - length((p - vec2(0.48, 0.32)) * vec2(1.02, 1.32)));
@@ -58,10 +63,12 @@ export const finishLight = /* glsl */`
             vec3 worldRay = ray * mat3(viewMatrix);
             float cloud = mistNoise(vPlace.xy * 0.021 + worldRay.xz * 1.6 + clock * 0.13);
             float band = p.y + p.x * 0.36 + worldRay.x * 0.42 + worldRay.z * 0.23 + cloud * 0.37;
-            float gleam = 1.0 - smoothstep(0.025, 0.145, abs(band - 1.2));
+            band += 0.17 * sin(phase * 0.45 + clock * 0.82);
+            float gleam = 1.0 - smoothstep(0.02, 0.155, abs(band - 1.2));
             float lead = smoothstep(0.025, 0.22, max(max(surfaceTone.r, surfaceTone.g), surfaceTone.b));
-            vec3 reflection = skyAt(normalize(vec3(ray.x, abs(ray.y) + 0.5, ray.z)), 0.18);
-            totalEmissiveRadiance += reflection * (0.022 + 0.16 * p.y * p.y + 0.32 * gleam) * lead * reveal * intact * (wheel ? 0.43 : 1.0);
+            vec3 sky = vec3(worldRay.x, abs(worldRay.y) + 0.5, worldRay.z);
+            vec3 reflection = skyAt(mat3(viewMatrix) * normalize(sky), 0.18);
+            totalEmissiveRadiance += reflection * (0.035 + 0.24 * p.y * p.y + 0.46 * gleam) * lead * reveal * intact * (wheel ? 0.38 : 1.0);
         }
     } else if (water) {
         float shine = smoothstep(0.046, 0.14, dot(surfaceRelief.xy - 0.5, vec2(0.8, 0.58)));

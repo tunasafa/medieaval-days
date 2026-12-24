@@ -1,10 +1,12 @@
 // Ships have a bow and a stern. They sail where the bow points, turn in a curve, keep to the
-// right of one another, and never run through another hull.
+// right of one another, and never run through another hull. Only to leave a shore or a tight
+// berth do they back out, slowly, stern first.
 
 const HULLS = { fishingBoat: [70, 24], transportSmall: [88, 30], transportLarge: [134, 42], warship: [156, 48] };     // length and beam with oars, as drawn by js/render/figures.mjs
 const HELM = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8, 2.4, -2.4, Math.PI];
 const LOOKOUT = 420;                    // how far a ship watches the others
 const HELM_STEPS = 8;                   // a new order to the helm every so many steps
+const HEMMED_STEPS = 45;                // this long without a way ahead before a ship backs out
 
 const isShip = unit => !!GAME_CONFIG.units[unit.type]?.vessel;
 const headingOf = ship => ship.heading ?? 0;
@@ -61,6 +63,33 @@ function chooseCourse(ship, wanted, speed, left, others) {
     return best;
 }
 
+// One step stern first, bringing the bow round as far as there is room. False if something lies astern.
+function backWater(ship, heading, speed, others) {
+    const pace = speed * 0.4, nx = ship.x - Math.cos(heading) * pace, ny = ship.y - Math.sin(heading) * pace;
+    if (!canTakeNavigationStep(ship, nx, ny) || !shipFits(ship, nx, ny, heading, others)) { ship.__astern = 0; return false; }
+    ship.__sailX = nx - ship.x;
+    ship.__sailY = ny - ship.y;
+    ship.x = nx;
+    ship.y = ny;
+    ship.heading = heading;
+    ship.__astern -= pace;
+    ship.__sailed = gameState.gameTime;
+    return true;
+}
+
+// A ship that cannot get out asks the idle ones around her for room.
+function askForRoom(ship, others) {
+    const hull = hullOf(ship);
+    for (const other of others) {
+        if (other.player !== ship.player || other.state === 'moving' || other.state === 'attacking' || waterBetween(hull, hullOf(other)) > 24) continue;
+        const angle = Math.atan2(other.y - ship.y, other.x - ship.x), rest = others.filter(third => third !== other).concat(ship);
+        for (const turn of [0, 0.7, -0.7, 1.4, -1.4]) {
+            const nx = other.x + Math.cos(angle + turn) * 0.4, ny = other.y + Math.sin(angle + turn) * 0.4;
+            if (canTakeNavigationStep(other, nx, ny) && shipFits(other, nx, ny, headingOf(other), rest)) { other.x = nx; other.y = ny; break; }
+        }
+    }
+}
+
 // One step under sail. False if the ship lies hemmed in.
 function sailTowards(ship, x, y, speed) {
     const dx = x - ship.x, dy = y - ship.y, left = Math.hypot(dx, dy);
@@ -74,7 +103,15 @@ function sailTowards(ship, x, y, speed) {
     }
     const heading = headingOf(ship), off = wrapped(wanted + ship.__course - heading), most = ship.type === 'warship' || ship.type === 'transportLarge' ? 0.034 : 0.05;
     let turned = heading + Math.max(-most, Math.min(most, off));
-    if (!shipFits(ship, ship.x, ship.y, turned, others)) turned = heading;
+    if (!shipFits(ship, ship.x, ship.y, turned, others)) {
+        turned = heading;
+        if (ship.__astern > 0 && Math.abs(off) > 1.2) ship.__astern = Math.max(ship.__astern, 20);      // still between her neighbours: further back
+    }
+    // Bow on to the shore with the way out behind her, she backs off first.
+    if (!(ship.__astern > 0) && Math.abs(off) > 1.6 && !canTakeNavigationStep(ship, ship.x + Math.cos(heading) * 40, ship.y + Math.sin(heading) * 40)) ship.__astern = HULLS[ship.type][0] * 0.6;
+    // Clear water right ahead again: no need to go on backing.
+    else if (ship.__astern > 0 && Math.abs(off) < 0.5 && [30, 60].every(d => canTakeNavigationStep(ship, ship.x + Math.cos(heading) * d, ship.y + Math.sin(heading) * d) && shipFits(ship, ship.x + Math.cos(heading) * d, ship.y + Math.sin(heading) * d, heading, others))) ship.__astern = 0;
+    if (ship.__astern > 0 && backWater(ship, turned, speed, others)) return true;
     // Off her course a ship loses way, and on a lee shore she all but stops to come round.
     const still = Math.abs(wrapped(wanted + ship.__course - turned)), pace = Math.min(left, speed * (still > 1.5 ? 0.18 : Math.max(0.3, Math.cos(still))));
     ship.heading = turned;
@@ -86,11 +123,20 @@ function sailTowards(ship, x, y, speed) {
         ship.x = nx;
         ship.y = ny;
         ship.__sailed = gameState.gameTime;
+        ship.__hemmed = 0;
         return true;
     }
     ship.__sailX = ship.__sailY = 0;
     ship.__helmIn = 0;
-    return turned !== heading;
+    if (turned !== heading) { ship.__hemmed = 0; return true; }
+    // Neither ahead nor round, and not just for a ship passing by: astern, and if that is closed too,
+    // the neighbours make room.
+    ship.__hemmed = (ship.__hemmed || 0) + 1;
+    if (ship.__hemmed < HEMMED_STEPS) return false;
+    ship.__astern = HULLS[ship.type][0] * 0.6;
+    if (backWater(ship, heading, speed, others)) return true;
+    askForRoom(ship, others);
+    return false;
 }
 
 // Someone already lies where this ship was sent: heave to beside it.
@@ -123,5 +169,33 @@ function driftApart() {
                 }
             }
         }
+    }
+}
+
+// The archers on a warship's deck, as js/render/figures.mjs draws them: towards the bow, to starboard,
+// and how far each is ahead of the others in drawing the bow.
+const BOWMEN = [[12, 9, 0], [-14, -9, 0.31], [42, 0, 0.62]];
+
+// They shoot at whoever comes close, by themselves, whatever the ship is about.
+function updateDeckArchers() {
+    const now = gameState.gameTime || 0;
+    for (const ship of getAllUnits()) {
+        if (ship.type !== 'warship' || !isUnitOnBattlefield(ship)) continue;
+        const { deckArchers, reloadMs } = getEffectiveUnitConfig(ship);
+        if (!deckArchers) continue;
+        // While the ship fights, the bows keep time with the picture; otherwise with the clock.
+        const fighting = ship.state === 'attacking' && now - ship.lastAttack < reloadMs * 1.6, beat = (fighting ? now - ship.lastAttack : now) / reloadMs;
+        const ready = ship.__bows ||= BOWMEN.map(() => 0), before = ship.__bowBeats || [];
+        const beats = ship.__bowBeats = BOWMEN.map(([, , ahead]) => (beat + ahead) % 1);
+        let target;
+        beats.forEach((at, i) => {
+            if (!(before[i] > at) || now < ready[i]) return;            // the arrow flies as one draw ends and the next begins
+            target ??= findNearestHostileUnit(ship, deckArchers.range, enemy => canFactionSeeEntity(ship.player, enemy) && hasGroundLineOfFire(ship, enemy, deckArchers.height)) || false;
+            if (!target) return;
+            ready[i] = now + reloadMs * 0.75;
+            const [fore, side] = BOWMEN[i], c = Math.cos(headingOf(ship)), s = Math.sin(headingOf(ship));
+            ProjectileSystem.spawn({ player: ship.player, x: ship.x + c * fore - s * side, y: ship.y + s * fore + c * side }, target, null,
+                { type: 'arrow', damage: deckArchers.damage, firingHeight: deckArchers.height });
+        });
     }
 }

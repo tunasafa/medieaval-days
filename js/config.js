@@ -275,6 +275,7 @@ const GAME_CONFIG = {
             attackRange: 640,
             reloadMs: 2400,
             blastRadius: 64,
+            deckArchers: { range: 380, damage: 3, height: 40 },
             buildTime: 55,
             vessel: true
         },

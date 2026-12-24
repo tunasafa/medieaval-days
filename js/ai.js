@@ -256,7 +256,10 @@ function tendFerries() {
             ship.cargo = [];
             ferry.homeward = true;
             setUnitDestination(ship, ferry.home.x, ferry.home.y);
-        } else {
+        } else if (!getAllUnits().some(unit => unit.target === ship) && !((gameState.gameTime || 0) - ship.lastHurt < 8000)) {
+            // Laid up out of a fight only: under fire she would vanish from under the guns, which went on
+            // shooting at the empty water. Off the battlefield, so nothing can take her for a target any more.
+            ship.state = 'embarked';
             if (ship.isSelected) gameState.selectedUnits = gameState.selectedUnits.filter(unit => unit !== ship);
             gameState.enemyUnits.splice(i, 1);
         }

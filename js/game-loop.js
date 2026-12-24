@@ -88,6 +88,7 @@ function gameLoop(timestamp) {
         if (typeof updateSupportEffects === 'function') updateSupportEffects(SIMULATION_STEP_MS);
         Wildlife.update(SIMULATION_STEP_MS);
         if (typeof updateDefenseTowers === 'function') updateDefenseTowers();
+        if (typeof updateDeckArchers === 'function') updateDeckArchers();
         if (typeof ProjectileSystem !== 'undefined') ProjectileSystem.update(SIMULATION_STEP_MS);
         if (typeof AIManager !== 'undefined') AIManager.tick(SIMULATION_STEP_MS);
         checkWinConditions();

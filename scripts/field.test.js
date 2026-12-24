@@ -22,7 +22,7 @@ test('every civilization has its own model for every building, inside the triang
     const check=(geometry,limit,label)=>{
         const triangles=geometry.attributes.position.count/3;
         assert.ok(triangles>=40 && triangles<=limit,label+' has '+triangles);
-        for(const name of ['position','normal','uv','color','make']) {
+        for(const name of ['position','normal','uv','color','make','rim']) {
             assert.equal(geometry.attributes[name].count,geometry.attributes.position.count,label+' '+name);
             assert.ok(geometry.attributes[name].array.every(Number.isFinite),label+' '+name);
         }
@@ -52,6 +52,59 @@ test('every civilization has its own model for every building, inside the triang
         }
         check(rubbleModel(200,150,people),5500,people+' rubble');
         check(bridgeModel(400,96,people),4000,people+' bridge');
+    }
+});
+
+test('model surfaces ship with both colour and height textures',async()=>{
+    const { models, LEAVES } = await import('../js/render/surfaces.mjs');
+    assert.ok(models.names.length<=LEAVES,'model layers overlap foliage');
+    for (const name of models.names) for (const suffix of ['', '-h']) {
+        const path='assets/surfaces/models/'+name+suffix+'.webp', bytes=fs.readFileSync(path);
+        assert.equal(bytes.toString('ascii',0,4),'RIFF',path);
+        assert.equal(bytes.toString('ascii',8,12),'WEBP',path);
+        assert.equal(bytes.readUInt32LE(4)+8,bytes.length,path);
+    }
+});
+
+test('palaces carry lit and shaded panes, anchored cloth and working courtyard effects',async()=>{
+    const { buildingModel } = await import('../js/render/architecture.mjs');
+    const { DETAIL, LAYER } = await import('../js/render/surfaces.mjs');
+    const { building } = world(), type='town-center';
+    const materials={
+        kingdom:['limestone','scales','rose'], emirate:['mosaic','glaze'],
+        'iron-host':['cedar','pantile'], 'night-court':['moon','scales'], 'warlike-clan':['logwall','ivory']
+    };
+    for (const people of peoples) {
+        const model=buildingModel({...building(type),type},people);
+        const { make,rim,uv }=model.attributes, layers=new Set(), lights=new Set(), cloth=new Map(), details=new Set();
+        for (let i=0;i<make.count;i++) {
+            const layer=make.getX(i), detail=make.getW(i);
+            layers.add(layer);
+            details.add(detail);
+            if ((layer===LAYER.glass && detail!==DETAIL.lantern) || detail===DETAIL.screen) {
+                assert.ok(rim.getZ(i)>0 && rim.getW(i)>0,people+' window has no local frame');
+                lights.add(make.getY(i));
+            }
+            if (layer===LAYER.rose || layer===LAYER.moon) {
+                assert.ok(uv.getX(i)>=0 && uv.getX(i)<=1 && uv.getY(i)>=0 && uv.getY(i)<=1,people+' wheel repeats');
+            }
+            if (detail===DETAIL.pennant || detail===DETAIL.banner || detail===DETAIL.hanging) {
+                if (!cloth.has(detail)) cloth.set(detail,new Set());
+                cloth.get(detail).add(detail===DETAIL.pennant?rim.getX(i):rim.getY(i));
+            }
+        }
+        for (const name of materials[people]) assert.ok(layers.has(LAYER[name]),people+' lacks '+name);
+        assert.ok(Math.max(...lights)-Math.min(...lights)>50,people+' has uniform windows');
+        assert.ok(cloth.has(DETAIL.banner),people+' has no banner');
+        for (const [kind,weights] of cloth) {
+            assert.ok(weights.has(0) && weights.has(1024) && weights.size>2,people+' cloth '+kind+' needs a fixed edge, folds and a free edge');
+        }
+        const vents=new Set(model.userData.vents.map(v=>v[3]));
+        if (people==='iron-host' || people==='warlike-clan') {
+            assert.ok(vents.has('brazier') && details.has(DETAIL.hearth),people+' lacks fire');
+        } else {
+            assert.ok(vents.has('spray') && details.has(DETAIL.stream) && details.has(DETAIL.pool),people+' lacks running water');
+        }
     }
 });
 

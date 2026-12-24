@@ -226,6 +226,8 @@ export class Effects {
     }
 
     spray(x, y, z) {
+        // Leave room for combat effects in a crowded scene.
+        if (this.sprites.length >= SPRITES * 0.8 || this.marks.length >= MARKS * 0.8) return;
         this.drops(x, y, z, { count: 2, speed: 13, up: 55, size: 1.45 });
         this.mark(RIPPLE, x, z, 2.5, { life: 0.54, grow: 13, strength: 0.62, y: y + 0.36 });
     }

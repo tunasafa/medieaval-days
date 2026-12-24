@@ -644,6 +644,11 @@ function drawBuilding(building, now, delta) {
                 else effects.lamplight(x + vx, y + vy, z + vz, rate, seed, kind === 'violet');
                 continue;
             }
+            if (kind === 'smoke' && !busy && (building.type === 'house' || building.type === 'town-center')) {
+                if (wear <= 0.6 && gameState.zoomLevel * resolution > 0.6 && onScreen(x + vx, z + vz, 80) && effects.often(rate * 0.65, delta))
+                    effects.smoke(x + vx, y + vy, z + vz, { size: 10, speed: 17, dark: 0.7, alpha: 0.23, life: 3.8 });
+                continue;
+            }
             if (kind !== 'torch' && !busy) continue;
             if (kind !== 'smoke') effects.blaze(x + vx, y + vy + (kind === 'torch' ? 2 : -3), z + vz, 9, building.id * 3 + i, delta, { smoke: false, glow: 0.7 });
             else for (let n = effects.often(rate * 1.6, delta); n--;) effects.smoke(x + vx, y + vy, z + vz, { size: 9, dark: building.type === 'blacksmith' ? 0.1 : 0.5, alpha: 0.32, life: 4 });

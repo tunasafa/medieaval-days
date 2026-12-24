@@ -298,6 +298,36 @@ test('a warship moves into range on water and its shore bombardment damages ever
     assert.equal(result.orderComplete, true);
 });
 
+test('the archers on a warship shoot at enemies close by, and only at those', () => {
+    const context = loadCombatSimulation();
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        gameState.worldObjects.push({ type: 'water', x: 1050, y: 600, width: 510, height: 1900 });
+        FogOfWar.setEnabled(false);
+        const fight = (distance, player, state = 'idle') => {
+            gameState.units.length = gameState.enemyUnits.length = 0;
+            const ship = combatUnit(1, 'warship', 'player', 1290, 1050, 220), other = combatUnit(2, 'militia', player, 1290 + distance, 1050, 1000);
+            const types = new Set();
+            ship.state = state;
+            // The guns stay silent, so all harm comes from the bows.
+            for (let t = 0; t < 7200; t += 1000 / 60) {
+                gameState.gameTime += 1000 / 60;
+                buildUnitSpatialIndex();
+                updateDeckArchers();
+                ProjectileSystem.serializeShots(() => true, false).forEach(shot => types.add(shot.type));
+                ProjectileSystem.update(1000 / 60);
+            }
+            for (let t = 0; t < 1500; t += 16) ProjectileSystem.update(16);
+            return [1000 - other.health, [...types].join()];
+        };
+        return { near: fight(330, 'enemy-1'), sailing: fight(330, 'enemy-1', 'moving'), far: fight(450, 'enemy-1'), friend: fight(330, 'player'), turtle: getCivilizationUnit('warship', 'iron-host').deckArchers };
+    })())`, context));
+    for (const [harm, types] of [result.near, result.sailing]) {
+        assert.ok(harm >= 24 && harm <= 27, JSON.stringify(result));            // three archers, an arrow each every 2.4 s
+        assert.equal(types, 'arrow');
+    }
+    assert.deepEqual([result.far, result.friend, result.turtle], [[0, ''], [0, ''], null]);
+});
+
 test('ship guns, catapult splash and burning pitch hurt game animals within reach, and bring them down for the meat', () => {
     const notices = [];
     const context = loadCombatSimulation(['js/wildlife.js'], { showNotification: text => notices.push(text), canPlayerSeeEntity: () => true });
@@ -502,7 +532,7 @@ test('woods never shut off a valley, marchers do not drive idle soldiers along, 
     assert.deepEqual(result, { opened: true, leftAlone: true, delivered: 120 });
 });
 
-test('ships sail bow first, pass each other and gather without their hulls ever touching', () => {
+test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {
     const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/ai.js'], {
         showNotification() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
         document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }
@@ -528,12 +558,55 @@ test('ships sail bow first, pass each other and gather without their hulls ever 
         } };
         ships.forEach((ship, i) => { const to = around(i + 4); setUnitDestination(ship, to.x, to.y); });
         run(45);
-        const across = ships.filter((ship, i) => Math.hypot(ship.x - around(i + 4).x, ship.y - around(i + 4).y) < 60).length;
+        const across = ships.filter((ship, i) => Math.hypot(ship.x - around(i + 4).x, ship.y - around(i + 4).y) < 60).length, asternAcross = astern;
         ships.forEach(ship => setUnitDestination(ship, sea.x, sea.y));
         run(45);
-        return JSON.stringify({ across, astern, apart: least > 0, least, together: ships.filter(ship => Math.hypot(ship.x - sea.x, ship.y - sea.y) < 380).length });
+        return JSON.stringify({ across, astern: asternAcross, backed: astern, apart: least > 0, least, together: ships.filter(ship => Math.hypot(ship.x - sea.x, ship.y - sea.y) < 380).length });
     })()`, context));
-    assert.deepEqual({ ...result, least: 0 }, { across: 8, astern: 0, apart: true, least: 0, together: 8 }, JSON.stringify(result));
+    // Eight ships meeting in one spot may back out of the jam, for a moment only.
+    assert.ok(result.astern < 8 * 45 * 60 * 0.01 && result.backed < 8 * 90 * 60 * 0.01, JSON.stringify(result));
+    assert.deepEqual({ ...result, least: 0, astern: 0, backed: 0 }, { across: 8, astern: 0, backed: 0, apart: true, least: 0, together: 8 }, JSON.stringify(result));
+});
+
+test('a ship lying bow on to the shore between two others backs out, and guns stop once a carrier is laid up', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'emerald-isles';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'emerald-isles', seed: Terrain.recipes['emerald-isles'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [] });
+        tilemap = new Tilemap(625, 480, 32); tilemap.applyWaterField(gameState.waterField); tilemap.isLoaded = true;
+        initializePathfinding();
+        const probe = { type: 'warship' }, fits = (x, y) => validateTerrainMovement(probe, x, y) && isSpawnPathable(x, y, 'warship');
+        // A straight stretch of shore with land to the east and open water to the west.
+        let berth = null;
+        for (let y = 1500; y < 13800 && !berth; y += 60) for (let x = 2500; x < 18500 && !berth; x += 20)
+            if (!validateTerrainMovement(probe, x + 12, y) && [-62, 0, 62].every(side => [0, 100, 200, 300, 400, 500, 600, 700].every(d => fits(x - d, y + side)))) berth = { x, y };
+        const ships = [0, 62, -62].map((side, i) => ({ id: i + 1, type: 'warship', player: 'player', x: berth.x, y: berth.y + side, heading: 0, prevX: 0, prevY: 0, health: 220, state: 'idle', anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } }));
+        gameState.units = ships;
+        const [ship] = ships, goal = { x: berth.x - 640, y: berth.y };
+        setUnitDestination(ship, goal.x, goal.y);
+        let astern = 0, least = Infinity;
+        for (let t = 0; t < 60 * 25; t++) {
+            const { x, y } = ship;
+            gameState.gameTime += 1000 / 60; updateUnits(1000 / 60);
+            if ((ship.x - x) * Math.cos(ship.heading) + (ship.y - y) * Math.sin(ship.heading) < -0.3) astern++;
+            least = Math.min(least, ...ships.slice(1).map(other => waterBetween(hullOf(ship), hullOf(other))));
+        }
+        // A computer's empty carrier at the end of her way home: not taken off while someone fires on her.
+        const carrier = { id: 9, type: 'transportLarge', player: 'enemy-1', x: goal.x, y: goal.y + 300, health: 50, state: 'idle', cargo: [], ferry: { homeward: true, tries: 0 } };
+        gameState.enemyUnits = [carrier];
+        ship.state = 'attacking'; ship.target = carrier;
+        tendFerries();
+        const underFire = gameState.enemyUnits.length;
+        ship.state = 'idle'; ship.target = null;
+        tendFerries();
+        return JSON.stringify({ left: Math.round(Math.hypot(ship.x - goal.x, ship.y - goal.y)), astern, least, underFire, after: gameState.enemyUnits.length, fairGame: isUnitOnBattlefield(carrier) });
+    })()`, context));
+    assert.ok(result.astern > 20 && result.left < 60 && result.least > -0.5, JSON.stringify(result));
+    assert.deepEqual([result.underFire, result.after, result.fairGame], [1, 0, false]);
 });
 
 test('River Valley routes through the castle gate and uses exact points around its walls', () => {

@@ -1,6 +1,7 @@
-// Turns public-domain material scans into the battlefield's surface textures.
+// Bake the battlefield's material scans and procedural patterns.
 //
 //   npm install --no-save sharp
+//   ONLY=architecture node scripts/bake-surfaces.mjs
 //   node scripts/bake-surfaces.mjs <folder with ph/ and acg/ downloads> [natural|painted] [output folder]
 //
 // Sources: polyhaven.com (ph) and ambientcg.com (acg), both CC0. See docs/field-art.md.

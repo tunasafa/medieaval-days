@@ -9,8 +9,27 @@ export function door(f, x, z, w, h, p, { arch = 0.3, ry = 0, y = 0, frame = 4, o
         f.use(p.trim, p.trimSurface || 'ashlar').slab(outline(w / 2 + frame, h + frame), 0, 5);
         f.use(open ? 0x1a1512 : p.door, 'planks').slab(outline(w / 2, h), 1.6, 5);
         if (open) return;
-        f.use(0x33302c, 'metal').box(0, h * 0.2, 4.6, w * 0.9, 2.4, 1).box(0, h * 0.58, 4.6, w * 0.9, 2.4, 1).box(0, 1, 4.6, 1.2, h * 0.86, 0.8);
-        f.use(0xd8b45a, 'metal').ball(w * 0.14, h * 0.42, 5.6, 1.5, { seg: 6 });
+        if (w >= 40) {
+            // Two leaves with separate iron straps, studded ends and ring pulls.
+            const brass = p.emblem === 'moon' ? 0xbfc4de : 0xe7b657;
+            f.use(0x251c19, 'metal').box(0, 0, 4.25, 1.4, h, 0.6);
+            for (const side of [-1, 1]) {
+                for (const rise of [0.2, 0.58]) {
+                    f.use(0x413b32, 'metal').box(side * w * 0.26, h * rise - 1.8, 4.85, w * 0.44, 3.6, 1.6);
+                    f.use(brass, 'metal');
+                    for (const u of [0.08, 0.26, 0.43])
+                        f.ball(side * w * u, h * rise, 5.75, 1.15, { seg: 5, rings: 3, sz: 0.65 });
+                }
+                f.at(side * w * 0.128, h * 0.38, 6.7, () => {
+                    f.use(0x47372b, 'metal').cyl(0, -2.7, 0, 4.7, 1.3, { seg: 8 });
+                    f.use(brass, 'metal').lathe(0, 0, 0, [[2.6, -0.5], [4, -0.5], [4.1, 0.5], [3.3, 1.2], [2.4, 0.5], [2.6, -0.5]], { seg: 10 });
+                    f.ball(0, 0, -3.2, 1.85, { seg: 6, sy: 1.5 });
+                }, { rx: Math.PI / 2 });
+            }
+        } else {
+            f.use(0x33302c, 'metal').box(0, h * 0.2, 4.6, w * 0.9, 2.4, 1).box(0, h * 0.58, 4.6, w * 0.9, 2.4, 1).box(0, 1, 4.6, 1.2, h * 0.86, 0.8);
+            f.use(0xd8b45a, 'metal').ball(w * 0.14, h * 0.42, 5.6, 1.5, { seg: 6 });
+        }
         f.use(p.trim, 'ashlar').box(0, 0, 8, w + frame * 3, 3, 12);
     }, { ry });
 }
@@ -103,18 +122,46 @@ export function emblem(f, p, x, y, z, s = 1) {
     }, { s });
 }
 
-// Cloth hanging in soft folds, with a gold hem and the sign of its people.
+// A banner's rod stays still. Its pleats, embroidered sign and hem all use
+// the same displacement, including the sign on the reverse of a free banner.
+function hanging(f, p, w, h, point, wall) {
+    const n = w > 20 ? 8 : 6, hem = Math.min(2.6, w * 0.1);
+    const spot = (i, t, lift) => {
+        const u = i / n, drop = h - point * Math.abs(2 * u - 1);
+        return [(u - 0.5) * w, -t * drop + lift, Math.sin(u * 9.4 + 0.6) * (0.32 + t * 1.08)];
+    };
+    f.drape(wall ? DETAIL.hanging : DETAIL.banner, -w / 2, 0, w, h, () => {
+        let last = Array.from({ length: n + 1 }, (_, i) => spot(i, 0, 0));
+        const strip = (t, lift = 0) => {
+            const row = last.map((_, i) => spot(i, t, lift));
+            for (let i = 0; i < n; i++) f.quad(row[i], row[i + 1], last[i + 1], last[i], !wall);
+            last = row;
+        };
+        f.use(p.cloth, 'damask', { team: 1 });
+        strip(0.33); strip(0.66); strip(1, hem);
+        f.use(p.sign || 0xe3b750, 'cloth');
+        strip(1);
+        const size = Math.min(w * 0.33, h * 0.24), centre = -(h - point) * 0.49;
+        emblem(f, p, 0, centre, 1.42, size);
+        if (!wall) f.at(0, centre, -1.42, () => emblem(f, p, 0, 0, 0, size), { ry: Math.PI });
+    });
+}
+
+export function wallBanner(f, x, top, z, p, w, h, point = 0) {
+    return f.at(x, top, z, () => {
+        f.use(p.sign || 0xe3b750, 'metal').bar([-w / 2 - 2, 0, 0], [w / 2 + 2, 0, 0], 2.2);
+        hanging(f, p, w, h, point, true);
+    });
+}
+
 export function banner(f, x, y, z, p, { h = 54, w = 17, ry = 0, pole = true } = {}) {
     return f.at(x, y, z, () => {
-        if (pole) { f.use(p.timber, 'planks').cyl(0, 0, 0, 1.8, h, { seg: 8 }).use(0xe0b84e, 'metal').lathe(0, h - 1, 0, [[1.9, 0], [2.9, 2], [2.2, 4.4], [0.6, 7], [0, 10]], { seg: 8 }); f.use(p.timber, 'planks').at(w / 2 - 2, h - 5.6, 0, () => f.cyl(0, -w / 2 - 3, 0, 1.2, w + 6, { seg: 7, bottom: true }), { rz: Math.PI / 2 }); }
-        const t = h - 7, b = t - w * 1.9, n = 8, fold = (u, v) => 1.4 + Math.sin(u * 9.4 + 0.6) * (0.35 + v * 1.1), foot = u => b - (1 - Math.abs(u * 2 - 1)) * w * 0.48, spot = (u, v) => [1 + u * (w - 1), t + (foot(u) - t) * v, fold(u, v)];
-        const strip = (v0, v1) => { for (let i = 0; i < n; i++) f.quad(spot(i / n, v1(i / n)), spot((i + 1) / n, v1((i + 1) / n)), spot((i + 1) / n, v0((i + 1) / n)), spot(i / n, v0(i / n)), true); }, hem = 2.6 / (w * 1.9);
-        f.drape(DETAIL.banner, 1, t, w - 1, w * 2.38, () => {
-            f.use(p.cloth, 'damask', { team: 1 });
-            for (const [c, d] of [[0, 0.33], [0.33, 0.66], [0.66, 1 - hem]]) strip(() => c, () => d);
-            f.use(0xe3b750, 'cloth'); strip(() => 1 - hem, () => 1);
-            emblem(f, p, 1 + (w - 1) / 2, t - w * 0.92, 3.3, w * 0.31);
-        });
+        if (pole) {
+            f.use(p.timber, 'planks').cyl(0, 0, 0, 1.8, h, { seg: 8 });
+            f.use(0xe0b84e, 'metal').lathe(0, h - 1, 0, [[1.9, 0], [2.9, 2], [2.2, 4.4], [0.6, 7], [0, 10]], { seg: 8 });
+            f.use(p.timber, 'planks').at(w / 2 - 2, h - 5.6, 0, () => f.cyl(0, -w / 2 - 3, 0, 1.2, w + 6, { seg: 7, bottom: true }), { rz: Math.PI / 2 });
+        }
+        f.at((w + 1) / 2, h - 7, 0, () => hanging(f, p, w - 1, w * 2.38, w * 0.48, false));
     }, { ry });
 }
 
@@ -198,6 +245,31 @@ export function trough(f, x, z, p, w = 34, ry = 0, water = true) {
     }, { ry });
 }
 
+// A narrowing jet. Consecutive sections share their rings and the texture runs
+// in flight time, so highlights accelerate as the water drops into the basin.
+export function spill(f, r, y, reach, fall) {
+    const { sin, cos, PI } = Math;
+    const ring = t => Array.from({ length: 6 }, (_, j) => {
+        const slope = 5 - 2 * t * (fall + 6), speed = Math.hypot(reach, slope);
+        const a = j * 2 * PI / 5, n = [-slope / speed * cos(a), reach / speed * cos(a), sin(a)];
+        const width = 1.14 * Math.sqrt(reach / speed) + 0.13;
+        const p = [r + t * reach + width * n[0], y + t * (5 - t * (fall + 6)) + width * n[1], width * n[2]];
+        return { p, n, uv: [j, t * 24] };
+    });
+    const face = (a, b, c) => f.tri(a.p, b.p, c.p, [a.n, b.n, c.n], [a.uv, b.uv, c.uv]);
+    f.use(0x719bae, 'plain', { detail: DETAIL.stream });
+    let prev = ring(0);
+    for (let i = 1; i <= 8; i++) {
+        const next = ring(i / 8);
+        for (let j = 0; j < 5; j++) {
+            face(prev[j], prev[j + 1], next[j + 1]);
+            face(prev[j], next[j + 1], next[j]);
+        }
+        prev = next;
+    }
+    f.vent(r + reach, y - fall, 0, 'spray', 3.5);
+}
+
 export function well(f, x, z, p) {
     f.at(x, 0, z, () => {
         f.use(p.stone, 'masonry').lathe(0, 0, 0, [[14, -3], [14, 15], [10, 15], [10, 2]], { seg: 12 }).use(0x2d5058, 'glaze', { detail: DETAIL.pool }).cyl(0, 2, 0, 10, 5, { seg: 12 });
@@ -224,10 +296,22 @@ export function wheel(f, x, y, z, r, colour = 0x6b4a2e, width = 3.4, spokes = 6)
     }, { rx: Math.PI / 2 });
 }
 
+// Small cloths hanging from a line. Each upper edge follows the rope.
+export function drying(f, x, top, z, w, h, colour, team = 0) {
+    f.use(colour, team ? 'damask' : 'cloth', { team });
+    f.drape(DETAIL.banner, x - w / 2, top, w, h, () => {
+        const at = (u, t) => [x + w * (u - 0.5), top - t * h, z + t * (1.1 + Math.cos(5 * u))];
+        for (const t of [0, 0.5]) for (const u of [0, 0.5])
+            f.quad(at(u, t + 0.5), at(u + 0.5, t + 0.5), at(u + 0.5, t), at(u, t), true);
+    });
+}
+
 export function laundry(f, x, z, p, ry = 0) {
     return f.at(x, 0, z, () => {
         f.use(p.timber, 'planks').cyl(-22, -2, 0, 1.6, 34, { seg: 5 }).cyl(22, -2, 0, 1.6, 34, { seg: 5 }).beam([-22, 31, 0], [22, 31, 0], 0.5, 0.5, 4);
-        [[-14, 0xe9e2d0, 11], [-2, p.cloth, 13], [11, 0xc8b48c, 12]].forEach(([u, c, w], i) => f.use(c, 'cloth', { team: i === 1 ? 0.8 : 0 }).quad([u - w / 2, 14, 1], [u + w / 2, 13, 2], [u + w / 2, 31, 0], [u - w / 2, 31, 0], true));
+        drying(f, -14, 31, 0, 11, 17, 0xe9e2d0);
+        drying(f, -2, 31, 0, 12, 19, p.cloth, 0.8);
+        drying(f, 11, 31, 0, 12, 15, 0xc8b48c);
     }, { ry });
 }
 
@@ -256,7 +340,14 @@ export function stall(f, x, z, p, w = 46, ry = 0) {
         for (const a of [-1, 1]) f.box(a * w * 0.46, -2, 12, 2.6, 36, 2.6).box(a * w * 0.46, -2, -12, 2.6, 44, 2.6);
         f.box(0, 13, 6, w * 0.92, 3, 16);
         const n = Math.max(3, Math.round(w / 9));
-        for (let i = 0; i < n; i++) { const a = -w / 2 + w * i / n, b = a + w / n; f.use(i % 2 ? 0xeee4cc : p.cloth, 'cloth', { team: i % 2 ? 0 : 1 }).quad([a, 32, 17], [b, 32, 17], [b, 43, -13], [a, 43, -13], true).quad([a, 28, 17.4], [b, 28, 17.4], [b, 32, 17], [a, 32, 17], true); }
+        for (let i = 0; i < n; i++) {
+            const a = -w / 2 + w * i / n, b = a + w / n;
+            f.use(i % 2 ? 0xeee4cc : p.cloth, i % 2 ? 'cloth' : 'damask', { team: i % 2 ? 0 : 1 })
+                .quad([a, 32, 17], [b, 32, 17], [b, 43, -13], [a, 43, -13], true);
+            f.drape(DETAIL.banner, a, 32, b - a, 6, () => {
+                f.quad([a, 26, 17.4], [b, 26, 17.4], [b, 32, 17], [a, 32, 17], true);
+            });
+        }
         [0xc9502e, 0xe0a83a, 0x7d9a3c, 0xd87c4a].forEach((c, i) => f.use(c, 'plain').ball(-w * 0.32 + i * w * 0.21, 17, 7, 4.4, { sy: 0.7, seg: 7, half: true }));
     }, { ry });
 }
@@ -291,9 +382,22 @@ export function boatHull(f, x, y, z, L, B, H, colour, { ry = 0, ribs = false, pr
         };
         for (let i = 0; i < n; i++) {
             const a = at(i), b = at(i + 1);
+            if (ribs) {
+                // Support the unfinished ribs on a continuous keel and two
+                // timber cradles on the slipway, which stands 12 above water.
+                f.use(0x51341f, 'cedar').bar([a.x, a.keel, 0], [b.x, b.keel, 0], 4);
+                if (i === 3 || i === 7) {
+                    f.box(a.x, 12 - y, 0, 7, 4, B + 6).box(a.x, 16 - y, 0, 6, y + a.keel - 16, 5);
+                    for (const s of [-1, 1]) f.bar([a.x, 15 - y, s * B * 0.47], [a.x, a.top * 0.49, s * a.w * 0.81], 4);
+                }
+            }
             for (const s of [1, -1]) {
                 if (ribs && i % 2) { f.use(colour, 'planks').bar([a.x, a.keel, 0], [a.x, a.top * 0.5, s * a.w * 0.8], 3).bar([a.x, a.top * 0.5, s * a.w * 0.8], [a.x, a.top, s * a.w], 3); }
-                if (ribs && i > 5) continue;
+                if (ribs && i > 5) {
+                    f.use(0x825833, 'cedar').bar([a.x, a.top, s * a.w], [b.x, b.top, s * b.w], 2.4);
+                    if (i === n - 1) f.bar([b.x, b.keel, 0], [b.x, b.top, s * b.w], 2.6);
+                    continue;
+                }
                 const p0 = [a.x, a.keel, 0], p1 = [b.x, b.keel, 0], q0 = [a.x, a.top * 0.5, s * a.w * 0.82], q1 = [b.x, b.top * 0.5, s * b.w * 0.82], r0 = [a.x, a.top, s * a.w], r1 = [b.x, b.top, s * b.w];
                 f.use(colour, 'planks', { jitter: 0.03 });
                 if (s > 0) f.quad(p0, p1, q1, q0, true).quad(q0, q1, r1, r0, true); else f.quad(p1, p0, q0, q1, true).quad(q1, q0, r0, r1, true);

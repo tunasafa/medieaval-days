@@ -41,7 +41,7 @@ export const LEAVES = 64;                // `make.x` from here on counts foliage
 export const LAYER = models.layer;
 // In a solid model the fourth byte of 'make' is free for details that share a
 // texture but behave differently. Figurines and foliage have their own use for it.
-export const DETAIL = { pennant: 1, banner: 2, pool: 3, stream: 4, lantern: 5, screen: 6, hearth: 7, hanging: 8 };
+export const DETAIL = { pennant: 1, banner: 2, pool: 3, stream: 4, lantern: 5, screen: 6, hearth: 7, hanging: 8, pendant: 9, turntable: 10 };
 export const GROUND_LAYER = ground.layer;
 export const layerScale = models.scale;
 export const groundScale = ground.scale;

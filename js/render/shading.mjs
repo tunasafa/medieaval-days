@@ -1,6 +1,6 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { surfaceTextures, models, ground, foliage, layerScale, groundScale, TONE_LEVEL, LAYER, LEAVES, DETAIL } from './surfaces.mjs';
-import { clothVertex, finishSurface, finishLight } from './finishes.mjs';
+import { instrumentVertex, motionVertex, finishSurface, finishLight } from './finishes.mjs';
 
 // Random numbers on a grid. One filtered read of it replaces four hashes of sines, which
 // used to be most of the work in every ground pixel.
@@ -193,11 +193,13 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
         shader.vertexShader = `attribute vec4 make;\nattribute vec4 tint;\n${clips ? '' : 'attribute vec4 rim;'}\n${clips || plant ? '' : 'attribute float crack;'}\n${cut ? 'attribute vec4 pose; varying vec2 vCut;' : ''}\n${plant && depthOnly ? 'varying vec4 vMake; varying vec2 vTile;' : ''}${depthOnly ? '' : `${plant ? 'varying float vKin;' : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}`}
             ${clips ? skinning : animate ? 'uniform float time; uniform vec2 wind;' : ''}\n` + shader.vertexShader
             .replace('#include <beginnormal_vertex>', clips
-                ? 'mat4 bone = skinMatrix(); vec3 objectNormal = mat3(bone) * normal;' : 'vec3 objectNormal = normal;')
+                ? 'mat4 bone = skinMatrix(); vec3 objectNormal = mat3(bone) * normal;'
+                : 'vec3 objectNormal = normal;' + (animate && !depthOnly ? instrumentVertex + 'if (turning) objectNormal.xz = bearing * objectNormal.xz;' : ''))
             .replace('#include <begin_vertex>', `vec3 transformed = position;
                 ${clips ? `${depthOnly ? 'mat4 bone = skinMatrix();' : ''} transformed = (bone * vec4(position, 1.0)).xyz;` : ''}
                 ${plant && depthOnly ? 'vMake = make; vTile = uv;' : ''}
-                ${animate ? clothVertex : ''}
+                ${animate && depthOnly ? instrumentVertex : ''}
+                ${animate ? motionVertex : ''}
                 ${solid ? `if (make.w == ${DETAIL.stream}.0${animate ? ' && tint.a > 0.6' : ''}) transformed = vec3(0.0);` : ''}
                 ${clips || plant ? '' : 'if (crack > 0.0 && tint.a >= crack) transformed = vec3(0.0);       // this piece has broken off'}
                 ${cut ? 'vCut = vec2(position.y + sin(position.x * 0.21) * 4.0 + sin(position.z * 0.17) * 4.0, pose.x);' : ''}`);
@@ -213,7 +215,8 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
             #ifdef USE_INSTANCING
                 vKin = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
             #endif
-` : ''} ${clips ? 'vRest = position; vRestFace = normal; vClay = skin.w;' : 'vRim = rim / 16.0;'}`);
+` : ''} ${clips ? 'vRest = position; vRestFace = normal; vClay = skin.w;' : 'vRim = rim / 16.0;'}
+            ${solid ? `if (make.w == ${DETAIL.turntable}.0) vRim = vec4(0.0);` : ''}`);
     };
     material.onBeforeCompile = shader => {
         deform(shader, false);

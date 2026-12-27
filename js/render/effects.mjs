@@ -228,8 +228,9 @@ export class Effects {
     spray(x, y, z) {
         // Leave room for combat effects in a crowded scene.
         if (this.sprites.length >= SPRITES * 0.8 || this.marks.length >= MARKS * 0.8) return;
-        this.drops(x, y, z, { count: 2, speed: 13, up: 55, size: 1.45 });
-        this.mark(RIPPLE, x, z, 2.5, { life: 0.54, grow: 13, strength: 0.62, y: y + 0.36 });
+        this.drops(x, y, z, { count: 2, speed: 15, up: 60, size: 1.7 });
+        this.mark(FOAM, x, z, 4, { life: 0.38, grow: 3.5, strength: 0.85, y: y + 0.32 });
+        this.mark(RIPPLE, x, z, 4, { life: 0.52, grow: 8, strength: 1, y: y + 0.36 });
     }
 
     // A fire that keeps burning: call it every frame with the same seed.

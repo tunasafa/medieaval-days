@@ -1,5 +1,5 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
-import { LAYER, layerScale } from './surfaces.mjs';
+import { DETAIL, LAYER, layerScale } from './surfaces.mjs';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), N = new THREE.Vector3();
@@ -74,7 +74,7 @@ export class Form {
     bone(index) { this.state.bone = index; return this; }
 
     // Measure both sides of a flag (including its trim and device) from the same
-    // top corner. The two unused rim coordinates hold the fraction free to move.
+    // top corner. Store the free fraction on each axis and the cloth's length.
     drape(detail, x, top, w, h, draw) {
         const first = this.position.length / 3, local = this.matrix.clone().invert();
         draw();
@@ -84,8 +84,40 @@ export class Form {
             this.make[i * 4 + 3] = detail;
             this.rim[i * 4] = THREE.MathUtils.clamp(u / w, 0, 1) * 1024;
             this.rim[i * 4 + 1] = THREE.MathUtils.clamp(v / h, 0, 1) * 1024;
+            this.rim[i * 4 + 3] = h * 16;
             this.uv[i * 2] = u - w / 2;
             this.uv[i * 2 + 1] = -v;
+        }
+        return this;
+    }
+
+    // Below the cord, every part of the lantern moves the same distance.
+    // Store the lever arm, phase and drop to the centre of mass in rim.
+    suspend(x, top, z, drop, cord, draw) {
+        const first = this.position.length / 3;
+        draw();
+        const hook = new THREE.Vector3(x, top, z).applyMatrix4(this.matrix);
+        const phase = THREE.MathUtils.euclideanModulo(hook.x * 0.045 + hook.z * 0.027, 2 * Math.PI);
+        for (let i = first; i < this.position.length / 3; i++) {
+            this.make[i * 4 + 3] = DETAIL.pendant;
+            this.rim[i * 4] = THREE.MathUtils.clamp(hook.y - this.position[i * 3 + 1], 0, cord) * 16;
+            this.rim[i * 4 + 1] = phase * 1024;
+            this.rim[i * 4 + 3] = drop * 16;
+        }
+        return this;
+    }
+
+    // Turn the whole instrument about its local vertical axis. Store the
+    // signed centre in sixteenths, and the sweep and speed in radians.
+    turntable(speed, sweep, draw) {
+        const first = this.position.length / 3, origin = this.matrix.elements;
+        draw();
+        for (let i = first; i < this.position.length / 3; i++) {
+            this.make[i * 4 + 3] = DETAIL.turntable;
+            this.rim[i * 4] = 32768 + origin[12] * 16;
+            this.rim[i * 4 + 1] = 32768 + origin[14] * 16;
+            this.rim[i * 4 + 2] = sweep * 1024;
+            this.rim[i * 4 + 3] = speed * 1024;
         }
         return this;
     }

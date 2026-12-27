@@ -77,6 +77,7 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
     for (const people of peoples) {
         const model=buildingModel({...building(type),type},people);
         const { make,rim,uv }=model.attributes, layers=new Set(), lights=new Set(), cloth=new Map(), details=new Set();
+        const suspension=new Set();
         for (let i=0;i<make.count;i++) {
             const layer=make.getX(i), detail=make.getW(i);
             layers.add(layer);
@@ -92,6 +93,10 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
                 if (!cloth.has(detail)) cloth.set(detail,new Set());
                 cloth.get(detail).add(detail===DETAIL.pennant?rim.getX(i):rim.getY(i));
             }
+            if (detail===DETAIL.pendant) {
+                assert.ok(rim.getW(i)>rim.getX(i),'lantern drop must exceed cord length');
+                suspension.add(rim.getX(i));
+            }
         }
         for (const name of materials[people]) assert.ok(layers.has(LAYER[name]),people+' lacks '+name);
         assert.ok(Math.max(...lights)-Math.min(...lights)>50,people+' has uniform windows');
@@ -100,6 +105,10 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
             assert.ok(weights.has(0) && weights.has(1024) && weights.size>2,people+' cloth '+kind+' needs a fixed edge, folds and a free edge');
         }
         const vents=new Set(model.userData.vents.map(v=>v[3]));
+        if (people==='iron-host') {
+            assert.ok(suspension.has(0) && suspension.size>1,'lanterns need fixed hooks and moving bodies');
+            assert.ok(vents.has('lantern') && details.has(DETAIL.lantern),'standing lamps stay mounted');
+        }
         if (people==='iron-host' || people==='warlike-clan') {
             assert.ok(vents.has('brazier') && details.has(DETAIL.hearth),people+' lacks fire');
         } else {

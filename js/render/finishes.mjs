@@ -1,12 +1,39 @@
 import { DETAIL, LAYER } from './surfaces.mjs';
 
+// Rotate the normals and the metalwork together. A zero sweep allows the
+// armillary to turn continuously. The telescope scans a limited arc of sky.
+export const instrumentVertex = /* glsl */`
+    bool turning = make.w == ${DETAIL.turntable}.0;
+    mat2 bearing;
+    if (turning) {
+        float angle = time * (rim.w / 1024.0);
+        #ifdef USE_INSTANCING
+            angle += dot(instanceMatrix[3].xz, vec2(0.013, 0.021));
+        #endif
+        if (rim.z > 0.0) angle = sin(angle) * (rim.z / 1024.0);
+        float c = cos(angle), s = sin(angle);
+        bearing = mat2(c, -s, s, c);
+    }
+`;
+
 // The same displacement runs for the colour, contact shade and shadow passes.
 // The pole and crossbar stay fixed. Embroidery moves with its piece of cloth.
-export const clothVertex = /* glsl */`
-    if (make.w == ${DETAIL.pennant}.0 || make.w == ${DETAIL.banner}.0 || make.w == ${DETAIL.hanging}.0) {
+export const motionVertex = /* glsl */`
+    if (turning) {
+        vec2 centre = (rim.xy - 32768.0) / 16.0;
+        transformed.xz = centre + bearing * (position.xz - centre);
+    } else if (make.w == ${DETAIL.pendant}.0) {
+        float arm = rim.x / 16.0, phase = rim.y / 1024.0, drop = rim.w / 16.0;
+        #ifdef USE_INSTANCING
+            phase += dot(instanceMatrix[3].xz, vec2(0.021, 0.027));
+        #endif
+        float angle = 0.16 * sin(time * sqrt(168.0 / drop) + phase) + 0.05 * sin(time * 1.3 + phase);
+        transformed.xz += normalize(wind) * (arm * sin(angle));
+        transformed.y += arm * (1.0 - cos(angle));
+    } else if (make.w == ${DETAIL.pennant}.0 || make.w == ${DETAIL.banner}.0 || make.w == ${DETAIL.hanging}.0) {
         vec2 cloth = rim.xy / 1024.0;
         bool flying = make.w == ${DETAIL.pennant}.0;
-        float freeEnd = flying ? cloth.x : cloth.y;
+        float freeEnd = flying ? cloth.x : cloth.y * min(1.0, rim.w / (16.0 * 24.0));
         vec2 at = position.xz;
         #ifdef USE_INSTANCING
             at += instanceMatrix[3].xz;
@@ -33,10 +60,12 @@ export const finishSurface = /* glsl */`
     bool pane = (layer == ${LAYER.glass} || wheel || detail == ${DETAIL.screen}) && vRim.z > 0.0;
     bool water = detail == ${DETAIL.pool} || detail == ${DETAIL.stream};
     if (water) {
-        vec2 q = vTile * vec2(0.28, 0.49);
+        // Cross the wave fronts at an angle to the joints of the tiled bed.
+        vec2 q = mat2(0.8, 0.6, -0.6, 0.8) * (vTile * vec2(0.28, 0.49));
+        q += 0.29 * sin(q.yx * 1.7 + clock * vec2(1.2, -0.85));
         float ripple = mistNoise(q + vec2(clock * 0.72, -clock * 1.4));
         float wave = mistNoise(q.yx * 0.58 - vec2(clock * 0.75, clock * 0.38));
-        float caustic = 1.0 - smoothstep(0.02, 0.105, abs(ripple + wave - 0.96));
+        float caustic = 1.0 - smoothstep(0.01, 0.085, abs(ripple + wave - 0.96));
         surfaceRelief = vec4(0.5 + (vec2(ripple, wave) - 0.5) * 0.34, 0.23, 0.92);
         surfaceTone.rgb = mix(vec3(0.25), surfaceTone.rgb, 0.32) * (0.66 + wave * 0.66 + caustic * 0.42);
     }
@@ -76,10 +105,10 @@ export const finishLight = /* glsl */`
             float jet = sin(vTile.y * 0.71 - clock * 23.0 + dot(vPlace.xz, vec2(0.12, 0.07)));
             totalEmissiveRadiance += vec3(0.62, 0.91, 1.0) * (0.28 + jet * 0.23 + shine * 0.55) * intact;
         } else {
-            totalEmissiveRadiance += vec3(0.55, 0.84, 0.98) * (0.04 + shine * 0.48) * intact;
+            totalEmissiveRadiance += vec3(0.55, 0.84, 0.98) * (0.04 + shine * shine * 0.34) * intact;
         }
     } else {
-        if (detail == ${DETAIL.lantern} || detail == ${DETAIL.hearth}) {
+        if (detail == ${DETAIL.lantern} || detail == ${DETAIL.pendant} || detail == ${DETAIL.hearth}) {
             float phase = dot(vPlace, vec3(0.26, 0.07, 0.18));
             glow *= intact * (0.76 + 0.14 * sin(phase + clock * 4.3) + 0.10 * sin(phase * 1.57 - clock * 7.4));
             if (detail == ${DETAIL.hearth}) glow *= 0.36 + mistNoise(vTile * 0.21 - vec2(0.0, clock * 1.8));

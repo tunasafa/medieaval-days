@@ -91,9 +91,16 @@ export function kingdomPalace(f, { k, KINGDOM, arch, GLOW }) {
     }
     f.use(trim, 'ashlar').box(0, 131, -98, 176, 10, 30); f.battlement(0, 141, -98, 176, 30, { size: 5, h: 12, gap: 6, thick: 4 }); f.box(0, 152, -85, 176, 3, 5);
     rose(f, 0, 186, -106, 25, trim, 0xf3edff);
-    f.use(0x714825, 'metal').slab([[-21, 239], [0, 224], [21, 239], [23, 269], [-23, 269]], -104.8, 3);
+    const shield = [[-21, 239], [0, 224], [21, 239], [23, 269], [-23, 269]];
+    f.use(0x714825, 'bronze').slab(shield, -104.8, 3);
+    f.use(gold, 'metal').curve([...shield, shield[0]].map(([x, y]) => [x, y, -103]), 0.95, 0.95, 6);
     f.use(0x3c465c, 'damask', { team: 0.48 }).slab([[-18, 240], [0, 228], [18, 240], [20, 266], [-20, 266]], -103, 1.4);
     emblem(f, KINGDOM, 0, 251, -101, 15);
+    f.use(gold, 'metal').box(0, 240, -100.5, 24, 4, 2.8);
+    for (const s of [-1, 0, 1]) {
+        f.use(gold, 'metal').ball(s * 12.1, s ? 260 : 265.25, -100.6, 2, { seg: 8 });
+        f.use(s ? 0x7ec5e8 : 0xb72847, 'glaze').ball(s * 8, 242, -98.8, 1.45, { seg: 6, sy: 1.2, flat: true });
+    }
     for (const s of SIDES) { k.tower(f, s * 96, -132, 25, 246); arch(f, s * 60, 148, -106, 13, 46, trim, GLOW); }
 
     // Skyline: the king's tower and its companions

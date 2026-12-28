@@ -117,6 +117,72 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
     }
 });
 
+test('workshops have fitted panes facing the rear of the yard',async()=>{
+    const { buildingModel } = await import('../js/render/architecture.mjs');
+    const { DETAIL, LAYER } = await import('../js/render/surfaces.mjs');
+    const { building } = world(), type='craftery';
+    for (const people of peoples) {
+        const { make,rim,normal }=buildingModel({...building(type),type},people).attributes;
+        const lights=new Set();
+        for (let i=0;i<make.count;i++) {
+            const detail=make.getW(i);
+            if (detail!==DETAIL.screen && (make.getX(i)!==LAYER.glass || detail===DETAIL.lantern)) continue;
+            assert.ok(rim.getZ(i)>0 && rim.getW(i)>0,people+' pane has no frame');
+            assert.ok(rim.getX(i)<=rim.getZ(i) && rim.getY(i)<=rim.getW(i),people+' pane outside frame');
+            if (normal.getZ(i)<-0.8) lights.add(make.getY(i));
+        }
+        assert.ok(lights.size>0,people+' has a blank rear wall');
+    }
+});
+
+test('rooftop instruments turn about their mounts and break off as a unit',async()=>{
+    const { buildingModel } = await import('../js/render/architecture.mjs');
+    const { DETAIL, LAYER } = await import('../js/render/surfaces.mjs');
+    const { building } = world(), type='university', plot=building(type);
+    for (const [people,x,z,sweep] of [['kingdom',96,-60,false],['night-court',0,16,true]]) {
+        const model=buildingModel({...plot,type},people);
+        const { make,rim,crack }=model.attributes, layers=new Set(), marks=new Set();
+        const smaller=buildingModel({type,width:plot.width*0.75,height:plot.height*0.5},people);
+        const scaled=smaller.attributes.rim;
+        for (let i=0;i<make.count;i++) {
+            if (make.getW(i)!==DETAIL.turntable) continue;
+            marks.add(crack.getX(i));
+            layers.add(make.getX(i));
+            assert.equal((rim.getX(i)-32768)/16,x);
+            assert.equal((rim.getY(i)-32768)/16,z);
+            assert.equal((scaled.getX(i)-32768)/16,x*0.75);
+            assert.equal((scaled.getY(i)-32768)/16,z*0.5);
+            assert.equal(rim.getZ(i)>0,sweep);
+            assert.ok(rim.getW(i)>0,people+' instrument is stationary');
+        }
+        assert.ok(layers.has(LAYER.metal) && layers.has(sweep?LAYER.glass:LAYER.glaze));
+        assert.equal(marks.size,1,people+' has detachable moving parts');
+        assert.ok(model.userData.pieces.some(piece=>marks.has(piece.at)),people+' has no break event');
+    }
+});
+
+test('lights, statues and debris stay on the building when a saved plot has different proportions',async()=>{
+    const { buildingModel } = await import('../js/render/architecture.mjs');
+    const { DETAIL } = await import('../js/render/surfaces.mjs');
+    const { building } = world(), type='town-center', plot=building(type);
+    const original=buildingModel({...plot,type},'iron-host');
+    const narrow=buildingModel({type,width:plot.width*0.75,height:plot.height*0.5},'iron-host');
+    const sy=0.625;
+    for (const [i,[x,y,z,kind,rate]] of original.userData.vents.entries())
+        assert.deepEqual(narrow.userData.vents[i],[x*0.75,y*sy,z*0.5,kind,rate]);
+    for (const list of ['guests','pieces']) {
+        assert.ok(original.userData[list].some(p=>p.y>0));
+        original.userData[list].forEach((p,i)=>assert.equal(narrow.userData[list][i].y,p.y*sy));
+    }
+    const { make,rim }=original.attributes, scaled=narrow.attributes.rim;
+    for (let i=0;i<make.count;i++) {
+        if (make.getW(i)!==DETAIL.pendant) continue;
+        assert.equal(scaled.getX(i),Math.round(rim.getX(i)*sy));
+        assert.equal(scaled.getW(i),Math.round(rim.getW(i)*sy));
+        assert.equal(scaled.getY(i),rim.getY(i),'swing phase changes with plot size');
+    }
+});
+
 test('every civilization has its own animated figure for every unit',async()=>{
     // The sculpted figures are files next to the game; Node's own fetch does not read files.
     const online=globalThis.fetch;

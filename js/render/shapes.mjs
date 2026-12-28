@@ -27,6 +27,7 @@ export class Form {
         this.seed = seed;
         this.vents = [];
         this.guests = [];
+        this.assemblies = [];           // triangle ranges that break off in one piece
     }
 
     // A living thing, plant or engine that stands here but is drawn from its own model.
@@ -52,7 +53,7 @@ export class Form {
     // Run `draw`, but keep what it made only if `stays`. The dice roll on either way, so a
     // half-used heap has its remaining pieces exactly where the full one had them.
     keep(stays, draw) {
-        const lists = [this.position, this.normal, this.uv, this.color, this.make, this.rim], sizes = lists.map(list => list.length);
+        const lists = [this.position, this.normal, this.uv, this.color, this.make, this.rim, this.assemblies], sizes = lists.map(list => list.length);
         draw();
         if (!stays) lists.forEach((list, i) => { list.length = sizes[i]; });
         return this;
@@ -72,6 +73,15 @@ export class Form {
     }
 
     bone(index) { this.state.bone = index; return this; }
+
+    // Moving parts and their fastenings need not share vertices. Keep them
+    // together for breakApart without adding an attribute to the GPU mesh.
+    assembly(draw) {
+        const first = this.triangles;
+        draw();
+        this.assemblies.push([first, this.triangles]);
+        return this;
+    }
 
     // Measure both sides of a flag (including its trim and device) from the same
     // top corner. Store the free fraction on each axis and the cloth's length.
@@ -95,13 +105,14 @@ export class Form {
     // Store the lever arm, phase and drop to the centre of mass in rim.
     suspend(x, top, z, drop, cord, draw) {
         const first = this.position.length / 3;
-        draw();
+        this.assembly(draw);
         const hook = new THREE.Vector3(x, top, z).applyMatrix4(this.matrix);
         const phase = THREE.MathUtils.euclideanModulo(hook.x * 0.045 + hook.z * 0.027, 2 * Math.PI);
         for (let i = first; i < this.position.length / 3; i++) {
             this.make[i * 4 + 3] = DETAIL.pendant;
             this.rim[i * 4] = THREE.MathUtils.clamp(hook.y - this.position[i * 3 + 1], 0, cord) * 16;
             this.rim[i * 4 + 1] = phase * 1024;
+            this.rim[i * 4 + 2] = 0;
             this.rim[i * 4 + 3] = drop * 16;
         }
         return this;
@@ -419,7 +430,18 @@ export class Form {
         }
         const keep = [];
         for (let t = 0; t < n; t++) { if (drop[t]) continue; keep.push(t); const up = level[t] * lift; if (up) for (let i = 0; i < 9; i++) P[t * 9 + i] += faces[t].n[i % 3] * up; }
-        if (keep.length < n) for (const [name, size] of [['position', 9], ['normal', 9], ['uv', 6], ['color', 9], ['make', 12], ['rim', 12]]) { const from = this[name], to = new Array(keep.length * size); keep.forEach((t, k) => { for (let i = 0; i < size; i++) to[k * size + i] = from[t * size + i]; }); this[name] = to; }
+        if (keep.length < n) {
+            if (this.assemblies.length) {
+                const offset = new Uint32Array(n + 1);
+                for (let i = 0; i < n; i++) offset[i + 1] = offset[i] + 1 - drop[i];
+                this.assemblies = this.assemblies.map(([a, b]) => [offset[a], offset[b]]);
+            }
+            for (const [name, size] of [['position', 9], ['normal', 9], ['uv', 6], ['color', 9], ['make', 12], ['rim', 12]]) {
+                const from = this[name], to = new Array(keep.length * size);
+                keep.forEach((t, k) => { for (let i = 0; i < size; i++) to[k * size + i] = from[t * size + i]; });
+                this[name] = to;
+            }
+        }
         return this;
     }
 

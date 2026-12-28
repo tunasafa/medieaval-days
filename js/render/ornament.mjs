@@ -1,4 +1,4 @@
-import { DETAIL } from './surfaces.mjs';
+import { DETAIL, LAYER, layerScale } from './surfaces.mjs';
 
 // Finer work for the great buildings: patterned roofs, window tracery, carving, growth
 // on the walls. Everything is laid over a plain shape, so the shape itself stays simple.
@@ -93,6 +93,69 @@ export function lancet(f, x, y, z, w, h, frame, pane, { point = 0.42, rim = 2.6,
         f.box(0, -4.4, 2.6, w + rim * 2 + 4, 3, 6.4);
         if (hood) for (const s of SIDES) f.beam([s * (w / 2 + rim + 1.4), spring, 3], [s * (w * 0.4 + rim), h * (1 - point * 0.5) + rim, 3], 1.2, 1.2, 4).beam([s * (w * 0.4 + rim), h * (1 - point * 0.5) + rim, 3], [0, h + rim + 3, 3], 1.2, 1.2, 4);
     });
+}
+
+// The brass rings move inside the fixed meridian, clear of the stone drum.
+export function armillary(f, x, y, z) {
+    f.use(0x946d49, 'bronze').lathe(x, y, z, [[14, 0], [13, 3], [5, 6], [3, 14]], { seg: 12 });
+    f.at(x, y + 31, z, () => {
+        const ring = (radius, tilt, roll) => f.at(0, 0, 0, () => {
+            f.lathe(0, 0, 0, [[radius - 1, -1.1], [radius + 1, -1.1], [radius + 1, 1.1],
+                [radius - 1, 1.1], [radius - 1, -1.1]], { seg: 24 });
+        }, { rx: tilt, rz: roll });
+        f.use(0xad8251, 'bronze').cyl(0, -21, 0, 1.3, 43, { seg: 8 });
+        ring(21, Math.PI / 2, 0);
+        f.use(0xe4b858, 'metal').ball(0, 22, 0, 2.7, { seg: 7 });
+        f.turntable(0.52, 0, () => {
+            ring(17.5, 0.9, 0.4);
+            ring(14, -0.5, -0.35);
+            f.use(0x304879, 'glaze').ball(0, 0, 0, 8, { seg: 14 });
+            f.use(0xe4b858, 'metal').cyl(0, -0.9, 0, 8.4, 1.8, { seg: 14, cap: false });
+            f.at(0, 0, 0, () => f.ball(14, 0, 0, 3, { seg: 8 }), { rx: -0.5, rz: -0.35 });
+        });
+    });
+}
+
+// The telescope, shutter and roof turn on one bearing above the fixed drum.
+export function observatory(f, x, y, z) {
+    const brass = 0xe7be70, radius = 45;
+    f.use(0x876c52, 'bronze').cyl(x, y, z, 46, 4, { seg: 32, cap: false });
+    f.use(brass, 'metal').cyl(x, y + 3, z, 46.5, 1.6, { seg: 32, cap: false });
+    f.at(x, y + 4, z, () => f.turntable(0.26, 0.94, () => {
+        f.use(0x5b547e, 'scales', { team: 0.24 }).ball(0, 0, 0, radius, { seg: 32, rings: 12, half: true });
+        // The rails and the dark shutter between them follow the curvature
+        // of the slate. Carry the slot just over the summit of the dome.
+        const meridian = u => {
+            const r = Math.sqrt((radius + 0.65) ** 2 - u * u);
+            return Array.from({ length: 12 }, (_, i) => [u, r * sin(0.09 + i * 0.146), r * cos(0.09 + i * 0.146)]);
+        };
+        const left = meridian(-10), centre = meridian(0), right = meridian(10);
+        f.use(0x191724, 'iron');
+        for (const [a, b] of [[left, centre], [centre, right]])
+            for (let i = 1; i < a.length; i++) f.quad(a[i - 1], b[i - 1], b[i], a[i]);
+        f.use(brass, 'metal').curve(left, 1.25, 1.25, 5).curve(right, 1.25, 1.25, 5);
+        for (const i of [0, left.length - 1]) f.curve([left[i], centre[i], right[i]], 1.4, 1.4, 5);
+        f.at(0, 0, 0, () => {
+            f.use(0x92724d, 'bronze').lathe(0, 0, 0,
+                [[6, 39], [6, 57], [7, 58], [7, 68], [8, 69], [8, 77]], { seg: 16, repeats: 2 });
+            f.use(brass, 'metal');
+            for (const [r, h] of [[7.4, 48], [7.6, 56], [8.6, 67]])
+                f.cyl(0, h, 0, r, 2.4, { seg: 16, cap: false });
+            f.lathe(0, 0, 0, [[8, 73], [9.6, 74], [9.6, 78], [8.5, 79], [7.1, 79], [7.1, 76]], { seg: 16 });
+            // A convex objective. Sample the centre of one diamond pane so
+            // the lead strips of an ordinary window stay outside the lens.
+            const tile = 1 / layerScale[LAYER.glass], pole = [0, 79.4, 0], up = [0, 1, 0];
+            const lens = Array.from({ length: 16 }, (_, i) => {
+                const u = cos(i * PI / 8), v = sin(i * PI / 8);
+                return { p: [7.2 * u, 77.8, 7.2 * v], n: [u * 0.45, 1, v * 0.45], uv: [tile * (0.125 + 0.06 * u), tile * 0.06 * v] };
+            });
+            f.use(0x48a6dc, 'glass');
+            for (let i = 0; i < lens.length; i++) {
+                const a = lens[i], b = lens[(i + 1) % lens.length];
+                f.tri(pole, b.p, a.p, [up, b.n, a.n], [[tile * 0.125, 0], b.uv, a.uv]);
+            }
+        }, { rx: 1.13 });
+    }));
 }
 
 // Small brackets in a row under a cornice, on one face of a wall

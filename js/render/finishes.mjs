@@ -99,6 +99,17 @@ export const finishLight = /* glsl */`
             vec3 reflection = skyAt(mat3(viewMatrix) * normalize(sky), 0.18);
             totalEmissiveRadiance += reflection * (0.035 + 0.24 * p.y * p.y + 0.46 * gleam) * lead * reveal * intact * (wheel ? 0.38 : 1.0);
         }
+    } else if (layer == ${LAYER.glass} && detail == ${DETAIL.turntable}) {
+        // The unlit telescope lens sees the horizon sweep across its curved
+        // surface. A small glint follows the actual sun as the barrel turns.
+        vec3 ray = reflect(vec3(0.0, 0.0, -1.0), normal);
+        float horizon = smoothstep(-0.15, 0.16, (ray * mat3(viewMatrix)).y);
+        diffuseColor.rgb *= 0.13;
+        totalEmissiveRadiance += skyAt(ray, 0.1) * mix(vec3(0.03), vec3(0.26, 0.58, 0.83), horizon) * intact;
+        #if NUM_DIR_LIGHTS > 0
+            float glint = smoothstep(0.98, 1.0, dot(ray, directionalLights[0].direction));
+            totalEmissiveRadiance += directionalLights[0].color * glint * glint * intact;
+        #endif
     } else if (water) {
         float shine = smoothstep(0.046, 0.14, dot(surfaceRelief.xy - 0.5, vec2(0.8, 0.58)));
         if (detail == ${DETAIL.stream}) {

@@ -117,7 +117,7 @@ The shader moves cloth and hanging lanterns in both the colour and shadow passes
 
 The Crown university's armillary sphere turns inside a stationary ring. The Night Court telescope sweeps an arc with its dome. `Form.turntable` stores the axis, sweep and speed in `rim`, so both instruments can move inside the existing building mesh. Wrap the instrument and its mount in `Form.assembly` to make them break and repair together even when their parts share no vertices.
 
-Houses and palaces can emit light wisps of smoke while idle. Workshop smoke follows work. Courtyard fires, lights and fountain spray use the shared effects pool and stop when damage passes 60%.
+Houses and palaces can emit light wisps of smoke while idle. Workshop smoke follows work. Courtyard fires, lights and fountain spray use the shared effects pool and stop when damage passes 60%. Place the vent for a lamp or chimney inside its `Form.assembly` so the glow or smoke stops when the fixture breaks off and resumes when it is repaired.
 
 A building site raises dust only once a builder has arrived and is at work; a site waiting for its workers stays still. Buildings never shake when hit, and the camera never shakes, whatever lands or falls: damage shows on the building itself. Soot and charred patches spread over it, fires start, and from about a third of its health lost the pieces that stand up on their own break off: battlements, chimneys, dormers, turret roofs, domes and minaret tops. Neighbouring pieces go at about the same damage, the higher first; a few never break, so even a near-ruin keeps its outline. Each piece falls in a spray of stones and dust (`breakApart` in `js/render/architecture.mjs` finds the pieces once per model; the shader drops a piece when the building's wear passes its mark). Villagers repair damaged buildings: select them and right-click the building. One villager restores a building in about its build time, more go faster, and the work costs half the building's price for its whole health, paid as it goes. As health comes back, the broken pieces go back up and the fires die down.
 
@@ -143,7 +143,7 @@ A building that goes up, comes down or opens its gate redoes only the routing gr
 
 ## Menus and battle screen
 
-The start menu uses the [First Light illustration](../assets/ui/menu/dawn.webp) with live lettering and controls. [Menu art](menu/art.md) includes the Last Stand battle scene saved for future use and the other design studies.
+The start menu shows six [pictures](menu/art.md) in turn, a new one every fifteen seconds, with live lettering for the choices. `js/menu.js` changes them and `scripts/bake-menu.py` holds their recipes.
 
 The stone, oak, iron and gold of the interface are carved by code: `scripts/ui-relief.js` turns shapes into heights and lights them, `scripts/ui-pieces.js` holds one entry per picture, and `npm run bake:ui` writes them to `assets/ui`. Add a piece name to bake only that one: `node scripts/bake-ui.js gate`. The frames stretch (`border-image` in `css/style.css`), so one picture serves every window size. Only `menu.webp` and the five `civ-*.webp` pictures are screenshots of the game.
 

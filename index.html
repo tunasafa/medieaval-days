@@ -26,15 +26,22 @@
 
 <body class="menu-open">
     <div class="main-menu open" id="main-menu" aria-hidden="false">
+        <div class="menu-art" id="menu-art" aria-hidden="true"></div>
         <div class="menu-content">
-            <h1 class="menu-title">Medieval <span>Days</span></h1>
+            <h1 class="menu-title"><img src="assets/ui/menu/title.webp" alt="Medieval Days"></h1>
             <h1 class="match-title" hidden>Game menu<span id="match-map"></span></h1>
             <div class="menu-actions">
                 <button id="btn-menu-start" class="primary"><span>Solo game</span></button>
-                <button id="btn-menu-mp">Online multiplayer</button>
-                <button id="btn-menu-lan">LAN multiplayer</button>
-                <button id="btn-menu-settings">Settings</button>
+                <button id="btn-menu-mp"><span>Online multiplayer</span></button>
+                <button id="btn-menu-lan"><span>LAN multiplayer</span></button>
+                <button id="btn-menu-settings"><span>Settings</span></button>
             </div>
+        </div>
+        <div class="menu-screen">
+            <button id="btn-menu-fullscreen" type="button" aria-label="Full screen" title="Full screen">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="out" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/><path class="in" d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6"/></svg>
+            </button>
+            <label title="Your browser goes full screen at your first click"><input type="checkbox" id="start-full-screen">Start in full screen</label>
         </div>
     </div>
     <div class="game-container">
@@ -377,7 +384,7 @@
     <script>
         // Written during parsing so they run in this order, before DOMContentLoaded.
         for (const name of [
-            'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain', 'solids',
+            'menu', 'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain', 'solids',
             'tilemap', 'machine', 'felling', 'utilities',
             'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
             'fog-of-war', 'climbing', 'walking', 'sailing', 'units', 'buildings', 'lifts', 'walls', 'resources', 'ai', 'wildlife',

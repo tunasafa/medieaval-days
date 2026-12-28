@@ -4,7 +4,7 @@ import { kingdomPalace, emiratePalace, ironPalace, nightPalace, clanPalace } fro
 import { glazing, sash, rose, lancet, courses, armillary, observatory } from './ornament.mjs';
 import { DETAIL, LAYER, layerScale } from './surfaces.mjs';
 import { Form } from './shapes.mjs';
-import { door, crate, barrel, hay, logPile, rail, yard, paving, banner, wallBanner, spill, pennant, torch, dummy, rack, targetButt, anvil, forge, trough, well, cart, wheel, drying, laundry,
+import { door, crate, barrel, hay, logPile, rail, yard, paving, banner, wallBanner, spill, pennant, torch, signalLamp, dummy, rack, targetButt, anvil, forge, trough, well, cart, wheel, drying, laundry,
     garden, tree, crane, stall, tent, beast, campfire, boatHull, jetty } from './props.mjs';
 
 export const WALL_HEIGHT = 109;
@@ -52,9 +52,12 @@ function lattice(f, x, y, z, w, h, frame, pane, glow = 0.3) {
     sash(f, x, y, z + 1, w, h, frame, pane, { glow, paper: true, bars: w > 13 ? 3 : 1, cross: true });
 }
 
-function stack(f, x, z, base, h, colour, surface = 'masonry', s = 13) {
-    f.use(colour, surface).box(x, base, z, s, h, s).box(x, base + h, z, s + 5, 4, s + 5).use(0x231f1d, 'plain').box(x, base + h + 3, z, s - 4, 2, s - 4);
-    f.vent(x, base + h + 8, z, 'smoke', 2.2);
+function stack(f, x, z, base, h, colour, surface = 'masonry', s = 13, rate = 2.2) {
+    f.assembly(() => {
+        f.use(colour, surface).box(x, base, z, s, h, s).box(x, base + h, z, s + 5, 4, s + 5);
+        f.use(0x231f1d, 'brick').box(x, base + h + 3, z, s - 4, 2, s - 4);
+        f.vent(x, base + h + 6, z, 'smoke', rate);
+    });
 }
 
 // -------------------------------------------------------------- Crown Kingdom
@@ -232,7 +235,8 @@ const kingdom = {
     blacksmith(f) {
         f.use(0x8f8474, 'cobble').box(0, -5, 60, 240, 6.6, 92);
         k.wall(f, 22, -26, 140, 108, 64); k.roof(f, 22, 64, -26, 140, 108, 54, { gable: KINGDOM.stone, team: 0.3 });
-        f.use(KINGDOM.stone, 'masonry').box(-70, -7, -30, 44, 130, 52, { taper: 0.7 }); stack(f, -70, -30, 123, 40, KINGDOM.stone, 'masonry', 24); f.vent(-70, 168, -30, 'smoke', 5);
+        f.use(KINGDOM.stone, 'masonry').box(-70, -7, -30, 44, 130, 52, { taper: 0.7 });
+        stack(f, -70, -30, 123, 40, KINGDOM.stone, 'masonry', 24, 7.2);
         for (const x of [-76, -32, 10]) f.use(KINGDOM.timber, 'planks').box(x, 0, 84, 6, 43, 6).bar([x, 30, 84], [x, 44, 68], 3.4); f.use(KINGDOM.timber, 'planks').box(-74, 0, 42, 6, 50, 6);
         k.lean(f, -84, 18, 44, 92, 53, 38);
         forge(f, -46, 50, KINGDOM, 0.9); f.vent(-46, 26, 52, 'fire', 4); anvil(f, 0, 62, 0.4); trough(f, 34, 56, KINGDOM, 30); rack(f, 84, 44, KINGDOM); rack(f, 88, 72, KINGDOM, { kind: 'axe', ry: -0.5 });
@@ -270,7 +274,7 @@ const kingdom = {
         jetty(f, 60, 42, 112, 96, KINGDOM); jetty(f, -45, 66, 128, 46, KINGDOM, 8);
         boatHull(f, 62, 24, 46, 108, 34, 26, 0x9c7443, { ribs: true, ry: 0.06 }); crane(f, 108, -24, KINGDOM, 2.2, 96);
         barrel(f, -84, 58, 7, 17, 8); barrel(f, -70, 64, 7, 17, 8); crate(f, -14, 8, 62, 17); crate(f, 4, 8, 74, 14, 0x8a6339, 0.5);
-        f.at(112, 72, 82, () => {
+        f.at(112, 72, 82, () => f.assembly(() => {
             f.use(KINGDOM.stone, 'masonry').cyl(0, -102, 0, 13, 102, { r2: 10, seg: 12 });
             f.use(KINGDOM.trim, 'limestone').cyl(0, -2, 0, 12, 3, { seg: 12 });
             f.use(0x413b36, 'metal').cyl(0, 1, 0, 10, 2, { seg: 8 }).cyl(0, 18, 0, 11, 2, { seg: 8 });
@@ -279,7 +283,7 @@ const kingdom = {
             f.vent(0, 11, 5, 'lantern', 47);
             f.use(KINGDOM.roof, 'scales', { team: 0.5 }).cone(0, 20, 0, 14, 17, { seg: 8 });
             f.use(0xc39547, 'metal').ball(0, 37, 0, 2.2, { seg: 6 });
-        });
+        }));
         pennant(f, -45, 130, -26, KINGDOM, 34, 1.3);
     },
     defenseTower(f) {
@@ -392,12 +396,14 @@ const e = {
         f.at(x, y + h * 0.7 + 14, z, () => {
             const high = h * 0.14, lamp = r * 0.37;
             f.ringOf(8, r * 0.74, () => f.use(EMIRATE.trim, 'limestone').cyl(0, 0, 0, 1.7, high, { seg: 5 }));
-            f.use(EMIRATE.gold, 'metal').cyl(0, high * 0.74, 0, 1, high * 0.26, { seg: 6 });
-            f.lathe(0, 0, 0, [[0, high * 0.2], [lamp, high * 0.32], [lamp, high * 0.37]], { seg: 8 });
-            f.lathe(0, 0, 0, [[lamp, high * 0.66], [lamp, high * 0.7], [0, high * 0.8]], { seg: 8 });
-            f.use(0xffbf53, 'glass', { detail: DETAIL.lantern, glow: 0.85 })
-                .lathe(0, 0, 0, [[lamp, high * 0.37], [lamp, high * 0.66]], { seg: 8, sharp: true, repeats: r > 20 ? 4 : 2 });
-            f.vent(0, high * 0.5, 0, 'lantern', r * 2.4);
+            f.assembly(() => {
+                f.use(EMIRATE.gold, 'metal').cyl(0, high * 0.74, 0, 1, high * 0.26, { seg: 6 });
+                f.lathe(0, 0, 0, [[0, high * 0.2], [lamp, high * 0.32], [lamp, high * 0.37]], { seg: 8 });
+                f.lathe(0, 0, 0, [[lamp, high * 0.66], [lamp, high * 0.7], [0, high * 0.8]], { seg: 8 });
+                f.use(0xffbf53, 'glass', { detail: DETAIL.lantern, glow: 0.85 })
+                    .lathe(0, 0, 0, [[lamp, high * 0.37], [lamp, high * 0.66]], { seg: 8, sharp: true, repeats: r > 20 ? 4 : 2 });
+                f.vent(0, high * 0.5, 0, 'lantern', r * 2.4);
+            });
         });
         e.dome(f, x, y + h * 0.84 + 14, z, r * 0.84, { drum: 0.15 });
     },
@@ -584,6 +590,7 @@ const r = {
             f.use(0xe54923, 'damask', { glow: 0.58, detail: DETAIL.lantern }).lathe(x, y, z,
                 [[3.5, -6], [5.4, -4], [6.1, 0], [5.4, 4], [3.5, 6]], { seg: 10, repeats: 2 });
             f.use(IRON.gold, 'metal').cyl(x, y + 5.4, z, 3.7, 1.6, { seg: 8 }).cyl(x, y - 7, z, 3.7, 1.6, { seg: 8, cap: false });
+            f.vent(x, y, z + 4, 'lantern', 36);
         };
         if (drop > 7) {
             const cord = drop - 7;
@@ -596,7 +603,6 @@ const r = {
             lamp();
             f.use(IRON.timber, 'cedar').cyl(x, y - 17, z, 2.3, 11, { seg: 6 });
         }
-        f.vent(x, y, z + 4, 'lantern', 36);
     },
     archway(f, x, z, w, h) { for (const s of [-1, 1]) f.use(IRON.stone, 'ashlar').box(x + s * w / 2, -4, z, 13, 12, 15).use(IRON.timber, 'planks').cyl(x + s * w / 2, 8, z, 4.4, h - 8, { seg: 9 }); f.box(x, h - 14, z, w + 16, 7, 6).box(x, h - 2, z, w + 26, 6, 9).use(IRON.cloth, 'cloth', { team: 1 }).box(x, h - 11, z + 3, w * 0.4, 12, 2); f.use(IRON.roof, 'tile', { team: 0.3 }).swept(x, h + 7, z, w + 18, 13, 14, { over: 8, lift: 7, rows: 3 }); }
 };
@@ -645,7 +651,10 @@ const iron = {
     },
     blacksmith(f) {
         f.use(0x6f675c, 'cobble').box(0, -5, 60, 250, 6.6, 92);
-        r.plinth(f, 18, -24, 154, 122, 12); r.pavilion(f, 26, 12, -28, 126, 96, 44, 36, { over: 16, lift: 13 }); f.use(IRON.stone, 'masonry').box(-72, -8, -26, 50, 140, 56, { taper: 0.56 }); stack(f, -72, -26, 132, 30, IRON.stone, 'masonry', 20); f.vent(-72, 168, -26, 'smoke', 6); arch(f, -72, 6, 3, 24, 28, 0x9a968c, 0xff7a2a, { glow: 1, hearth: true, point: 0.2 });
+        r.plinth(f, 18, -24, 154, 122, 12); r.pavilion(f, 26, 12, -28, 126, 96, 44, 36, { over: 16, lift: 13 });
+        f.use(IRON.stone, 'masonry').box(-72, -8, -26, 50, 140, 56, { taper: 0.56 });
+        stack(f, -72, -26, 132, 30, IRON.stone, 'masonry', 20, 8.2);
+        arch(f, -72, 6, 3, 24, 28, 0x9a968c, 0xff7a2a, { glow: 1, hearth: true, point: 0.2 });
         r.pavilion(f, -34, 0, 74, 88, 42, 42, 18, { open: true, over: 9, lift: 8, ridge: false, bays: 2 }); forge(f, -52, 70, IRON, 0.8); f.vent(-52, 24, 72, 'fire', 5); anvil(f, -10, 78, 0.3); trough(f, 36, 62, IRON, 32); rack(f, 78, 52, IRON, { kind: 'axe' }); rack(f, 82, 80, IRON);
         f.use(0x4a4e54, 'metal').at(112, 0, 48, () => f.use(0x5c4229, 'planks').box(0, 0, 0, 3, 34, 3).box(0, 26, 0, 22, 3, 3).use(0x6c7278, 'plates', { team: 0.3 }).cyl(0, 10, 0, 9, 20, { r2: 11, seg: 9 }).use(0x6c7278, 'metal').ball(0, 37, 0, 6, { seg: 8 })); door(f, 22, 25, 24, 34, IRON, { arch: 0.05, y: 12 }); f.use(0x211f1e, 'dirt').ball(-110, 0, 74, 20, { sy: 0.6, seg: 8, half: true, lump: 0.12 });
     },
@@ -723,9 +732,11 @@ const n = {
     lamp(f, x, z, h = 40) {
         f.use(0x23242b, 'metal').cyl(x, -2, z, 3.6, 5, { seg: 6 }).cyl(x, 0, z, 1.3, h, { seg: 5 })
             .curve([[x, h, z], [x + 4, h + 6, z], [x + 9, h + 3, z]], 1.1, 1, 5);
-        f.use(NIGHT.glow, 'glass', { glow: 0.93, detail: DETAIL.lantern }).cyl(x + 9, h - 8, z, 3, 8, { r2: 3.6, seg: 6, bottom: true });
-        f.use(0x23242b, 'metal').cone(x + 9, h, z, 4.6, 5, { seg: 6 }).cyl(x + 9, h - 10, z, 2, 2, { r2: 3.5, seg: 6 });
-        f.vent(x + 9, h - 4, z + 2.8, 'violet', 34);
+        f.assembly(() => {
+            f.use(NIGHT.glow, 'glass', { glow: 0.93, detail: DETAIL.lantern }).cyl(x + 9, h - 8, z, 3, 8, { r2: 3.6, seg: 6, bottom: true });
+            f.use(0x23242b, 'metal').cone(x + 9, h, z, 4.6, 5, { seg: 6 }).cyl(x + 9, h - 10, z, 2, 2, { r2: 3.5, seg: 6 });
+            f.vent(x + 9, h - 4, z + 2.8, 'violet', 34);
+        });
     },
     statue(f, x, z, s = 1) { f.use(NIGHT.trim, 'ashlar').box(x, -3, z, 22 * s, 7, 22 * s).box(x, 4, z, 18 * s, 13 * s, 18 * s, { taper: 0.92 }).box(x, 4 + 13 * s, z, 21 * s, 3 * s, 21 * s); f.guest('statue:elite', x, 4 + 16 * s, z, { s: s * 0.92 }); },
     grave(f, x, z, t = 0) { f.use(NIGHT.trim, 'ashlar', { jitter: 0.14 }).at(x, 0, z, () => f.slab(archOutline(10, 18, 0.3), 0, 3.4), { rz: t, ry: t * 2 }); }
@@ -909,7 +920,11 @@ const c = {
                     f.use(0x8a8d90, 'metal').ball(0, 2, 0, 2.6, { seg: 6, half: true, rings: 2 });
                 }, { rx: s * Math.PI / 2 });
             }
-            if (smoke) { f.use(0x53391f, 'planks').box(0, h + roofH - 2, 0, 24, 13, 18).use(roof, surface).gable(0, h + roofH + 12, 0, 24, 8, 18, { over: 5, thick: 4 }); f.vent(0, h + roofH + 22, 0, 'smoke', 2.6); }
+            if (smoke) f.assembly(() => {
+                f.use(0x53391f, 'planks').box(0, h + roofH - 2, 0, 24, 13, 18);
+                f.use(roof, surface).gable(0, h + roofH + 12, 0, 24, 8, 18, { over: 5, thick: 4 });
+                f.vent(0, h + roofH + 22, 0, 'smoke', 2.6);
+            });
         }, { ry: turn ? Math.PI / 2 : 0 });
     },
     // The porch projects beyond a steeply pitched eave. Its gable lights the hall.
@@ -1093,13 +1108,7 @@ const clan = {
         f.at(-32, 145, 52, () => f.assembly(() => {
             f.use(CLAN.trim, 'cedar').box(0, -8, -10, 6, 5, 32, { bottom: true })
                 .beam([4, -18, -23], [0, -8, 0], 2.4, 2.4, 6);
-            f.use(0x44332a, 'iron').box(0, -3, 0, 16, 3, 16, { bottom: true });
-            f.faces(0, 0, 12, 12, () => {
-                f.use(0xffb145, 'glass', { glow: 1 }).panel([[-6, 0], [6, 0], [6, 15], [-6, 15]], 0, 12, 15);
-                f.use(0x543d2b, 'iron').box(-6, 0, 0, 1.8, 15, 1.8);
-            });
-            f.use(0xb58a52, 'bronze').box(0, 15, 0, 17, 7, 17, { taper: 0.26, bottom: true })
-                .ball(0, 22, 0, 2.4, { seg: 6 });
+            signalLamp(f, 0, 0, 0);
             f.vent(0, 7.5, 6, 'lantern', 43);
         }));
     },
@@ -1144,7 +1153,7 @@ function breakApart(geometry, assemblies) {
         const other = corners.get(key);
         if (other === undefined) corners.set(key, t); else parent[root(t)] = root(other);
     }
-    for (const [first, end] of assemblies)
+    for (const { first, end } of assemblies)
         for (let t = first + 1; t < end; t++) parent[root(t)] = root(first);
     const box = geometry.boundingBox, tall = box.max.y, wide = Math.max(box.max.x - box.min.x, box.max.z - box.min.z), groups = new Map();
     for (let t = 0; t < triangles; t++) {
@@ -1167,6 +1176,11 @@ function breakApart(geometry, assemblies) {
         const breaks = Math.min(0.94, Math.max(0.3, 0.3 + at * 0.7)), mark = Math.round(breaks * 255), k = 3 / g.corners.length;
         for (const v of g.corners) crack[v] = mark;
         pieces.push({ at: mark / 255, x, y, z, size: Math.max(...size), colour: (Math.min(255, g.rgb[0] * k * 255) << 16) | (Math.min(255, g.rgb[1] * k * 255) << 8) | Math.min(255, g.rgb[2] * k * 255) });
+    }
+    // Effects stop and restart at the same damage threshold as their mount.
+    for (const { first, end, vents } of assemblies) {
+        const mark = first < end && crack[first * 3];
+        if (mark) for (const vent of vents) vent[5] = mark / 255;
     }
     geometry.setAttribute('crack', new THREE.BufferAttribute(crack, 1, true));
     return pieces;

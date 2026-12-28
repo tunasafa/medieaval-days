@@ -53,7 +53,7 @@ export class Form {
     // Run `draw`, but keep what it made only if `stays`. The dice roll on either way, so a
     // half-used heap has its remaining pieces exactly where the full one had them.
     keep(stays, draw) {
-        const lists = [this.position, this.normal, this.uv, this.color, this.make, this.rim, this.assemblies], sizes = lists.map(list => list.length);
+        const lists = [this.position, this.normal, this.uv, this.color, this.make, this.rim, this.assemblies, this.vents, this.guests], sizes = lists.map(list => list.length);
         draw();
         if (!stays) lists.forEach((list, i) => { list.length = sizes[i]; });
         return this;
@@ -77,9 +77,9 @@ export class Form {
     // Moving parts and their fastenings need not share vertices. Keep them
     // together for breakApart without adding an attribute to the GPU mesh.
     assembly(draw) {
-        const first = this.triangles;
+        const first = this.triangles, vent = this.vents.length;
         draw();
-        this.assemblies.push([first, this.triangles]);
+        this.assemblies.push({ first, end: this.triangles, vents: this.vents.slice(vent) });
         return this;
     }
 
@@ -434,7 +434,10 @@ export class Form {
             if (this.assemblies.length) {
                 const offset = new Uint32Array(n + 1);
                 for (let i = 0; i < n; i++) offset[i + 1] = offset[i] + 1 - drop[i];
-                this.assemblies = this.assemblies.map(([a, b]) => [offset[a], offset[b]]);
+                for (const part of this.assemblies) {
+                    part.first = offset[part.first];
+                    part.end = offset[part.end];
+                }
             }
             for (const [name, size] of [['position', 9], ['normal', 9], ['uv', 6], ['color', 9], ['make', 12], ['rim', 12]]) {
                 const from = this[name], to = new Array(keep.length * size);

@@ -294,7 +294,7 @@ body:is(:not(.menu-open), .match-menu) :is(.tool, .jobs button, .training-unit, 
     }
 }
 
-/* The match menu uses the same buttons as First Light, over the current view. */
+/* The match menu is a panel over the current view, headed by the army on the horizon. */
 body.match-menu .game-container { visibility: visible; }
 .match-menu .main-menu {
     justify-content: center;
@@ -310,7 +310,7 @@ body.match-menu .game-container { visibility: visible; }
     padding: 5.2em 1.6em 2em;
     background:
         linear-gradient(transparent 1.4em, #091d31b5 5em, #091d31 8em),
-        var(--dawn) right top / 155% auto no-repeat,
+        url("../assets/ui/menu/horizon.webp") 70% top / 175% auto no-repeat,
         var(--surface);
     border: 2px solid #dcb06a;
     box-shadow: 0 0 0 4px #071422, 0 20px 60px #010811c9;

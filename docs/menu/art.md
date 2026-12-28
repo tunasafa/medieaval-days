@@ -1,18 +1,14 @@
 # Medieval Days menu art
 
-The game opens with **First Light**, the [blue knight overlooking the valley](../../assets/ui/menu/dawn.webp). The [crown](../../assets/ui/menu/crown.svg) and [icons](../../assets/ui/menu/icons.svg) are separate from the painting. The title and buttons are live HTML styled by [menu.css](../../css/menu.css).
+The start menu shows one of six pictures at random and fades to another every fifteen seconds: [the King's Review](../../assets/ui/menu/review.webp), [the Army on the Horizon](../../assets/ui/menu/horizon.webp), [the Great Window](../../assets/ui/menu/window.webp), [the Crown](../../assets/ui/menu/crown.webp), [Sun and Moon](../../assets/ui/menu/skydisc.webp) and [the Tapestry](../../assets/ui/menu/tapestry.webp). They are shown as painted, with no shade over them. The [title](../../assets/ui/menu/title.webp) and the [sword](../../assets/ui/menu/sword.webp) are pictures of their own; the choices are live HTML. [menu.css](../../css/menu.css) lays them out and [menu.js](../../js/menu.js) changes the pictures and looks after full screen.
+
+`scripts/bake-menu.py` holds the description of every picture, paints them with an open image model on your own computer, and shapes the title out of letter outlines.
 
 **Last Stand**, the [two armies under the red sun](../../assets/ui/menu/dusk.webp), is saved for future use. The game leaves that illustration unloaded at startup.
 
-The [design gallery](index.html) preserves desktop and portrait captures of all five concepts. Use keys 1 through 5 to compare them. The prompts below were used with the built-in image generator.
+The [design gallery](index.html) preserves desktop and portrait captures of the start menu and four earlier concepts. Use keys 1 through 5 to compare them. The prompts below made the earlier concepts, with another image generator.
 
 ## Generation prompts
-
-### 1. First Light
-
-[dawn.webp](../../assets/ui/menu/dawn.webp)
-
-> Use case: stylized-concept. A finished, textless panoramic landscape painting for the title screen of an original medieval real-time strategy game. Full bleed widescreen 16:9 horizontal, ideally 2048x1152. A captivating moment of arrival. To the right, a striking lone mounted knight seen from the back in three-quarter view on a dark bay horse, facing toward a distant bright walled city. Distinct simple gold three-point crown stitched on a long royal cobalt blue cloak, steel helmet with blue plume, wind catching the blue folds. The entire knight and his mount are on the RIGHT third at x=78%, sizable, the ears and rider's head against luminous pale sky, with the horse on a high rocky grassy ledge with tiny warm wildflowers. Past him is a sweeping verdant river valley at dawn, serpentine sparkling river, tiny villages and layered misty blue mountains. In the middle distance at x=56% there is a beautiful sunlit pale limestone castle with cobalt blue conical rooftops and fluttering flags on its own hill above the river. Parallax of distant peaks. Brushed honey light striking edges and pooling on the river. The left 38% must be very dark low-contrast, a shaded near forest in deep petroleum blue with a silhouette of a framing overhanging oak branch and leaves, naturally reserved as calm negative space for a title to be added later. Strong light vs shadow. Glorious hand painted illustration, plein-air oils, visible confident painterly strokes, broad economical shapes and exquisite focal detail, saturated color harmonies, like the cover art of a beloved premium historical strategy game. No photography, no CGI, no letters or words anywhere, no UI, no logo, no borders, no signatures, no watermark.
 
 ### 2. Last Stand
 

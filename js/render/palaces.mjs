@@ -121,8 +121,11 @@ export function kingdomPalace(f, { k, KINGDOM, arch, GLOW }) {
         // Gardens
         hedges(f, s * 200, 60, 178, 190); garden(f, s * 200, 4, 150, 52, [0xb03a4c, 0x5d8236]); garden(f, s * 200, 116, 150, 52, [0xe0c24a, 0x5d8236]); tree(f, s * 146, 60, 'cypress', 0.95); tree(f, s * 254, 60, 'cypress', 0.95); tree(f, s * 200, 60, 'round', 1.15); tree(f, s * 296, 196, 'cypress', 1.1);
         f.use(trim, 'ashlar').box(s * 86, -2, 14, 34, 16, 48).box(s * 86, 14, 14, 38, 4, 52).guest('statue:mount', s * 86, 18, 14, { s: 1.05 }); banner(f, s * 96, 0, 186, KINGDOM, { h: 92, w: 27, ry: s > 0 ? 0 : PI }); torch(f, s * 84, 0, 272, 44); f.vent(s * 84, 50, 272, 'torch', 2);
-        f.use(KINGDOM.stone, 'masonry').box(s * 190, 300, -300, 18, 62, 18).box(s * 190, 360, -300, 24, 5, 24); f.use(0x291e18, 'brick').box(s * 190, 364, -300, 14, 1.5, 14);
-        f.vent(s * 190, 366, -300, 'smoke', 2);
+        f.assembly(() => {
+            f.use(KINGDOM.stone, 'masonry').box(s * 190, 300, -300, 18, 62, 18).box(s * 190, 360, -300, 24, 5, 24);
+            f.use(0x291e18, 'brick').box(s * 190, 364, -300, 14, 1.5, 14);
+            f.vent(s * 190, 366, -300, 'smoke', 2);
+        });
     }
     f.use(KINGDOM.stone, 'masonry').box(0, 100, 250, 196, 24, 30, { bottom: true }).use(trim, 'ashlar').box(0, 122, 250, 200, 5, 36).use(KINGDOM.stone, 'masonry').battlement(0, 127, 250, 190, 34, { size: 12, h: 12, gap: 10, thick: 6 }); f.use(gold, 'metal'); emblem(f, KINGDOM, 0, 112, 266.5, 11);
     fountain(f, 0xe6decb, 'limestone'); f.guest('statue:elite', 0, 63, 95, { s: 0.95 });
@@ -402,7 +405,13 @@ export function clanPalace(f, { c, CLAN }) {
         }
         for (let i = 0; i < 12; i++) { const q = i / 12 * PI * 2; f.use([CLAN.stone, 0x8f897c][i % 2], 'rock', { jitter: 0.14 }).ball(s * 388 + cos(q) * 76, 2, 250 + sin(q) * 76, 8 + i * 5 % 6, { seg: 7, sy: 0.8, flat: true, lump: 0.14 }); }
         // Feasting halls down both sides, backed by the outer palisade
-        c.longhouse(f, s * 388, -58, 88, 400, 40, 78, { turn: true, smoke: false, team: 0, fine: true }); for (const z of [-170, 40]) { f.use(dusky, 'planks').box(s * 388, 112, z, 20, 20, 22).use(CLAN.roof, 'thatch').gable(s * 388, 132, z, 22, 12, 24, { turn: true, over: 6, thick: 4 }); f.vent(s * 388, 142, z, 'smoke', 1.4); } stakes(s * 452, -280, s * 452, 180, 70);
+        c.longhouse(f, s * 388, -58, 88, 400, 40, 78, { turn: true, smoke: false, team: 0, fine: true });
+        for (const z of [-170, 40]) f.assembly(() => {
+            f.use(dusky, 'planks').box(s * 388, 112, z, 20, 20, 22);
+            f.use(CLAN.roof, 'thatch').gable(s * 388, 132, z, 22, 12, 24, { turn: true, over: 6, thick: 4 });
+            f.vent(s * 388, 142, z, 'smoke', 1.4);
+        });
+        stakes(s * 452, -280, s * 452, 180, 70);
         stakes(s * 106, 250, s * 322, 250, 68); for (let i = 0; i < 4; i++) c.skull(f, s * (140 + i * 48), 88, 253, 1.2); for (let i = 0; i < 3; i++) shield(s * (164 + i * 48), 42, 258, 13, i);
         // Gate posts carved as totems; war trophies and cooking fires inside
         c.totem(f, s * 108, 250, 150); c.totem(f, s * 112, -40, 132); c.totem(f, s * 100, 178, 104); banner(f, s * 132, 0, 208, CLAN, { h: 100, w: 28, ry: s > 0 ? 0 : PI }); torch(f, s * 84, 0, 272, 46); f.vent(s * 84, 52, 272, 'torch', 2); torch(f, s * 78, 0, -30, 46); f.vent(s * 78, 52, -30, 'torch', 2);

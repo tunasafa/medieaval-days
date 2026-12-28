@@ -1,68 +1,144 @@
-/* First Light. The knight and castle stay to the right of the controls. */
+/* The start menu: a painting that changes every fifteen seconds (js/menu.js), the title in steel and
+   gold above it, and a sword below with the four choices under its blade. The pictures are shown as
+   painted, with no shade over them: the lettering brings its own shadow. */
+@font-face { font-family: "Fell Caps"; src: url("../assets/fonts/im-fell-english-sc.woff2") format("woff2"); font-display: swap; }
+@property --gleam { syntax: "<percentage>"; inherits: true; initial-value: 24%; }
 .main-menu {
-    --dawn: url("../assets/ui/menu/dawn.webp");
     position: fixed;
     inset: 0;
     z-index: 1100;
     display: none;
-    align-items: flex-start;
-    overflow: auto;
-    padding-left: 6vw;
-    background: linear-gradient(90deg, #020f1aad, #0519278c 29%, transparent 46%),
-        var(--dawn) 76% 32% / cover #081c28;
-    font-size: clamp(17px, min(2vw, 3.35dvh), 44px);
-    text-align: center;
+    overflow: hidden;
+    background: #0d1118;
+    font-size: min(1vw, 1.78vh);
 }
 .main-menu.open { display: flex; }
-.menu-content {
-    position: relative;
-    flex: none;
-    width: min(15em, 94vw);
-    margin-block: auto;
-    padding-block: 0.6em;
+.menu-art { position: absolute; inset: 0; }
+.menu-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.match-menu :is(.menu-art, .menu-screen) { display: none; }
+body:not(.match-menu) {
+    & .menu-content { position: absolute; inset: 0; }
+    & .menu-title {
+        position: absolute;
+        left: 50%;
+        top: 1.6em;
+        width: 49em;
+        margin: 0;
+        font-size: 1em;
+        transform: translateX(-50%);
+        & img { display: block; width: 100%; }
+    }
+    & .menu-actions {
+        --sword: url("../assets/ui/menu/sword.webp") center / 100% 100% no-repeat;
+        position: absolute;
+        left: 50%;
+        bottom: 1.1em;
+        display: flex;
+        justify-content: space-between;
+        width: 72em;
+        padding: 12.4em 1em 0;
+        transform: translateX(-50%);
+        &:has(#btn-menu-mp:is(:hover, :focus-visible)) { --gleam: 37%; }
+        &:has(#btn-menu-lan:is(:hover, :focus-visible)) { --gleam: 67%; }
+        &:has(#btn-menu-settings:is(:hover, :focus-visible)) { --gleam: 91%; }
+        &:has(#btn-menu-start:is(:hover, :focus-visible)) { --gleam: 9%; }
+    }
+    & .menu-actions::before, & .menu-actions::after {
+        content: "";
+        position: absolute;
+        inset: 0 0 auto;
+        aspect-ratio: 1451 / 278;
+        pointer-events: none;
+    }
+    & .menu-actions::before { background: var(--sword); filter: drop-shadow(0 0.35em 0.4em #000b); }
+    /* Light runs along the steel to the choice that is pointed at. */
+    & .menu-actions::after {
+        background: radial-gradient(ellipse 13% 70% at var(--gleam) 50%, #fffaf0, #ffdf9e 40%, transparent);
+        mask: var(--sword);
+        mix-blend-mode: overlay;
+        opacity: 0;
+    }
+    & .menu-actions:has(button:is(:enabled:hover, :focus-visible))::after { opacity: 1; }
+    & .menu-actions button {
+        position: relative;
+        z-index: 1;
+        padding: 0.5em 0.6em;
+        color: #f6eedb;
+        white-space: nowrap;
+        text-shadow: 0 0.08em 0.1em #000, 0 0 0.2em #000, 0 0 0.4em #000, 0 0 0.8em #000, 0 0 1.5em #000c;
+        & span { display: block; font: 2.3em/1.1 "Fell Caps", var(--display); letter-spacing: 0.03em; }
+        &:is(:enabled:hover, :focus-visible) {
+            outline: none;
+            color: #ffd98a;
+            text-shadow: 0 0.08em 0.1em #000, 0 0 0.2em #000, 0 0 0.4em #000, 0 0 0.8em #000, 0 0 1.8em #ffa630;
+        }
+        &:enabled:active { transform: translateY(1px); }
+        &:disabled { color: #c9c3b5; }
+    }
+    /* Clear of the sword's crossguard. */
+    & #btn-menu-mp { margin-left: 1.6em; }
+    & :is(.graphics-requirement, .browser-advice) {
+        position: absolute;
+        left: 50%;
+        bottom: 21em;
+        width: max-content;
+        max-width: min(44em, 90vw);
+        margin: 0;
+        text-align: center;
+        transform: translateX(-50%);
+    }
 }
-.menu-title {
-    color: #fff0c7;
-    font-size: 3.6em;
-    line-height: 0.98;
-    filter: drop-shadow(0 0.045em 0.035em #000a);
-    text-shadow: 0 2px #976b3b;
-}
-.menu-title::before {
-    content: "";
-    display: block;
-    height: 0.48em;
-    margin-bottom: 0.14em;
-    background: url("../assets/ui/menu/crown.svg") center / contain no-repeat;
-}
-.menu-title span {
+.menu-screen {
+    position: absolute;
+    right: 1.4em;
+    top: 1.2em;
+    z-index: 1;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.18em;
-    margin-top: 0.1em;
-    color: #f0c77d;
-    font: 600 0.59em/1 var(--text);
-    text-transform: uppercase;
-    letter-spacing: 0.22em;
-    padding-left: 0.22em;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.5em;
+    & button {
+        display: grid;
+        place-items: center;
+        width: max(40px, 2.9em);
+        height: max(40px, 2.9em);
+        padding: 0;
+        background: #10151dc7;
+        border: 1px solid #d9b06a;
+        border-radius: 4px;
+        color: #f3d596;
+        & svg { width: 58%; fill: none; stroke: currentColor; stroke-width: 2.4; }
+        & .in, &.leave .out { display: none; }
+        &.leave .in { display: inline; }
+    }
+    & label {
+        display: flex;
+        align-items: center;
+        gap: 0.45em;
+        color: #f6eedb;
+        font: 600 max(14px, 1.05em)/1.2 var(--text);
+        text-shadow: 0 1px 2px #000, 0 0 5px #000, 0 0 10px #000c;
+        cursor: pointer;
+    }
+    & input { width: 1.15em; height: 1.15em; margin: 0; accent-color: #d9a544; cursor: pointer; }
+    & button:is(:hover, :focus-visible) { outline: none; background: #2a2f38; color: #fff0c4; border-color: #ffe2a0; }
+    & label:is(:hover, :focus-within) { color: #ffd98a; }
 }
-.menu-title span::before, .menu-title span::after {
-    content: "";
-    width: 1.05em;
-    height: 0.12em;
-    background: currentColor;
-    clip-path: polygon(0 50%, 83% 38%, 90% 0, 100% 50%, 90% 100%, 83% 62%);
+@media (prefers-reduced-motion: no-preference) {
+    body:not(.match-menu) .menu-actions button { transition: color 150ms, text-shadow 200ms; }
+    body:not(.match-menu) .menu-actions { transition: --gleam 380ms ease-out; }
+    body:not(.match-menu) .menu-actions::after { transition: opacity 250ms; }
 }
-.menu-title span::before { margin-right: 0.22em; }
-.menu-title span::after { transform: scaleX(-1); }
-.menu-actions {
+
+/* The menu over a match, in the two previews of css/hud.css, is a plain panel with a list. */
+.match-menu .menu-content { position: relative; flex: none; text-align: center; }
+:where(.match-menu) .menu-actions {
     display: flex;
     flex-direction: column;
     margin: 1.5em 0.7em 0;
     gap: 0.2em;
 }
-.menu-actions button {
+:where(.match-menu) .menu-actions button {
     display: flex;
     align-items: center;
     gap: 0.7em;
@@ -73,17 +149,17 @@
     color: #fff3d3;
     text-shadow: 0 2px 4px #041016;
 }
-.menu-actions button::before {
+:where(.match-menu) .menu-actions button::before {
     content: "";
     flex: none;
     width: 1.08em;
     height: 1.08em;
     background: url("../assets/ui/menu/icons.svg") left center / 400% 100% no-repeat;
 }
-#btn-menu-mp::before { background-position: 33.333% center; }
-#btn-menu-lan::before { background-position: 66.667% center; }
-#btn-menu-settings::before { background-position: right; }
-.menu-actions button::after {
+:where(.match-menu) #btn-menu-mp::before { background-position: 33.333% center; }
+:where(.match-menu) #btn-menu-lan::before { background-position: 66.667% center; }
+:where(.match-menu) #btn-menu-settings::before { background-position: right; }
+:where(.match-menu) .menu-actions button::after {
     content: "";
     margin-left: auto;
     width: 0.31em;
@@ -92,18 +168,16 @@
     transform: rotate(45deg);
     opacity: 0;
 }
-.menu-actions button:is(.primary, :enabled:hover, :focus-visible) {
+:where(.match-menu) .menu-actions button:is(.primary, :enabled:hover, :focus-visible) {
     background: linear-gradient(90deg, #16435b44, #245575b8 30%, #14394cc4 72%, #0c303e18);
     border-image: linear-gradient(90deg, transparent, #ddae62 14%, #ffebac, #ddae62 86%, transparent) 1;
     color: #ffe3a2;
 }
-.menu-actions button:is(.primary, :enabled:hover, :focus-visible)::after { opacity: 1; }
-.menu-actions button:is(:enabled:hover, :focus-visible) { background-color: #3a6a7c91; color: white; }
-.menu-actions button:enabled:active { transform: translateY(1px); }
-.menu-actions button:disabled { filter: grayscale(0.7); opacity: 0.65; }
-@media (prefers-reduced-motion: no-preference) {
-    .menu-actions button { transition: color 150ms, background-color 150ms; }
-}
+:where(.match-menu) .menu-actions button:is(.primary, :enabled:hover, :focus-visible)::after { opacity: 1; }
+:where(.match-menu) .menu-actions button:is(:enabled:hover, :focus-visible) { background-color: #3a6a7c91; color: white; }
+:where(.match-menu) .menu-actions button:enabled:active { transform: translateY(1px); }
+:where(.match-menu) .menu-actions button:disabled { filter: grayscale(0.7); opacity: 0.65; }
+
 .graphics-requirement, .browser-advice {
     position: relative;
     margin: 1em auto 0;
@@ -158,29 +232,3 @@
 .browser-advice .bubble p { color: #deb879; }
 .browser-advice .bubble ol { margin: 0.4em 0 0; padding-left: 1.4em; }
 .browser-advice .bubble li { padding: 0.1em 0; }
-
-/* In portrait the painting sits above the controls. */
-@media (orientation: portrait) {
-    .main-menu {
-        justify-content: center;
-        padding: 0 0 3dvh;
-        background: #061926;
-        font-size: clamp(17px, min(5.35vw, 2.85dvh), 34px);
-    }
-    .main-menu::before {
-        content: "";
-        position: absolute;
-        inset: 0 0 auto;
-        height: calc(100% - 15.5em);
-        background: var(--dawn) 94% top / cover;
-        mask-image: linear-gradient(black 42%, transparent 96%);
-    }
-    .main-menu:has(.graphics-requirement)::before { opacity: 0.3; }
-    .menu-content { margin: auto 0 0; }
-}
-@media (max-height: 430px) {
-    .menu-actions { margin-top: 0.7em; }
-    .menu-title { font-size: 2.85em; }
-    .menu-title::before { display: none; }
-    .main-menu { padding-left: 2vw; }
-}

@@ -633,7 +633,8 @@ function drawBuilding(building, now, delta) {
         const busy = research || building.trainingQueue?.length;
         // Keep courtyard effects on the completed model. Workshops still light
         // their fires and send up chimney smoke only while they're working.
-        for (const [i, [vx, vy, vz, kind, rate]] of (done === 1 && !wall && !building.lift ? buildingVents(building, people) : []).entries()) {
+        for (const [i, [vx, vy, vz, kind, rate, breaksAt]] of (done === 1 && !wall && !building.lift ? buildingVents(building, people) : []).entries()) {
+            if (breaksAt && wear >= breaksAt) continue;
             if (kind === 'spray' || kind === 'lantern' || kind === 'violet' || kind === 'brazier') {
                 if (wear > 0.6 || !onScreen(x + vx, z + vz, 40)) continue;
                 const seed = building.id * 3 + i;

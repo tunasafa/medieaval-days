@@ -117,22 +117,50 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
     }
 });
 
-test('workshops have fitted panes facing the rear of the yard',async()=>{
+test('all buildings have fitted panes and workshops also face the rear yard',async()=>{
     const { buildingModel } = await import('../js/render/architecture.mjs');
+    const { stationModel } = await import('../js/render/lifts.mjs');
     const { DETAIL, LAYER } = await import('../js/render/surfaces.mjs');
-    const { building } = world(), type='craftery';
-    for (const people of peoples) {
-        const { make,rim,normal }=buildingModel({...building(type),type},people).attributes;
-        const lights=new Set();
+    const { building, plans } = world();
+    const glass=new Set([LAYER.glass,LAYER.rose,LAYER.moon]);
+    function checkPanes(model,label,checkRear=false) {
+        const { make,rim,normal }=model.attributes;
+        let lit=false, rear=false;
         for (let i=0;i<make.count;i++) {
             const detail=make.getW(i);
-            if (detail!==DETAIL.screen && (make.getX(i)!==LAYER.glass || detail===DETAIL.lantern)) continue;
-            assert.ok(rim.getZ(i)>0 && rim.getW(i)>0,people+' pane has no frame');
-            assert.ok(rim.getX(i)<=rim.getZ(i) && rim.getY(i)<=rim.getW(i),people+' pane outside frame');
-            if (normal.getZ(i)<-0.8) lights.add(make.getY(i));
+            if (detail===DETAIL.lantern || detail===DETAIL.turntable) continue;
+            if (detail!==DETAIL.screen && !glass.has(make.getX(i))) continue;
+            assert.ok(rim.getZ(i)>0 && rim.getW(i)>0,label+' pane has no frame');
+            assert.ok(rim.getX(i)<=rim.getZ(i) && rim.getY(i)<=rim.getW(i),label+' pane outside frame');
+            if (make.getY(i)>0) lit=true;
+            if (normal.getZ(i)<-0.8) rear=true;
         }
-        assert.ok(lights.size>0,people+' has a blank rear wall');
+        assert.ok(lit,label+' has no lit panes');
+        if (checkRear) assert.ok(rear,label+' has a blank rear wall');
     }
+    for (const people of peoples) for (const type of Object.keys(plans)) {
+        if (type==='lift') {
+            for (const end of ['low','high']) checkPanes(stationModel(people,end),people+' '+end+' station');
+        } else checkPanes(buildingModel({...building(type),type},people),people+' '+type,type==='craftery');
+    }
+});
+
+test('lamps and chimney effects disappear with their mounts',async()=>{
+    const { buildingModel } = await import('../js/render/architecture.mjs');
+    const { LAYER } = await import('../js/render/surfaces.mjs');
+    const { building } = world(), type='defenseTower';
+    const tower=buildingModel({...building(type),type},'warlike-clan');
+    const { make,crack }=tower.attributes;
+    const light=tower.userData.vents.find(v=>v[3]==='lantern');
+    const marks=new Set();
+    for (let i=0;i<make.count;i++) if (make.getX(i)===LAYER.glass) marks.add(crack.getX(i));
+    assert.ok(light[5]>0 && light[5]<1);
+    assert.deepEqual(marks,new Set([light[5]]));
+    const palace=buildingModel({...building('town-center'),type:'town-center'},'kingdom');
+    const stacks=palace.userData.vents.filter(v=>v[3]==='smoke');
+    assert.ok(stacks.length>0);
+    for (const [x,,z,,,at] of stacks)
+        assert.ok(palace.userData.pieces.some(p=>p.at===at && Math.abs(p.x-x)<1 && Math.abs(p.z-z)<1));
 });
 
 test('rooftop instruments turn about their mounts and break off as a unit',async()=>{
@@ -168,8 +196,8 @@ test('lights, statues and debris stay on the building when a saved plot has diff
     const original=buildingModel({...plot,type},'iron-host');
     const narrow=buildingModel({type,width:plot.width*0.75,height:plot.height*0.5},'iron-host');
     const sy=0.625;
-    for (const [i,[x,y,z,kind,rate]] of original.userData.vents.entries())
-        assert.deepEqual(narrow.userData.vents[i],[x*0.75,y*sy,z*0.5,kind,rate]);
+    for (const [i,[x,y,z,...effect]] of original.userData.vents.entries())
+        assert.deepEqual(narrow.userData.vents[i],[x*0.75,y*sy,z*0.5,...effect]);
     for (const list of ['guests','pieces']) {
         assert.ok(original.userData[list].some(p=>p.y>0));
         original.userData[list].forEach((p,i)=>assert.equal(narrow.userData[list][i].y,p.y*sy));

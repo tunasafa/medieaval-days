@@ -43,12 +43,12 @@
 </head>
 <body>
     <picture>
-        <source media="(orientation: portrait)" srcset="dawn-portrait.webp">
-        <img src="dawn.webp" alt="First Light title screen">
+        <source media="(orientation: portrait)">
+        <img src="start.webp" alt="Start menu title screen">
     </picture>
     <footer>
         <fieldset aria-label="Choose a title screen">
-            <label><input type="radio" name="menu" value="dawn" checked><b>1</b>First Light</label>
+            <label><input type="radio" name="menu" value="start" checked><b>1</b>Start menu</label>
             <label><input type="radio" name="menu" value="dusk"><b>2</b>Last Stand</label>
             <label><input type="radio" name="menu" value="atlas"><b>3</b>Royal Atlas</label>
             <label><input type="radio" name="menu" value="council"><b>4</b>War Council</label>
@@ -61,7 +61,8 @@
         play.hidden = location.protocol === 'file:';
         function showSelection() {
             const radio = document.querySelector('input:checked');
-            document.querySelector('source').srcset = radio.value + '-portrait.webp';
+            // The start menu is for wide screens only.
+            document.querySelector('source').srcset = radio.value + (radio.value === 'start' ? '.webp' : '-portrait.webp');
             const img = document.querySelector('img');
             img.src = radio.value + '.webp';
             img.alt = radio.labels[0].lastChild.textContent + ' title screen';

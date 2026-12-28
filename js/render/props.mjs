@@ -183,6 +183,21 @@ export function torch(f, x, y, z, h = 34) {
     f.use(0x4a3626, 'planks').cyl(x, y, z, 1.8, h, { seg: 5 }).use(0x2c2a2a, 'metal').cyl(x, y + h, z, 3, 5, { r2: 4.4, seg: 6 }).use(0xff8a2c, 'plain', { glow: 1, detail: DETAIL.lantern }).ball(x, y + h + 6, z, 3, { seg: 6 });
 }
 
+// A weatherproof signal lamp. Each face has its own leaded pane and
+// reflection, with the same flame colour and brightness on all four sides.
+export function signalLamp(f, x, y, z, { s = 1, light = 0xffb145, cap = 0xb58a52, paper = false } = {}) {
+    f.at(x, y, z, () => {
+        f.use(0x44332a, 'iron').box(0, -3, 0, 16, 3, 16, { bottom: true });
+        f.faces(0, 0, 12, 12, () => {
+            f.use(light, paper ? 'cloth' : 'glass', { glow: 1, jitter: 0, detail: paper ? DETAIL.screen : 0 })
+                .panel([[-6, 0], [6, 0], [6, 15], [-6, 15]], 0, 12, 15);
+            f.use(0x543d2b, 'iron').box(-6, 0, 0, 1.8, 15, 1.8);
+        });
+        f.use(cap, 'bronze').box(0, 15, 0, 17, 7, 17, { taper: 0.26, bottom: true })
+            .ball(0, 22, 0, 2.4, { seg: 6 });
+    }, { s });
+}
+
 // Straw training dummies are sculpted with the figures: scripts/figures/yard.mjs.
 export const dummy = (f, x, z, p, ry = 0) => f.guest('figure:dummy', x, 0, z, { ry });
 

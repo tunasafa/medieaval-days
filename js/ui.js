@@ -1414,6 +1414,8 @@ function checkWinConditions() {
     }
 }
 
+const END_ART = { victory: ['beacon'], defeat: ['crown', 'burning'] };
+
 function endGame(victory, message) {
     if (typeof SFX !== 'undefined') SFX.signal(getLocalPlayerId(),victory ? 'victory' : 'defeat');
     if (typeof Music !== 'undefined') Music.end(victory);
@@ -1425,6 +1427,12 @@ function endGame(victory, message) {
     gameOverDiv.classList.toggle('defeat', !victory);
     gameOverSubtext.textContent = message;
     gameOverDiv.style.display = 'flex';
+    // One of the pictures for this ending, faded in once it is ready to paint.
+    const names = END_ART[victory ? 'victory' : 'defeat'], picture = new Image();
+    picture.alt = '';
+    picture.src = `assets/ui/end/${names[Math.floor(Math.random() * names.length)]}.webp`;
+    document.getElementById('gameOverArt').replaceChildren(picture);
+    picture.decode().then(() => picture.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 1400, easing: 'ease-out' }), () => {});
 }
 
 let notificationTimer;

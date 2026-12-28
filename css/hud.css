@@ -401,7 +401,7 @@ body:not(.menu-open), body.match-menu {
         background: var(--surface);
     }
     & .modal-header { border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
-    & .modal-header h2, & .game-over h2 { text-shadow: var(--shade); }
+    & .modal-header h2 { text-shadow: var(--shade); }
     & .settings-row input, & .sound-row input { accent-color: var(--accent); }
     & .sound-settings { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--rule); }
     & .mp-input, & .panel select {

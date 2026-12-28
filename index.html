@@ -77,11 +77,10 @@
             <div class="notification" id="notification" role="status"></div>
             <div id="wall-placement-hint" class="wall-placement-hint" role="status" hidden></div>
             <div class="game-over" id="gameOver">
-                <div class="panel game-over-panel">
-                    <h2 id="gameOverText">Victory!</h2>
-                    <p id="gameOverSubtext">Every rival kingdom has fallen.</p>
-                    <button class="plank go" onclick="location.reload()">Play again</button>
-                </div>
+                <div class="game-over-art" id="gameOverArt" aria-hidden="true"></div>
+                <h2 id="gameOverText">Victory!</h2>
+                <p id="gameOverSubtext">Every rival kingdom has fallen.</p>
+                <button onclick="location.reload()">Play again</button>
             </div>
         </div>
         <div class="console">

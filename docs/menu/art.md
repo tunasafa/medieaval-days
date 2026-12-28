@@ -2,6 +2,8 @@
 
 The start menu shows one of six pictures at random and fades to another every fifteen seconds: [the King's Review](../../assets/ui/menu/review.webp), [the Army on the Horizon](../../assets/ui/menu/horizon.webp), [the Great Window](../../assets/ui/menu/window.webp), [the Crown](../../assets/ui/menu/crown.webp), [Sun and Moon](../../assets/ui/menu/skydisc.webp) and [the Tapestry](../../assets/ui/menu/tapestry.webp). They are shown as painted, with no shade over them. The [title](../../assets/ui/menu/title.webp) is a picture of its own in the corner; the choices are live HTML. [menu.css](../../css/menu.css) lays them out and [menu.js](../../js/menu.js) changes the pictures and looks after full screen.
 
+A match ends on a painting of its own, picked at random: the Beacon or the Banner for a victory, the Broken Crown or the Burning Castle for a defeat (`END_ART` in [ui.js](../../js/ui.js), pictures in `assets/ui/end`).
+
 `scripts/bake-menu.py` holds the description of every picture, paints them with an open image model on your own computer, and shapes the title out of letter outlines.
 
 **Last Stand**, the [two armies under the red sun](../../assets/ui/menu/dusk.webp), is saved for future use. The game leaves that illustration unloaded at startup.

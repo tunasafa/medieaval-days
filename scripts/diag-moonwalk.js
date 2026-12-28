@@ -16,7 +16,7 @@ function makeCtx(worldObjects = []) {
         tilemap: null, Multiplayer: undefined, showNotification: () => {}, SFX: undefined,
         ParticleSystem: undefined, updateSelectionInfo: () => {}, updateResourceRates: () => {},
         updateEnemyAI: () => {}, handleBuildingDestruction: () => {}, findNearestResource: () => null,
-        displayName: s => s, canAfford: () => true, deductResources: () => {},
+        displayName: s => s, buildingName: s => s, canAfford: () => true, deductResources: () => {},
         isEnemyFaction: u => u?.player && u.player !== 'player',
     };
     sandbox.globalThis = sandbox;

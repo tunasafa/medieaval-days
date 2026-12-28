@@ -1,7 +1,8 @@
 // The five ways up a cliff (rules in js/lifts.js). Each is made of two stations, the line that
 // joins them and the cars that run on it. Stations face the cliff along +x and the ramp for
 // passengers comes in from -x, so the upper one is the lower one's plan turned round.
-import { build, peoples } from './architecture.mjs';
+import { build, kit, peoples } from './architecture.mjs';
+import { shell } from './forms.mjs';
 import { pennant, roundel, signalLamp } from './props.mjs';
 import { lancet } from './ornament.mjs';
 import { DETAIL } from './surfaces.mjs';
@@ -54,10 +55,10 @@ const STATIONS = {
     // A whitewashed mast house with striped awnings and a great bollard wheel turned by a capstan.
     emirate(f, end) {
         f.use(0xd8b888, 'sandstone').box(6, -20, 0, 80, 26, 80, { taper: 0.95 }); deck(f, 0xa8835a, 0x7a5232, 'planks'); rails(f, 0x7a5232, 'planks');
-        for (const s of SIDES) { f.use(0xe9d0a2, 'adobe').box(30, 0, s * 37, 22, 84, 15, { taper: 0.82 }).use(0xf0dcb4, 'adobe').box(30, 84, s * 37, 22, 5, 16).use(0x2f8f94, 'glaze').ball(30, 89, s * 37, 9, { sy: 1.15, seg: 10, half: true }).use(0xe9b949, 'metal').cone(30, 99, s * 37, 1.6, 9, { seg: 6 }); }
+        for (const s of SIDES) { f.use(0xe9d0a2, 'adobe').box(30, 0, s * 37, 22, 84, 15, { taper: 0.82 }).use(0xf0dcb4, 'adobe').box(30, 84, s * 37, 22, 5, 16).use(0x2f8a4a, 'glaze', { team: 0.7 }).cone(30, 89, s * 37, 13, 11, { seg: 10 }).use(0xe9b949, 'metal').cone(30, 99, s * 37, 1.6, 9, { seg: 6 }); }
         f.use(0x7a5232, 'planks').box(30, 74, 0, 9, 8, 62); wheelOf(f, 30, 72, 0, LANE, 0x7a5232, 'planks', { flat: true, thick: 4.5 });
         for (const s of SIDES) {
-            f.at(30, 33, s * 44, () => lancet(f, 0, 0, 0, 9, 25, 0xf0dcb4, 0x75d4cf,
+            f.at(30, 33, s * 44, () => lancet(f, 0, 0, 0, 9, 25, 0xf0dcb4, 0x8fd6a0,
                 { glow: 0.7, rim: 1.5, hood: false }), { ry: s > 0 ? 0 : PI, rx: -0.016 });
             f.use(0x7a5232, 'planks').box(-10, 9, s * 33, 3.6, 42, 3.6);
         }
@@ -80,9 +81,8 @@ const STATIONS = {
         f.use(0x85837e, 'masonry').box(6, -20, 0, 78, 22, 78, { taper: 0.96 }); f.use(0x6f5238, 'planks'); for (let x = -40; x < 42; x += 9) f.box(x + 4, 0.4, 0, 8.4, 2.6, 46, { bottom: true });
         for (const s of SIDES) { for (const x of [-22, 24]) f.use(0x85837e, 'ashlar').box(x, 0, s * 27, 11, 8, 11).use(0x8d2f25, 'planks').cyl(x, 8, s * 27, 4.2, 56, { seg: 9 }); f.use(0x8d2f25, 'planks').box(1, 58, s * 27, 60, 6, 5).box(1, 22, s * 27, 46, 3, 3).box(1, 12, s * 27, 46, 2.4, 2.4); for (let x = -18; x < 22; x += 7) f.box(x, 12, s * 27, 2, 11, 2); }
         for (const x of [-22, 24]) f.use(0x8d2f25, 'planks').box(x, 60, 0, 5, 6, 60); f.use(0x3a2320, 'planks').box(-25.6, 48, 0, 2, 12, 30).use(0xd9a440, 'metal').box(-26.8, 51, 0, 1, 6, 20);
-        // The roof sweeps up at its four corners.
-        const roof = (y, w, d, h) => { const a = w / 2, b = d / 2, at = [[-a, -b], [a, -b], [a, b], [-a, b]]; at.forEach(([x, z], i) => { const [p, q] = at[(i + 1) % 4], m = [(x + p) / 2, (z + q) / 2], top = (u, v) => [u * 0.16, y + h, v * 0.16], mid = (u, v) => [u * 0.55, y + h * 0.36, v * 0.55]; f.use(0x4a5a58, 'pantile', { team: 0.18 }); for (const [u, v, g, k] of [[x, z, 7, 0], [p, q, 7, 1]]) { const c = [u * 1.08, y + g, v * 1.08], e = [m[0], y, m[1]]; if (k) f.quad(e, mid(...m), mid(u, v), c, true).quad(mid(...m), top(...m), top(u, v), mid(u, v), true); else f.quad(c, mid(u, v), mid(...m), e, true).quad(mid(u, v), top(u, v), top(...m), mid(...m), true); } f.use(0xd9a440, 'metal').beam([x * 1.08, y + 8, z * 1.08], [x * 0.55, y + h * 0.36 + 1.6, z * 0.55], 1.5, 1.5, 5); }); f.use(0x3a4a48, 'pantile').box(0, y + h - 2, 0, w * 0.2, 5, d * 0.2); };
-        roof(65, 84, 86, 30);
+        // Plates of iron, one course over the other
+        shell(f, 0, 65, 0, 62, 30, 64, { over: 16, team: 0.4, ridge: true });
         for (const s of SIDES) {
             f.use(0x44332a, 'iron').cyl(-30, 54, s * 27, 0.8, 7, { seg: 5 });
             signalLamp(f, -30, 41, s * 27, { s: 0.65, light: 0xff5726, cap: 0xb79045, paper: true });
@@ -109,7 +109,7 @@ const STATIONS = {
             });
         }, { ry: -PI / 2 });
     },
-    // A winding drum between log trestles under a turf roof, hung with skulls.
+    // A winding drum between log trestles under a turf roof, watched by carved beasts.
     'warlike-clan'(f, end) {
         f.use(0x7f7a70, 'rock').box(6, -20, 0, 82, 25, 82, { taper: 0.93 }); deck(f, 0x7a5a3a, 0x5a3f28, 'logs'); f.use(0x6a4a30, 'logs'); for (const s of SIDES) { for (const x of [-12, 12, 38]) f.cyl(x, 0, s * 35, 3.4, 30, { seg: 7 }).cone(x, 30, s * 35, 3.4, 6, { seg: 7 }); f.beam([-14, 24, s * 35], [40, 24, s * 35], 2.4, 2.4, 6); }
         rampLights(f, -24, 35, 0x6a4a30);
@@ -127,12 +127,7 @@ const STATIONS = {
         f.at(-18.5, 95.35 - 30.5 * slope, 0, () => roundel(f, 0, 0, 0, peoples['warlike-clan'].palette, 9.5, 0), { rz: Math.atan(slope) });
         flagOf(f, 38, 31, -35);
         for (const s of SIDES) {
-            f.use(0xe8dec4, 'ivory').ball(12, 96, s * 55, 5.4, { seg: 8 })
-                .beam([12, 96, s * 55], [12, 88, s * 57], 4, 2.4, 6);
-            for (const side of SIDES) {
-                f.use(0xe8dec4, 'ivory').curve([[12, 98, s * 55], [12 + side * 9, 101, s * 56], [12 + side * 12, 108, s * 55]], 2, 0.4, 5);
-                f.use(0x211810, 'leather').ball(12 + side * 2.4, 96, s * 59.4, 1.4, { seg: 5 });
-            }
+            f.at(12, 97, s * 54, () => kit.c.shield(f, 0, 0, 0, 9), { ry: s > 0 ? 0 : PI });
         }
     }
 };

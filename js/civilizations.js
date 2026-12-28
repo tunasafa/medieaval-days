@@ -6,64 +6,80 @@
 const CIVILIZATIONS = {
     kingdom: {
         jobs: { archery: 24, endurance: 20, march: 18, breach: 16, muster: 22 },
-        creed: 'Longbows, knights and great trebuchets. Holds a line better than anyone.',
+        creed: 'Longbows, armoured riders and great stone-hurlers. Holds a line better than anyone.',
         mount: 'horse',
         units: {
-            cavalry: { name: 'Royal Knight', health: 130, attack: 13, speed: 2.2, charge: 2,
+            villager: { name: 'Dawnhand' }, militia: { name: 'Lanewarden' }, warrior: { name: 'Tabard Guard' }, axeman: { name: 'Gatehewer' }, archer: { name: 'Yewman' }, crossbowman: { name: 'Crankbow' }, ballista: { name: 'Long Needle' }, transportSmall: { name: 'Oar Ferry' },
+            cavalry: { name: 'Daybreak Rider', health: 130, attack: 13, speed: 2.2, charge: 2,
                 note: 'Horseman in plate. The first blow of a charge hits twice as hard.' },
             elite: { name: 'Longwatch', health: 48, attack: 8, speed: 1, attackRange: 720, reloadMs: 1500, projectile: 'arrow', ranged: true,
                 note: 'Longbow veterans with the greatest reach of any foot soldier.' },
-            catapult: { name: 'Royal Trebuchet', health: 170, attack: 105, speed: 0.6, attackRange: 1100, reloadMs: 3000, vsUnits: 0.5,
+            catapult: { name: 'Dawnhurler', health: 170, attack: 105, speed: 0.6, attackRange: 1100, reloadMs: 3000, vsUnits: 0.5,
                 note: 'A counterweight giant. Outranges every wall and tower.' },
             vehicle: { name: 'March Tower', health: 270, attack: 7, speed: 0.8, attackRange: 620, reloadMs: 1500, volley: 3, projectile: 'arrow', crewHeight: 92,
                 note: 'A rolling archers\' tower that looses three arrows at a time.' },
             priest: { name: 'Flamekeeper', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
-            fishingBoat: { name: 'Coble' }, transportLarge: { name: 'Royal Cog', health: 230 }, warship: { name: 'Castle Cog', attack: 20 }
+            fishingBoat: { name: 'Gullboat' }, transportLarge: { name: 'Broadbeam', health: 230 }, warship: { name: 'Dawnkeel', attack: 20 }
         },
-        buildings: { lift: 'Treadwheel Crane', shrine: 'Dawn Chapel', barracks: 'Garrison Hall', stable: 'Royal Stables', craftery: 'Siege Yard', university: 'Abbey College', navy: 'Harbour House' }
+        buildings: {
+            'town-center': 'Dawnflame Court', house: 'Hearthstead', farm: 'Sunfurrow', shrine: 'Dawn Chapel', barracks: 'Banner Loft',
+            archeryRange: 'Yewgreen', stable: 'Larkmews', craftery: 'Slingwright Yard', blacksmith: 'Dawnforge', university: 'Compass Hall',
+            navy: 'Gullhouse', defenseTower: 'Lantern Watch', cityWall: 'Dawnwall', lift: 'Treadwheel Crane'
+        }
     },
     emirate: {
         jobs: { archery: 22, endurance: 16, march: 24, breach: 18, muster: 20 },
         creed: 'Camels, runners and war elephants. Always fighting on two fronts.',
         mount: 'camel',
         units: {
-            cavalry: { name: 'Camel Lancer', health: 98, attack: 10, speed: 2.7, attackRange: 46, vsMounted: 1.6,
+            villager: { name: 'Sandhand' }, militia: { name: 'Wellguard' }, warrior: { name: 'Sunblade' }, axeman: { name: 'Palmcutter' }, archer: { name: 'Falconbow' }, crossbowman: { name: 'Latchbow' }, ballista: { name: 'Sunlance' }, transportSmall: { name: 'Reed Ferry' },
+            cavalry: { name: 'Dune Lancer', health: 98, attack: 10, speed: 2.7, attackRange: 46, vsMounted: 1.6,
                 note: 'Fast, long lance, and horses shy from the smell of camel.' },
-            elite: { name: 'Dune Runner', health: 72, attack: 9, speed: 2, attackRange: 270, reloadMs: 1200, projectile: 'javelin', ranged: true,
+            elite: { name: 'Mirage Runner', health: 72, attack: 9, speed: 2, attackRange: 270, reloadMs: 1200, projectile: 'javelin', ranged: true,
                 note: 'Throws javelins and is gone before the answer comes.' },
-            catapult: { name: 'War Elephant', health: 540, attack: 42, speed: 0.95, attackRange: 48, reloadMs: 1500, vsBuildings: 1.6, sweep: 62, melee: true, projectile: null, separation: 80,
+            catapult: { name: 'Walltusker', health: 540, attack: 42, speed: 0.95, attackRange: 48, reloadMs: 1500, vsBuildings: 1.6, sweep: 62, melee: true, projectile: null, separation: 80,
                 note: 'Breaks walls and ranks alike with tusk and weight.' },
             vehicle: { name: 'Kite Chariot', health: 135, attack: 8, speed: 2.1, attackRange: 460, reloadMs: 900, projectile: 'arrow',
                 note: 'Two archers behind a pair of racing camels.' },
             priest: { name: 'Lampbearer', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
-            fishingBoat: { name: 'Pearl Dhow', speed: 1.75 }, transportLarge: { name: 'Trade Dhow', speed: 1.8 }, warship: { name: 'Sunspear Dhow', speed: 1.65 }
+            fishingBoat: { name: 'Pearl Skimmer', speed: 1.75 }, transportLarge: { name: 'Palm Carrier', speed: 1.8 }, warship: { name: 'Sunspear', speed: 1.65 }
         },
-        buildings: { lift: 'Basket Ropeway', shrine: 'Seven Lamps', barracks: 'Guard Courtyard', stable: 'Caravanserai', craftery: 'Elephant Yard', university: 'House of Wisdom', navy: 'Dhow Yard' }
+        buildings: {
+            'town-center': 'Amberstone Court', house: 'Shadehouse', farm: 'Oasis Plot', shrine: 'Seven Lamps', barracks: 'Sunblade Court',
+            archeryRange: 'Falcon Terrace', stable: 'Caravan Rest', craftery: 'Tusker Yard', blacksmith: 'Glasswind Forge', university: 'Question Garden',
+            navy: 'Pearl Quay', defenseTower: 'Windcatcher', cityWall: 'Dunewall', lift: 'Basket Ropeway'
+        }
     },
     'iron-host': {
         jobs: { archery: 18, endurance: 24, march: 20, breach: 22, muster: 16 },
         creed: 'Armoured boars, shield walls and a ram like a walking fortress.',
         mount: 'boar',
         units: {
-            cavalry: { name: 'Boar Rider', health: 165, attack: 11, speed: 1.95, armor: 2, charge: 1.5,
+            villager: { name: 'Stonehand' }, militia: { name: 'Gate Brother' }, warrior: { name: 'Rivetman' }, axeman: { name: 'Cleavehand' }, archer: { name: 'Ridgebow' }, crossbowman: { name: 'Boltwarden' }, ballista: { name: 'Ridge Nail' }, transportSmall: { name: 'Pole Ferry' },
+            cavalry: { name: 'Tuskrider', health: 165, attack: 11, speed: 1.95, armor: 2, charge: 1.5,
                 note: 'A plated war boar. Shrugs off arrows and light blades.' },
-            elite: { name: 'Oathguard', health: 150, attack: 9, speed: 1.1, armor: 3,
+            elite: { name: 'Oathwall', health: 150, attack: 9, speed: 1.1, armor: 3,
                 note: 'Tower shields and lamellar. The line that does not move.' },
             catapult: { name: 'Walking Keep', health: 640, attack: 32, speed: 0.85, attackRange: 50, reloadMs: 1500, vsBuildings: 2.8, vsUnits: 0.4, armor: 4, melee: true, projectile: null,
                 note: 'An iron-shod ram under a tiled roof. Arrows barely scratch it.' },
-            vehicle: { name: 'Shield Wagon', health: 350, attack: 8, speed: 1, attackRange: 420, reloadMs: 1300, projectile: 'bolt', armor: 2, guard: 0.25, aura: 230,
+            vehicle: { name: 'Turtleback Wagon', health: 350, attack: 8, speed: 1, attackRange: 420, reloadMs: 1300, projectile: 'bolt', armor: 2, guard: 0.25, aura: 230,
                 note: 'Troops around it take a quarter less damage.' },
-            priest: { name: 'Mountain Monk', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
-            fishingBoat: { name: 'River Sampan' }, transportLarge: { name: 'Iron Junk', health: 270 }, warship: { name: 'Turtle Ship', health: 300, speed: 1.2, armor: 2, deckArchers: null }
+            priest: { name: 'Bellkeeper', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
+            fishingBoat: { name: 'Reedfisher' }, transportLarge: { name: 'Ironbelly', health: 270 }, warship: { name: 'Ironback', health: 300, speed: 1.2, armor: 2, deckArchers: null }
         },
-        buildings: { lift: 'Cliff Gallery', shrine: 'Mountain Shrine', barracks: 'Drill Hall', stable: 'Boar Pens', craftery: 'Ram Foundry', university: 'Star Pagoda', navy: 'Junk Yard' }
+        buildings: {
+            'town-center': 'Rootforge Hold', house: 'Stoneden', farm: 'Ledge Field', shrine: 'Deepbell Shrine', barracks: 'Oathhall',
+            archeryRange: 'Boltcleft', stable: 'Boarhold', craftery: 'Ramworks', blacksmith: 'Slagheart', university: 'Starshaft',
+            navy: 'Ironslip', defenseTower: 'Cragwatch', cityWall: 'Rivetwall', lift: 'Cliff Gallery'
+        }
     },
     'night-court': {
         jobs: { archery: 16, endurance: 18, march: 22, breach: 20, muster: 24 },
         creed: 'Wolf riders, assassins and burning pitch. Never where you look.',
         mount: 'wolf',
         units: {
-            cavalry: { name: 'Wolf Rider', health: 104, attack: 12, speed: 2.55, lifesteal: 0.3,
+            villager: { name: 'Duskhand' }, militia: { name: 'Candle Page' }, warrior: { name: 'Masked Blade' }, axeman: { name: 'Moonhewer' }, archer: { name: 'Hushbow' }, crossbowman: { name: 'Thornbow' }, ballista: { name: 'Black Thorn' }, transportSmall: { name: 'Hush Ferry' },
+            cavalry: { name: 'Pack Rider', health: 104, attack: 12, speed: 2.55, lifesteal: 0.3,
                 note: 'Dire wolves that heal on the blood they draw.' },
             elite: { name: 'Vesper', health: 78, attack: 12, speed: 1.75, vsIsolated: 1.8,
                 note: 'Deadly against anyone standing alone.' },
@@ -72,66 +88,75 @@ const CIVILIZATIONS = {
             vehicle: { name: 'Mirror Coach', health: 160, attack: 6, speed: 1.35, attackRange: 360, reloadMs: 1200, projectile: 'bolt', mend: 2.5, aura: 250, sight: 14,
                 note: 'Slowly heals the troops around it and sees far.' },
             priest: { name: 'Veil Sister', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
-            fishingBoat: { name: 'Lantern Skiff' }, transportLarge: { name: 'Black Barge' }, warship: { name: 'Gloom Galleon', attackRange: 700 }
+            fishingBoat: { name: 'Lantern Skiff' }, transportLarge: { name: 'Black Barge' }, warship: { name: 'Gloomsail', attackRange: 700 }
         },
-        buildings: { lift: 'Night Gondola', shrine: 'Veil Chapel', barracks: 'Hall of Masks', stable: 'Wolf Kennels', craftery: 'Bell Foundry', university: 'Observatory', navy: 'Ferry Crypt' }
+        buildings: {
+            'town-center': 'Palace of Last Light', house: 'Duskgable', farm: 'Moonseed Patch', shrine: 'Veil Chapel', barracks: 'Hall of Masks',
+            archeryRange: 'Blindfold Gallery', stable: 'Wolf Cloister', craftery: 'Bellcaster Yard', blacksmith: 'Coldsmithy', university: 'Moonglass Dome',
+            navy: 'Ferrycrypt', defenseTower: 'Sleepless Spire', cityWall: 'Hushwall', lift: 'Night Gondola'
+        }
     },
     'warlike-clan': {
         jobs: { archery: 20, endurance: 22, march: 16, breach: 24, muster: 18 },
         creed: 'Bear riders, longships and hammers. Walls are only a delay.',
         mount: 'bear',
         units: {
-            cavalry: { name: 'Bear Rider', health: 215, attack: 17, speed: 1.65, sweep: 48, reloadMs: 1200, separation: 56,
+            villager: { name: 'Mudhand' }, militia: { name: 'Cub Brawler' }, warrior: { name: 'Loudblade' }, axeman: { name: 'Treefeller' }, archer: { name: 'Gutstring' }, crossbowman: { name: 'Kickbow' }, ballista: { name: 'Boarspit' }, transportSmall: { name: 'Log Ferry' },
+            cavalry: { name: 'Bearback', health: 215, attack: 17, speed: 1.65, sweep: 48, reloadMs: 1200, separation: 56,
                 note: 'Each swipe catches everyone in reach.' },
-            elite: { name: 'Rift Walker', health: 100, attack: 12, speed: 1.4, vsBuildings: 2,
+            elite: { name: 'Doorbreaker', health: 100, attack: 12, speed: 1.4, vsBuildings: 2,
                 note: 'Two axes and no patience for doors.' },
-            catapult: { name: 'Hammerhead', health: 190, attack: 78, speed: 0.7, attackRange: 720, reloadMs: 2500, splash: 74, vsBuildings: 1.4, vsUnits: 0.6,
-                note: 'A tar-black mangonel that throws a spread of rubble.' },
-            vehicle: { name: 'Scaffold Wagon', health: 220, attack: 9, speed: 1.1, attackRange: 260, reloadMs: 1300, projectile: 'javelin', repair: 14, aura: 280,
+            catapult: { name: 'Rubblemaw', health: 190, attack: 78, speed: 0.7, attackRange: 720, reloadMs: 2500, splash: 74, vsBuildings: 1.4, vsUnits: 0.6,
+                note: 'A tar-black engine that throws a spread of rubble.' },
+            vehicle: { name: 'Mending Wagon', health: 220, attack: 9, speed: 1.1, attackRange: 260, reloadMs: 1300, projectile: 'javelin', repair: 14, aura: 280,
                 note: 'Repairs buildings and speeds up any site next to it.' },
             priest: { name: 'Elk Speaker', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
-            fishingBoat: { name: 'Faering' }, transportLarge: { name: 'Knarr', speed: 1.7 }, warship: { name: 'Dragon Longship', attack: 22, speed: 1.55 }
+            fishingBoat: { name: 'Netkicker' }, transportLarge: { name: 'Herdboat', speed: 1.7 }, warship: { name: 'Beastprow', attack: 22, speed: 1.55 }
         },
-        buildings: { lift: 'Log Incline', shrine: 'Elk Stones', barracks: 'Mead Hall', stable: 'Bear Den', craftery: 'Hammer Yard', university: 'Rune Circle', navy: 'Longship Slip' }
+        buildings: {
+            'town-center': 'Great Beast Hall', house: 'Turfden', farm: 'Mudrow', shrine: 'Elk Stones', barracks: 'Brawlhall',
+            archeryRange: 'Notchfield', stable: 'Bear Den', craftery: 'Hammer Yard', blacksmith: 'Sootpit', university: 'Tale Ring',
+            navy: 'Keelbank', defenseTower: 'Crowperch', cityWall: 'Stakewall', lift: 'Log Incline'
+        }
     }
 };
 
 const UNIT_AGES = {
-    axeman: 'Feudal Age', crossbowman: 'Feudal Age', cavalry: 'Feudal Age',
-    elite: 'Castle Age', catapult: 'Castle Age', ballista: 'Castle Age', vehicle: 'Castle Age'
+    axeman: 'Banner Days', crossbowman: 'Banner Days', cavalry: 'Banner Days',
+    elite: 'Tower Days', catapult: 'Tower Days', ballista: 'Tower Days', vehicle: 'Tower Days'
 };
 
-// Two workers' tools in the Feudal Age and three inventions in the Castle Age. The last
+// Two workers' tools in the Banner Days and three inventions in the Tower Days. The last
 // invention of each people is its way up a cliff; js/lifts.js holds what each can carry.
 const CIVILIZATION_UPGRADES = {
-    survey_chain: ['kingdom', 'tool', 'Survey Chain', 'Workers build 35% faster.', { wood: 120, gold: 40 }, { buildSpeed: 0.35 }],
-    timber_grading: ['kingdom', 'tool', 'Timber Grading', 'Workers fell wood 25% faster.', { food: 120, wood: 60 }, { gatherWood: 0.25 }],
-    triangulation: ['kingdom', 'invention', 'Triangulation', 'Trebuchets, March Towers and Longwatch reach 90 further.', { wood: 160, gold: 160 }, { engineRange: 90 }],
-    stirrups: ['kingdom', 'invention', 'War Stirrups', 'Royal Knights deal +5 damage.', { food: 160, gold: 160 }, { mountAttack: 5 }],
+    survey_chain: ['kingdom', 'tool', 'Knotted Chain', 'Workers build 35% faster.', { wood: 120, gold: 40 }, { buildSpeed: 0.35 }],
+    timber_grading: ['kingdom', 'tool', 'Heartwood Eye', 'Workers fell wood 25% faster.', { food: 120, wood: 60 }, { gatherWood: 0.25 }],
+    triangulation: ['kingdom', 'invention', 'Three-Peg Sighting', 'Dawnhurlers, March Towers and Longwatch reach 90 further.', { wood: 160, gold: 160 }, { engineRange: 90 }],
+    stirrups: ['kingdom', 'invention', 'Daybreak Stirrups', 'Daybreak Riders deal +5 damage.', { food: 160, gold: 160 }, { mountAttack: 5 }],
     treadwheel_crane: ['kingdom', 'invention', 'Treadwheel Crane', 'Workers can build a crane on a cliff. It hoists troops, riders and even engines straight up.', { wood: 180, gold: 120 }, {}],
 
     panniers: ['emirate', 'tool', 'Camel Panniers', 'Workers carry 15 more.', { food: 100, wood: 80 }, { villagerCarry: 15 }],
-    letters_of_credit: ['emirate', 'tool', 'Letters of Credit', 'Workers mine gold 30% faster.', { food: 120, wood: 80 }, { gatherGold: 0.3 }],
-    relay_schedules: ['emirate', 'invention', 'Relay Schedules', 'All troops move 12% faster.', { food: 200, gold: 120 }, { troopSpeed: 0.12 }],
-    watered_steel: ['emirate', 'invention', 'Watered Steel', 'Foot and mounted melee troops deal +3 damage.', { wood: 120, gold: 200 }, { meleeAttack: 3, mountAttack: 3 }],
+    letters_of_credit: ['emirate', 'tool', 'Promise Scrolls', 'Workers mine gold 30% faster.', { food: 120, wood: 80 }, { gatherGold: 0.3 }],
+    relay_schedules: ['emirate', 'invention', 'Way-Well Relays', 'All troops move 12% faster.', { food: 200, gold: 120 }, { troopSpeed: 0.12 }],
+    watered_steel: ['emirate', 'invention', 'Rippled Steel', 'Foot and mounted melee troops deal +3 damage.', { wood: 120, gold: 200 }, { meleeAttack: 3, mountAttack: 3 }],
     basket_ropeway: ['emirate', 'invention', 'Basket Ropeway', 'Workers can string a ropeway up a cliff. Baskets carry foot troops over the longest distances.', { wood: 180, gold: 120 }, {}],
 
     quarry_sledge: ['iron-host', 'tool', 'Quarry Sledge', 'Workers cut stone 40% faster.', { food: 100, wood: 100 }, { gatherStone: 0.4 }],
     folding_cot: ['iron-host', 'tool', 'Folding Cot', 'Troops out of combat recover 1 HP a second.', { food: 140, wood: 80 }, { regeneration: 1 }],
-    lamellar_plates: ['iron-host', 'invention', 'Riveted Lamellar', 'Melee troops and Boar Riders gain 2 armour.', { wood: 80, gold: 220 }, { troopArmor: 2 }],
-    field_medicine: ['iron-host', 'invention', 'Field Medicine', 'Melee troops and Boar Riders gain 15% health.', { food: 220, gold: 100 }, { troopHealth: 0.15 }],
+    lamellar_plates: ['iron-host', 'invention', 'Doubled Rivets', 'Melee troops and Tuskriders gain 2 armour.', { wood: 80, gold: 220 }, { troopArmor: 2 }],
+    field_medicine: ['iron-host', 'invention', 'Bitterroot Flask', 'Melee troops and Tuskriders gain 15% health.', { food: 220, gold: 100 }, { troopHealth: 0.15 }],
     cliff_gallery: ['iron-host', 'invention', 'Cliff Gallery', 'Workers can pin a plank road to a cliff. Foot troops and riders walk up it without waiting.', { wood: 200, gold: 100 }, {}],
 
     bell_rope: ['night-court', 'tool', 'Bell Rope', 'Units train 20% faster.', { food: 120, gold: 80 }, { trainingSpeedMult: 0.2 }],
     copper_kettle: ['night-court', 'tool', 'Copper Kettle', 'Workers gather food 25% faster.', { wood: 100, gold: 40 }, { gatherFood: 0.25 }],
-    stage_machinery: ['night-court', 'invention', 'Stage Machinery', 'Midnight Bells and ballistas deal 30% more damage.', { wood: 200, gold: 140 }, { engineAttack: 0.3 }],
-    coded_bells: ['night-court', 'invention', 'Coded Howls', 'Wolf Riders move 12% faster and deal +3 damage.', { food: 180, gold: 140 }, { mountSpeed: 0.12, mountAttack: 3 }],
+    stage_machinery: ['night-court', 'invention', 'Stage Machinery', 'Midnight Bells and Black Thorns deal 30% more damage.', { wood: 200, gold: 140 }, { engineAttack: 0.3 }],
+    coded_bells: ['night-court', 'invention', 'Coded Howls', 'Pack Riders move 12% faster and deal +3 damage.', { food: 180, gold: 140 }, { mountSpeed: 0.12, mountAttack: 3 }],
     night_gondola: ['night-court', 'invention', 'Night Gondola', 'Workers can hang a gondola line on a cliff. It is the fastest way up for foot troops.', { wood: 160, gold: 140 }, {}],
 
     log_tongs: ['warlike-clan', 'tool', 'Log Tongs', 'Workers fell wood 30% faster.', { food: 130, wood: 40 }, { gatherWood: 0.3 }],
     shipwrights_adze: ['warlike-clan', 'tool', 'Shipwright\'s Adze', 'Ships move 25% faster.', { wood: 160, gold: 40 }, { shipSpeed: 0.25 }],
-    modular_frames: ['warlike-clan', 'invention', 'Modular Frames', 'Workers build 50% faster and engines roll 20% faster.', { wood: 220, gold: 100 }, { buildSpeed: 0.5, engineSpeed: 0.2 }],
-    war_drums: ['warlike-clan', 'invention', 'War Drums', 'Melee troops and Bear Riders strike 20% more often.', { food: 200, gold: 150 }, { strikeRate: 0.2 }],
+    modular_frames: ['warlike-clan', 'invention', 'Peg-and-Wedge Frames', 'Workers build 50% faster and engines roll 20% faster.', { wood: 220, gold: 100 }, { buildSpeed: 0.5, engineSpeed: 0.2 }],
+    war_drums: ['warlike-clan', 'invention', 'Thunder Drums', 'Melee troops and Bearbacks strike 20% more often.', { food: 200, gold: 150 }, { strikeRate: 0.2 }],
     log_incline: ['warlike-clan', 'invention', 'Log Incline', 'Workers can lay a log track up a cliff. Its sled hauls troops, riders and engines.', { wood: 220, gold: 80 }, {}]
 };
 
@@ -140,7 +165,7 @@ for (const [id, [civilization, kind, name, desc, cost, bonus]] of Object.entries
         name, desc, cost, civilization, kind,
         time: kind === 'tool' ? 30 : 50,
         researchedAt: kind === 'tool' ? 'blacksmith' : 'university',
-        requiredAge: kind === 'tool' ? 'feudal' : 'castle',
+        requiredAge: kind === 'tool' ? 'banner' : 'tower',
         effect: state => { for (const [key, value] of Object.entries(bonus)) state.modifiers[key] += value; }
     };
 }

@@ -367,7 +367,7 @@ function handleWallPlacementClick(x, y, canvas) {
         Multiplayer.sendCommand({ action: 'BUILD_WALL', startX: start.x, startY: start.y,
             x: plan.end.x, y: plan.end.y, workerIds: workers });
     } else if (!placeWallRun(start, plan.end, workers)) {
-        showNotification('Select an available villager and try again.');
+        showNotification('Select an available worker and try again.');
         clearWallPlacement(canvas);
         return;
     }

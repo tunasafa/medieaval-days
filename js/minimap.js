@@ -55,15 +55,19 @@ function drawMinimap() {
             ctx.fillStyle = getFactionColor(unit);
             ctx.fillRect(unit.x * scaleX - 1.5, unit.y * scaleY - 1.5, 3, 3);
         });
-    getAllBuildings()
+    const seen = getAllBuildings()
         .filter(building => isLocalPlayerEntity(building) ||
             typeof hasPlayerExploredEnemyEntity !== 'function' ||
             hasPlayerExploredEnemyEntity(building))
-        .forEach(building => {
-            ctx.fillStyle = getFactionColor(building);
-            ctx.fillRect(building.x * scaleX, building.y * scaleY,
-                       Math.max(4, building.width * scaleX), Math.max(4, building.height * scaleY));
-        });
+        .map(building => [building, building.x * scaleX, building.y * scaleY,
+            Math.max(4, building.width * scaleX), Math.max(4, building.height * scaleY)]);
+    // A dark edge round each town keeps green and turquoise clear of the grass and the water.
+    ctx.fillStyle = '#1b130c';
+    for (const [, x, y, width, height] of seen) ctx.fillRect(x - 1, y - 1, width + 2, height + 2);
+    for (const [building, x, y, width, height] of seen) {
+        ctx.fillStyle = getFactionColor(building);
+        ctx.fillRect(x, y, width, height);
+    }
     // The ground on the screen: a rectangle, turned with the camera in 3D.
     const { x, y } = gameState.camera, zoom = gameState.zoomLevel || 1;
     const right = x + GAME_CONFIG.canvas.width / zoom, bottom = y + GAME_CONFIG.canvas.height / zoom;

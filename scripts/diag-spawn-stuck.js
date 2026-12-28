@@ -10,7 +10,7 @@ const sandbox = {
     showNotification: () => {}, SFX: undefined, ParticleSystem: undefined,
     updateSelectionInfo: () => {}, updateResourceRates: () => {},
     updateEnemyAI: () => {}, handleBuildingDestruction: () => {},
-    findNearestResource: () => null, displayName: (s) => s,
+    findNearestResource: () => null, displayName: (s) => s, buildingName: s => s,
     canAfford: () => true, deductResources: () => {}, isEnemyFaction: () => false,
 };
 sandbox.globalThis = sandbox;

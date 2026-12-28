@@ -1,48 +1,48 @@
-const UPGRADE_AGE_ORDER = ['dark', 'feudal', 'castle', 'imperial'];
+const UPGRADE_AGE_ORDER = ['hearth', 'banner', 'tower', 'golden'];
 
 const GAME_UPGRADES = {
     iron_weapons: {
-        name: 'Iron Weapons',
-        desc: 'Infantry and Cavalry deal +2 damage.',
+        name: 'Whetstone Oath',
+        desc: 'Foot soldiers and riders deal +2 damage.',
         cost: { food: 100, gold: 50 },
         time: 30,
         researchedAt: 'blacksmith',
-        requiredAge: 'feudal',
+        requiredAge: 'banner',
         effect: (state) => {
             state.modifiers.meleeAttack += 2;
         }
     },
     fletching: {
-        name: 'Fletching',
+        name: 'Grey Goose Shafts',
         desc: 'Archers gain +1 damage and +1 range.',
         cost: { food: 100, wood: 50 },
         time: 25,
         researchedAt: 'blacksmith',
-        requiredAge: 'feudal',
+        requiredAge: 'banner',
         effect: (state) => {
             state.modifiers.rangedAttack += 1;
             state.modifiers.rangedRange += 1;
         }
     },
     wheelbarrow: {
-        name: 'Wheelbarrow',
-        desc: 'Villagers move 15% faster and carry +5 resources.',
-        cost: { food: 175, wood: 50 },
+        name: 'Shoulder Yokes',
+        desc: 'Workers move 15% faster and carry +5 resources.',
+        cost: { food: 140, wood: 90 },
         time: 40,
         researchedAt: 'town_center',
-        requiredAge: 'feudal',
+        requiredAge: 'banner',
         effect: (state) => {
             state.modifiers.villagerSpeed += 0.15;
             state.modifiers.villagerCarry += 5;
         }
     },
     masonry: {
-        name: 'Masonry',
+        name: 'Twice-Set Stone',
         desc: 'All buildings have +20% HP.',
         cost: { wood: 150, stone: 150 },
         time: 50,
         researchedAt: 'university',
-        requiredAge: 'castle',
+        requiredAge: 'tower',
         effect: (state) => {
             state.modifiers.buildingHpMult += 0.2;
             if (typeof state.refreshBuildingMaxHealths === 'function') {
@@ -53,43 +53,43 @@ const GAME_UPGRADES = {
         }
     },
     chemistry: {
-        name: 'Chemistry',
+        name: 'Emberheads',
         desc: 'Unlocks Fire Arrows. Archers deal +3 damage.',
         cost: { food: 200, gold: 200 },
         time: 60,
         researchedAt: 'university',
-        requiredAge: 'castle',
+        requiredAge: 'tower',
         effect: (state) => {
             state.modifiers.rangedAttack += 3;
             state.modifiers.projectileFire = true;
         }
     },
     tower_ammunition: {
-        name: 'Improved Tower Ammunition',
+        name: 'Barbed Tower Bolts',
         desc: 'Tower projectiles deal 2 more damage, including shots from garrisoned archers.',
         cost: { stone: 100, gold: 80 },
         time: 40,
         researchedAt: 'blacksmith',
-        requiredAge: 'feudal',
+        requiredAge: 'banner',
         requiresFortifications: true,
         effect: state => { state.modifiers.towerDamage += 2; }
     },
     climbing_irons: {
-        name: 'Ropes and Climbing Irons',
+        name: 'Goat-Foot Irons',
         desc: 'Everyone on foot climbs rock faces 70% faster.',
         cost: { wood: 80, gold: 40 },
         time: 25,
         researchedAt: 'blacksmith',
-        requiredAge: 'feudal',
+        requiredAge: 'banner',
         effect: state => { state.modifiers.climbSpeed += 0.7; }
     },
     ballistics: {
-        name: 'Ballistics',
+        name: 'Windreader\'s Table',
         desc: 'Projectiles travel 40% faster and track better.',
         cost: { wood: 200, gold: 100 },
         time: 50,
         researchedAt: 'university',
-        requiredAge: 'castle',
+        requiredAge: 'tower',
         effect: (state) => {
             state.modifiers.projectileSpeedMult += 0.4;
         }
@@ -177,9 +177,9 @@ function getModifiersForPlayer(owner = getLocalPlayerId()) {
 }
 
 function normalizeAge(age) {
-    return String(age || 'dark')
+    return String(age || 'hearth')
         .toLowerCase()
-        .replace(/\s+age$/, '')
+        .replace(/\s+days$/, '')
         .replace(/\s+/g, '_');
 }
 
@@ -247,7 +247,7 @@ function getUpgradeStatus(upgradeId, building = null) {
     const active = getActiveResearchForUpgrade(upgradeId, owner);
     if (active) return { state: 'researching', label: 'Researching', active };
     if (!isAgeAtLeast(getAgeForPlayer(owner), upgrade.requiredAge)) {
-        return { state: 'locked', label: `Requires ${formatEntityName(upgrade.requiredAge)} Age` };
+        return { state: 'locked', label: `Needs the ${formatEntityName(upgrade.requiredAge)} Days` };
     }
     if (building) {
         if (building.underConstruction) {
@@ -255,7 +255,7 @@ function getUpgradeStatus(upgradeId, building = null) {
         }
         const expected = normalizeResearchBuildingType(upgrade.researchedAt);
         if (normalizeResearchBuildingType(building.type) !== expected) {
-            return { state: 'locked', label: `Needs ${formatEntityName(expected)}` };
+            return { state: 'locked', label: `Needs the ${buildingName(expected, owner)}` };
         }
         if (getActiveResearchForBuilding(building)) {
             return { state: 'busy', label: 'Busy' };

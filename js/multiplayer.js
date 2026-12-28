@@ -1113,7 +1113,7 @@ const Multiplayer = (() => {
                 p2Resources: gameState.p2Resources || null,
                 p2ResourceRates: gameState.p2ResourceRates || null,
                 p2Population: gameState.p2Population || null,
-                p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
+                p2CurrentAge: gameState.p2CurrentAge || 'Hearth Days',
                 p2Upgrades: gameState.p2Upgrades || null,
                 p2Modifiers: gameState.p2Modifiers || null,
                 p2Faith: Faith.snapshot('player2')

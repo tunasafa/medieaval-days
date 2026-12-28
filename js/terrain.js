@@ -731,6 +731,7 @@ const Terrain = (() => {
         },
         'great-waterfall': {
             seeds: [218003, 7741, 90481, 330517],
+            unfordable: true,
             // A high table of rock at the top of the map, in a corner if the towns leave one free.
             // A broad river comes in over its edge from beyond the map and soon pours over the
             // brink in one great fall, straight towards the viewer, into a lake; from the lake it
@@ -1262,7 +1263,7 @@ const Terrain = (() => {
 
     // Coarse A* over the raw land. Roads avoid climbs and deep water and join
     // each other, so every seed ends up with a few natural passes.
-    function planRoads(height, shore, towns, sea, avoid = null, highway = null) {
+    function planRoads(height, shore, towns, sea, { avoid, highway, crossing } = {}) {
         const step = 4, size = Math.floor(cells / step) + 1, rows = Math.floor(cellRows / step) + 1, span = step * cell;
         const at = (i, j) => Math.min(cellRows, j * step) * nodes + Math.min(cells, i * step);
         const used = new Uint8Array(size * rows);
@@ -1290,6 +1291,13 @@ const Terrain = (() => {
                         const next = y * size + x, length = dx && dy ? 1.414 : 1;
                         const climb = Math.abs(height[at(x, y)] - height[at(i, j)]) / (length * span);
                         const s = shore[at(x, y)];
+                        if (crossing && s < span) {
+                            // Keep the road on the bridge axis through the water and both banks.
+                            const { axis } = crossing, px = x * span - crossing.x, py = y * span - crossing.y;
+                            const along = px * axis.dx + py * axis.dy;
+                            if (Math.abs(px * axis.dy - py * axis.dx) > span / 2 ||
+                                along < -axis.reach[0] - span * 2 || along > axis.reach[1] + span * 2) continue;
+                        }
                         let price = length * (1 + climb * climb * 46 + climb * 3) * (used[next] ? 0.5 : 1);
                         if (s < 40) price += length * (sea ? 4 : 18) * (used[next] ? 0.3 : 1);
                         else if (s < 260) price += length * 0.7;
@@ -1365,6 +1373,35 @@ const Terrain = (() => {
         return best;
     }
 
+    // On the Great Waterfall a road cannot make a ford. Follow the lower
+    // river to a narrow span near a road, with room for both approaches.
+    function waterfallCrossing(water, roads) {
+        const river = water.bodies.find(body => body.kind === 'river');
+        const centre = v => (Math.floor(v / cell) + 0.5) * cell;
+        let best = null, score = Infinity;
+        for (const point of river.poly) {
+            const x = centre(point.x), y = centre(point.y);
+            if (edgeDistance(x, y) < 1000 || water.sdf(x, y) > -2 * cell || water.kindAt(x, y) !== 'river') continue;
+            const axis = bridgeAxis(water, x, y);
+            if (!axis) continue;
+            // A bridge to an island or across the inside of a bend can
+            // leave both towns cut off. Seek a single channel on this line.
+            const { dx, dy, reach, span } = axis;
+            const clear = (sign, bank) => {
+                for (let d = bank + cell; ; d += cell) {
+                    const px = x + sign * d * dx, py = y + sign * d * dy;
+                    if (edgeDistance(px, py) <= 0) return true;
+                    if (water.sdf(px, py) < Math.min(140, (d - bank) * 0.6)) return false;
+                }
+            };
+            if (!clear(-1, reach[0]) || !clear(1, reach[1])) continue;
+            let distance = Infinity;
+            for (const road of roads) for (const p of road) distance = Math.min(distance, Math.hypot(x - p.x, y - p.y));
+            if (distance + span < score) { score = distance + span; best = { x, y, axis }; }
+        }
+        return best;
+    }
+
     function build({ map, seed, towns: townCount }) {
         const recipe = recipes[map];
         if (!recipe) return null;
@@ -1428,7 +1465,7 @@ const Terrain = (() => {
         settleTowns();
 
         const highway = recipe.highway ? splinePolyline(recipe.highway.map(([u, v]) => { const [x, y] = draw.at(u, v); return { x, y, r: 0 }; }), 12) : null;
-        let roads = planRoads(height, shore, towns, recipe.sea, lava, highway).map(resample);
+        let roads = planRoads(height, shore, towns, recipe.sea, { avoid: lava, highway }).map(resample);
         // Where the lands lie apart, a road ends at its own shore: no causeway joins them.
         if (recipe.apart) roads = roads.map(road => road.slice(0, Math.max(0, road.findIndex(p => water.sdf(p.x, p.y) < 180)) || road.length)).filter(road => road.length > 3);
         kit.highwayLine = highway ? roads[0] : null;
@@ -1442,7 +1479,13 @@ const Terrain = (() => {
             }
         };
         const narrow = recipe.sea ? 96 : 12;                   // a neck between two bays gets shoulders as well
-        for (const road of roads) {
+        const site = recipe.unfordable && waterfallCrossing(water, roads);
+        if (site) {
+            crossings.push(site);
+            // Route the roads through the chosen span so the graded approaches
+            // meet the future deck, even when the first route crossed a lake.
+            roads = planRoads(height, shore, towns, false, { crossing: site }).map(resample);
+        } else for (const road of roads) {
             for (let a = 0; a < road.length; a++) {
                 if (water.sdf(road[a].x, road[a].y) > narrow) continue;
                 let b = a;
@@ -1454,7 +1497,7 @@ const Terrain = (() => {
                 if (axis) {
                     // Two bridge sites never lie side by side.
                     if (!crossings.some(c => Math.hypot(c.x - middle.x, c.y - middle.y) < 520)) crossings.push({ x: middle.x, y: middle.y, axis });
-                } else {
+                } else if (!recipe.unfordable) {
                     causeway(road, a, b);
                 }
                 a = b;
@@ -1530,6 +1573,10 @@ const Terrain = (() => {
         Object.assign(kit, { brook, paved, pave: (line, soft = 30) => band(paved, line, soft), stream: line => stream(kit, line) });
         recipe.finish?.(kit);
 
+        // The high river sits far above the sea-level water mask. Its bed
+        // bars walkers, climbers and trail carving all the way to the pool.
+        // The smaller streams in the fjords remain shallow enough to wade.
+        const barrier = recipe.unfordable ? brook : lava;
         const inTown = (x, y) => towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 60);
         const trailDistance = new Float32Array(nodes * nodeRows).fill(1e9), trodden = trailDistance.slice();
         const slopes = new Float32Array(cells * cellRows);
@@ -1538,7 +1585,7 @@ const Terrain = (() => {
             for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) {
                 const k = j * nodes + i, a = height[k], b = height[k + 1], c = height[k + nodes], d = height[k + nodes + 1];
                 const slope = slopes[j * cells + i] = Math.hypot((b + d - a - c) / 2, (c + d - a - b) / 2) / cell;
-                if (lava && lava[k] > 100) { steep[j * cells + i] = 1; continue; }
+                if (barrier && barrier[k] > 100) { steep[j * cells + i] = 1; continue; }
                 if (slope <= steepest || shore[k] < 24 || roadDistance[k] < roadHalf + 46 || trailDistance[k] < trailHalf + 6 || inTown((i + 0.5) * cell, (j + 0.5) * cell)) continue;
                 steep[j * cells + i] = 1;
             }
@@ -1559,7 +1606,7 @@ const Terrain = (() => {
         const trails = [];
         // A trail can open one height and lead to the next, so look again after each round.
         for (let round = 0; round < 3; round++) {
-            const added = planTrails(height, shore, blocked, reachable, inTown, lava);
+            const added = planTrails(height, shore, blocked, reachable, inTown, barrier);
             if (!added.length) break;
             for (const trail of added) carveTrail(trail, height, shore, roadDistance, trailDistance, trodden, inTown);
             trails.push(...added);
@@ -1571,7 +1618,7 @@ const Terrain = (() => {
         for (let k = 0; k < trodden.length; k++) footpath[k] = Math.min(255, trodden[k]);
 
         const sheer = findSheer(height, blocked), some = mask => mask && mask.some(value => value) ? mask : null;
-        if (lava) for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) if (lava[j * nodes + i] > 100) sheer[j * cells + i] = 1;
+        if (barrier) for (let j = 0; j < cellRows; j++) for (let i = 0; i < cells; i++) if (barrier[j * nodes + i] > 100) sheer[j * cells + i] = 1;
         // No map comes with bridges: where a road meets a river, players (and the computer's
         // peoples, js/ai.js) build their own. The crossings stay places one may build on.
         field = { key, map, seed, townCount, towns, roads, sites: crossings, height, shore, roadDistance, footpath, blocked, reachable, slopes, trails, sheer, water, noise,
@@ -1643,6 +1690,9 @@ const Terrain = (() => {
         const { height, shore } = kit, points = along(line, 24), great = kit.map === 'great-waterfall';
         let lip = -1;
         for (let i = 0; i < points.length - 1; i++) {
+            // Sampling off the map clamps to the border mountains. A steep
+            // bit of that rim is not the brink above the plunge pool.
+            if (great && corner.frame(points[i].x, points[i].y).u < -800) continue;
             const here = sample(height, points[i].x, points[i].y), ahead = sample(height, points[i + 1].x, points[i + 1].y);
             if (ahead < here - 22 || sample(shore, points[i + 1].x, points[i + 1].y) < 0) { lip = i; break; }
         }
@@ -1769,10 +1819,10 @@ const Terrain = (() => {
     // the height, pays for every bit of climb with the length of path that climb needs, and
     // so prefers natural shoulders and long traverses to a straight cut through the wall.
     const trailHalf = 60, trailGrade = 0.4, smallHeight = 90, largeHeight = 320;
-    function planTrails(height, shore, blocked, reachable, inTown, lava = null) {
+    function planTrails(height, shore, blocked, reachable, inTown, barrier = null) {
         const total = cells * cellRows, dry = k => {
             const i = k % cells, j = k / cells | 0;
-            return shore[j * nodes + i] >= 120 && edgeDistance((i + 0.5) * cell, (j + 0.5) * cell) > 110 && !(lava && lava[j * nodes + i] > 30);
+            return shore[j * nodes + i] >= 120 && edgeDistance((i + 0.5) * cell, (j + 0.5) * cell) > 110 && !(barrier && barrier[j * nodes + i] > 30);
         };
         const level = k => { const n = (k / cells | 0) * nodes + k % cells; return (height[n] + height[n + 1] + height[n + nodes] + height[n + nodes + 1]) / 4; };
         // How many cells of open ground lie between here and the nearest cliff.

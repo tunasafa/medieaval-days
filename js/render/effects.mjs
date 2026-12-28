@@ -399,7 +399,7 @@ export class Effects {
 
     // What the land itself gives off: smoke and sparks over the vents and lava, spray where
     // the falls come down. Only what is in view, and sparingly.
-    landmarks(x, z, reach, delta) {
+    landmarks(x, z, reach, delta, impacts = []) {
         const ground = Terrain.data, near = min(reach, 1800) + 400;
         for (const vent of ground?.vents || []) {
             if (hypot(vent.x - x, vent.y - z) > near) continue;
@@ -407,14 +407,16 @@ export class Effects {
             for (let i = this.often(2.4 * size, delta); i--;) this.sprite(PUFF, vent.x + random(-40, 40) * size, top + 20 + random(0, 40), vent.y + random(-40, 40) * size, { vx: random(6, 18), vy: random(40, 70), vz: random(-3, 6), life: random(7, 10), size: random(50, 90) * size, grow: 120 * size, colour: [0x6e6660, 0x5a524c, 0x847a72][i % 3], alpha: 0.22, erode: 0.45, drag: 0.08, fadeIn: 0.3 });
             for (let i = this.often(3 * size, delta); i--;) this.sprite(SPARK, vent.x + random(-60, 60) * size, top + 6, vent.y + random(-60, 60) * size, { vx: random(-14, 14), vy: random(40, 110), vz: random(-14, 14), life: random(0.9, 1.8), size: random(1.2, 2.2), colour: 0xff8a3a, boost: 2.2, trail: 0.1, drag: 0.4 });
         }
-        for (const fall of ground?.falls || []) {
-            const fx = fall.foot.x, fz = fall.foot.y;
-            if (hypot(fx - x, fz - z) > near) continue;
-            // Spray thrown up where the water strikes, more and bigger the wider and higher the fall.
-            const big = Math.min(3, fall.width / 160) * (0.6 + Math.min(1, fall.top / 300) * 0.4), sx = -fall.dy, sz = fall.dx;
-            for (let i = this.often(2.2 + 4 * big, delta); i--;) {
-                const across = random(-0.5, 0.5) * fall.width, out = random(0, 60);
-                this.sprite(PUFF, fx + sx * across + fall.dx * out, random(2, 20), fz + sz * across + fall.dy * out, { vx: fall.dx * random(8, 30) + random(-6, 6), vy: random(14, 34), vz: fall.dy * random(8, 30) + random(-6, 6), life: random(2.4, 3.8), size: random(40, 70) * (0.8 + big * 0.35), grow: 60 + 40 * big, colour: 0xeef3f5, alpha: 0.24, erode: 0.5, drag: 0.25, fadeIn: 0.15 });
+        for (const { landings, dx, dy, width, top } of impacts) {
+            const middle = landings[landings.length >> 1];
+            if (hypot(middle.x - x, middle.z - z) > near + width / 2 || this.sprites.length >= SPRITES * 0.8) continue;
+            // Spray follows the curved line where the curtain meets the pool.
+            const big = min(3, width / 160) * (0.6 + min(1, top / 300) * 0.4);
+            for (let i = this.often(2.2 + 6 * big, delta); i--;) {
+                const hit = landings[floor(random(0.03, 0.97) * landings.length)], out = random(0, 42);
+                const px = hit.x + dx * out, pz = hit.z + dy * out;
+                this.sprite(PUFF, px, random(2, 20), pz, { vx: dx * random(8, 30) + random(-6, 6), vy: random(22, 52), vz: dy * random(8, 30) + random(-6, 6), life: random(2.4, 3.8), size: random(40, 70) * (0.8 + big * 0.35), grow: 60 + 40 * big, colour: 0xeefaff, alpha: 0.29, erode: 0.5, drag: 0.25, fadeIn: 0.15 });
+                this.drops(px, 6, pz, { count: 6, speed: 58, up: 90 + 40 * big, dx: dx * 38, dz: dy * 38 });
             }
         }
     }

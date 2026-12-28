@@ -6,7 +6,7 @@ import { waveSampling, waves } from './water.mjs';
 // negative seconds on the river and positive seconds as it accelerates down.
 const GRAVITY = 265;
 const CURRENT = 0, SPRAY = 1, POOL = 2;
-const { min, max, hypot, sqrt, sin, cos } = Math;
+const { min, max, hypot, sqrt, sin } = Math;
 const mix = (a, b, t) => a + (b - a) * t;
 const ease = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -78,7 +78,7 @@ export function fallGeometry(ground, elevation) {
             for (const p of lane) {
                 const { u, w, lip } = p;
                 const spread = w * (1 + 0.045 * drop);
-                const folds = (sin(w / 18 + t * 1.5) * 5 + sin(w / 8.3 + t * 3) * 2) * t;
+                const folds = (sin(w / 21 + t * 1.5) * 3 + sin(w / 10 + t * 3)) * t;
                 let d = lip + p.speed * run + folds;
                 // The smaller fjord falls can meet a projecting ledge.
                 if (!great) {
@@ -123,4 +123,92 @@ export function fallGeometry(ground, elevation) {
     geometry.setIndex(index);
     geometry.userData.impacts = impacts;
     return geometry;
+}
+
+export function fallsMesh(ground, waterUniforms) {
+    const geometry = fallGeometry(ground, (x, z) => max(0, Terrain.sample(ground.height, x, z)));
+    const uniforms = { ...waterUniforms, waves, ...Object.fromEntries(VISION.map(name => [name, shared[name]])) };
+    const varyings = 'varying vec3 vPlace; varying vec4 vFlow; varying vec2 vSide;';
+    const material = new THREE.ShaderMaterial({
+        // The near surface must hide the underside when looking downstream.
+        // Otherwise the last row of the falling sheet draws across the lip.
+        uniforms, transparent: true, depthWrite: true, side: THREE.DoubleSide, forceSinglePass: true,
+        vertexShader: `
+            attribute vec4 flow;
+            attribute vec2 side;
+            ${varyings}
+            void main() {
+                vPlace = position;
+                vFlow = flow;
+                vSide = side;
+                gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+            }`,
+        fragmentShader: `precision highp sampler2DArray;
+            uniform sampler2DArray waves;
+            uniform sampler2D landMap;
+            uniform vec3 shallow, deep, sky, sunColour, sunDirection, viewDirection;
+            ${varyings}
+            ${visionPars}
+            ${waveSampling}
+            void main() {
+                vec2 at = vPlace.xz;
+                vec2 landUV = (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows});
+                vec3 foam = mix(sky, vec3(1.0), 0.6), colour;
+                float alpha;
+                if (vFlow.z == ${POOL}.0) {
+                    // Churn at the foot breaks into patches as the current fans out.
+                    vec2 p = vSide - vec2(0.0, time * 58.0);
+                    float bubbles = 0.5 * mistNoise(p / 37.0) + 0.32 * mistNoise(p / 9.0) + 0.18 * mistNoise(at / 3.0 - time);
+                    float r = length(vFlow.xy) + (bubbles - 0.5) * 1.15;
+                    float wake = 0.5 + 0.5 * sin(r * 16.0 - time * 3.2);
+                    colour = mix(shallow, foam, smoothstep(0.1, 0.8, bubbles + 0.44 - r * 0.46));
+                    alpha = (1.0 - smoothstep(0.0, 1.75, r)) * (0.78 + wake * 0.22);
+                    alpha *= 1.0 - smoothstep(0.68, 1.0, max(vFlow.x, -vFlow.y));
+                    alpha *= smoothstep(0.0, 50.0, -texture2D(landMap, landUV).g);
+                } else {
+                    // Advect both the broad folds and the fine threads on the same
+                    // clock, so they roll over the lip and stretch as they fall.
+                    float drop = vFlow.w, travel = vFlow.y - time;
+                    float roll = smoothstep(-220.0, 62.0, vSide.y);
+                    float w = vSide.x + (mistNoise(vec2(vSide.x / 48.0, travel * 1.7)) - 0.5) * 18.0;
+                    w += (mistNoise(vec2(w / 13.0, travel * 4.7)) - 0.5) * (4.0 + drop * 18.0);
+                    float fold = mistNoise(vec2(w / 31.0, travel * 0.9));
+                    float thread = mistNoise(vec2(w / 6.0, travel * 3.7));
+                    float froth = mistNoise(vec2(w / 3.2, travel * 11.0));
+                    float air = fold * 0.52 + thread * 0.30 + froth * 0.18;
+                    float bank = smoothstep(0.76, 1.0, abs(vFlow.x));
+                    float crest = smoothstep(0.24, 0.86, air + drop * 0.29 + bank * 0.14);
+                    colour = mix(mix(deep, shallow, 0.54), foam, crest);
+                    alpha = (0.79 + 0.21 * crest) * (1.0 - smoothstep(0.85, 1.0, drop));
+                    if (vFlow.z == ${SPRAY}.0) {
+                        colour = foam;
+                        alpha *= smoothstep(0.02, 0.38, drop) * smoothstep(0.52, 0.82, air);
+                    } else if (roll < 1.0) {
+                        vec4 wave = sea(at, 243.0, 1.0, 0.0) + 0.55 * sea(vec2(w, travel * 65.0), 96.0, 1.2, 0.4);
+                        vec3 n = normalize(vec3(-wave.x * 0.13, 1.0, -wave.y * 0.13));
+                        float shine = max(0.0, dot(reflect(-viewDirection, n), sunDirection));
+                        float bed = texture2D(landMap, landUV).r;
+                        float depth = vPlace.y - bed;
+                        float eddy = mistNoise(at / 105.0 + wave.xy * 0.07);
+                        vec3 river = mix(shallow, deep, smoothstep(0.0, 13.0, depth + eddy * 5.0));
+                        river += sky * (0.045 + 0.16 * pow(1.0 - max(dot(n, viewDirection), 0.0), 3.0));
+                        river += sunColour * pow(shine, 64.0) * 1.2 + shallow * max(-1.0, wave.z) * 0.08;
+                        float white = air + wave.w * 0.065 + eddy * 0.16 + bank * 0.19 + roll * 0.13;
+                        river = mix(river, foam, smoothstep(0.81, 1.03, white));
+                        colour = mix(river, colour, roll);
+                        alpha = mix(smoothstep(0.0, 3.0, depth) * 0.93, alpha, roll);
+                    }
+                    alpha *= 1.0 - smoothstep(0.945, 1.0, abs(vFlow.x));
+                }
+                float seen = texture2D(worldVision, clamp(at / worldSize, 0.0, 1.0)).r;
+                alpha *= smoothstep(0.02, 0.4, seen);
+                if (alpha < 0.01) discard;
+                gl_FragColor = vec4(applyVision(colour, vPlace), alpha);
+                #include <tonemapping_fragment>
+                #include <colorspace_fragment>
+            }`
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.renderOrder = 3;
+    return mesh;
 }

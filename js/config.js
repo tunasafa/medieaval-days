@@ -47,9 +47,9 @@ const GAME_CONFIG = {
     },
     enemyFactions: [
         { id: 'enemy-1', name: 'Iron Host', assetFolder: 'enemy', color: '#e35f44' },
-        { id: 'enemy-2', name: 'Sun Emirate', assetFolder: 'desert', color: '#f2b84b' },
+        { id: 'enemy-2', name: 'Sun Emirate', assetFolder: 'desert', color: '#3fa845' },
         { id: 'enemy-3', name: 'Night Court', assetFolder: 'gothic_vampiric', color: '#b45cff' },
-        { id: 'enemy-4', name: 'Warlike Clan', assetFolder: 'jagged_warlike', color: '#4cc7d9' }
+        { id: 'enemy-4', name: 'Warlike Clan', assetFolder: 'jagged_warlike', color: '#f0a92e' }
     ],
     // Terrain/water tuning. terrain.tileSize is the logical water-mask resolution
     // that all gameplay reads; bridgeBlockSize is kept independent so bridge

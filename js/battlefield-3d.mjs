@@ -1201,7 +1201,7 @@ function render(inputCanvas, ctx, now) {
     drawMiracles();
     effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
-    if (gameState.zoomLevel > 0.3) effects.landmarks(focusX, focusY, reach, delta);
+    if (gameState.zoomLevel > 0.3) effects.landmarks(focusX, focusY, reach, delta, landscape.falls?.geometry.userData.impacts);
     effects.update(now / 1000, delta);
     wakes.update(delta);
     renderer.info.reset();

@@ -9,7 +9,7 @@ const sandbox = {
     tilemap: null, Multiplayer: undefined, showNotification: () => {}, SFX: undefined,
     ParticleSystem: undefined, updateSelectionInfo: () => {}, updateResourceRates: () => {},
     updateEnemyAI: () => {}, handleBuildingDestruction: () => {}, findNearestResource: () => null,
-    displayName: s => s, canAfford: () => true, deductResources: () => {}, isEnemyFaction: () => false,
+    displayName: s => s, buildingName: s => s, canAfford: () => true, deductResources: () => {}, isEnemyFaction: () => false,
 };
 sandbox.globalThis = sandbox;
 vm.createContext(sandbox);

@@ -2,11 +2,11 @@ const LAN_RULES = Object.freeze({
     protocolVersion: 5,
     randomChoice: 'random',
     civilizations: Object.freeze({
-        kingdom: Object.freeze({ name: 'Crown Kingdom', assetFolder: '' }),
-        emirate: Object.freeze({ name: 'Sun Emirate', assetFolder: 'desert' }),
-        'iron-host': Object.freeze({ name: 'Iron Host', assetFolder: 'enemy' }),
-        'night-court': Object.freeze({ name: 'Night Court', assetFolder: 'gothic_vampiric' }),
-        'warlike-clan': Object.freeze({ name: 'Warlike Clan', assetFolder: 'jagged_warlike' })
+        kingdom: Object.freeze({ name: 'Crown Kingdom', color: '#1fc4bd', assetFolder: '' }),
+        emirate: Object.freeze({ name: 'Sun Emirate', color: '#3fa845', assetFolder: 'desert' }),
+        'iron-host': Object.freeze({ name: 'Iron Host', color: '#e35f44', assetFolder: 'enemy' }),
+        'night-court': Object.freeze({ name: 'Night Court', color: '#b45cff', assetFolder: 'gothic_vampiric' }),
+        'warlike-clan': Object.freeze({ name: 'Warlike Clan', color: '#f0a92e', assetFolder: 'jagged_warlike' })
     }),
     isCivilization(id) {
         return typeof id === 'string' && Object.hasOwn(LAN_RULES.civilizations, id);

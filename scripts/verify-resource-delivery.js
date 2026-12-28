@@ -29,7 +29,7 @@ function makeContext() {
         SFX: undefined, ParticleSystem: undefined, updateSelectionInfo: () => {},
         updateResourceRates: () => {}, updateEnemyAI: () => {},
         updateConstructionSites: undefined, handleBuildingDestruction: () => {},
-        findNearestResource: () => null, displayName: value => value,
+        findNearestResource: () => null, displayName: value => value, buildingName: value => value,
         canAfford: () => true, deductResources: () => {},
         isEnemyFaction: unit => unit?.player && unit.player !== 'player',
     };

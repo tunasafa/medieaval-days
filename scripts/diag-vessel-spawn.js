@@ -6,7 +6,7 @@ const sandbox = {
     tilemap: null, Multiplayer: undefined, showNotification: (m) => console.log('    [notify]', m),
     SFX: undefined, ParticleSystem: undefined, updateSelectionInfo: () => {},
     updateResourceRates: () => {}, updateEnemyAI: () => {}, handleBuildingDestruction: () => {},
-    findNearestResource: () => null, displayName: s => s, canAfford: () => true,
+    findNearestResource: () => null, displayName: s => s, buildingName: s => s, canAfford: () => true,
     deductResources: () => {}, isEnemyFaction: () => false,
 };
 sandbox.globalThis = sandbox;

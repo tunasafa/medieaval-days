@@ -32,6 +32,44 @@ const BUILDING_GROUND_PLANS = {
     navy: [['hall', 0.13, 0.17, 0.44, 0.45], ['dock', 0.52, 0.47, 0.35, 0.39]]
 };
 
+// Three peoples build their palace on ground of their own. World units from the centre of an
+// 1100 by 900 plot: name, x and z of the middle, width and depth. `both` also stands mirrored.
+const seat = parts => parts.flatMap(([name, x, z, width, depth, both]) => (both ? [-x, x] : [x]).map(at =>
+    [name, (at - width / 2 + 550) / 1100, (z - depth / 2 + 450) / 900, width / 1100, depth / 900]));
+const SEATS = {
+    // Great hall with a wing across each end, the belfry's porch, chapel, guest gallery, kitchen, town tower
+    kingdom: seat([
+        ['keep', 0, -265, 520, 186], ['wing', 262, -240, 126, 250, 1], ['keep', 0, -150, 140, 74], ['stairs', 0, -84, 104, 72],
+        ['wing', 450, -142, 194, 352], ['keep', 450, 50, 118, 74], ['wing', -462, -84, 108, 344], ['tower', -456, 192, 128, 128],
+        ['tower', 456, 206, 90, 90], ['wall', 246, 268, 284, 24, 1], ['garden', 206, 92, 174, 126, 1], ['fountain', 0, 160, 92, 92]
+    ]),
+    // One wide front with the great arch, a terraced mansion down each side, the garden court, corner gatehouses
+    emirate: seat([
+        ['keep', 0, -288, 704, 196], ['keep', 0, -166, 200, 48], ['stairs', 0, -118, 116, 48],
+        ['wing', 438, -127, 178, 518, 1], ['wing', 396, 142, 92, 22, 1], ['tower', 466, 212, 106, 98, 1],
+        ['wall', 256, 250, 320, 32, 1], ['garden', 328, 40, 50, 174, 1], ['pool', 0, 40, 312, 212]
+    ]),
+    // A round bank with one gate, the king's hall across the back with two cross halls, a hall on each side of the court
+    'warlike-clan': seat([
+        ...Array.from({ length: 40 }, (_, i) => (i + 0.5) * Math.PI / 20).filter(angle => Math.abs(angle - Math.PI / 2) > 0.16)
+            .map(angle => ['wall', Math.cos(angle) * 514, 10 + Math.sin(angle) * 405, 70, 62]),
+        ['tower', 78, 410, 58, 78, 1], ['keep', 0, -200, 650, 196], ['wing', 224, -180, 112, 214, 1], ['keep', 0, -84, 190, 70], ['wing', 322, 70, 96, 180, 1],
+        ['store', 0, -334, 190, 78], ['ship', -146, 250, 140, 88], ['fountain', 0, 95, 92, 92]
+    ]),
+    // Bastions that narrow to the front, halls that step down on both sides, a gate of leaning stones
+    'iron-host': seat([
+        ['keep', 0, -290, 690, 230], ['keep', 0, -150, 510, 80], ['keep', 0, -90, 360, 80], ['stairs', 0, -15, 176, 76],
+        ['wing', 400, -318, 124, 150, 1], ['wing', 390, -172, 114, 140, 1], ['wing', 372, -36, 106, 130, 1],
+        ['tower', 330, 142, 124, 124, 1], ['wall', 214, 222, 150, 36, 1], ['tower', 118, 245, 54, 50, 1],
+        ['statue', 128, 22, 40, 54, 1], ['fountain', 0, 120, 92, 92]
+    ])
+};
+
+// The plan a building stands on: its people's own palace, or the plan all peoples share.
+function buildingPlanFor(building, type) {
+    return type === 'town-center' && typeof getCivilizationId === 'function' && SEATS[getCivilizationId(building.player)] || BUILDING_GROUND_PLANS[type];
+}
+
 const buildingPlanCache = new WeakMap();
 
 // The authored battlefields use detailed ground plans and allow fortifications.
@@ -42,17 +80,17 @@ function onAuthoredMap() {
 function getBuildingGroundParts(building) {
     if (building.wallFootprint) return getWallGroundParts(building);
     const type = building.type === 'townCenter' ? 'town-center' : building.type;
-    const plan = BUILDING_GROUND_PLANS[type];
+    const plan = buildingPlanFor(building, type);
     if (!plan || !onAuthoredMap()) return null;
     const { x, y, width, height } = building;
     const cached = buildingPlanCache.get(building);
-    if (cached && x === cached.x && y === cached.y && width === cached.width && height === cached.height && type === cached.type) {
+    if (cached && x === cached.x && y === cached.y && width === cached.width && height === cached.height && plan === cached.plan) {
         return cached.parts;
     }
     const parts = plan.map(([name, left, top, across, deep]) => ({
         name, x: x + left * width, y: y + top * height, width: across * width, height: deep * height
     }));
-    buildingPlanCache.set(building, { x, y, width, height, type, parts });
+    buildingPlanCache.set(building, { x, y, width, height, plan, parts });
     return parts;
 }
 
@@ -131,20 +169,19 @@ function getFactionId(entityOrFaction) {
 
 function getFactionConfig(entityOrFaction) {
     const factionId = getFactionId(entityOrFaction);
-    const civilization = typeof LAN_RULES !== 'undefined' && LAN_RULES.civilizations[gameState.civilizations?.[factionId]];
-    if (civilization) return { ...civilization, id: factionId, color: factionId === 'player' ? '#4f8cff' : '#f2b84b' };
-    const soloCiv = typeof LAN_RULES !== 'undefined' && LAN_RULES.civilizations[gameState.soloCivilizations?.[factionId]];
-    if (soloCiv) {
-        const color = factionId === 'player' ? '#4f8cff' : (GAME_CONFIG.enemyFactions || []).find(f => f.id === factionId)?.color || '#e35f44';
-        return { ...soloCiv, id: factionId, color };
-    }
+    // Every people has a colour of its own, whoever leads it.
+    const lineup = gameState.civilizations?.[factionId] || gameState.soloCivilizations?.[factionId];
+    const civilization = typeof LAN_RULES !== 'undefined' && LAN_RULES.civilizations[lineup];
+    if (civilization) return { ...civilization, id: factionId };
     if (factionId === 'player') {
-        return { id: 'player', name: 'Kingdom', color: '#4f8cff', assetFolder: '' };
+        return { id: 'player', name: 'Kingdom', color: '#1fc4bd', assetFolder: '' };
     }
     if (factionId === 'player2') {
-        return { id: 'player2', name: 'Sun Emirate', color: '#f2b84b', assetFolder: 'desert' };
+        return { id: 'player2', name: 'Sun Emirate', color: '#3fa845', assetFolder: 'desert' };
     }
     const factions = GAME_CONFIG.enemyFactions || [];
+    // Online, the second player already leads the green Sun Emirate, so the computer's flies blue.
+    if (factionId === 'enemy-2' && gameState.matchMode === 'online') return { ...factions[1], color: '#4f8cff' };
     return factions.find(faction => faction.id === factionId) ||
         (factionId === 'enemy' ? factions[0] : null) ||
         { id: factionId, name: factionId, color: '#e35f44', assetFolder: 'enemy' };
@@ -326,12 +363,12 @@ function ensurePlayerEconomy(owner = 'player') {
         if (!gameState.p2Resources) gameState.p2Resources = cloneResourcePool(gameState.resources || DEFAULT_RESOURCE_POOL);
         if (!gameState.p2ResourceRates) gameState.p2ResourceRates = { food: 0, wood: 0, stone: 0, gold: 0 };
         if (!gameState.p2Population) gameState.p2Population = { ...DEFAULT_POPULATION_POOL };
-        if (!gameState.p2CurrentAge) gameState.p2CurrentAge = 'Dark Age';
+        if (!gameState.p2CurrentAge) gameState.p2CurrentAge = 'Hearth Days';
     } else {
         gameState.resources = gameState.resources || cloneResourcePool(DEFAULT_RESOURCE_POOL);
         gameState.resourceRates = gameState.resourceRates || { food: 0, wood: 0, stone: 0, gold: 0 };
         gameState.population = gameState.population || { current: 0, max: 5 };
-        gameState.currentAge = gameState.currentAge || 'Dark Age';
+        gameState.currentAge = gameState.currentAge || 'Hearth Days';
     }
 }
 

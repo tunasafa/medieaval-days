@@ -152,7 +152,7 @@ const Farms = (() => {
                 crop.growth += ms / FARM.growMs * (1 + tenders * FARM.tending) * (isWatered(farm) ? 1 + FARM.watered : 1);
                 if (crop.growth >= 1) {
                     Object.assign(crop, { phase: 'ripe', growth: 1, food: FARM.harvest });
-                    if (farm.player === getLocalPlayerId() && !crop.hands) showNotification('A field is ripe. Send villagers to bring the harvest in.');
+                    if (farm.player === getLocalPlayerId() && !crop.hands) showNotification('A field is ripe. Send workers to bring the harvest in.');
                 }
             }
             const feet = Math.min(8, near.filter(unit => areHostile(farm, unit)).length);
@@ -188,9 +188,9 @@ const Farms = (() => {
     // ---- Panel ----
     function status(farm) {
         const crop = farm.crop || newCrop(), hands = crop.hands || 0;
-        if (crop.phase === 'sow') return { share: crop.sown, text: hands ? 'The field is being sown.' : 'The field lies bare. Send villagers to sow it.' };
+        if (crop.phase === 'sow') return { share: crop.sown, text: hands ? 'The field is being sown.' : 'The field lies bare. Send workers to sow it.' };
         if (crop.phase === 'grow') return { share: crop.growth, text: hands ? 'The crop is growing, faster while it is tended.' : 'The crop is growing.' };
-        return { share: crop.food / FARM.harvest, text: hands ? `Harvest: ${Math.ceil(crop.food)} food left in the field.` : `Ripe: ${Math.ceil(crop.food)} food. Send villagers to reap it.` };
+        return { share: crop.food / FARM.harvest, text: hands ? `Harvest: ${Math.ceil(crop.food)} food left in the field.` : `Ripe: ${Math.ceil(crop.food)} food. Send workers to reap it.` };
     }
 
     function order(farm, units) {
@@ -200,14 +200,14 @@ const Farms = (() => {
 
     function showActions(farm, list) {
         list.innerHTML = `<div class="orders-note farm-state">
-            <p><span class="farm-text"></span> Villagers: <strong class="farm-hands"></strong>.${isWatered(farm) ? ' Water nearby helps it grow.' : ''}</p>
+            <p><span class="farm-text"></span> Workers: <strong class="farm-hands"></strong>.${isWatered(farm) ? ' Water nearby helps it grow.' : ''}</p>
             <div class="progress-bar"><div class="progress-fill farm-share"></div></div>
             <button type="button" class="plank" id="btn-farm-hand">Send an idle villager</button>
         </div>`;
         document.getElementById('btn-farm-hand').onclick = () => {
             const middle = getCombatCenter(farm), idle = getUnitsForPlayer(getLocalPlayerId()).filter(unit => unit.type === 'villager' && unit.state === 'idle' && unit.health > 0)
                 .sort((a, b) => getDistance(a, middle) - getDistance(b, middle));
-            if (!idle.length) showNotification('No villager is idle. Select some and right-click the field.');
+            if (!idle.length) showNotification('No worker is idle. Select some and right-click the field.');
             else order(farm, idle.slice(0, 1));
         };
         refreshPanel(farm, list);

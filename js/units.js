@@ -1465,7 +1465,7 @@ function trainUnit(type, producingBuilding = null) {
     const currentAge = getAgeForPlayer(owner);
 
     if (!isAgeAtLeast(currentAge, UNIT_AGES[type])) {
-        showNotification(`${unitName(type, owner)} requires the ${UNIT_AGES[type]}.`);
+        showNotification(`${unitName(type, owner)} needs the ${UNIT_AGES[type]}.`);
         return;
     }
 
@@ -1480,7 +1480,7 @@ function trainUnit(type, producingBuilding = null) {
         return;
     }
     if (b.underConstruction) {
-        showNotification(`${displayName(b.type)} is still under construction.`);
+        showNotification(`${buildingName(b.type, b.player)} is still under construction.`);
         return;
     }
     if ((b.trainingQueue?.length || 0) >= (GAME_CONFIG.limits?.trainingQueue || 20)) {

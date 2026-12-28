@@ -284,7 +284,7 @@ const Wildlife = (() => {
                 .sort((a, b) => gap(a, animal) - gap(b, animal)).slice(0, 3));
         }
         for (const unit of butchers) butcher(unit, carcass);
-        if (isLocalPlayerEntity(owner || OWNER)) showNotification(butchers.length ? `${species.name} brought down.` : `${species.name} brought down. Send villagers for the meat.`);
+        if (isLocalPlayerEntity(owner || OWNER)) showNotification(butchers.length ? `${species.name} brought down.` : `${species.name} brought down. Send workers for the meat.`);
     }
 
     function butcher(unit, carcass) {
@@ -387,7 +387,7 @@ const Wildlife = (() => {
     function label(entity) {
         if (isCarcass(entity)) return entity.amount > 0 ? `${nameOf(entity.species)} carcass · ${Math.ceil(entity.amount)} food` : `${nameOf(entity.species)} bones`;
         const species = speciesOf(entity.type);
-        return `${species.name} · ${species.food} food${species.attack ? ' · fights back' : species.tired >= 1.5 ? ' · too fast for villagers' : ''}`;
+        return `${species.name} · ${species.food} food${species.attack ? ' · fights back' : species.tired >= 1.5 ? ' · too fast for workers' : ''}`;
     }
 
     // ---- Online -------------------------------------------------------------

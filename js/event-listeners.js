@@ -7,6 +7,7 @@ function setupEventListeners() {
     if (wallTile) wallTile.hidden = !hasFortifications();
     layOutOrders();
     setInterval(Lifts.updateTile, 500);
+    setInterval(syncBuildNames, 500);
     let mouseDown = false;
     let orbitStart = null;
     let dragStart = { x: 0, y: 0 };
@@ -509,7 +510,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     if (gameState.selectedBuilding && isLocalPlayerEntity(gameState.selectedBuilding)) {
         if (gameState.selectedBuilding.wallFootprint) return;
         if (gameState.selectedBuilding.underConstruction) {
-            showNotification(`${displayName(gameState.selectedBuilding.type)} is still under construction.`);
+            showNotification(`${buildingName(gameState.selectedBuilding.type, gameState.selectedBuilding.player)} is still under construction.`);
             return;
         }
         if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
@@ -571,7 +572,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         const mending = !constructionTarget.underConstruction, work = mending ? 'repair' : 'build';
         // Without villagers, a right-click on a damaged building of one's own is an ordinary move.
         if (builders.length === 0 && !mending) {
-            showNotification(`Select villager(s) to build ${displayName(constructionTarget.type)}.`);
+            showNotification(`Select worker(s) to build ${buildingName(constructionTarget.type, constructionTarget.player)}.`);
             return;
         }
         if (builders.length > 0 && typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
@@ -581,7 +582,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
                 buildingId: constructionTarget.id,
                 unitIds: builders.map(unit => unit.id)
             });
-            showNotification(`${builders.length} villager(s) sent to ${work} the ${displayName(constructionTarget.type)}.`);
+            showNotification(`${builders.length} worker(s) sent to ${work} the ${buildingName(constructionTarget.type, constructionTarget.player)}.`);
             return;
         }
         if (builders.length > 0) {
@@ -591,10 +592,10 @@ function handleRightClick(x, y, picked = null, bombard = false) {
                 ? getConstructionWorkers(constructionTarget).length
                 : 0;
             showNotification(added > 0
-                ? `${added} villager(s) sent to ${work} the ${displayName(constructionTarget.type)}.`
+                ? `${added} worker(s) sent to ${work} the ${buildingName(constructionTarget.type, constructionTarget.player)}.`
                 : currentWorkers >= settings.maxWorkers
-                    ? `The ${displayName(constructionTarget.type)} already has the most workers it can take.`
-                    : `Those villager(s) are already working on the ${displayName(constructionTarget.type)}.`
+                    ? `The ${buildingName(constructionTarget.type, constructionTarget.player)} already has the most workers it can take.`
+                    : `Those worker(s) are already working on the ${buildingName(constructionTarget.type, constructionTarget.player)}.`
             );
             return;
         }
@@ -694,7 +695,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     if (field && isLocalPlayerEntity(field) && hands.length) {
         const added = Farms.order(field, hands);
         if (added && typeof SFX !== 'undefined') SFX.speak('food');
-        showNotification(added ? 'To the field!' : 'This field has all the villagers it can use.');
+        showNotification(added ? 'To the field!' : 'This field has all the workers it can use.');
         return;
     }
     const resource = picked?.type === 'resource' ? picked : gameState.worldObjects.find(obj =>

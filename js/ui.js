@@ -189,12 +189,43 @@ function tooltipHTML({ name, note = '', cost = null, stats = [] }) {
         ${rows.length ? `<dl>${rows.map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>` : ''}`;
 }
 
+// Every people has its own names, so the card says in plain words what a thing is for.
+const UNIT_ROLES = {
+    villager: 'Worker. Gathers goods and puts up buildings.',
+    militia: 'Foot soldier. Cheap and quick to train.',
+    warrior: 'Foot soldier. Sturdier in close combat.',
+    axeman: 'Foot soldier. Hits hard up close.',
+    archer: 'Bow soldier. Shoots from a distance.',
+    crossbowman: 'Crossbow soldier. Strong shots from a distance.',
+    ballista: 'Engine that shoots heavy bolts from far away.',
+    fishingBoat: 'Fishing boat. Brings food from the water.',
+    transportSmall: 'Small ferry for troops.',
+    transportLarge: 'Large ferry for troops.',
+    warship: 'Warship. Fights ships and shells the shore.'
+};
+const BUILDING_ROLES = {
+    barracks: 'Trains foot soldiers.', archeryRange: 'Trains bow and crossbow soldiers.', stable: 'Trains riders.',
+    craftery: 'Builds engines of war.', blacksmith: 'Smithy. Improves weapons and tools.', university: 'Place of learning. Researches inventions.',
+    navy: 'Shipyard. Must stand by the water.', defenseTower: 'Tower that shoots at enemies. Archers can man it.'
+};
+
+// The build menu carries the names of the people being played.
+let __buildNamesFor = '';
+function syncBuildNames() {
+    const people = gameState.ui.hasStarted ? getCivilizationId() : '';
+    if (!people || people === __buildNamesFor) return;
+    __buildNamesFor = people;
+    document.querySelectorAll('.building.command-tile[data-type]').forEach(tile => {
+        if (CIVILIZATIONS[people].buildings[tile.dataset.type]) tile.querySelector('.command-name').textContent = buildingName(tile.dataset.type);
+    });
+}
+
 function getUnitTooltipHTML(unitType) {
     const base = GAME_CONFIG.units[unitType] || {};
     const cfg = typeof getEffectiveUnitConfig === 'function'
         ? getEffectiveUnitConfig({ type: unitType, player: getLocalPlayerId() })
         : base;
-    const notes = [cfg.note];
+    const notes = [cfg.note || UNIT_ROLES[unitType]];
     if (unitType === 'villager') notes.push('Right-click an animal to hunt it, or a carcass to cut it up.');
     if (unitType === 'warship' && cfg.deckArchers) notes.push('Archers on deck shoot at enemies close by.');
     if (unitType === 'warship') notes.push('Shift + right-click to bombard a point.');
@@ -220,10 +251,10 @@ function getBuildingTooltipHTML(buildingType) {
     return tooltipHTML({
         name: buildingName(buildingType), cost: cfg.cost || {},
         note: buildingType === 'house' ? `Room for ${cfg.population} more people. Workers also bring food, wood, stone and gold here, so build houses close to the work.` :
-            buildingType === 'farm' ? `Up to ${FARM.crew} villagers sow it, tend it and bring in ${FARM.harvest} food each harvest, again and again. It follows gentle slopes, and grows faster near water. Keep enemies off the crop.` :
+            buildingType === 'farm' ? `Up to ${FARM.crew} workers sow it, tend it and bring in ${FARM.harvest} food each harvest, again and again. It follows gentle slopes, and grows faster near water. Keep enemies off the crop.` :
             buildingType === 'shrine' ? `Home of ${FAITHS[getCivilizationId()].name}. ${FAITHS[getCivilizationId()].creed} Trains priests and gathers Faith, which pays for blessings.` :
             buildingType === 'lift' ? `${GAME_UPGRADES[Lifts.kindOf(getLocalPlayerId()).id].desc} Workers must first reach both ends on foot.` :
-            buildingType === 'cityWall' ? 'The price is for each section. Drag to lay a wall, then add gates.' : '',
+            buildingType === 'cityWall' ? 'The price is for each section. Drag to lay a wall, then add gates.' : BUILDING_ROLES[buildingType] || '',
         stats: [
             ['Health', maxHealth || 0],
             cfg.buildTime && ['Building', `${cfg.buildTime} s with 1 worker`],
@@ -502,8 +533,8 @@ function renderTechTreeModal() {
     const root = document.getElementById('tech-tree-content');
     if (!root || typeof getUpgradeEntries !== 'function') return;
     const columns = [
-        { key: 'feudal', name: 'Feudal Age' },
-        { key: 'castle', name: 'Castle Age' }
+        { key: 'banner', name: 'Banner Days' },
+        { key: 'tower', name: 'Tower Days' }
     ];
     root.innerHTML = columns.map(column => `
         <section>
@@ -1090,7 +1121,7 @@ function toggleMainMenu(forceOpen = null) {
         const firstLaunch = !gameState.ui.hasStarted;
         gameState.ui.hasStarted = true;
         if (firstLaunch) {
-            showNotification('Your reign begins. Gather, build, and bring down every rival town center.');
+            showNotification('Your reign begins. Gather, build, and bring down every rival palace.');
         }
     }
     syncMainMenuButtons();
@@ -1145,7 +1176,7 @@ function selectNextIdleVillager() {
     const idle = gameState.ui.idleVillagers;
     updateIdleVillagerUI();
     if (idle.length === 0) {
-        showNotification('No idle villagers found.');
+        showNotification('No idle workers found.');
         return false;
     }
     gameState.ui.idleVillagerIndex = (gameState.ui.idleVillagerIndex + 1) % idle.length;
@@ -1344,7 +1375,7 @@ function setupUiControls() {
 function advanceAge() {
     if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
         Multiplayer.sendCommand({ action: 'AGE_UP' });
-        showNotification('Age advancement requested.');
+        showNotification('New days requested.');
         return;
     }
 
@@ -1353,9 +1384,9 @@ function advanceAge() {
 }
 
 const AGE_STEPS = {
-    'Dark Age': { next: 'Feudal Age', cost: { food: 500 }, unlocks: 'Axemen, Crossbowmen and Feudal technologies unlocked.' },
-    'Feudal Age': { next: 'Castle Age', cost: { food: 800, gold: 200 }, unlocks: 'Siege weapons and Castle technologies unlocked.' },
-    'Castle Age': { next: 'Imperial Age', cost: { food: 1000, gold: 800 }, unlocks: '' }
+    'Hearth Days': { next: 'Banner Days', cost: { food: 500 }, unlocks: 'New soldiers and crafts unlocked.' },
+    'Banner Days': { next: 'Tower Days', cost: { food: 800, gold: 200 }, unlocks: 'Engines, veterans and greater crafts unlocked.' },
+    'Tower Days': { next: 'Golden Days', cost: { food: 1000, gold: 800 }, unlocks: '' }
 };
 
 function advanceAgeForPlayer(owner = getLocalPlayerId()) {
@@ -1363,12 +1394,12 @@ function advanceAgeForPlayer(owner = getLocalPlayerId()) {
     const step = AGE_STEPS[getAgeForPlayer(owner)];
     if (!step) return false;
     if (Object.entries(step.cost).some(([good, amount]) => resources[good] < amount)) {
-        if (owner === getLocalPlayerId()) showNotification(`The ${step.next} needs ${formatCost(step.cost).replace(', ', ' and ')}.`);
+        if (owner === getLocalPlayerId()) showNotification(`The ${step.next} need ${formatCost(step.cost).replace(', ', ' and ')}.`);
         return false;
     }
     for (const [good, amount] of Object.entries(step.cost)) resources[good] -= amount;
     setAgeForPlayer(owner, step.next);
-    if (owner === getLocalPlayerId()) showNotification(`Advanced to the ${step.next}! ${step.unlocks}`.trim());
+    if (owner === getLocalPlayerId()) showNotification(`The ${step.next} begin! ${step.unlocks}`.trim());
 
     if (typeof SFX !== 'undefined') SFX.signal(owner,'age');
     syncAgeUiForLocalPlayer();
@@ -1384,7 +1415,7 @@ function syncAgeUiForLocalPlayer() {
     if (!button) return;
     const step = AGE_STEPS[age];
     button.disabled = !step;
-    button.innerHTML = step ? `<i class="age-fill"></i><span>${step.next}</span>${costMarkup(step.cost)}` : '<span>Final age reached</span>';
+    button.innerHTML = step ? `<i class="age-fill"></i><span>${step.next}</span>${costMarkup(step.cost)}` : '<span>The last days are reached</span>';
 }
 
 // The plank fills up as the treasury nears the price of the next age.
@@ -1415,7 +1446,7 @@ function checkWinConditions() {
         b.type === 'town-center' && b.health > 0
     );
     if (playerTownCenters.length === 0) {
-        endGame(false, 'Your last town center has fallen.');
+        endGame(false, 'Your last palace has fallen.');
     }
 }
 

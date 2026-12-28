@@ -6,7 +6,7 @@ An expansion of the [five-civilization proposal](civilizations.md). These are ru
 
 | Pick | The play you came for | The moment to worry |
 | --- | --- | --- |
-| [Crown Kingdom](#crown-kingdom) | A fishing boat stops fishing. Suddenly your Royal Catapult on the other bank can see the gate. | The boat leaves and the whole battery goes quiet. |
+| [Crown Kingdom](#crown-kingdom) | A fishing boat stops fishing. Suddenly your Dawnhurler on the other bank can see the gate. | The boat leaves and the whole battery goes quiet. |
 | [Sun Emirate](#sun-emirate) | Your opponent commits to the wall. Your ferry is already on its second trip upstream. | You spent the food for your next age on one glorious crossing. |
 | [Iron Host](#iron-host) | The same wounded guards who left the bridge sail back at full health. | Everyone is safe in a bed and nobody holds the bridge. |
 | [Night Court](#night-court) | The enemy follows a second fleet that never existed. Your real landing party is still backstage. | Somebody checks the decoy and marches straight for the Theatre. |
@@ -14,24 +14,24 @@ An expansion of the [five-civilization proposal](civilizations.md). These are ru
 
 ## What goes in the queues
 
-The **Royal Catapult belongs only to Crown**. The **Hammerhead belongs only to Clan**. The two Craftery entries below replace the shared Ballista and Catapult. The Navy offers the four local hulls in place of the generic boats. Use the owner's civilization to select the roster. The building costs, map rules and victory condition in the main proposal stay in force.
+The **Dawnhurler belongs only to Crown**. The **Rubblemaw belongs only to Clan**. The two Craftery entries below replace the shared Ballista and Catapult. The Navy offers the four local hulls in place of the generic boats. Use the owner's civilization to select the roster. The building costs, map rules and victory condition in the main proposal stay in force.
 
 | Slot | Age | Queue | Wood | Gold | Base seconds | Limit per owner |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
-| Cart | Feudal | Hall | 100 | 20 | 30 | 3 |
+| Cart | Banner | Hall | 100 | 20 | 30 | 3 |
 | Support | Castle | Facility | 120 | 80 | 50 | 2 |
 | Field | Castle | Craftery | 120 | 150 | 50 | 4 |
 | Engine | Castle | Craftery | 200 | 200 | 60 | 3 |
 | Fisher | Dark | Navy | 90 | 0 | 30 | Population |
 | Ferry | Dark | Navy | 220 | 0 | 50 | Population |
-| Escort | Feudal | Navy | 220 | 120 | 55 | Population |
-| Flagship | Imperial | Navy | 300 | 200 | 80 | 1 |
+| Escort | Banner | Navy | 220 | 120 | 55 | Population |
+| Flagship | Golden | Navy | 300 | 200 | 80 | 1 |
 
 Every vehicle takes one population. Count orders and embarked units against limits. Use normal development speed, with no foot troop modifiers except **Breach** on engines. Carts fit small gates. Other land vehicles need large gates. All have sight 6 unless specified. Distances are world units and speed is distance per simulation step at 60 steps per second. Durations use simulation time.
 
 **One queue means one decision.** A cart delays the next special recruit. The Craftery can field a lighter vehicle earlier or save for the engine. A flagship ties up a Navy for longer than a replacement ferry. Losing the river must never lock a player out of land progression.
 
-**Five tools, three equipped.** The first is the existing specialist tool. At the Blacksmith, choose one of two *craft* tools in Feudal and one of two *travel* tools in Castle. Each choice costs 60 wood, 40 gold and 25 base research seconds. The rows below pair alternatives in the same slot. A choice locks on completion for that match. Use the same cancellation, queue and development rules as the University inventions. All four alternatives have a land use. With the existing Castle invention fork that gives **eight builds per civilization** before army composition.
+**Five tools, three equipped.** The first is the existing specialist tool. At the Blacksmith, choose one of two *craft* tools in Banner and one of two *travel* tools in Castle. Each choice costs 60 wood, 40 gold and 25 base research seconds. The rows below pair alternatives in the same slot. A choice locks on completion for that match. Use the same cancellation, queue and development rules as the University inventions. All four alternatives have a land use. With the existing Castle invention fork that gives **eight builds per civilization** before army composition.
 
 ### Reading the battle rules
 
@@ -39,23 +39,23 @@ Only engines, escorts and vehicles explicitly given an attack can deal damage. E
 
 | Engine | Reach | First hit after stopping (s) | Cycle (s) | Base hit | What changes the fight |
 | --- | ---: | ---: | ---: | ---: | --- |
-| Royal Catapult | 960 | 4 | 1 | 40 | Furthest reach. Its own sight covers only 384. Keeping an observer alive is part of the price. |
+| Dawnhurler | 960 | 4 | 1 | 40 | Furthest reach. Its own sight covers only 384. Keeping an observer alive is part of the price. |
 | Sunwheel | 320 | 0 | 1 | 32 | Can spend one ration to move at speed 2.2 for 6 s. The sprint ends on attacking. |
 | Walking Keep | 96 | 1 | 1 | 40 | Carries two foot troops. Can shelter them during an approach or release them to hold the opening. |
 | Midnight Bell | 576 | 5 | 5 | 120 | Commit a reserve Vesper for a full cycle to add a 60-point echo to that hit. It cannot deploy during the cycle. |
-| Hammerhead | 32 | 0 | 1 | 64 | Full hit against walls and gates. Use 40 base against other eligible buildings. Its entire advantage depends on reaching the wall. |
+| Rubblemaw | 32 | 0 | 1 | 64 | Full hit against walls and gates. Use 40 base against other eligible buildings. Its entire advantage depends on reaching the wall. |
 
 **The race to an empty wall.** One engine each, clear ground, continuous friendly vision, no optional effects. Walk only the distance beyond reach. Count the first impact after preparation and one cycle for each subsequent hit. This comparison omits projectile travel, turning and interference.
 
 | Wall trial | Hits on 460 HP | Already in reach (s) | Start 960 away (s) | Start 2400 away (s) |
 | --- | ---: | ---: | ---: | ---: |
-| Royal Catapult | 15 | 18.0 | 18.0 | 48.0 |
+| Dawnhurler | 15 | 18.0 | 18.0 | 48.0 |
 | Sunwheel | 16 | 15.0 | 21.7 | 36.7 |
 | Walking Keep | 11 | 11.0 | 31.6 | 65.9 |
 | Midnight Bell | 4 | 20.0 | 25.8 | 47.6 |
-| Hammerhead | 6 | 5.0 | 24.3 | 54.3 |
+| Rubblemaw | 6 | 5.0 | 24.3 | 54.3 |
 
-That last Clan hit only clears the threshold by **0.8 HP**. With Masonry a wall has 552 HP and needs eight hits. Night can get down to three cycles on the original wall by committing a Vesper, at the cost of a possible landing.
+That last Clan hit only clears the threshold by **0.8 HP**. With Twice-Set Stone a wall has 552 HP and needs eight hits. Night can get down to three cycles on the original wall by committing a Vesper, at the cost of a possible landing.
 
 ### Can each engine win a race?
 
@@ -63,9 +63,9 @@ Repeat with one paid ration for Sun at departure and one paid reserve committed 
 
 | Start distance | HP lost per second | First to finish | Seconds | What changed |
 | ---: | ---: | --- | ---: | --- |
-| 0 | 0 | Hammerhead | 5.0 | It starts in contact. |
+| 0 | 0 | Rubblemaw | 5.0 | It starts in contact. |
 | 576 | 0 | Midnight Bell | 15.0 | Three echoes beat the Clan's 16.3 s. Calling that Vesper elsewhere would cost Night the lead. |
-| 960 | 0 | Royal Catapult | 18.0 | Crown can start immediately with an observer. Sun has to move even with the sprint. |
+| 960 | 0 | Dawnhurler | 18.0 | Crown can start immediately with an observer. Sun has to move even with the sprint. |
 | 2400 | 0 | Sunwheel | 34.4 | Sun covers 792 units during the sprint and still has the best ordinary speed. |
 | 960 | 10 | Walking Keep | 31.6 | Iron finishes with about 14 HP. All four others run out before the wall falls. |
 
@@ -108,7 +108,7 @@ Flagships trade the escort's attack for a civilization ability. They can still b
 | Cart | Timber Dray | 90 | 1.3 | Park for 3 s to collect up to 100 wood from cutters. Drive it to a Town Center or staffed Forester's Post for credit. Losing the cart loses the load. |
 | Support | Watch Wagon | 120 | 1 | Park for 5 s for sight 12. Triangulation lets it guide two Longwatch within 192. |
 | Field | March Tower | 150 | 0.9 | Park for 4 s. Up to two ordinary Archers or Crossbowmen inside each contribute 3 damage per 1.8 s at reach 540 against units. Empty or moving towers cannot attack. |
-| Engine | Royal Catapult | 150 | 0.8 | A far-bank observer lets it stay on the home bank. Moving that observer can interrupt the four-second preparation. |
+| Engine | Dawnhurler | 150 | 0.8 | A far-bank observer lets it stay on the home bank. Moving that observer can interrupt the four-second preparation. |
 | Fisher | Heron Skiff | 90 | 1.6 | Raise the lookout for sight 11 after 3 s stationary. Lower it to fish again. |
 | Ferry | Charter Ferry | 200 | 1.5 | A Surveyor may occupy one seat as a guide for two landed Longwatch within 192 while moored. Gives up the next ferry trip. |
 | Escort | Highwatch | 198 | 1.4 | Reaches 768 with friendly vision. Its own sight is shorter. Wants help against other ships. |
@@ -139,7 +139,7 @@ Flagships trade the escort's attack for a civilization ability. They can still b
 | Fisher | Pearl Diver | 80 | 1.8 | Trade a 10 s fishing interval for 10 gold instead of 25 food. Finish the dive in place or lose progress. |
 | Ferry | Swift Dhow | 150 | 2 | Six seats. Spend one ration for speed 2.5 on an empty return for up to 8 s. Loading ends it. |
 | Escort | Windrunner | 176 | 1.68 | Can match an escaping ship with a 5 s ration sprint at speed 2.1, but cannot attack during the sprint. |
-| Flagship | The Golden Souk | 280 | 1.3 | Anchor for 6 s to become a food delivery point for Drovers and Coaches at the bank. Choose food or the existing Imperial exchange rate if researched. Move and deliveries must go home again. |
+| Flagship | The Golden Souk | 280 | 1.3 | Anchor for 6 s to become a food delivery point for Drovers and Coaches at the bank. Choose food or the existing Golden exchange rate if researched. Move and deliveries must go home again. |
 
 | Tool slot | Tool | Effect |
 | --- | --- | --- |
@@ -161,7 +161,7 @@ Flagships trade the escort's attack for a civilization ability. They can still b
 | --- | --- | ---: | ---: | --- |
 | Cart | Kitchen Cart | 125 | 1.1 | Park for 4 s. Spend 10 food to restore 1 HP/s for 10 s to each of two nearby foot troops within 96. Stops for a patient that reenters combat or leaves. |
 | Support | Litter Cart | 120 | 1.4 | Extract two injured troops. They cannot act or recover aboard. |
-| Field | Shield Wagon | 230 | 0.9 | Park to absorb 25% of incoming damage to the nearest two friendly foot troops within 96. Deduct that HP from the wagon once. Any overflow stays with the original target. |
+| Field | Turtleback Wagon | 230 | 0.9 | Park to absorb 25% of incoming damage to the nearest two friendly foot troops within 96. Deduct that HP from the wagon once. Any overflow stays with the original target. |
 | Engine | Walking Keep | 330 | 0.7 | Carries two troops but has no beds. Opening the door interrupts its attack for 3 s. |
 | Fisher | Hearth Boat | 145 | 1.1 | Stop fishing to admit one injured foot troop at the bank. Restores 1 HP/s while anchored. Must unload before moving. |
 | Ferry | Mercy Barge | 270 | 1.2 | Ten seats. Anchor to treat up to two injured passengers at 1 HP/s. Cannot move and treat at once. |
@@ -217,22 +217,22 @@ Each decoy ties up one reserve for up to 12 s. Copy a real friendly land vehicle
 | --- | --- | ---: | ---: | --- |
 | Cart | Quarry Cart | 130 | 1.1 | Carry one Delver and up to 50 prepaid stone. One cart may supply a new foundation within 64, up to its stone price. Every 10 stone paid this way also completes 1 s of base work. Return unused stone at a Town Center. |
 | Support | Camp Sled | 120 | 1 | Pack the empty Pit in 10 s. Lose saved work. Move at 0.8 loaded, then unpack in 10 s on legal ground. Traveling Guilds extends this to a Stone Yard. |
-| Field | Scaffold Wagon | 170 | 0.9 | Park for 4 s at a friendly foundation to count as one builder within the normal four-worker limit. Spend up to 10 saved seconds for that much extra base work. |
-| Engine | Hammerhead | 240 | 0.8 | Clears a basic wall in six hits once it arrives. Cannot attack units. A large friendly gate or a ferry matters as much as its damage. |
+| Field | Mending Wagon | 170 | 0.9 | Park for 4 s at a friendly foundation to count as one builder within the normal four-worker limit. Spend up to 10 saved seconds for that much extra base work. |
+| Engine | Rubblemaw | 240 | 0.8 | Clears a basic wall in six hits once it arrives. Cannot attack units. A large friendly gate or a ferry matters as much as its damage. |
 | Fisher | Stone Skiff | 120 | 1.3 | Stop fishing and moor at a bank to act as a stone drop-off for one Delver's crew. A Delver must board to staff it. No movement while staffed. |
 | Ferry | Great Raft | 260 | 1 | Twelve seats. Can carry two engines, twelve people, or **one Camp Sled with its building** using all twelve seats. The hall cannot unpack until the sled is ashore. |
 | Escort | Rockjaw | 242 | 1.26 | Best shore damage, shortest reach. Needs room to get past enemy escorts. |
-| Flagship | The Foundry | 380 | 0.9 | Anchor for 10 s at a legal bank to open one Craftery queue for Scaffold Wagons and Hammerheads at ordinary prices and limits. A clear land exit is required. Cannot move until the queue is empty. |
+| Flagship | The Foundry | 380 | 0.9 | Anchor for 10 s at a legal bank to open one Craftery queue for Mending Wagons and Rubblemaws at ordinary prices and limits. A clear land exit is required. Cannot move until the queue is empty. |
 
 | Tool slot | Tool | Effect |
 | --- | --- | --- |
 | Specialist | Quarry Sledge | Villagers delivering stone to a staffed Yard carry 5 extra. |
 | Craft | Mason's Rule | A Quarry Cart can commit stone from 192 away and completes 2 s of work per 10 stone. |
-| Craft | Work Tally | A Scaffold Wagon can spend up to 15 saved seconds at a foundation. The next Rift Walker loses the same head start. |
+| Craft | Work Tally | A Mending Wagon can spend up to 15 saved seconds at a foundation. The next Doorbreaker loses the same head start. |
 | Travel | Folding Ramps | A packed Camp Sled uses ten seats on a Great Raft, leaving two for people. Unpacking takes 8 s on land, or 4 s with Modular Frames. |
 | Travel | Ox Yoke | Loaded Camp Sleds move at speed 1. A Great Raft with **only** a packed sled moves at 1.15. |
 
-**Two ways to play.** *Moving Day* takes Modular Frames, Mason's Rule and Folding Ramps. Put a Delver and a Villager beside the hall on the raft, then rebuild the town around the landing. *Second Shift* takes Shift Bells, Work Tally and Ox Yoke. Keep the Pit at home, spend its idle time across the river and ship the Stone Yard out to the Foundry in Imperial.
+**Two ways to play.** *Moving Day* takes Modular Frames, Mason's Rule and Folding Ramps. Put a Delver and a Villager beside the hall on the raft, then rebuild the town around the landing. *Second Shift* takes Shift Bells, Work Tally and Ox Yoke. Keep the Pit at home, spend its idle time across the river and ship the Stone Yard out to the Foundry in Golden.
 
 **How to beat it.** Contest flat landing sites. A loaded raft has no escort of its own. If the Foundry finishes a vehicle without a clear exit, the blocked order also pins the flagship.
 

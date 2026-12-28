@@ -67,7 +67,7 @@ async function initGame() {
         clampCameraToBounds();
     }
     gameLoop();
-    showNotification('Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival town center.');
+    showNotification('Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival palace.');
 }
 
 let iconRequest = 0;

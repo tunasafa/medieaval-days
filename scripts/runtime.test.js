@@ -442,26 +442,48 @@ test('edge scrolling follows the inset battlefield and stays off outside its pla
     assert.ok(moves.inactive.every(([x, y]) => x === 0 && y === 0));
 });
 
-test('sheer rock divides the land as water does, so a town cut off by the great waterfall has a crossing to bridge', () => {
+test('Great Waterfall separates both banks until a bridge is built on every layout', () => {
     const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js'],
         { document: { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }, Path2D: class { moveTo() {} lineTo() {} closePath() {} } });
     const report = JSON.parse(vm.runInContext(`JSON.stringify(Terrain.recipes['great-waterfall'].seeds.flatMap(seed => [2, 3, 4, 5].map(towns => {
         gameState.waterLayout = 'great-waterfall';
         gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'great-waterfall', seed, towns });
-        const { cells, cellRows, cell, nodes, data } = Terrain, seen = new Uint8Array(cells * cellRows), from = data.towns[0];
-        // Everywhere someone on foot gets to from the first town: dry, and nowhere too steep to climb.
+        const { cells, cellRows, cell, data } = Terrain, seen = new Uint8Array(cells * cellRows), from = data.towns[0];
+        tilemap = new Tilemap(cells, cellRows, cell);
+        tilemap.applyWaterField(gameState.waterField);
+        // Independently flood the playable tiles, including every climbable slope.
         const at = p => Math.floor(p.y / cell) * cells + Math.floor(p.x / cell), queue = [at(from)]; seen[queue[0]] = 1;
         while (queue.length) { const k = queue.pop(), i = k % cells, j = (k - i) / cells;
             for (const [x, y] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const n = y * cells + x;
-                if (x < 0 || y < 0 || x >= cells || y >= cellRows || seen[n] || data.shore[y * nodes + x] < 0 || data.sheer[n]) continue;
+                if (x < 0 || y < 0 || x >= cells || y >= cellRows || seen[n] || tilemap.tiles[y][x] === TILE_TYPES.WATER || data.sheer[n]) continue;
                 seen[n] = 1; queue.push(n); } }
         const apart = data.towns.filter(t => !seen[at(t)]);
-        return { seed, towns, apart: apart.length, sites: data.sites.length, agrees: data.towns.every(t => Terrain.sameLand(from.x, from.y, t.x, t.y) === !!seen[at(t)]) };
+        const linked = t => Terrain.sameLand(from.x, from.y, t.x, t.y);
+        const agrees = data.towns.every(t => linked(t) === !!seen[at(t)]);
+        const river = data.streams[0]?.points;
+        const sealed = river && edgeDistance(river[0].x, river[0].y) <= 0 && river.every(({ x, y }) =>
+            edgeDistance(x, y) < 0 || (!validateTerrainMovement({ type: 'villager' }, x, y) &&
+            !validateTerrainMovement({ type: 'militia', climbs: true }, x, y)));
+        const gap = seed === 7741 && towns === 2 && (!isPointInWater(16480, 7200) || data.water.sdf(16480, 7200) >= 0);
+        const bridged = data.sites.some(site => {
+            const bridge = computeBridgeBlockAt(site.x, site.y);
+            if (!bridge.ok || Terrain.roadDistance(site.x, site.y) > 104) return false;
+            // The AI must be able to stand at one end and see the other bank.
+            const { x, y, width, height } = bridge;
+            const ends = bridge.orientation === 'horizontal'
+                ? [[x + 16, y + height / 2], [x + width - 16, y + height / 2]]
+                : [[x + width / 2, y + 16], [x + width / 2, y + height - 16]];
+            if (Terrain.sameLand(...ends[0], ...ends[1]) || ends.some(end => !data.towns.some(t => Terrain.sameLand(t.x, t.y, ...end)))) return false;
+            gameState.worldObjects.push({ ...bridge, type: 'bridge', id: 'test' });
+            const joined = data.towns.every(linked);
+            gameState.worldObjects.pop();
+            return joined;
+        });
+        return { seed, towns, apart: apart.length, agrees, sealed, gap, bridged, reachable: data.towns.every(t => Terrain.isReachable(t.x, t.y)) };
     })))`, context));
-    assert.ok(report.some(r => r.apart), 'some town lies across the river');
     for (const r of report) {
-        assert.ok(r.agrees, JSON.stringify(r));
-        assert.ok(!r.apart || r.sites, 'nowhere to bridge: ' + JSON.stringify(r));
+        assert.ok(r.apart && r.agrees && r.sealed && !r.gap, 'river can be crossed: ' + JSON.stringify(r));
+        assert.ok(r.bridged && r.reachable, 'no usable crossing: ' + JSON.stringify(r));
     }
 });
 
@@ -739,6 +761,8 @@ test('River Valley routes through the castle gate and uses exact points around i
     const result = vm.runInContext(`JSON.stringify((() => {
         Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
         gameState.waterLayout = 'river-valley';
+        // The square court of the Night Court
+        if (typeof LAN_RULES !== 'undefined') gameState.soloCivilizations = { player: 'night-court' };
         gameState.buildings.push({ type:'town-center', x:1000, y:980, width:1200, height:1200, player:'player' });
         initializePathfinding();
         const probe = { type:'villager' };
@@ -769,6 +793,34 @@ test('River Valley routes through the castle gate and uses exact points around i
     assert.ok(actual.around > 2);
     assert.equal(actual.safe, true);
     assert.equal(actual.smallerGate, 2);
+});
+
+test('every palace has solid walls, an open court that can be reached from the front, and a way round', () => {
+    const context = load(['js/config.js', 'js/lan-rules.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js', 'js/civilizations.js', 'js/pathfinding.js', 'js/units.js']);
+    for (const people of ['kingdom', 'emirate', 'iron-host', 'night-court', 'warlike-clan']) {
+        const seen = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+            Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+            gameState.waterLayout = 'river-valley';
+            gameState.soloCivilizations = { player: '${people}' };
+            gameState.buildings = [{ id: 1, type:'town-center', x:1050, y:1150, width:1100, height:900, player:'player' }];
+            initializePathfinding();
+            const parts = getBuildingGroundParts(gameState.buildings[0]), at = (x, z) => [1600 + x, 1600 + z];
+            const free = (x, z) => validateTerrainMovement({ type:'villager' }, ...at(x, z));
+            const way = (a, b) => (findPath(...at(...a), ...at(...b), 'elite') || []).length;
+            // Every palace keeps the way open between its gate and the middle of its court
+            // Wherever someone can stand within the walls, there is a way out.
+            let trapped = 0;
+            for (let x = -530; x <= 530; x += 53) for (let z = -430; z <= 430; z += 43) if (free(x, z) && !way([x, z], [0, 520])) trapped++;
+            return { trapped, inside: parts.every(p => p.x >= 1050 && p.y >= 1150 && p.x + p.width <= 2150 && p.y + p.height <= 2050),
+                keep: free(0, -200), court: free(0, 232), enter: way([0, 480], [0, 232]), round: way([-590, 0], [590, -40]) };
+        })())`, context));
+        assert.equal(seen.inside, true, people + ' palace leaves its plot');
+        assert.equal(seen.trapped, 0, people + ' palace has pockets without a way out');
+        assert.equal(seen.keep, false, people + ' palace can be walked through');
+        assert.equal(seen.court, true, people + ' court');
+        assert.ok(seen.enter > 1, people + ' court cannot be reached');
+        assert.ok(seen.round > 1, people + ' has no way round');
+    }
 });
 
 test('single-player wall runs validate all sections and preserve independent health when gates are installed', () => {
@@ -842,7 +894,7 @@ test('villagers mend a damaged building for half its price, stop when the stores
     const context = load([
         'js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js',
         'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js'
-    ], { showNotification: text => notes.push(text), checkWinConditions: () => {}, displayName: type => type });
+    ], { showNotification: text => notes.push(text), checkWinConditions: () => {}, displayName: type => type, buildingName: type => type });
     const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
         Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
         Object.assign(Terrain, { active: () => true, isCliffCell: () => false, cliffWithin: () => false, intersectsCliff: () => false,
@@ -1442,7 +1494,7 @@ test('every map has two kinds of game that can be hunted, butchered and left as 
         Terrain.active = () => false; Terrain.cliffWithin = () => false;
         isTerrainFootprintAllowedForUnit = () => true;
         gameState.worldObjects = []; gameState.enemyUnits = []; gameState.units = []; gameState.enemyBuildings = [];
-        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: 7700, y: 5844, width: 600, height: 600, health: 1000, maxHealth: 1000 }];
+        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: 7450, y: 5544, width: 1100, height: 900, health: 1000, maxHealth: 1000 }];
         gameState.resources = { food: 0, wood: 0, stone: 0, gold: 0 };
         initializePathfinding();
         Wildlife.populate();
@@ -1461,11 +1513,11 @@ test('every map has two kinds of game that can be hunted, butchered and left as 
         const deer = gameState.wildlife[0]; Object.assign(deer, { x: 8000, y: 6944 });
         for (let i = 0; i < 3; i++) gameState.units.push({ id: 'v' + i, type: 'villager', player: 'player', x: 7900 + i * 100, y: 7024, prevX: 0, prevY: 0, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } });
         for (const unit of gameState.units) assignAttackTarget(unit, deer);
-        for (let i = 0; i < 120 && gameState.wildlife.length; i++) run(1);
+        for (let i = 0; i < 120 && gameState.wildlife.includes(deer); i++) run(1);
         const carcass = gameState.worldObjects.find(Wildlife.isCarcass), full = carcass?.fullAmount;
         for (let i = 0; i < 240 && carcass && (carcass.amount > 0 || gameState.units.some(u => u.gatheredAmount > 0)); i++) run(1);
         return JSON.stringify({ two: maps.every(map => map.wildlife.length === 2), differ: new Set(kinds).size === kinds.length, known: kinds.every(kind => GAME_CONFIG.wildlife[kind]),
-            herds, near, backwards, roams: roaming > 0.5, caught: !gameState.wildlife.length, species: carcass?.species, eaten: gameState.resources.food === full, bones: gameState.worldObjects.includes(carcass) && carcass.amount === 0 });
+            herds, near, backwards, roams: roaming > 0.5, caught: !gameState.wildlife.includes(deer), species: carcass?.species, eaten: gameState.resources.food === full, bones: gameState.worldObjects.includes(carcass) && carcass.amount === 0 });
     })()`, context));
     assert.deepEqual(result, { two: true, differ: true, known: true, herds: 2, near: 0, backwards: 0, roams: true, caught: true, species: 'deer', eaten: true, bones: true });
 });

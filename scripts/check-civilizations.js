@@ -7,7 +7,7 @@ const lan = require('../js/lan-rules');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const config = vm.runInNewContext(read('js/config.js') + '\nGAME_CONFIG');
-const feudal = { gameState: {}, getAgeForPlayer: () => 'Feudal Age' };
+const feudal = { gameState: {}, getAgeForPlayer: () => 'Banner Days' };
 vm.runInNewContext(read('js/upgrades.js'), feudal);
 const design = read('docs/civilizations.md');
 const fleets = read('docs/vehicles-and-fleets.md');
@@ -61,7 +61,7 @@ const work = Object.fromEntries(rows(design, 'Purchase').map(([kind, seconds]) =
 const race = rows(design, 'First combat order');
 assert.equal(race.length, profiles.length);
 
-function checkFeudalRace(recruit, muster, costs) {
+function checkBannerRace(recruit, muster, costs) {
     // Both queues start empty. A queued research job cannot speed up an existing order.
     const seconds = (base, kind = 'unit') => feudal.getProductionTimeMs(base, kind, 'player') / 1000;
     const paired = recruit === 'Longwatch';
@@ -70,11 +70,11 @@ function checkFeudalRace(recruit, muster, costs) {
     const facility = (paired ? 0 : seconds(work.Specialist)) + seconds(work.Tool, 'research');
     const complete = Math.max(first, facility);
     const row = race.find(([name]) => name.startsWith(recruit));
-    assert.ok(row, 'Missing Feudal benchmark for ' + recruit);
+    assert.ok(row, 'Missing Banner benchmark for ' + recruit);
     const [food, wood, stone, gold] = cost;
     assert.equal(stone, 0, recruit);
     assert.deepEqual(row.slice(1).map(Number), [food, wood, gold, paired ? 2 : 1, round(first), round(complete)],
-        recruit + ' Feudal cost, population or timing changed');
+        recruit + ' Banner cost, population or timing changed');
 }
 
 const names = new Set();
@@ -82,7 +82,7 @@ const sections = design.split(/^## /m);
 for (const { name, points } of profiles) {
     const section = sections.find(s => s.split(/\r?\n/, 1)[0] === name);
     assert.ok(section, 'Missing design for ' + name);
-    const orders = rows(section, 'Feudal order');
+    const orders = rows(section, 'Banner order');
     assert.deepEqual(orders.map(row => row[0]), ['Hall', 'Facility', 'Troop', 'Specialist', 'Tool'], name);
     const costs = {};
     for (const [kind, item, ...cells] of orders) {
@@ -93,12 +93,12 @@ for (const { name, points } of profiles) {
         if (kind === 'Troop') assert.equal(sum(cost), 120, item);
         costs[kind] = cost;
     }
-    assert.deepEqual(columnTotals(Object.values(costs)), prices[0], name + ' Feudal investment');
+    assert.deepEqual(columnTotals(Object.values(costs)), prices[0], name + ' Banner investment');
 
-    // At peak, one stat beats the comparable Feudal recruit by 20%.
+    // At peak, one stat beats the comparable Banner recruit by 20%.
     // The same civilization modifier applies to both units, so it cancels.
     const recruit = orders.find(([kind]) => kind === 'Troop')[1];
-    checkFeudalRace(recruit, points[4] / 20, costs);
+    checkBannerRace(recruit, points[4] / 20, costs);
     const profile = troops.find(([item]) => item === recruit);
     assert.ok(profile, 'Missing troop profile for ' + recruit);
     const [, hp, attack, speed, range, stat, peak] = profile;
@@ -128,7 +128,7 @@ console.table(profiles.map(({ name, points }) => {
     };
 }));
 console.log(profiles.length + ' equal budgets, ' + pairs + ' pairings split 3–2. Core cost (food, wood, stone, gold)', fullCost);
-console.log('Feudal specialty, cost, population and queue timing checks passed for all ' + troops.length + ' recruits.');
+console.log('Banner specialty, cost, population and queue timing checks passed for all ' + troops.length + ' recruits.');
 
 // Each slot replaces a menu entry. One support vehicle was already counted above.
 const slots = rows(fleets, 'Slot | Age');
@@ -158,7 +158,7 @@ const fleetTrials = profiles.map(({ name, points }) => {
     assert.deepEqual(units.map(row => row[0]), slotNames, name);
     assert.deepEqual(tools.map(row => row[0]), ['Specialist', 'Craft', 'Craft', 'Travel', 'Travel'], name);
     const coreSection = sections.find(s => s.split(/\r?\n/, 1)[0] === name);
-    assert.equal(tools[0][1], rows(coreSection, 'Feudal order').find(([kind]) => kind === 'Tool')[1]);
+    assert.equal(tools[0][1], rows(coreSection, 'Banner order').find(([kind]) => kind === 'Tool')[1]);
     assert.ok(coreSection.includes('Castle vehicle — ' + units[1][1]), name + ' support vehicle');
     for (const [, item] of [...units, ...tools.slice(1)]) {
         assert.ok(item && !names.has(item), 'Duplicate or missing exclusive item ' + item);

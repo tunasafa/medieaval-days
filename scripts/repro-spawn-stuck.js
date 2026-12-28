@@ -39,7 +39,7 @@ function makeWorld() {
         handleBuildingDestruction: () => {},
         findNearestResource: () => null,
         getProductionTimeMs: undefined,
-        displayName: (s) => s,
+        displayName: (s) => s, buildingName: s => s,
         canAfford: () => true,
         deductResources: () => {},
         isEnemyFaction: () => false,

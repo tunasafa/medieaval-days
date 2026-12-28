@@ -420,7 +420,7 @@ function updateRepairs(deltaTime) {
         const health = Math.min(maxHealth - building.health, maxHealth / buildMs * deltaTime * crew * getBuildMultiplier(building.player));
         const price = repairPrice(building, health);
         if (price && !canAfford(price, building.player)) {
-            if (!building.repair.short && building.player === getLocalPlayerId()) showNotification(`Not enough resources to repair the ${displayName(building.type)}.`);
+            if (!building.repair.short && building.player === getLocalPlayerId()) showNotification(`Not enough resources to repair the ${buildingName(building.type, building.player)}.`);
             building.repair.short = true;
             continue;
         }
@@ -506,7 +506,7 @@ function startPlacingBuilding(type) {
             if (workers.length) selectUnits(workers);
         }
         if (workers.length < settings.minWorkers) {
-            showNotification(`Select ${settings.minWorkers}-${settings.maxWorkers} villager(s) to build ${displayName(type)}.`);
+            showNotification(`Select ${settings.minWorkers}-${settings.maxWorkers} worker(s) to build ${buildingName(type)}.`);
             return;
         }
         gameState.placingWorkerIds = workers.map(worker => worker.id);
@@ -527,8 +527,8 @@ function startPlacingBuilding(type) {
         return;
     }
     updateWallPreviewHint(type === 'bridge'
-        ? `Placing a ${displayName(type)}. Click a river crossing. Right-click, Esc or the button again cancels.`
-        : `Placing ${displayName(type)} with ${workerCount} villager(s). Click to place it. Right-click, Esc or the button again cancels; another building switches to it.`
+        ? `Placing a ${buildingName(type)}. Click a river crossing. Right-click, Esc or the button again cancels.`
+        : `Placing ${buildingName(type)} with ${workerCount} worker(s). Click to place it. Right-click, Esc or the button again cancels; another building switches to it.`
     );
 }
 
@@ -586,7 +586,7 @@ function placeBuilding(type, x, y, options = {}) {
         const settings = getConstructionSettings();
         const workers = getBuilderUnitsFromIds(workerIds, owner).slice(0, settings.maxWorkers);
         if (workers.length < settings.minWorkers) {
-            showNotification(`Select ${settings.minWorkers}-${settings.maxWorkers} villager(s) to build ${displayName(type)}.`);
+            showNotification(`Select ${settings.minWorkers}-${settings.maxWorkers} worker(s) to build ${buildingName(type)}.`);
             return;
         }
         deductResources(buildingConfig.cost, owner);
@@ -662,7 +662,7 @@ function placeBuilding(type, x, y, options = {}) {
         SFX.buildingPlace(building);
         if (assigned) SFX.speak('build',getBuilderUnitsFromIds(workerIds,owner));
     }
-    showNotification(`${displayName(type)} foundation placed. ${assigned} villager(s) building.`);
+    showNotification(`${buildingName(type)} foundation placed. ${assigned} worker(s) building.`);
 }
 
 // Whoever stands on a new building site walks off it.

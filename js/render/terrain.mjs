@@ -79,7 +79,7 @@ export class Landscape {
         this.maps();
         this.makeGround();
         this.makeWater();
-        if (ground.falls?.length) { this.falls = fallsMesh(ground.falls, ground.streams || [], this.weather); this.group.add(this.falls); }
+        if (ground.falls?.length) { this.falls = fallsMesh(ground, this.waterUniforms); this.group.add(this.falls); }
         this.covers = new Map();
         this.distant = new Map();               // lighter trees for wide views
         const kinds = new Set([...this.look.cover.map(([kind]) => kind), this.look.bank, 'rock']);
@@ -485,6 +485,8 @@ export class Landscape {
     scatter(cx, cy) {
         const lists = new Map([...this.covers.keys()].map(kind => [kind, []]));
         const { cells, cellRows, cell } = Terrain, { ground } = this;
+        const fall = ground.map === 'great-waterfall' && ground.falls[0];
+        const upper = fall && Math.hypot((cx + 0.5) * CHUNK - fall.x, (cy + 0.5) * CHUNK - fall.y) < 4600;
         let seed = (cx * 73856093 ^ cy * 19349663 ^ 0x5bd1e995) >>> 0;
         const random = () => { seed = Math.imul(seed ^ seed >>> 15, 2246822519) + 0x9e3779b9 >>> 0; return ((seed ^ seed >>> 13) >>> 0) / 4294967296; };
         const snowy = ground.climate === 'alpine', add = (kind, x, y, scale, wide = 1) => {
@@ -498,6 +500,23 @@ export class Landscape {
             if (i < 0 || j < 0 || i >= cells || j >= cellRows) continue;
             const shore = Terrain.sample(ground.shore, x, y), steep = ground.blocked[j * cells + i], o = (j * Terrain.nodes + i) * 4;
             const feature = this.featurePixels;
+            // Broken ledges, wet boulders and ferns along the high river.
+            // Probe across the channel so the clusters follow its bends.
+            if (upper) {
+                const { dx, dy } = fall;
+                const along = (x - fall.x) * dx + (y - fall.y) * dy;
+                // A rock cluster can overhang the drop by a whole boulder.
+                if (along > -95 && along < 360 && Math.abs((x - fall.x) * dy - (y - fall.y) * dx) < fall.width / 2 + 65) continue;
+                const bank = d => Terrain.sample(ground.brook, x - dy * d, y + dx * d);
+                const wet = bank(0);
+                if (wet > 24 && ground.slopes[j * cells + i] < 0.4 && Math.min(bank(-96), bank(96)) < 100) {
+                    if (pick < 0.36) add('rock', x, y, 0.55 + random() ** 2 * 1.65, 1 + random() * 0.35);
+                    else if (pick < 0.7) add('pebble', x, y, 1.1 + random() * 0.9);
+                } else if (wet < 15 && !steep && this.coverPixels[o] > 130 && Math.max(bank(-90), bank(90)) > 200) {
+                    if (pick < 0.1) add('wild:spruce', x, y, 0.52 + random() * 0.49);
+                    else if (pick < 0.55) add('fern', x, y, 0.8 + random() * 0.6);
+                }
+            }
             if (feature[o] > 8 || feature[o + 1] > 40 || feature[o + 3] > 90 || (feature[o + 2] > 120 && pick > 0.12)) continue;      // nothing grows on lava, in a stream or a sown field
             if (shore < 6) { if (shore > -22 && this.look.bank === 'reed' && pick < 0.5) add('reed', x, y, 0.8 + random() * 0.5); continue; }
             if (steep) {

@@ -15,6 +15,30 @@ function world(extra = {}) {
 
 const peoples = Object.keys(require('../js/lan-rules').civilizations);
 
+test('the landscape loads and each waterfall lane shares one brink vertex with the river', async () => {
+    const { Landscape } = await import('../js/render/terrain.mjs');
+    const { fallGeometry, fallsMesh } = await import('../js/render/falls.mjs');
+    assert.equal(typeof Landscape, 'function');
+    assert.equal(typeof fallsMesh, 'function');
+    const points = [-180, -90, 0].map(y => ({ x: 0, y, r: 424 }));
+    const fall = { x: 0, y: 0, dx: 0, dy: 1, width: 848, top: 400 };
+    const geometry = fallGeometry({ map: 'great-waterfall', streams: [{ points, fall: 0 }], falls: [fall] }, (_, y) => y < 0 ? 391 : 0);
+    const { position, flow } = geometry.attributes;
+    assert.ok(position.array.every(Number.isFinite));
+    const joins = new Map(), indices = geometry.index.array;
+    for (let i = 0; i < indices.length; i += 3) {
+        const triangle = indices.subarray(i, i + 3);
+        for (const k of triangle) {
+            if (flow.getZ(k) !== 0 || flow.getY(k) !== 0) continue;
+            const upstream = triangle.some(n => flow.getY(n) < 0);
+            joins.set(k, (joins.get(k) || 0) | (upstream ? 1 : 2));
+        }
+    }
+    assert.equal(joins.size, geometry.userData.impacts[0].landings.length);
+    assert.ok([...joins.values()].every(sides => sides === 3));
+    geometry.dispose();
+});
+
 test('every civilization has its own model for every building, inside the triangle budget and the plot',async()=>{
     const { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
     await import('../js/render/lifts.mjs');
@@ -73,7 +97,7 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
     const { building } = world(), type='town-center';
     const materials={
         kingdom:['limestone','scales','rose'], emirate:['mosaic','glaze'],
-        'iron-host':['cedar','pantile'], 'night-court':['moon','scales'], 'warlike-clan':['logwall','ivory']
+        'iron-host':['cedar','plates'], 'night-court':['moon','scales'], 'warlike-clan':['logwall','shingle']
     };
     for (const people of peoples) {
         const model=buildingModel({...building(type),type},people);

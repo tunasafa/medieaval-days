@@ -8,13 +8,13 @@ The 3D battlefield draws everything from code: land, water, plants, buildings, p
 
 | Civilization | Architecture | Yards and details |
 | --- | --- | --- |
-| Crown Kingdom | Pale stone keeps, timber framing, slate spires and clay roofs | Post fences, flower beds, straw training figures, horses |
-| Sun Emirate | Sandstone courts, pointed arches, tiled domes and minarets | Palms, pools, striped awnings, camels and an elephant at the craftery |
-| Iron Host | Battered stone bases, red posts and tiered, upswept roofs | Plastered walls, bells, cherry trees, boar pens |
+| Crown Kingdom | Flanders and Burgundy: stepped gables, steep roofs of glazed tile laid in diamonds, square town towers, oak framing | Post fences, flower beds, straw training figures, horses |
+| Sun Emirate | Agha Bozorg in Kashan and the stone mansions of Mardin and Midyat: a great brick dome, slim tiled minarets, terraces, arcades, ribbed domes, wind towers | Palms, pools, striped awnings, camels and an elephant at the craftery |
+| Iron Host | Leaning stone walls, stacked iron-plate roofs with a crest of blades, blunt turrets with ember slits | Plate-topped walls, hanging embers, cypresses, boar pens |
 | Night Court | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, fountains, bare trees |
-| Warlike Clan | Log longhouses, thatch and turf, crossed beast-head gables | Stake palisades, totems, standing stones, bear pens |
+| Warlike Clan | Viking halls with bowed sides and ship-shaped roofs of thatch, turf or shingle, slanting posts, dragon-head gables | Stake palisades hung with shields, painted rune stones, bear pens |
 
-The town center is a palace, the largest building on the field: a royal chateau, a domed court with a long portal, a five-roofed pagoda hall on stone terraces, a cathedral with cloisters, and a chief's hall under stacked beast-head roofs. All five share one ground plan (`BUILDING_GROUND_PLANS` in `js/utilities.js`), so a change to the layout must be made in both places.
+The town center is a palace, the largest building on the field: a town palace with a belfry in the middle of a wide hall, a chapel on flying buttresses and a kitchen like the one at Fontevraud, a wide palace with a great arch, two slim minarets and a brick dome between terraced stone mansions, round a garden court, a fortress built into a mountain with a forge at its mouth, a cathedral with cloisters, and a Viking ring fort round a king's hall with two cross halls and a tower of staves, with a longship on its slip. The Night Court stands on the plan in `BUILDING_GROUND_PLANS` in `js/utilities.js`; the other four have their own (`SEATS`). A change to a layout must be made in both places.
 
 Each building shows its trade: bays and a drill yard for the barracks, butts and a shooting lane for the archery range, stalls and a paddock for the stable, a half-built engine and a crane for the craftery, a forge and chimney for the blacksmith, gardens and instruments for the university, and a slipway for the navy.
 
@@ -28,11 +28,11 @@ Window frames have a bevel, a recessed pane and a projecting sill. Each pane car
 
 | Civilization | Mount | Siege engine | Vehicle |
 | --- | --- | --- | --- |
-| Crown Kingdom | Horse | Royal Trebuchet | March Tower |
-| Sun Emirate | Camel | War Elephant | Kite Chariot |
-| Iron Host | War boar | Walking Keep | Shield Wagon |
+| Crown Kingdom | Horse | Dawnhurler | March Tower |
+| Sun Emirate | Camel | Walltusker | Kite Chariot |
+| Iron Host | War boar | Walking Keep | Turtleback Wagon |
 | Night Court | Wolf | Midnight Bell | Mirror Coach |
-| Warlike Clan | Bear | Hammerhead | Scaffold Wagon |
+| Warlike Clan | Bear | Rubblemaw | Mending Wagon |
 
 ![Five fleets on a lake](field-fleet.webp)
 
@@ -46,7 +46,7 @@ Window frames have a bevel, a recessed pane and a projecting sill. Each pane car
 | Emerald Isles | Wooded islands joined by causeways, best held by a fleet | Giant tortoises, peafowl |
 | Dune Sea | Dunes and sandstone outcrops around an oasis, with cacti | Gazelles, ostriches |
 | Blackwood Moor | Heather hills, dark woods and tarns | Moose, aurochs |
-| Great Waterfall | A high plateau in the top left corner (or along the top or left edge when a town holds it), with a few ramps; a broad river comes in over the map's edge and pours in one fall about 400 high, straight towards the camera (south-east), into a lake; the whole of it is laid out from the brink (`fallAnchor`), and leaves it winding across the map; no bridges; spruce and birch | Ibex, chamois |
+| Great Waterfall | A river enters a high plateau at the map edge, widens into a pool and drops about 400 units over an 848-unit brink. It divides the battlefield all the way to the opposite edge. Players can bridge the lower river. Spruce and birch grow along the high banks. | Ibex, chamois |
 | Volcano | A tall cone of dark scoria in the middle, with a pit of lava in its summit crater that spills over saddles all round the rim; live flows down every side, stopping short of the towns; dry ridges between the flows with flat shelves to build on; cold basalt fields from older flows, basalt spires and charred trees | Wild goats, mouflon |
 | Sunken Ruins | A drowned city on a turned grid: canals, paved streets, colonnades, walls and arches, and a temple island in a lagoon; a ruined theatre on a hill in a free corner; shrines, villas, colonnades, arches, road stubs and an aqueduct out in the country; jungle round about | Water buffalo, red junglefowl |
 | Autumn Forest | Red maples, golden oaks and birches with small glades, ponds and a meandering river with no bridges | Brown bears, wapiti |
@@ -76,11 +76,15 @@ Nobody hops up a cliff. Troops have three ways up, and the route finder weighs t
 A recipe in `js/terrain.js` may go beyond water and heights:
 
 - `shape(kit)` works on the raw land before the towns are levelled. The volcano runs its lava there with `eruption(kit, eruptions, guard)`: a cellular automaton after MAGFLOW on a 96-unit grid. Lava moves only where it lies thicker than its yield, which is thin on steep ground and deep on the flat, so it forms channels on the flanks and lobes below; it cools, faster where thin, stiffens and sets. All eruptions but the last go cold (`field.basalt`); the last stays hot (`field.lava`). `field.lavaArrival` keeps when the lava reached each spot, and the ground shader cycles the glow through it.
-- `finish(kit)` runs once the roads and banks are cut. `kit.stream(line)` lays a mountain stream that ends in a waterfall where the ground drops away to water below, and cuts a straight notch with a level brink and a sheer drop there. `kit.pave(line)` lays flagstones.
+- `finish(kit)` runs once the roads and banks are cut. `kit.stream(line)` lays a mountain stream that ends in a waterfall where the ground drops away to water below, and cuts a notch with a level brink and a sheer drop there. Great Waterfall curves the lip across the width of the river. `kit.pave(line)` lays flagstones.
 - `lip(...)` sets how steep the banks are, `forest(n, x, y)` where woods grow, `dress(field)` adds fields (`plantFields`, no map uses it now), and `fixtures({ ground, random, fits, put })` sets the solid ruins, hedges, walls, windmills or spires in place of cacti.
 - `place: { gold, stone }` puts those resources where the map wants them, `counts` changes how many trees there are, and `highway` lays one great road before the others.
 
-Lava, streams, paving and fields are masks over the height nodes (`field.lava`, `brook`, `paved`, `farm`). Live lava is solid ground nobody can cross; cold basalt can be walked on. The ground shader draws lava as plates of crust (`lavaPlates`, a cell pattern that also gives which way each plate rises, so its rims catch the sun) with glowing cracks between them: yellow down the middle of a crack, orange to red at its edges, with the light spilling onto the rims of the crust. The hotter the lava, the wider the cracks, and here and there they open into pools of melt; cooling lava keeps only thin red seams, and cold flows are lumpy black rock. Where the ground falls away the plates ride downhill, two layers sliding in turn (a flow map); in the pit they drift slowly. Mountain streams draw only a wet stony bed: the water over them is the river ribbon in `falls.mjs`, whose ripples run downstream, fastest down the middle. Paving makes walkers 30% faster and a stream 40% slower (`Terrain.pace`, used by `slopedConfig` in `js/climbing.js` and by the route costs). Fields follow `Terrain.parcel`, and the ground shader works out the same parcels. Waterfalls and the rivers above them are one mesh (`js/render/falls.mjs`): the sheet leaves the brink at the river's speed, falls as a thrown thing does and keeps clear of the rock, and every point carries the time the water takes to get there, so the colours cycle through it without anything moving on the CPU. Smoke, sparks and spray over vents and falls in view come from `landmarks` in `js/render/effects.mjs`.
+Lava, streams, paving and fields are masks over the height nodes (`field.lava`, `brook`, `paved`, `farm`). Live lava is solid ground nobody can cross; cold basalt can be walked on. The ground shader draws lava as plates of crust (`lavaPlates`, a cell pattern that also gives which way each plate rises, so its rims catch the sun) with glowing cracks between them: yellow down the middle of a crack, orange to red at its edges, with the light spilling onto the rims of the crust. The hotter the lava, the wider the cracks, and here and there they open into pools of melt; cooling lava keeps only thin red seams, and cold flows are lumpy black rock. Where the ground falls away the plates ride downhill, two layers sliding in turn (a flow map); in the pit they drift slowly.
+
+The ground shader draws a stony stream bed. The river surface and the fall share a continuous mesh in `js/render/falls.mjs`. Each vertex carries a travel time, so ripples roll over the brink and accelerate as the sheet drops. The spray in `landmarks` (`js/render/effects.mjs`) follows the impact points of the falling water.
+
+On Great Waterfall, the upper river blocks walkers and climbers. Roads leave the lower river intact, and `waterfallCrossing` picks a single span with dry approaches on both banks. Shallow streams in the fjords slow walkers by 40%. Paving increases their speed by 30%. Both movement and route costs use `Terrain.pace`. Fields follow `Terrain.parcel`, and the ground shader works out the same parcels.
 
 ## Wild animals
 

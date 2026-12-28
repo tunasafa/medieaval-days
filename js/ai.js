@@ -278,7 +278,7 @@ function settleVillage(town) {
     const inward = Math.atan2(GAME_CONFIG.world.height / 2 - centre.y, GAME_CONFIG.world.width / 2 - centre.x);
     const plots = [['barracks', 0.75, 850], ['stable', -0.75, 870], ['archeryRange', 1.5, 830], ['blacksmith', -1.5, 820],
         ['craftery', 0.2, 990], ['university', -2.3, 840], ['house', 2.2, 780], ['house', 2.65, 820], ['house', -1.12, 1040], ['house', 1.12, 1040],
-        ['defenseTower', -0.28, 920], ['farm', -1.95, 1010], ['farm', 1.85, 1050], ['farm', 2.95, 960]];
+        ['defenseTower', -0.28, 920], ['shrine', -0.45, 1190], ['farm', -1.95, 1010], ['farm', 1.85, 1050], ['farm', 2.95, 960]];
     for (const [type, turn, reach] of plots) {
         for (let attempt = 0; attempt < 40; attempt++) {
             const angle = inward + turn + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.11;
@@ -415,6 +415,8 @@ const AIManager = (function() {
             composition.push({ type: waveCount % 2 ? 'vehicle' : 'ballista', count: 1 });
         }
 
+        if (stage > 2) composition.push({ type: 'priest', count: 1 });
+
         for (const group of composition) group.count = Math.max(1, Math.round(group.count * size));
 
         let spawnedCount = 0;
@@ -429,6 +431,7 @@ const AIManager = (function() {
             let baseSpawnedCount = 0;
             const fed = Farms.supply(enemyTC.player);         // burnt fields feed fewer soldiers
             composition.forEach(group => {
+                if (group.type === 'priest' && !getBuildingsForPlayer(enemyTC.player).some(Faith.isShrine)) return;
                 for (let i = 0; i < Math.max(1, Math.round(group.count * fed)); i++) {
                     if (remaining <= 0) break;
                     const cfg = getEffectiveUnitConfig({ type: group.type, player: enemyTC.player });

@@ -23,7 +23,7 @@ const SFX = (() => {
     const pending = { voices:null, alerts:null };
     const foley = ['battle','work','wild'];
     const ready = {
-        villager:'worker', militia:'infantry', warrior:'infantry', axeman:'infantry',
+        villager:'worker', priest:'worker', militia:'infantry', warrior:'infantry', axeman:'infantry',
         archer:'ranged', crossbowman:'ranged', catapult:'catapult', ballista:'ballista',
         cavalry:'rider', elite:'infantry', vehicle:'ballista', warship:'warship', transportSmall:'transport', transportLarge:'transport', fishingBoat:'fishing'
     };

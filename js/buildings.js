@@ -962,6 +962,7 @@ function showBuildingActions(building) {
         unitList.appendChild(tile);
     });
 
+    if (building.type === 'shrine') Faith.showActions(building, unitList);
     if (typeof renderResearchActions === 'function') {
         renderResearchActions(building, unitList);
     }

@@ -852,6 +852,18 @@ function drawLifts(now, delta) {
     riders.clear();
 }
 
+// Blessings as they are spoken (js/faith.js), each shown once
+let lastMiracle = -1e9;
+const HOLY = { mending: 0xffe2a0, harvest: 0xb8e070, kingdom: 0xffb350, emirate: 0x6fe0d8, 'iron-host': 0xe8c888, 'night-court': 0xc3a4ff, 'warlike-clan': 0xff7a4a };
+function drawMiracles() {
+    for (const { time, x, y, blessing } of gameState.miracles || []) {
+        if (time <= lastMiracle - 1e4) lastMiracle = -1e9;                       // a new match starts its clock again
+    }
+    const fresh = (gameState.miracles || []).filter(sign => sign.time > lastMiracle);
+    for (const { x, y, blessing } of fresh) if (onScreen(x, y, 300)) effects.miracle(x, Terrain.elevation(x, y), y, HOLY[blessing]);
+    if (fresh.length) lastMiracle = Math.max(...fresh.map(sign => sign.time));
+}
+
 function drawUnits(now, delta) {
     let hoverDistance = 26 ** 2;
     const draw = (performer, unit, dead) => {
@@ -1186,6 +1198,7 @@ function render(inputCanvas, ctx, now) {
     drawEntities(now, delta);
     drawGhost();
     effects.projectiles(onScreen, p => isHumanFaction(p.fromPlayer) && getModifiersForPlayer(p.fromPlayer).projectileFire);
+    drawMiracles();
     effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
     if (gameState.zoomLevel > 0.3) effects.landmarks(focusX, focusY, reach, delta);

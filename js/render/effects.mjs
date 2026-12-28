@@ -369,6 +369,17 @@ export class Effects {
         this.mark(HALO, x, z, w * 0.8, { life: 1.6, grow: w });
     }
 
+    // A priest at work: a few motes rise about the one being healed.
+    mend(x, y, z, delta) {
+        for (let i = this.often(9, delta); i > 0; i--) { const a = random(0, 6.28), r = random(4, 13); this.sprite(MOTE, x + cos(a) * r, y + random(3, 20), z + sin(a) * r, { vy: random(12, 26), life: random(0.7, 1.3), size: random(1.5, 2.6), colour: 0xffe2a0, boost: 1.6, drag: 0.5 }); }
+    }
+    // A blessing: light comes down in the colour of the faith and runs out along the ground.
+    miracle(x, y, z, colour) {
+        for (let i = 0; i < 4; i++) this.sprite(GLOW, x, y + 16 + i * 42, z, { life: 1.3 + i * 0.12, size: 74 - i * 9, colour, alpha: 0.42, fadeIn: 0.18, vy: 8 });
+        for (let i = 0; i < 46; i++) { const a = random(0, 6.28), r = random(6, 90); this.sprite(MOTE, x + cos(a) * r, y + random(2, 50), z + sin(a) * r, { vx: cos(a) * 14, vy: random(20, 66), vz: sin(a) * 14, life: random(0.9, 1.9), size: random(1.7, 3.3), colour, boost: 1.8, drag: 0.7 }); }
+        this.mark(HALO, x, z, 90, { life: 1.3, grow: 260, strength: 0.7 });
+    }
+
     // Leaves shaken loose by the axe, or thrown up when the tree comes down
     leaves(x, y, z, { count = 4, spread = 24, colour = 0x6f8a3c, speed = 18 } = {}) {
         for (let i = 0; i < count; i++) this.chip(x + random(-spread, spread), y + random(-0.4, 0.4) * spread, z + random(-spread, spread), { vx: random(-speed, speed), vy: random(-4, speed), vz: random(-speed, speed), size: random(1.4, 2.6), colour, stretch: 1.3, wood: true, life: random(1.6, 3) });

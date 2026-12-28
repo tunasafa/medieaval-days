@@ -72,12 +72,21 @@ const WARDROBE = {
     }
 };
 const SHIELDS = new Set(['heater', 'kite', 'tower', 'bat', 'round', 'buckler', 'hide']);
+// Priests of the five faiths (js/faith.js). Each leans on a staff that carries its sign.
+const PRIESTS = {
+    kingdom: { shirt: 0xf1e6cc, shirtTeam: 0.1, robe: true, skirt: 16, skirtColour: 0xf1e6cc, legs: 0xf1e6cc, sash: true, hat: 'hood', hatColour: 0xe0a545, cape: 0xd99a3a, capeTeam: 0.08, capeLength: 25, hair: 0xe0a545 },
+    emirate: { shirt: 0x2f6f74, robe: true, skirt: 16, skirtColour: 0xf2e8d0, legs: 0xf2e8d0, sash: true, sleeves: 0xf2e8d0, hat: 'turban', hatColour: 0xf5eedc, plume: true, cape: 0x245a60, capeTeam: 0.35, capeLength: 25, hair: 0xe8e2d6, beard: 1 },
+    'iron-host': { shirt: 0x9d3b2c, robe: true, skirt: 16, skirtColour: 0x9d3b2c, legs: 0x9d3b2c, sleeves: 0xc98a3a, sash: true, hat: 'cone', hatColour: 0xb98f4c, cape: 0xc98a3a, capeTeam: 0.08, capeLength: 19, hair: 0xd0a074 },
+    'night-court': { shirt: 0xc9c3d8, robe: true, skirt: 16, skirtColour: 0xc9c3d8, legs: 0xc9c3d8, sleeves: 0x5a5070, sash: true, hat: 'veil', hatColour: 0xe4dff0, cape: 0x463c60, capeTeam: 0.4, capeLength: 27, hair: 0xe4dff0, boots: 0x1f1d24, wide: 0.95 },
+    'warlike-clan': { shirt: 0x7d6a4c, robe: true, skirt: 15, skirtColour: 0x6f5a3c, legs: 0x6f5a3c, collar: 0xb09a78, hat: 'antlers', cape: 0x5c4a38, capeSurface: 'fur', capeLength: 26, sash: true, hair: 0xcfc6b4, beard: 1.4 }
+};
+for (const people in PRIESTS) WARDROBE[people].priest = { ...PRIESTS[people], arms: ['staff'], hold: 'spear' };
 const ROLE_FALLBACK = { ballista: 'crew', catapult: 'crew' };
 
 function dress(f, b, people, role, only = null) {
     const o = { people, skin: SKINS[people], ...WARDROBE[people][role] };
     person(f, b, o);
-    for (const [i, kind] of (only || o.arms || []).entries()) SHIELDS.has(kind) ? shield(f, b, kind, o) : weapon(f, b, kind, { side: i && o.hold === 'pair' ? 'L' : BOWS[kind] ? 'L' : 'R', wide: o.wide });
+    for (const [i, kind] of (only || o.arms || []).entries()) SHIELDS.has(kind) ? shield(f, b, kind, o) : weapon(f, b, kind, { side: i && o.hold === 'pair' ? 'L' : BOWS[kind] ? 'L' : 'R', wide: o.wide, people });
     return o;
 }
 
@@ -126,6 +135,10 @@ function foot(people, type) {
         clips.haul = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [-2.2, 0, 0.25], handR: [-1.75] }) };
         const up = people === 'emirate' ? { armR: [-2.7, 0, 0.1], handR: [-0.5] } : people === 'warlike-clan' ? { armR: [-2.1, 0, 0.3], handR: [-1.5], armL: [-2.1, 0, 0.3], handL: [-1.5] } : {};
         clips.carry = { seconds: 0.95, pose: t => { const p = personWalk('arms', t, { run: 0.1, lean: people === 'emirate' ? 0.02 : 0.24 }); return shown({ ...p, ...up }, 'toolSack'); } };
+    }
+    if (type === 'priest') {
+        clips.pray = { seconds: 4.6, pose: t => personWork('pray', t, gear) };
+        clips.heal = { seconds: 2.4, pose: t => personWork('heal', t, gear) };
     }
     return { f, rig, clips, height: 47 * (o.wide > 1.1 ? 1.04 : 1), radius: 15, stride: personStride(run), carryStride: personStride(0.1), scale: o.wide > 1.12 ? 1.1 : 1 };
 }
@@ -335,7 +348,7 @@ export function figureModel(type, people) {
         const { f, rig, clips, inner, ...rest } = describeFigure(type, people), { texture, rows } = rig.bake(clips), figure = { ...rest, type, geometry: null, distant: null, clips: texture, rows, wheeled: 'axleF' in rig.index };
         figure.posed = (light = false) => frozen(light ? figure.aliveDistant : figure.geometry, texture.image, rows.idle[0]);
         library.set(key, figure);
-        figure.ready = sculptures(people).then(shapes => { const shape = shapes.get(type); figure.geometry = shape.near; figure.distant = shape.far;
+        figure.ready = sculptures(type === 'priest' ? 'priest-' + people : people).then(shapes => { const shape = shapes.get(type); figure.geometry = shape.near; figure.distant = shape.far;
             // What is drawn of the living: game without its insides, which only a carcass shows.
             const [near, far] = [shape.near, shape.far].map(part => inner ? outside(part, inner) : part.index.array);
             figure.alive = castLightly(shape.near, near, far);
@@ -380,7 +393,7 @@ export class Performer {
         if (effects && this.load > 0 && !load && this.delivering) effects.deliver(x, Terrain.elevation(x, z), z, this.goods);
         this.delivering = state === 'returning'; this.load = load; if (unit.gatherType) this.goods = unit.gatherType;
         this.health = unit.health; this.hurt = now - this.hit < 3500;
-        const target = state === 'attacking' ? unit.target || unit.targetPoint : state === 'gathering' || state === 'fishing' ? unit.targetResource : state === 'building' && unit.buildTargetId ? findBuildingById(unit.buildTargetId) : null;
+        const target = state === 'attacking' ? unit.target || unit.targetPoint : state === 'gathering' || state === 'fishing' ? unit.targetResource : state === 'building' && unit.buildTargetId ? findBuildingById(unit.buildTargetId) : state === 'praying' || state === 'healing' ? unit.target : null;
         if (!moving && target) this.aim = Math.atan2(target.x + (target.width || 0) / 2 - x, target.y + (target.height || 0) / 2 - z);
         if ((figure.wild || figure.vessel) && unit.heading !== undefined) this.aim = PI / 2 - unit.heading;          // animals and ships know where they are facing
         const faced = this.heading;
@@ -412,7 +425,8 @@ export class Performer {
             const { reloadMs } = getCivilizationModifiedUnit(unit.type, unit.player), reload = reloadMs || 1000, since = unit.lastAttack == null ? now - (this.began ??= now) : (gameState.gameTime ?? now) - unit.lastAttack;
             this.play(unit.target?.player === 'wild' && figure.rows.hunt ? 'hunt' : 'attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';
         } else {
-            const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : wood ? 'chop' : target?.species ? 'butcher' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : 'idle';
+            const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : wood ? 'chop' : target?.species ? 'butcher' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : state === 'praying' ? 'pray' : state === 'healing' ? 'heal' : 'idle';
+            if (state === 'healing' && target) effects.mend(target.x, Terrain.elevation(target.x, target.y), target.y, delta);
             this.play(name, figure); this.phase += delta / figure.rows[this.clip][2]; if (this.phase >= 1 && STRIKES[this.clip]) impact = this.clip; if (this.clip === 'work' && last < 0.55 && this.phase >= 0.55) effects.ripple(x + cos(this.heading) * 26, z - sin(this.heading) * 26, 8, 26, 0.7);
         }
         if (state !== 'attacking') this.began = undefined;

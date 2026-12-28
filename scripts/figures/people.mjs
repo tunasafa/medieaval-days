@@ -276,7 +276,7 @@ function pelt(f, b, colour, W, eyes) {
 // ------------------------------------------------------------------- arms
 // Weapon length points +z out of the grip, its edge along y.
 
-export function weapon(f, b, kind, { side = 'R', colour = METAL, hilt = GOLD, wide = 1 } = {}) {
+export function weapon(f, b, kind, { side = 'R', colour = METAL, hilt = GOLD, wide = 1, people = 'kingdom' } = {}) {
     const x = (side === 'R' ? -7.6 : 7.6) * wide, y = 17.9, G = look.gear;
     f.bone(b['grip' + side]);
     f.at(x, y, 0, () => {
@@ -315,6 +315,17 @@ export function weapon(f, b, kind, { side = 'R', colour = METAL, hilt = GOLD, wi
             case 'halberd': shaft(17, 31, 0.76); axe(26.4, 1.1, 1); head(30.4, 10, 1.1); f.use(colour, 'metal').loft([[0, 1.1, 26.6], [-3.4, 0.8, 26.8], [-6.6, 0.06, 25.2]].map(([q, w, z]) => [[w * 0.5, q, z], [0, q, z - w], [-w * 0.5, q, z], [0, q, z + w]].reverse())); f.use(0xffffff, 'cloth', { team: 1 }).rod([[0, 0.8, 22], [0.4, -2.6, 21.4], [0.2, -5, 20.6]], [0.9, 1.1, 0.15], 6); break;
             case 'glaive': shaft(18, 25, 0.78); wrap(-4, 5, 0.9, 0x6a1f18); f.use(GOLD, 'metal').at(0, 0, 24.4, () => f.spin(0, 0, 0, [[0.7, -1], [1.7, -0.5], [1.9, 0.4], [0.8, 1]], { seg: 10 }), { rx: PI / 2 }); blade(25, 42, 3.7, 0.9, 5, { tip: 0.62, single: true }); f.use(0xc8402c, 'cloth', { team: 0.8 }).rod([[0, -0.6, 23.4], [0.4, -3.6, 22.6], [0.2, -6.4, 22]], [0.9, 1.3, 0.2], 7); break;
             case 'scythe': shaft(18, 26, 0.76, 0x3a3038); wrap(-4, 4, 0.9, 0x1d1a22); f.use(colour, 'metal').loft([[1, 26.4, 1.5], [-5, 28.6, 1.8], [-11, 28, 1.7], [-16.6, 25, 1.3], [-20.6, 20.4, 0.7], [-22.4, 16.4, 0.05]].map(([q, z, w]) => [[0.34, q, z + w * 0.5], [0.02, q - w * 0.2, z - w], [-0.34, q, z + w * 0.5], [0, q + w * 0.3, z + w * 0.8]].reverse())); f.use(0xc79bff, 'plain', { glow: 0.9 }).ball(0, 0.4, 26.6, 0.9, { seg: 8 }); break;
+            case 'staff': {
+                // One staff for each faith: a flame in a ring, a lamp, a ringed bell-staff, a crescent, antlers
+                const team = (z, r) => f.use(0xffffff, 'cloth', { team: 1 }).rod([[0, -0.3, z], [0, -2.8, z - 0.8], [0.4, -5.4, z - 2]], [r, r * 1.2, 0.15], 6);
+                const gold = hilt, loop = (z, r, thick, from = 0, to = TAU, n = 18) => f.rod(Array.from({ length: n + 1 }, (_, i) => { const a = from + (to - from) * i / n; return [0, sin(a) * r, z - Math.cos(a) * r]; }), thick, 6);
+                if (people === 'emirate') { shaft(19, 24, 0.6, 0x6a4630); team(20, 0.7); f.use(gold, 'metal').rod([[0, 0, 24], [0, 1.4, 28], [0, 4.6, 29.4], [0, 6.4, 27]], 0.5, 6).ball(0, 6.4, 25.6, 1.9, { seg: 8, sz: 0.5 }).ball(0, 6.4, 20.6, 1.7, { seg: 8, sz: 0.5 }); f.use(0xffc45e, 'plain', { glow: 1 }).ball(0, 6.4, 23, 1.75, { seg: 9, sz: 1.25 }); }
+                else if (people === 'iron-host') { shaft(19, 24, 0.62, 0x5a2a20); team(20, 0.7); f.use(gold, 'metal').ball(0, 0, 24.6, 1.3, { seg: 8 }); loop(29.4, 4.4, 0.5); for (const m of [-1, 1]) for (const z of [27.4, 30.6]) f.rod(Array.from({ length: 9 }, (_, i) => { const a = i / 8 * TAU; return [sin(a) * 1.5, m * 4.4 + (Math.cos(a) - 1) * 1.1 * m * -0.4, z - 1.4 + Math.cos(a) * 1.5]; }), 0.24, 4); f.ball(0, 0, 34.4, 1.1, { seg: 7 }); }
+                else if (people === 'night-court') { shaft(19, 25, 0.55, 0x2c2430); team(21, 0.65); f.use(0xd8d2ea, 'metal').ball(0, 0, 25.4, 1.1, { seg: 8 }); f.rod(Array.from({ length: 17 }, (_, i) => { const a = 0.75 + i / 16 * (TAU - 1.5); return [0, sin(a) * 5, 31.4 - Math.cos(a) * -5]; }), Array.from({ length: 17 }, (_, i) => 0.12 + sin(i / 16 * PI) * 1.05), 7); f.use(0xc79bff, 'plain', { glow: 1 }).ball(0, 0, 32, 1.35, { seg: 8 }); }
+                else if (people === 'warlike-clan') { shaft(19, 25, 0.8, 0x5c4028); wrap(18, 23, 0.95, 0x8d2f25); team(19, 0.8); f.use(0xdccfa8, 'plain'); for (const m of [-1, 1]) f.rod([[0, m * 0.6, 24], [0, m * 4, 27], [0, m * 6.4, 31], [0, m * 5.6, 36]], [0.9, 0.75, 0.55, 0.1], 6).rod([[0, m * 4, 27], [0, m * 2.6, 31.5]], [0.6, 0.1], 5).rod([[0, m * 6, 30], [0, m * 9, 33]], [0.55, 0.1], 5); }
+                else { shaft(19, 24, 0.62, 0x7a5232); team(20, 0.7); f.use(gold, 'metal').ball(0, 0, 24.6, 1.3, { seg: 8 }); loop(30, 4.8, 0.55); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; f.rod([[0, sin(a) * 4.8, 30 - Math.cos(a) * 4.8], [0, sin(a) * 7, 30 - Math.cos(a) * 7]], [0.5, 0.08], 5); } f.use(0xffa23c, 'plain', { glow: 1 }).rod([[0, 0, 26.6], [0, 0.5, 28.6], [0, -0.3, 31], [0, 0, 33.6]], [0.7, 1.7, 1.2, 0.08], 8); }
+                break;
+            }
             case 'javelin': shaft(17, 19, 0.55); wrap(-1.6, 1.6, 0.66); head(19, 6.6, 1.35); f.use(0xffffff, 'cloth', { team: 1 }).rod([[0, -0.3, 17.6], [0, -2.6, 16.8]], [0.6, 0.15], 5); break;
             case 'bow': bow(15.5, 0xd8c8a4, 0x7a4e2a, 0.85, false); break;
             case 'longbow': bow(21.5, 0xd8c8a4, 0xa8743a, 0.85, false); break;

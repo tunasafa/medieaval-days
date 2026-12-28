@@ -17,9 +17,10 @@ const CIVILIZATIONS = {
                 note: 'A counterweight giant. Outranges every wall and tower.' },
             vehicle: { name: 'March Tower', health: 270, attack: 7, speed: 0.8, attackRange: 620, reloadMs: 1500, volley: 3, projectile: 'arrow', crewHeight: 92,
                 note: 'A rolling archers\' tower that looses three arrows at a time.' },
+            priest: { name: 'Flamekeeper', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
             fishingBoat: { name: 'Coble' }, transportLarge: { name: 'Royal Cog', health: 230 }, warship: { name: 'Castle Cog', attack: 20 }
         },
-        buildings: { lift: 'Treadwheel Crane', barracks: 'Garrison Hall', stable: 'Royal Stables', craftery: 'Siege Yard', university: 'Abbey College', navy: 'Harbour House' }
+        buildings: { lift: 'Treadwheel Crane', shrine: 'Dawn Chapel', barracks: 'Garrison Hall', stable: 'Royal Stables', craftery: 'Siege Yard', university: 'Abbey College', navy: 'Harbour House' }
     },
     emirate: {
         jobs: { archery: 22, endurance: 16, march: 24, breach: 18, muster: 20 },
@@ -34,9 +35,10 @@ const CIVILIZATIONS = {
                 note: 'Breaks walls and ranks alike with tusk and weight.' },
             vehicle: { name: 'Kite Chariot', health: 135, attack: 8, speed: 2.1, attackRange: 460, reloadMs: 900, projectile: 'arrow',
                 note: 'Two archers behind a pair of racing camels.' },
+            priest: { name: 'Lampbearer', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
             fishingBoat: { name: 'Pearl Dhow', speed: 1.75 }, transportLarge: { name: 'Trade Dhow', speed: 1.8 }, warship: { name: 'Sunspear Dhow', speed: 1.65 }
         },
-        buildings: { lift: 'Basket Ropeway', barracks: 'Guard Courtyard', stable: 'Caravanserai', craftery: 'Elephant Yard', university: 'House of Wisdom', navy: 'Dhow Yard' }
+        buildings: { lift: 'Basket Ropeway', shrine: 'Seven Lamps', barracks: 'Guard Courtyard', stable: 'Caravanserai', craftery: 'Elephant Yard', university: 'House of Wisdom', navy: 'Dhow Yard' }
     },
     'iron-host': {
         jobs: { archery: 18, endurance: 24, march: 20, breach: 22, muster: 16 },
@@ -51,9 +53,10 @@ const CIVILIZATIONS = {
                 note: 'An iron-shod ram under a tiled roof. Arrows barely scratch it.' },
             vehicle: { name: 'Shield Wagon', health: 350, attack: 8, speed: 1, attackRange: 420, reloadMs: 1300, projectile: 'bolt', armor: 2, guard: 0.25, aura: 230,
                 note: 'Troops around it take a quarter less damage.' },
+            priest: { name: 'Mountain Monk', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
             fishingBoat: { name: 'River Sampan' }, transportLarge: { name: 'Iron Junk', health: 270 }, warship: { name: 'Turtle Ship', health: 300, speed: 1.2, armor: 2, deckArchers: null }
         },
-        buildings: { lift: 'Cliff Gallery', barracks: 'Drill Hall', stable: 'Boar Pens', craftery: 'Ram Foundry', university: 'Star Pagoda', navy: 'Junk Yard' }
+        buildings: { lift: 'Cliff Gallery', shrine: 'Mountain Shrine', barracks: 'Drill Hall', stable: 'Boar Pens', craftery: 'Ram Foundry', university: 'Star Pagoda', navy: 'Junk Yard' }
     },
     'night-court': {
         jobs: { archery: 16, endurance: 18, march: 22, breach: 20, muster: 24 },
@@ -68,9 +71,10 @@ const CIVILIZATIONS = {
                 note: 'Hurls pots of burning pitch that keep scorching the ground.' },
             vehicle: { name: 'Mirror Coach', health: 160, attack: 6, speed: 1.35, attackRange: 360, reloadMs: 1200, projectile: 'bolt', mend: 2.5, aura: 250, sight: 14,
                 note: 'Slowly heals the troops around it and sees far.' },
+            priest: { name: 'Veil Sister', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
             fishingBoat: { name: 'Lantern Skiff' }, transportLarge: { name: 'Black Barge' }, warship: { name: 'Gloom Galleon', attackRange: 700 }
         },
-        buildings: { lift: 'Night Gondola', barracks: 'Hall of Masks', stable: 'Wolf Kennels', craftery: 'Bell Foundry', university: 'Observatory', navy: 'Ferry Crypt' }
+        buildings: { lift: 'Night Gondola', shrine: 'Veil Chapel', barracks: 'Hall of Masks', stable: 'Wolf Kennels', craftery: 'Bell Foundry', university: 'Observatory', navy: 'Ferry Crypt' }
     },
     'warlike-clan': {
         jobs: { archery: 20, endurance: 22, march: 16, breach: 24, muster: 18 },
@@ -85,9 +89,10 @@ const CIVILIZATIONS = {
                 note: 'A tar-black mangonel that throws a spread of rubble.' },
             vehicle: { name: 'Scaffold Wagon', health: 220, attack: 9, speed: 1.1, attackRange: 260, reloadMs: 1300, projectile: 'javelin', repair: 14, aura: 280,
                 note: 'Repairs buildings and speeds up any site next to it.' },
+            priest: { name: 'Elk Speaker', note: 'Heals the wounded nearby and never fights. Right-click your shrine to have them pray, which gathers Faith faster.' },
             fishingBoat: { name: 'Faering' }, transportLarge: { name: 'Knarr', speed: 1.7 }, warship: { name: 'Dragon Longship', attack: 22, speed: 1.55 }
         },
-        buildings: { lift: 'Log Incline', barracks: 'Mead Hall', stable: 'Bear Den', craftery: 'Hammer Yard', university: 'Rune Circle', navy: 'Longship Slip' }
+        buildings: { lift: 'Log Incline', shrine: 'Elk Stones', barracks: 'Mead Hall', stable: 'Bear Den', craftery: 'Hammer Yard', university: 'Rune Circle', navy: 'Longship Slip' }
     }
 };
 
@@ -256,6 +261,7 @@ function strikeDamage(attacker, target, attack, config = getEffectiveUnitConfig(
 function wound(target, damage, attacker) {
     if (!(target.health > 0)) return;
     if (target.player === 'wild') { Wildlife.hurt(target, damage, attacker); return; }
+    if (typeof Faith !== 'undefined') damage = Faith.temper(target, damage, attacker);
     target.health -= damage;
     target.lastHurt = gameState.gameTime || 0;
     if (damage > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);

@@ -681,6 +681,14 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         showNotification(order);
         return;
     }
+    // One's own shrine: priests kneel before it.
+    const shrine = getBuildingsForPlayer(getLocalPlayerId()).find(building => Faith.isShrine(building) && (picked === building || pointOnBuildingGround(x, y, building)));
+    if (shrine && gameState.selectedUnits.some(Faith.isPriest)) {
+        const sent = Faith.orderPrayer(shrine, gameState.selectedUnits);
+        if (sent && typeof SFX !== 'undefined') SFX.unitCommanded();
+        showNotification(sent ? 'To prayer.' : `Only ${FAITH.crew} priests can pray at one shrine.`);
+        return;
+    }
     // One's own field: villagers work it, everyone else just walks there.
     const field = Farms.at(x, y), hands = gameState.selectedUnits.filter(unit => unit.type === 'villager');
     if (field && isLocalPlayerEntity(field) && hands.length) {

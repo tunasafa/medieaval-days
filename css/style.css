@@ -37,6 +37,8 @@ a { color: var(--gold); }
 .wood { background-image: url("../assets/ui/wood.webp"); }
 .goods.stone { background-image: url("../assets/ui/rock.webp"); }
 .gold { background-image: url("../assets/ui/gold.webp"); }
+.faith { background-image: url("../assets/ui/faith.webp"); }
+.resource[hidden] { display: none; }
 .people { background-image: url("../assets/ui/people.webp"); }
 .menu { background-image: url("../assets/ui/menu-bars.webp"); }
 .tree { background-image: url("../assets/ui/tree.webp"); }
@@ -175,6 +177,8 @@ dd { font-weight: 700; text-align: right; }
 .tile-scene > :is(canvas, img) { position: absolute; top: 1px; right: -3px; width: 82%; height: 142%; object-fit: contain; object-position: 100% 0; filter: drop-shadow(0 2px 2px rgba(10, 8, 2, 0.6)); }
 .tile-scene > .goods { position: absolute; top: 4%; right: 5%; width: auto; height: 78%; aspect-ratio: 1; filter: drop-shadow(0 2px 3px #000); }
 :is(.unit, .order) .tile-scene { background: radial-gradient(70% 70% at 60% 30%, #c79a62, #7d5532 55%, #402716); }
+.blessing-card .tile-scene { background: #140d09; }
+.tile-scene > img[src*="/faith/"] { inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; filter: none; }
 .research-card .tile-scene { background: radial-gradient(70% 80% at 72% 34%, #8d7351, #503821 60%, #2c1b0f); }
 .command-tile:hover:not(.disabled) .tile-scene { filter: brightness(1.16); }
 .command-name, .command-cost { position: relative; overflow: hidden; text-shadow: 0 1px 2px #000, 0 0 3px #000; }
@@ -201,6 +205,7 @@ dd { font-weight: 700; text-align: right; }
 .command-grid.cards:has(.training) { grid-template-columns: repeat(var(--columns), minmax(0, 152px)) minmax(108px, 1fr); }
 .command-grid:not(.cards):has(.training) { grid-template-columns: repeat(var(--columns), minmax(0, 1fr)) 132px; }
 .cards .tile-scene > :is(canvas, img) { top: 4%; right: 0; left: 0; width: 100%; height: 84%; object-position: 50% 0; }
+.cards .blessing-card .tile-scene > img[src] { top: 0; height: 88%; object-fit: contain; object-position: 50% 0; }
 .cards .order .tile-scene > img[src] { height: 72%; }
 .cards .tile-scene > .goods { top: 8%; right: 0; left: 0; height: 46%; margin: auto; }
 .cards .tile-scene::after { background: linear-gradient(transparent 46%, rgba(16, 9, 5, 0.9) 82%); }

@@ -68,6 +68,11 @@
                         <span id="gold-count">100</span>
                         <small>+<span id="gold-rate">0</span></small>
                     </div>
+                    <div class="resource" id="faith-box" title="Faith" hidden>
+                        <i class="goods faith" role="img" aria-label="Faith"></i>
+                        <span id="faith-count">0</span>
+                        <small>+<span id="faith-rate">0</span></small>
+                    </div>
                     <div class="resource" title="Population">
                         <i class="goods people" role="img" aria-label="Population"></i>
                         <span id="population">1/5</span>
@@ -112,6 +117,11 @@
                         <button class="building command-tile" data-type="farm" type="button"><kbd class="command-key">F</kbd>
                             <span class="tile-scene"><canvas class="building-icon farm" width="48" height="48" aria-hidden="true"></canvas></span>
                             <span class="command-name">Farm</span>
+                            <span class="command-cost"></span>
+                        </button>
+                        <button class="building command-tile" data-type="shrine" type="button"><kbd class="command-key">K</kbd>
+                            <span class="tile-scene"><canvas class="building-icon shrine" width="48" height="48" aria-hidden="true"></canvas></span>
+                            <span class="command-name">Shrine</span>
                             <span class="command-cost"></span>
                         </button>
                         <button class="building command-tile" data-type="barracks" type="button"><kbd class="command-key">X</kbd>
@@ -391,7 +401,7 @@
             'menu', 'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain', 'solids',
             'tilemap', 'machine', 'felling', 'utilities',
             'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
-            'fog-of-war', 'climbing', 'walking', 'sailing', 'units', 'buildings', 'lifts', 'walls', 'farms', 'resources', 'ai', 'wildlife',
+            'fog-of-war', 'climbing', 'walking', 'sailing', 'units', 'buildings', 'lifts', 'walls', 'farms', 'faith', 'resources', 'ai', 'wildlife',
             'minimap', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'
         ]) document.write(`<script src="js/${name}.js${assetVersion}"><\/script>`);
     </script>

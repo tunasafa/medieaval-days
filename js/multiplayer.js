@@ -89,11 +89,11 @@ const Multiplayer = (() => {
     // Lists in a snapshot. Rows are arrays (first item the id) or objects with an id.
     const SNAPSHOT_LISTS = ['units', 'enemyUnits', 'buildings', 'enemyBuildings', 'wildlife', 'worldObjects', 'resourceAmounts'];
     const CLIENT_PLAYER_SLOTS = ['player2'];
-    const LAN_BUILDINGS = new Set(['house', 'farm', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower', 'lift']);
+    const LAN_BUILDINGS = new Set(['house', 'farm', 'shrine', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower', 'lift']);
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
-        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading'];
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading', 'blessing'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -1115,13 +1115,15 @@ const Multiplayer = (() => {
                 p2Population: gameState.p2Population || null,
                 p2CurrentAge: gameState.p2CurrentAge || 'Dark Age',
                 p2Upgrades: gameState.p2Upgrades || null,
-                p2Modifiers: gameState.p2Modifiers || null
+                p2Modifiers: gameState.p2Modifiers || null,
+                p2Faith: Faith.snapshot('player2')
             },
             gameTime: gameState.gameTime,
             gameOver: gameState.gameOver,
             soundEvents: typeof SFX !== 'undefined' ? SFX.guestSounds() : undefined,
             projectileShots: ProjectileSystem.serializeShots(visible, lan),
-            navalImpacts: ProjectileSystem.serializeNavalImpacts(visible)
+            navalImpacts: ProjectileSystem.serializeNavalImpacts(visible),
+            miracles: (gameState.miracles || []).filter(visible)
         };
     }
 
@@ -1198,7 +1200,7 @@ const Multiplayer = (() => {
         const steps = since && [...since, step];
         const state = { sequence, base: steps ? base : null, key: !steps, lists: {},
             gameTime: current.gameTime, gameOver: current.gameOver, soundEvents: current.soundEvents,
-            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts };
+            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts, miracles: current.miracles };
         for (const name of SNAPSHOT_LISTS) {
             const rows = current.lists[name];
             if (!steps || (mode === 'refresh' && REFRESHED_LISTS.has(name))) {
@@ -1269,6 +1271,7 @@ const Multiplayer = (() => {
             maxHealth: getEffectiveUnitConfig(unit).maxHealth,
             state: unit.state,
             way: unit.way || null,
+            blessing: Faith.blessingOf(unit),
             heading: GAME_CONFIG.units[unit.type]?.vessel ? Math.round((unit.heading ?? 0) * 50) / 50 : undefined,      // where the bow points
             gatherType: ownUnit ? unit.gatherType || null : null,
             gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,
@@ -1346,6 +1349,8 @@ const Multiplayer = (() => {
         if (state.p2CurrentAge) gameState.p2CurrentAge = state.p2CurrentAge;
         if (state.p2Upgrades) gameState.p2Upgrades = state.p2Upgrades;
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
+        if (state.p2Faith) (gameState.faith ||= {}).player2 = state.p2Faith;
+        gameState.miracles = state.miracles || [];
         if (typeof SFX !== 'undefined') SFX.receive(state.soundEvents);
         ProjectileSystem.showRemoteShots(state.projectileShots || [], state.navalImpacts || []);
         const lists = state.lists || {}, key = !!state.key;
@@ -1652,6 +1657,17 @@ const Multiplayer = (() => {
             case 'FARM': {
                 const farm = getOwnedCommandBuilding(command.buildingId, owner);
                 if (Farms.ready(farm)) Farms.assign(farm, getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'villager'));
+                break;
+            }
+
+            case 'PRAY': {
+                const shrine = getOwnedCommandBuilding(command.buildingId, owner);
+                if (Faith.isShrine(shrine)) Faith.sendToPray(shrine, getOwnedCommandUnits(command.unitIds, owner, Faith.isPriest));
+                break;
+            }
+
+            case 'BLESS': {
+                if (typeof command.blessing === 'string' && Object.hasOwn(BLESSINGS, command.blessing)) Faith.speak(owner, command.blessing);
                 break;
             }
 

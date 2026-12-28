@@ -164,6 +164,13 @@ const Farms = (() => {
         }
     }
 
+    // A prayer (js/faith.js) ripens whatever grows. Returns the fields.
+    function ripen(owner) {
+        const growing = getBuildingsForPlayer(owner).filter(farm => ready(farm) && farm.crop?.phase === 'grow');
+        for (const { crop } of growing) Object.assign(crop, { phase: 'ripe', growth: 1, food: FARM.harvest });
+        return growing;
+    }
+
     // A computer kingdom that has lost its fields sends smaller armies.
     function supply(owner) {
         const farms = getBuildingsForPlayer(owner).filter(isFarm), most = gameState.farmsAtStart?.[owner] || 0;
@@ -216,5 +223,5 @@ const Farms = (() => {
         document.getElementById('btn-farm-hand').disabled = (farm.crop?.hands || 0) >= FARM.crew;
     }
 
-    return { isFarm, ready, newCrop, tillable, canPlace, isWatered, at, isFarmer, farmersOf, assign, updateFarmer, resume, update, supply, keepGround, snapshot, showActions, refreshPanel, order };
+    return { isFarm, ready, newCrop, tillable, canPlace, isWatered, at, isFarmer, farmersOf, assign, updateFarmer, resume, update, ripen, supply, keepGround, snapshot, showActions, refreshPanel, order };
 })();

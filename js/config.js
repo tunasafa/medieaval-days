@@ -25,6 +25,7 @@ const GAME_CONFIG = {
         archeryRange: ['archer', 'crossbowman'],
         stable: ['cavalry'],
         craftery: ['ballista', 'catapult', 'vehicle'],
+        shrine: ['priest'],
         navy: ['fishingBoat', 'transportLarge', 'warship']
     },
     pathfinding: {
@@ -144,6 +145,8 @@ const GAME_CONFIG = {
             gatherRate: 3,
             buildTime: 25
         },
+        // Heals and prays, never fights; see js/faith.js.
+        priest: { cost: { food: 70, gold: 30 }, health: 45, maxHealth: 45, speed: 1.35, attackRange: 0, attack: 0, buildTime: 18 },
         militia: {
             cost: { food: 60, gold: 20 },
             health: 40,
@@ -367,6 +370,7 @@ const GAME_CONFIG = {
         },
         // An open field; see js/farms.js.
         farm: { cost: { wood: 60 }, health: 260, maxHealth: 260, buildTime: 12, width: 320, height: 240 },
+        shrine: { cost: { wood: 120, stone: 80, gold: 40 }, health: 480, maxHealth: 480, buildTime: 30, width: 240, height: 220 },
         defenseTower: {
             cost: { wood: 70, stone: 80 },
             health: 500, maxHealth: 500, buildTime: 38,

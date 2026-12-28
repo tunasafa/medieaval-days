@@ -285,6 +285,17 @@ const butcher = t => {                                                          
     return { hips: [0.12 - tug * 0.2, saw * 0.05, 0, 0, -9.6, -1], chest: [0.72 - tug * 0.36, saw * 0.12, 0], head: [-0.2], cape: [0.2], legR: [0.2, 0, 0.14], shinR: [1.5], legL: [-1.5, 0, -0.16], shinL: [1.52], $W: [-2.4 + saw * 1.4, 8 + tug * 3, 12.5 + saw * 2.6 - tug * 3], $D: [0.5, -0.45, 0.8], $C: [0.3, -0.8, -0.5], $L: [4, 8.5 + tug * 6.5, 14 - tug * 4.5] };
 };
 
+const pray = t => {                                                              // on one knee, leaning on the staff, a slow bow and a hand to the heart
+    const bow = 0.5 - Math.cos(t * TAU) * 0.5;
+    return { hips: [0.06, 0, 0, 0, -9.6, -1], chest: [0.14 + bow * 0.3, 0, 0], head: [0.24 + bow * 0.24], cape: [0.12], legR: [0.2, 0, 0.14], shinR: [1.5], legL: [-1.5, 0, -0.16], shinL: [1.52],
+        $W: [-9, 19.5 - bow * 0.6, 9], $D: [0.05, 1, 0.03], $C: [0, 0, 1], $L: [1.4, 20 - bow * 2.4, 8 + bow * 2], $pL: [0.9, -0.5, -0.2] };
+};
+const heal = t => {                                                              // the staff lifted, the free hand held out over the hurt
+    const s = sin(t * TAU), c = Math.cos(t * TAU);
+    return { hips: [0, 0.06 * s, 0, 0, -0.9, 0.6], chest: [0.05 + c * 0.03, 0.12 + s * 0.05, 0], head: [0.1, -0.1, 0], cape: [0.25 + s * 0.06], $fR: [-4.2, 1.2, -3.4, -0.35], $fL: [4, 1.2, 4.2, 0.1],
+        $W: [-9.4, 30 + s * 1.4, 8.4], $D: [0.08, 0.97, 0.26], $C: [0, 0, 1], $L: [5.2, 29 - s * 1.2, 15], $pL: [0.9, -0.5, -0.2] };
+};
+
 // ------------------------------------------------------------------- moves
 
 const SEAT = { legR: [-1.15, 0, 0.62], shinR: [1.2], legL: [-1.15, 0, -0.62], shinL: [1.2] };
@@ -306,7 +317,7 @@ export function strikePose(kind, gear, t, mounted = false) {
     return solve(mounted ? astride(pose, kind) : pose, gear);
 }
 export function workPose(kind, gear, t) {
-    return solve(kind === 'winch' ? winch(t) : kind === 'butcher' ? butcher(t) : made('work ' + kind, WORK[kind])(t), gear);
+    return solve(kind === 'winch' ? winch(t) : kind === 'butcher' ? butcher(t) : kind === 'pray' ? pray(t) : kind === 'heal' ? heal(t) : made('work ' + kind, WORK[kind])(t), gear);
 }
 
 // ----------------------------------------------------------------- the fallen

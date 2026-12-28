@@ -8,7 +8,7 @@ const CLIMB_EDGE_COST = 2.5;            // the rough ground at its foot and its 
 const CLIMB_RATE = 0.3;                 // height gained per step, hand over hand
 const SCRAMBLE_GRADE = 1.28;            // down faces steeper than this (52 degrees) are climbed down facing the rock
 const LEG_REACH = 18;                   // how near the start of a leg one must stand
-const ON_FOOT = new Set(['villager', 'militia', 'warrior', 'axeman', 'elite', 'archer', 'crossbowman']);
+const ON_FOOT = new Set(['villager', 'priest', 'militia', 'warrior', 'axeman', 'elite', 'archer', 'crossbowman']);
 
 // Horses, engines and wild animals stay on ground they can walk.
 const canClimb = unitOrType => ON_FOOT.has(typeof unitOrType === 'string' ? unitOrType : unitOrType?.type);

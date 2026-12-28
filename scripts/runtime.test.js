@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/faith.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -594,6 +594,65 @@ test('villagers sow, reap and sow again; water, care and enemy feet change the h
     })()`, context));
     assert.deepEqual(result, { placed: true, overlap: false, built: true, crew: 4, full: 0, growing: 'grow', quicker: true, ripe: true, inside: 4, harvest: 360, again: true,
         crossed: true, water: true, trampled: true, supply: [1, 0.8, 0.7, 1] });
+});
+
+test('priests pray, follow orders and heal; blessings cost Faith, rest between uses and change blows, speed and walls', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], units: [], faith: {}, miracles: [], civilizations: { player: 'kingdom', 'enemy-1': 'warlike-clan' } });
+        const [town] = Terrain.data.towns, out = {};
+        const shrine = { id: 7, type: 'shrine', player: 'player', x: town.x - 120, y: town.y - 110, width: 240, height: 220, health: 480, maxHealth: 480, trainingQueue: [] };
+        gameState.buildings = [shrine]; gameState.enemyBuildings = [];
+        let ids = 100;
+        const person = (type, player, x, y) => { const unit = { id: ids++, type, player, x, y, prevX: x, prevY: y, health: getEffectiveUnitConfig({ type, player }).maxHealth, state: 'idle' };
+            (player === 'player' ? gameState.units : gameState.enemyUnits).push(unit); return unit; };
+        const run = seconds => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); } };
+        const priests = [0, 1, 2, 3, 4, 5].map(i => person('priest', 'player', town.x - 150 + i * 60, town.y + 330));
+        initializePathfinding();
+        out.sent = Faith.sendToPray(shrine, priests);
+        run(12);
+        out.praying = priests.filter(unit => unit.state === 'praying').length;
+        const own = Faith.purse('player'), start = own.points;
+        run(10);
+        out.gain = Math.round((own.points - start) * 10) / 10;
+        // An order elsewhere ends the prayer and frees the place.
+        setUnitDestination(priests[0], town.x + 330, town.y + 330);
+        out.place = Faith.sendToPray(shrine, [priests[5]]);
+        run(12);
+        out.left = [priests[0].state, priests[5].state];
+        const hurt = person('warrior', 'player', town.x + 380, town.y + 330), full = hurt.health;
+        hurt.health = full - 20;
+        run(8);
+        out.healed = hurt.health >= full - 0.1;
+        // Sent at an enemy, a priest follows but never strikes.
+        const foe = person('warrior', 'enemy-1', town.x + 900, town.y + 330);
+        assignAttackTarget(priests[0], foe); run(0.2);
+        out.peaceful = priests[0].state !== 'attacking' && !priests[0].target;
+        gameState.enemyUnits = [];
+        own.points = 0; out.poor = Faith.speak('player', 'kingdom');
+        own.points = 200; out.foreign = Faith.speak('player', 'emirate');
+        Object.assign(hurt, { x: priests[1].x + 40, y: priests[1].y + 40, state: 'idle', path: null, targetX: undefined }); run(0.1);
+        out.oath = Faith.speak('player', 'kingdom'); out.left80 = Math.round(own.points) === 120; out.again = Faith.speak('player', 'kingdom');
+        out.signs = gameState.miracles.length > 0;
+        const loss = (target, by) => { const before = target.health; wound(target, 10, by); return +(before - target.health).toFixed(2); };
+        out.guarded = loss(hurt);
+        gameState.gameTime += 26000; out.over = loss(hurt);
+        const later = gameState.gameTime + 9000;
+        hurt.blessing = { kind: 'fury', until: later }; out.fury = loss(person('warrior', 'enemy-1', 0, 0), hurt);
+        hurt.blessing = { kind: 'thirst', until: later }; const was = hurt.health; loss(person('warrior', 'enemy-1', 0, 0), hurt); out.thirst = +(hurt.health - was).toFixed(2);
+        hurt.blessing = { kind: 'road', until: later }; out.road = +Faith.paceOf(hurt, { speed: 1 }).speed.toFixed(2);
+        own.ward = later; out.ward = loss(shrine);
+        gameState.units = []; own.points = 100;
+        gameState.buildings = []; out.noShrine = Faith.speak('player', 'mending');
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { sent: 5, praying: 5, gain: 20.5, place: 1, left: ['idle', 'praying'], healed: true, peaceful: true, poor: false, foreign: false, oath: true, left80: true, again: false,
+        signs: true, guarded: 6, over: 10, fury: 14, thirst: 4, road: 1.4, ward: 2.5, noShrine: false });
 });
 
 test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {

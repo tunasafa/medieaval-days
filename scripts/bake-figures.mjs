@@ -1,5 +1,6 @@
 // Sculpts every unit and writes assets/figures/<people>.bin.
 //   SHARP_FROM=<package.json next to meshoptimizer> node scripts/bake-figures.mjs [people,…] [type,…] [--style=name] [--out=folder]
+// Priests have files of their own as well, loaded when the first shrine trains one: `all priest`.
 // Game animals have a file each, so that a match loads only its own two: `wild [species,…]`.
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -41,9 +42,9 @@ if (process.env.FIGURE_WORKER) {
     const cache = process.env.FIGURE_CACHE, kept = people => cache && existsSync(`${cache}/${people}.figures`) ? deserialize(readFileSync(`${cache}/${people}.figures`)) : {};
     const save = () => {
         for (const people of peoples) {
-            const all = { ...(plain[1] ? kept(people) : {}), ...done[people] }, ordered = game ? all : Object.fromEntries(TYPES.filter(t => all[t]).map(t => [t, all[t]])), file = gzipSync(bundle(ordered), { level: 9 });
+            const all = { ...(plain[1] ? kept(people) : {}), ...done[people] }, ordered = game || types[0] === 'priest' ? all : Object.fromEntries(TYPES.filter(t => all[t]).map(t => [t, all[t]])), file = gzipSync(bundle(ordered), { level: 9 });
             if (cache) { mkdirSync(cache, { recursive: true }); writeFileSync(`${cache}/${people}.figures`, serialize(ordered)); }
-            writeFileSync(`${out}/${people}.bin`, file); console.log(`${people}.bin ${(file.length / 1024).toFixed(0)} KB, ${Object.keys(ordered).length} figures`);
+            const name = types[0] === 'priest' ? `priest-${people}` : people; writeFileSync(`${out}/${name}.bin`, file); console.log(`${name}.bin ${(file.length / 1024).toFixed(0)} KB, ${Object.keys(ordered).length} figures`);
         }
     };
     for (let i = 0; i < Math.min(cpus().length - 1, total); i++) {

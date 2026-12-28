@@ -745,6 +745,7 @@ function updateUnits(deltaTime) {
         updateConstructionSites(deltaTime);
         updateRepairs(deltaTime);
         Farms.update(deltaTime);
+        Faith.update(deltaTime);
     }
     updateTrainingQueue(deltaTime);
 }
@@ -765,6 +766,8 @@ function updateUnit(unit, deltaTime) {
     }
     if (unit.leg) { advanceLeg(unit, config); return; }
     if (onAuthoredMap()) config = slopedConfig(unit, config);
+    if (unit.blessing) config = Faith.paceOf(unit, config);
+    if (unit.type === 'priest' && Faith.updatePriest(unit, deltaTime, config)) return;
     if (typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
 
     // Handle pending disembark for transports that have arrived near shore
@@ -1177,6 +1180,7 @@ function updateTrainingQueue(deltaTime) {
         t.timeRemaining -= deltaTime;
         if (t.timeRemaining <= 0) {
             const newUnit = spawnUnit(t.type, b);
+            if (newUnit) Faith.ordained(newUnit, b);
             if (newUnit && b.rallyPoint) {
                 setUnitDestination(newUnit, b.rallyPoint.x, b.rallyPoint.y);
             }
@@ -1392,7 +1396,7 @@ function spawnUnit(type, spawnAnchor) {
             villager: ['town-center'],
             militia: ['barracks'], warrior: ['barracks'], axeman: ['barracks'],
             archer: ['archeryRange'], crossbowman: ['archeryRange'],
-            elite: ['barracks'], cavalry: ['stable'],
+            priest: ['shrine'], elite: ['barracks'], cavalry: ['stable'],
             ballista: ['craftery'], catapult: ['craftery'], vehicle: ['craftery'],
             fishingBoat: ['navy'], transportLarge: ['navy'], warship: ['navy']
         };

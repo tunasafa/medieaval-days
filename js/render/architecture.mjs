@@ -1300,9 +1300,12 @@ function breakApart(geometry, assemblies) {
 const typeOf = type => type === 'town-center' ? 'townCenter' : type;
 const SIZES = { townCenter: [1100, 900], house: [180, 156], barracks: [288, 244], archeryRange: [320, 262], stable: [330, 270], craftery: [284, 234], blacksmith: [268, 230], university: [322, 280], navy: [300, 250], defenseTower: [110, 110], shrine: [240, 220] };
 
+// Storeys are high enough for the people who live in them: someone on foot stands 47 tall.
+const RISE = { house: 1.25, blacksmith: 1.2, stable: 1.2, archeryRange: 1.2, craftery: 1.2, navy: 1.2, barracks: 1.14, university: 1.14, shrine: 1.14 };
+
 export function buildingModel(building, people) {
     const type = typeOf(building.type), [w, h] = SIZES[type] || [building.width, building.height];
-    const base = build(`${people}:${type}`, f => (peoples[people][type] || peoples[people].house)(f), { ground: 26, breaks: true });
+    const base = build(`${people}:${type}`, f => f.at(0, 0, 0, () => (peoples[people][type] || peoples[people].house)(f), { sy: RISE[type] || 1 }), { ground: 26, breaks: true });
     if (Math.abs(building.width - w) < 2 && Math.abs(building.height - h) < 2) return base;
     // Old saves and other maps may use different footprints.
     const key = `${people}:${type}:${building.width}:${building.height}`;

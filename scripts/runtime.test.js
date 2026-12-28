@@ -728,8 +728,8 @@ test('a ship lying bow on to the shore between two others backs out, and guns st
         // A straight stretch of shore with land to the east and open water to the west.
         let berth = null;
         for (let y = 1500; y < 13800 && !berth; y += 60) for (let x = 2500; x < 18500 && !berth; x += 20)
-            if (!validateTerrainMovement(probe, x + 12, y) && [-62, 0, 62].every(side => [0, 100, 200, 300, 400, 500, 600, 700].every(d => fits(x - d, y + side)))) berth = { x, y };
-        const ships = [0, 62, -62].map((side, i) => ({ id: i + 1, type: 'warship', player: 'player', x: berth.x, y: berth.y + side, heading: 0, prevX: 0, prevY: 0, health: 220, state: 'idle', anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } }));
+            if (!validateTerrainMovement(probe, x + 12, y) && [-80, 0, 80].every(side => [0, 100, 200, 300, 400, 500, 600, 700].every(d => fits(x - d, y + side)))) berth = { x, y };
+        const ships = [0, 80, -80].map((side, i) => ({ id: i + 1, type: 'warship', player: 'player', x: berth.x, y: berth.y + side, heading: 0, prevX: 0, prevY: 0, health: 220, state: 'idle', anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } }));
         gameState.units = ships;
         const [ship] = ships, goal = { x: berth.x - 640, y: berth.y };
         setUnitDestination(ship, goal.x, goal.y);

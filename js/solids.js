@@ -4,15 +4,20 @@ const SOLID_BODY = 13;                  // how close the middle of a soldier get
 const SOLID_SHARE = {                   // solid radius as a share of the drawn width or height
     food1: ['width', 0.3], food3: ['height', 0.085], stone1: ['width', 0.48], stone2: ['width', 0.5], gold1: ['width', 0.45], gold2: ['width', 0.5],
     wood1: ['height', 0.095], wood2: ['height', 0.11], wood3: ['height', 0.095], wood4: ['height', 0.095],
-    tree1: ['height', 0.07], tree2: ['height', 0.09], tree3: ['height', 0.07], bush1: ['height', 0.2], bush2: ['height', 0.2], bush3: ['height', 0.2], bush4: ['height', 0.2]
+    bush1: ['height', 0.2], bush2: ['height', 0.2], bush3: ['height', 0.2], bush4: ['height', 0.2]
 };
 
 // Rocks, ore and bushes shrink as they are used. A trunk keeps its girth until it falls.
 const SOLID_LEFT = [1, 0.84, 0.68, 0.5];
 const solidWears = object => /^(stone|gold|food1)/.test(object.spriteName || '');
 
+// Wild trees differ a little in size, not twofold. Their boxes measure 168 to 336: js/resources.js.
+const isWildTree = object => object.type === 'decoration' && /^tree/.test(object.spriteName || '');
+const treeGrowth = object => isWildTree(object) ? 0.84 + 0.32 * Math.max(0, Math.min(1, object.height / 168 - 1)) : 1;
+
 function solidRadius(object) {
     if (object.radius) return object.radius;          // a cactus: js/terrain.js
+    if (isWildTree(object)) return 13 * treeGrowth(object) * (0.88 + (object.id * 0.6180339) % 1 * 0.24);
     const share = SOLID_SHARE[object.spriteName];
     if (!share || (object.type !== 'resource' && object.type !== 'decoration')) return 0;
     if (object.type === 'resource' && !(object.amount > 0)) return 0;

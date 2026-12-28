@@ -2,7 +2,7 @@
 // right of one another, and never run through another hull. Only to leave a shore or a tight
 // berth do they back out, slowly, stern first.
 
-const HULLS = { fishingBoat: [70, 24], transportSmall: [88, 30], transportLarge: [134, 42], warship: [156, 48] };     // length and beam with oars, as drawn by js/render/figures.mjs
+const HULLS = { fishingBoat: [95, 32], transportSmall: [119, 41], transportLarge: [181, 57], warship: [211, 65] };     // length and beam with oars, as drawn by js/render/figures.mjs
 const HELM = [0, 0.3, -0.3, 0.6, -0.6, 0.95, -0.95, 1.35, -1.35, 1.8, -1.8, 2.4, -2.4, Math.PI];
 const LOOKOUT = 420;                    // how far a ship watches the others
 const HELM_STEPS = 8;                   // a new order to the helm every so many steps
@@ -159,7 +159,7 @@ function driftApart() {
         const sailing = ship.__sailed === gameState.gameTime;
         if (!sailing) ship.__sailX = ship.__sailY = 0;
         for (const other of ships) {
-            if (other.id <= ship.id || Math.abs(other.x - ship.x) > 170 || Math.abs(other.y - ship.y) > 170) continue;
+            if (other.id <= ship.id || Math.abs(other.x - ship.x) > 230 || Math.abs(other.y - ship.y) > 230) continue;
             if (waterBetween(hullOf(ship), hullOf(other)) > 2) continue;
             const apart = Math.hypot(ship.x - other.x, ship.y - other.y), angle = apart > 1 ? Math.atan2(ship.y - other.y, ship.x - other.x) : (ship.id % 63) / 10;
             for (const [boat, sign] of [[ship, 1], [other, -1]]) {
@@ -174,7 +174,7 @@ function driftApart() {
 
 // The archers on a warship's deck, as js/render/figures.mjs draws them: towards the bow, to starboard,
 // and how far each is ahead of the others in drawing the bow.
-const BOWMEN = [[12, 9, 0], [-14, -9, 0.31], [42, 0, 0.62]];
+const BOWMEN = [[16, 12, 0], [-19, -12, 0.31], [57, 0, 0.62]];
 
 // They shoot at whoever comes close, by themselves, whatever the ship is about.
 function updateDeckArchers() {

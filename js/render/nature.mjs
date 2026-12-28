@@ -359,6 +359,11 @@ export function shadeLightly(mesh) {
 export const plantHeight = { olive: 84, olive2: 84, stonepine: 132, birch: 118, birch2: 104, goldbirch: 118, spruce: 166, spruce2: 142, redmaple: 124, redmaple2: 112, goldoak: 124, charred: 130, charred2: 130, fig: 116, fig2: 104, poplar: 158, willow: 110, cypress: 100, oak: 124, oak2: 124, autumn: 124, pine: 150, snowpine: 150, snowpine2: 130, palm: 138, palm2: 138, acacia: 100, acacia2: 100, mesquite: 100, juniper: 96, juniper2: 96, joshua: 118, cottonwood: 124,
     dead: 130, food3: 98, bush0: 30, bush1: 30 };
 
+// How tall each tree stands on the field, by its kind: firs and poplars over oaks, oaks over olives.
+// For scale: someone on foot is 47 tall, a house about 150, a watchtower 200 to 260.
+export const grownHeight = { olive: 104, olive2: 98, stonepine: 172, birch: 166, birch2: 148, goldbirch: 162, spruce: 214, spruce2: 188, redmaple: 154, redmaple2: 142, goldoak: 162, charred: 158, charred2: 146, fig: 144, fig2: 128, poplar: 204, willow: 144, cypress: 166,
+    oak: 160, oak2: 152, autumn: 152, pine: 194, snowpine: 194, snowpine2: 168, palm: 166, palm2: 152, acacia: 122, acacia2: 114, mesquite: 98, juniper: 94, juniper2: 88, joshua: 116, cottonwood: 162, dead: 132, food3: 112 };
+
 // ------------------------------------------------------------- ground cover
 
 // A ribbed cactus stem along a line, pale spines on every rib. It never sways.

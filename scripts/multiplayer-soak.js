@@ -92,7 +92,7 @@ async function main() {
                 });
             }
             await client.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-            await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+            await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `performance.setResourceTimingBufferSize(5000);
                 ${lan ? `window.rtcAttempts = 0;
                     window.RTCPeerConnection = class { constructor() { window.rtcAttempts++; throw Error('LAN attempted WebRTC'); } };`
                     : relayOnly ? 'window.RTCPeerConnection = undefined;' : ''}

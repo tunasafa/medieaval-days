@@ -5,7 +5,7 @@ import { Occlusion } from './render/occlusion.mjs';
 import { Upscaler } from './render/upscale.mjs';
 import { remakeWaves } from './render/water.mjs';
 import { surfacesReady, forgetSurfaces, LAYER } from './render/surfaces.mjs';
-import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plantHeight } from './render/nature.mjs';
+import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plantHeight, grownHeight } from './render/nature.mjs';
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
@@ -460,7 +460,7 @@ function drawScenery(now) {
         const felled = Felling.treePose(object, now), stage = stageOf(object, x, z);
         if (object.type === 'resource' && !(object.amount > 0) && !felled) continue;
         const plant = plantFor(object.spriteName, climate), tall = plantHeight[plant];
-        const seed = (object.id * 0.6180339) % 1, scale = (tall ? object.height * (object.type === 'decoration' ? 0.85 : 1.15) / tall * (tall < 40 ? 0.36 : 1) : object.width / 104) * (0.88 + seed * 0.24);
+        const seed = (object.id * 0.6180339) % 1, scale = (grownHeight[plant] ? grownHeight[plant] * treeGrowth(object) / tall : tall ? object.height * (object.type === 'decoration' ? 0.31 : 0.41) / tall : object.width / 104) * (0.88 + seed * 0.24);
         const batch = batchFor((wide ? 'nature:far:' : 'nature:') + plant + (stage ? ':' + stage : ''), () => plantIn(plant, climate, wide, stage), plantMaterial, stage ? 16 : 256);
         dummy.position.set(x, Terrain.elevation(x, z) - 1, z);
         if (felled && felled.angle) {
@@ -894,9 +894,9 @@ function drawUnits(now, delta) {
         if (performer.line) passenger(unit.way, performer.line.at);
         if (!shown) continue;
         const vessel = figureModel(unit.type, performer.people);
-        if (vessel.vessel) wakes.sail(unit.id, x, z, performer.heading, performer.speed, vessel.length, vessel.beam, effects, delta);
+        if (vessel.vessel) wakes.sail(unit.id, x, z, performer.heading, performer.speed, vessel.length * vessel.scale, vessel.beam * vessel.scale, effects, delta);
         const height = draw(performer, unit, 0), { y } = performer;
-        const radius = Math.max(19, figureModel(unit.type, performer.people).radius || 19);
+        const radius = Math.max(19, (vessel.radius || 19) * (vessel.vessel ? vessel.scale : 1));
         if (unit.isSelected) ring(x, z, radius * 2.5, radius * 2.5, 0xe2f7a0);
         if (hoverPoint && !gameState.placingBuilding && !gameState.isSelecting) {
             const body = project(x, z, y + height * 0.5), distance = (body.x - hoverPoint.x) ** 2 + (body.y - hoverPoint.y) ** 2;
@@ -1259,7 +1259,7 @@ function entityAt(x, y) {
     for (const performer of performers.values()) {
         if (!performer.visible) continue;
         const { unit, x: ux, y: uy, z: uz } = performer, figure = figureModel(unit.type, performer.people);
-        if (near(project(ux, uz, uy), project(ux, uz, uy + figure.height * 0.85), Math.max(8, (figure.radius || 15) * zoom))) offer(unit, depth(ux, uy, uz) - 40);
+        if (near(project(ux, uz, uy), project(ux, uz, uy + figure.height * (figure.scale || 1) * 0.85), Math.max(8, (figure.radius || 15) * (figure.scale || 1) * zoom))) offer(unit, depth(ux, uy, uz) - 40);
     }
     for (const { building, x: bx, y: by, z: bz } of standing.values()) {
         const wall = building.wallFootprint, people = getCivilizationId(building.player);
@@ -1276,7 +1276,7 @@ function entityAt(x, y) {
         if (object.type !== 'resource' || !(object.amount > 0)) continue;
         const ox = object.x + object.width / 2, oz = object.y + object.height / 2;
         if (!onScreen(ox, oz) || !FogOfWar.isLandmarkKnown(object)) continue;
-        const ground = Terrain.elevation(ox, oz), tall = object.species ? 16 : plantHeight[plantFor(object.spriteName, Terrain.data.climate)] ? object.height * 0.85 : object.height * 0.32;
+        const ground = Terrain.elevation(ox, oz), tall = object.species ? 16 : grownHeight[plantFor(object.spriteName, Terrain.data.climate)] * 0.75 || object.height * 0.32;
         if (near(project(ox, oz, ground + 8), project(ox, oz, ground + tall), Math.max(9, object.width * 0.3 * zoom))) offer(object, depth(ox, ground + 10, oz));
     }
     // A field lies flat: whatever stands in front of it comes first.

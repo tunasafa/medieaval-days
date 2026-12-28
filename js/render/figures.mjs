@@ -267,6 +267,9 @@ const SHIPS = {
     'night-court': { prow: 0.7, stern: 0.9, beam: 0.95 }, 'warlike-clan': { prow: 1.25, stern: 1.15, beam: 0.86 }
 };
 const LENGTHS = { fishingBoat: 70, transportSmall: 88, transportLarge: 134, warship: 156 }, SAILORS = 0.74;
+// On the water a ship is drawn so much larger that her crew are as tall as anyone ashore.
+// js/sailing.js has the hulls at that size.
+const AFLOAT = 1 / SAILORS;
 
 function ship(people, type) {
     const look = SHIPS[people], L = LENGTHS[type], big = L > 100, B = L * 0.27 * look.beam, H = big ? 21 : 13, rig = new Rig(), f = workshop.form(97 + type.length + people.length), war = type === 'warship', deck = H * 0.62;
@@ -277,7 +280,7 @@ function ship(people, type) {
     const spots = { fishingBoat: [[0, deck - 2, -L * 0.2, 0]], transportSmall: [[0, deck - 2, -L * 0.3, 0], [0, deck - 2, L * 0.14, 0]], transportLarge: [[0, deck, L * 0.3, 0.4], [-B * 0.2, deck, -8, 0]], warship: people === 'iron-host' ? [] : [[-B * 0.22, deck, 12, -1.2], [B * 0.22, deck, -14, 1.2], [0, deck, L * 0.27, 0]] }[type];
     const n = addCrew(rig, f, people, spots, war ? 'archer' : 'crew', SAILORS);
     const crew = (t, fn) => crewPose(rig, n, i => fn((t + i * 0.31) % 1)), bob = (t, k = 1) => ({ hull: [sin(t * TAU) * 0.022 * k, 0, sin(t * TAU + 1.2) * 0.035 * k, 0, sin(t * TAU + 0.5) * 1.1 * k, 0], sail: [0, sin(t * TAU) * 0.05, 0] }), row = t => { const a = t * TAU; return { oarsR: [0, sin(a) * 0.3, -max(0, cos(a)) * 0.3], oarsL: [0, -sin(a) * 0.3, max(0, cos(a)) * 0.3] }; }, hold = war ? 'bow' : 'arms', gear = gearFor(WARDROBE[people].archer);
-    return { f, rig, vessel: true, height: (mastTop || L * 0.5) + 14, radius: L * 0.3, length: L, beam: B * 0.5, stride: 120, clips: {
+    return { f, rig, vessel: true, scale: AFLOAT, height: (mastTop || L * 0.5) + 14, radius: L * 0.3, length: L, beam: B * 0.5, stride: 120, clips: {
         idle: { seconds: 4.4, pose: t => ({ ...bob(t), net: [0, 0, 0, 0, 12, 0], ...crew(t, u => personIdle(hold, u)) }) },
         walk: { seconds: 2, pose: t => ({ ...bob(t, 1.25), ...row(t), net: [0, 0, 0, 0, 12, 0], ...crew(t, u => personIdle(hold, u)) }) },
         work: { seconds: 3.2, pose: t => ({ ...bob(t), net: [0, sin(t * TAU) * 0.25, 0, 0, keys([[0, { v: [0] }], [0.45, { v: [-4] }], [0.6, { v: [12] }], [0.85, { v: [12] }], [1, { v: [0] }]], t).v[0], 0], ...crew(t, u => personWork('reap', u)) }) },
@@ -503,7 +506,7 @@ export class Performer {
         const figure = figureModel(this.unit.type, this.people), [start, frames, seconds] = figure.rows.die;
         if (this.clip !== 'die') {
             this.play('die', figure);
-            if (figure.vessel) { const k = figure.length / 150; effects.explosion(this.x, 14, this.z, 0.9 * k, { scorch: false, dirt: 0 }); effects.splash(this.x, this.z, 1.6 * k); effects.debris(this.x, 14, this.z, { count: 26 * k, size: 7, stretch: 2.8, colour: 0x7a5836, speed: 120, spread: 30 }); }
+            if (figure.vessel) { const k = figure.length * figure.scale / 150; effects.explosion(this.x, 14, this.z, 0.9 * k, { scorch: false, dirt: 0 }); effects.splash(this.x, this.z, 1.6 * k); effects.debris(this.x, 14, this.z, { count: 26 * k, size: 7, stretch: 2.8, colour: 0x7a5836, speed: 120, spread: 30 }); }
             else if (figure.wheeled) { effects.debris(this.x, this.y + 24, this.z, { count: 26, size: 6, stretch: 3, colour: 0x7a5836, speed: 110, spread: 22 }); effects.billow(this.x, this.z, 20, { count: 14, size: 18, speed: 80, alpha: 0.7 }); this.burnt = true; }
             else effects.felled(this.x, this.y, this.z, this.heading, figure.tilt ? 1.8 : 1);
         }

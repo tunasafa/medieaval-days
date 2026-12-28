@@ -4,6 +4,7 @@ import { DETAIL } from './surfaces.mjs';
 // `p` is a civilization's palette from architecture.mjs. People stand 44 tall.
 
 export function door(f, x, z, w, h, p, { arch = 0.3, ry = 0, y = 0, frame = 4, open = false } = {}) {
+    h = Math.max(h, 36);                       // nobody stoops to come in
     return f.at(x, y, z, () => {
         const outline = (a, t) => [[-a, 0], [a, 0], [a, t * (1 - arch)], [a * 0.62, t * (1 - arch * 0.3)], [0, t], [-a * 0.62, t * (1 - arch * 0.3)], [-a, t * (1 - arch)]];
         f.use(p.trim, p.trimSurface || 'ashlar').slab(outline(w / 2 + frame, h + frame), 0, 5);
@@ -337,7 +338,7 @@ export function garden(f, x, z, w, d, crops = [0x5d8236, 0x7a9a3e, 0x8d5a7a]) {
 }
 
 // Garden trees are the same plants that grow outside: nature.mjs.
-const GARDEN = { palm: ['palm', 0.62], cypress: ['cypress', 0.74], plum: ['cherry', 0.6], round: ['oak', 0.56], dead: ['dead', 0.42] };
+const GARDEN = { palm: ['palm', 0.85], cypress: ['cypress', 1], plum: ['cherry', 0.7], round: ['oak', 0.66], dead: ['dead', 0.55] };
 export const tree = (f, x, z, kind = 'round', s = 1) => f.guest('plant:' + GARDEN[kind][0], x, 0, z, { ry: x * 0.7 + z, s: GARDEN[kind][1] * s });
 
 export function crane(f, x, z, p, ry = 0, h = 92) {

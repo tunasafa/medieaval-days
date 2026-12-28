@@ -656,23 +656,29 @@ test('single-player wall runs validate all sections and preserve independent hea
     const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
         Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
         let plateau = false;
-        Object.assign(Terrain, { active: () => true, isCliffCell: () => false, cliffWithin: x => plateau && Math.abs(x - 1600) < 40, intersectsCliff: () => false,
+        Object.assign(Terrain, { active: () => true, isCliffCell: () => false, cliffWithin: x => plateau && Math.abs(x - 1600) < 40, sheerWithin: () => false, intersectsCliff: () => false,
             cliffDistances: () => new Float32Array(1e6).fill(Infinity) });
-        Terrain.elevation = x => plateau && x >= 1600 ? 160 : 0;
+        let hill = 160;
+        Terrain.elevation = x => plateau ? hill * Math.min(1, Math.max(0, (x - 1440) / 160)) : 0;
         gameState.waterLayout = 'river-valley';
         gameState.resources = { wood: 100, stone: 100 };
         const worker = { id: 1, type: 'villager', player: 'player', x: 1340, y: 1460, health: 25, state: 'idle' };
         gameState.units.push(worker);
         const start = { x: 1280, y: 1600 }, end = { x: 1760, y: 1600 };
-        const water = { type: 'water', x: 1600, y: 1590, width: 32, height: 20 };
+        const water = { type: 'water', x: 1340, y: 1590, width: 32, height: 20 };
         gameState.worldObjects.push(water);
         const wet = wallPlacementPlan(start, end, 'player').reason;
-        gameState.worldObjects[0] = { type: 'obstacle', x: 1600, y: 1587, width: 24, height: 24 };
+        // Water across the third section ends the wall after two.
+        gameState.worldObjects[0] = { ...water, x: 1680 };
+        const cut = wallPlacementPlan(start, end, 'player'), short = [cut.sections.length, cut.blocked.length, cut.stopped, cut.cost.stone];
+        gameState.worldObjects[0] = { type: 'obstacle', x: 1340, y: 1587, width: 24, height: 24 };
         const obstructed = placeWallRun(start, end, [worker.id], 'player');
         const untouched = gameState.resources.stone === 100 && gameState.buildings.length === 0;
         gameState.worldObjects = [];
         plateau = true;
-        const uneven = wallPlacementPlan(start, end, 'player').reason;
+        const uneven = wallPlacementPlan(end, start, 'player').stopped;
+        hill = 100;                             // steep ground under the whole section, but no cliff
+        const sloping = wallPlacementPlan({ ...start }, end, 'player').sections.length;
         plateau = false;
         worker.y = 1600;
         const occupied = wallPlacementPlan(start, end, 'player').reason;
@@ -696,13 +702,13 @@ test('single-player wall runs validate all sections and preserve independent hea
         const large = configureWallGate(third, 'player', { upgrade: 'largeGate' });
         gameState.selectedBuilding = first;
         const sameRun = isWallRunSelected(first) && isWallRunSelected(third) && !isWallRunSelected({ player: 'player' });
-        return { wet, obstructed, untouched, uneven, occupied, placed, assigned, firstHealth, buildingSecond, buildingThird,
+        return { wet, short, sloping, obstructed, untouched, uneven, occupied, placed, assigned, firstHealth, buildingSecond, buildingThird,
             thirdFinished: !third.underConstruction, count: gameState.buildings.length, corner: !corner.reason,
             wallCost, small, duplicate, large, sameRun,
             sections: gameState.buildings.map(section => [section.type, section.health]) };
     })())`, context));
-    assert.deepEqual(result, { wet: 'Walls require dry ground.', obstructed: false, untouched: true,
-        uneven: 'The slope is too steep for a wall.', occupied: 'Move units clear of the wall first.',
+    assert.deepEqual(result, { wet: 'Walls require dry ground.', short: [2, 1, 'Walls require dry ground.', 24], sloping: 3, obstructed: false, untouched: true,
+        uneven: 'The cliff is too steep for a wall.', occupied: 'Move units clear of the wall first.',
         placed: true, assigned: 1, firstHealth: 456, buildingSecond: true, buildingThird: true,
         thirdFinished: true, count: 2, corner: true, wallCost: [85, 64], small: true, duplicate: false,
         large: true, sameRun: true, sections: [['smallGate', 456], ['largeGate', 460]] });

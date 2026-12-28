@@ -1230,6 +1230,12 @@ export const buildingVents = (building, people) => buildingModel(building, peopl
 // Plants, animals, engines and statues that belong to a yard but have models of their own
 export const buildingGuests = (building, people) => buildingModel(building, people).userData.guests;
 export const wallModel = (length, depth, opening, people) => build(`${people}:wall:${Math.round(length)}:${depth}:${opening}`, f => peoples[people].wall(f, length, depth, opening), { breaks: true });
+// Stonework under a wall that crosses a hollow. The wall's own base ends 30 below its foot.
+export const wallFooting = (length, depth, opening, people) => build(`${people}:footing:${Math.round(length)}:${depth}:${opening}`, f => {
+    const { stone } = peoples[people].palette, pier = (length - opening) / 2;
+    f.use(stone, people === 'emirate' ? 'sandstone' : people === 'warlike-clan' ? 'rock' : 'masonry');
+    for (const s of opening ? [-1, 1] : [0]) f.box(s * (opening + pier) / 2, -82, 0, opening ? pier : length + 1, 58, depth + 6);
+});
 export const gateModel = (people, opening) => build(`${people}:gate:${opening}`, f => peoples[people].gate(f, opening));
 
 // The deck top sits at 13. Abutments reach down to the banks.

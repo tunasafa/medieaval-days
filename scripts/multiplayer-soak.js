@@ -556,7 +556,7 @@ async function verifyWalls(host, guest) {
             const start = snapWallPoint(worker.x + i * WALL_SPACING, worker.y + j * WALL_SPACING);
             const end = { x: start.x + dx * WALL_SPACING * 2, y: start.y + dy * WALL_SPACING * 2 };
             const plan = wallPlacementPlan(start, end, 'player2');
-            if (!plan.reason) return { start, end, ids: workers.map(unit => unit.id), cost: plan.cost,
+            if (!plan.reason && !plan.stopped) return { start, end, ids: workers.map(unit => unit.id), cost: plan.cost,
                 stock: { ...getResourcesForPlayer('player2') } };
             reasons.add(plan.reason);
         }

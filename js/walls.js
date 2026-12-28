@@ -1,9 +1,12 @@
 const WALL_SPACING = 160;
 const WALL_DEPTH = 40;
 const WALL_LIMIT = 20;
+const WALL_GRADE = 0.75;              // how steeply a section may climb from one end to the other
+const WALL_DIP = 64, WALL_BULGE = 40;   // how far the ground may drop below that slope, or rise above it
 const WALL_DIRECTIONS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 const WALL_GATE_COSTS = { smallGate: { wood: 30, stone: 8 }, largeGate: { wood: 45, stone: 18 } };
 const wallPartsCache = new WeakMap();
+const wallGroundCache = new WeakMap();
 
 function isWallRunSelected(building) {
     const selected = gameState.selectedBuilding;
@@ -15,6 +18,33 @@ function wallBox(cx, cy, length, depth, ux, uy) {
     const width = Math.abs(ux) * length + Math.abs(uy) * depth;
     const height = Math.abs(uy) * length + Math.abs(ux) * depth;
     return { cx, cy, ux, uy, length, depth, x: cx - width / 2, y: cy - height / 2, width, height };
+}
+
+// A section leans with the land: straight from the ground at one end to the ground at the other.
+// `dip` and `bulge` say how far the ground between them leaves that line.
+function wallGround(part) {
+    const at = (along, side) => Terrain.elevation(part.cx + part.ux * along - part.uy * side, part.cy + part.uy * along + part.ux * side);
+    const from = at(-part.length / 2, 0), to = at(part.length / 2, 0);
+    const known = wallGroundCache.get(part);
+    if (known?.from === from && known.to === to) return known;
+    let dip = 0, bulge = 0;
+    for (let i = 0; i <= 10; i++) for (const side of [-part.depth / 2, 0, part.depth / 2]) {
+        const off = at(part.length * (i / 10 - 0.5), side) - (from + (to - from) * i / 10);
+        dip = Math.max(dip, -off);
+        bulge = Math.max(bulge, off);
+    }
+    const ground = { from, to, level: (from + to) / 2, grade: (to - from) / part.length, dip, bulge };
+    wallGroundCache.set(part, ground);
+    return ground;
+}
+
+// Places for a builder to stand: close to the wall, or a little way off where its foot is too steep.
+function wallWorkSpots({ cx, cy, ux, uy, length, depth }, unit) {
+    const near = depth / 2 + getTerrainClearanceRadius(unit) + 12;
+    return [near, near + 32, near + 64].map(distance => [-1, 1].flatMap(side => [-0.48, -0.32, -0.16, 0, 0.16, 0.32, 0.48].map(fraction => ({
+        x: cx + ux * length * fraction - uy * distance * side,
+        y: cy + uy * length * fraction + ux * distance * side
+    }))));
 }
 
 function getWallOpening(building) {
@@ -80,7 +110,6 @@ function wallPlacementPlan(start, end, owner) {
         const y = a.y + sy * WALL_SPACING * index;
         return { footprint: wallBox(x + sx * WALL_SPACING / 2, y + sy * WALL_SPACING / 2, length, WALL_DEPTH, ux, uy) };
     });
-    if (count > WALL_LIMIT) return invalid(`Build up to ${WALL_LIMIT} sections per run.`, sections);
 
     const buildings = getAllBuildings();
     const units = getAllUnits().filter(isUnitOnBattlefield);
@@ -89,39 +118,58 @@ function wallPlacementPlan(start, end, owner) {
         (object.type !== 'resource' || object.amount > 0));
     const terrain = typeof Terrain !== 'undefined' && Terrain.active() ? Terrain : null;
     const steps = Math.ceil(length / 16);
-    for (const section of sections) {
+    const builder = { type: 'villager', player: owner };
+    // Why this section cannot stand, if it cannot
+    const refusal = section => {
         const part = section.footprint;
-        const fail = reason => invalid(reason, sections);
         for (let i = 0; i <= steps; i++) {
             const along = length * (i / steps - 0.5);
             for (const side of [-WALL_DEPTH / 2, 0, WALL_DEPTH / 2]) {
                 const x = part.cx + ux * along - uy * side;
                 const y = part.cy + uy * along + ux * side;
                 if (edgeDistance(x, y) <= 0) {
-                    return fail('Keep the whole wall inside the battlefield.');
+                    return 'Keep the whole wall inside the battlefield.';
                 }
                 if (typeof FogOfWar !== 'undefined' && FogOfWar.getOwnerState(owner, x, y) < 2) {
-                    return fail('Move a unit into view of the entire wall run.');
+                    return 'Move a unit into view of the entire wall run.';
                 }
-                if (isPointInWater(x, y)) return fail('Walls require dry ground.');
-                if (terrain?.cliffWithin(x, y, 4)) return fail('The slope is too steep for a wall.');
+                if (isPointInWater(x, y)) return 'Walls require dry ground.';
+                if (terrain?.sheerWithin(x, y, 4)) return 'The cliff is too steep for a wall.';
             }
         }
-        if (wallTouchesWaterTile(part)) return fail('Walls require dry ground.');
-        if (obstacles.some(object => wallFootprintsOverlap(part, object))) return fail('An obstacle is in the way.');
+        if (terrain) {
+            const { grade, dip, bulge } = wallGround(part);
+            if (Math.abs(grade) > WALL_GRADE || dip > WALL_DIP || bulge > WALL_BULGE) return 'The cliff is too steep for a wall.';
+        }
+        if (wallTouchesWaterTile(part)) return 'Walls require dry ground.';
+        if (obstacles.some(object => wallFootprintsOverlap(part, object))) return 'An obstacle is in the way.';
         for (const building of buildings) {
             if (building.wallFootprint && mayJoinWall(section, building, owner)) continue;
             const occupied = building.wallFootprint ? [building.wallFootprint] : getBuildingGroundParts(building) || [building];
-            if (occupied.some(other => wallFootprintsOverlap(part, other))) return fail('A building is in the way.');
+            if (occupied.some(other => wallFootprintsOverlap(part, other))) return 'A building is in the way.';
         }
         if (units.some(unit => distanceSquaredToGroundPart(unit.x, unit.y, part) <= getTerrainClearanceRadius(unit) ** 2)) {
-            return fail('Move units clear of the wall first.');
+            return 'Move units clear of the wall first.';
         }
+        if (terrain && !wallWorkSpots(part, builder).flat().some(spot => validateTerrainMovement(builder, spot.x, spot.y))) {
+            return 'Builders cannot stand here.';
+        }
+        return null;
+    };
+    // The wall runs as far as it can: whatever is in the way ends it there.
+    let blocked = [], stopped = count > WALL_LIMIT ? `A run has up to ${WALL_LIMIT} sections.` : null;
+    for (const [index, section] of sections.entries()) {
+        const reason = refusal(section);
+        if (!reason) continue;
+        if (index === 0) return invalid(reason, sections);
+        stopped = reason;
+        blocked = sections.splice(index);
+        break;
     }
     const cost = Object.fromEntries(Object.entries(GAME_CONFIG.buildings.cityWall.cost)
         .map(([resource, amount]) => [resource, amount * sections.length]));
     if (!canAfford(cost, owner)) return invalid('Gather more wood and stone for this wall.', sections);
-    return { sections, cost };
+    return { sections, cost, blocked, stopped };
 }
 
 function wallTouchesWaterTile(part) {
@@ -183,20 +231,17 @@ function placeWallRun(start, end, workerIds, owner = getLocalPlayerId()) {
 
 function continueWallRun(building, workers) {
     if (!building.wallRunId || !workers.length) return;
-    const next = getBuildingsForPlayer(building.player)
-        .find(section => section.wallRunId === building.wallRunId && section.wallRunIndex > building.wallRunIndex &&
+    const waiting = getBuildingsForPlayer(building.player)
+        .filter(section => section.wallRunId === building.wallRunId && section.wallRunIndex > building.wallRunIndex &&
             section.underConstruction && section.health > 0);
+    // Leave out a section nobody can get to, and go on with the rest.
+    const next = waiting.find(section => findWallWorkSpot(section, workers[0], [])) || waiting[0];
     if (next) assignWorkersToConstruction(next, workers);
 }
 
 function findWallWorkSpot(building, unit, reservedSpots) {
-    const { cx, cy, ux, uy, length, depth } = building.wallFootprint;
-    const distance = depth / 2 + getTerrainClearanceRadius(unit) + 12;
-    const candidates = [-1, 1].flatMap(side => [-0.32, -0.16, 0, 0.16, 0.32].map(fraction => ({
-        x: cx + ux * length * fraction - uy * distance * side,
-        y: cy + uy * length * fraction + ux * distance * side
-    })));
-    candidates.sort((a, b) => (a.x - unit.x) ** 2 + (a.y - unit.y) ** 2 - (b.x - unit.x) ** 2 - (b.y - unit.y) ** 2);
+    const away = spot => (spot.x - unit.x) ** 2 + (spot.y - unit.y) ** 2;
+    const candidates = wallWorkSpots(building.wallFootprint, unit).flatMap(ring => ring.sort((a, b) => away(a) - away(b)));
     return candidates.find(spot => {
         if (!isConstructionWorkSpotOpen(spot.x, spot.y, unit, reservedSpots) ||
             !isConstructionWorkSpotPathable(spot.x, spot.y, unit)) return false;
@@ -206,6 +251,12 @@ function findWallWorkSpot(building, unit, reservedSpots) {
     });
 }
 
+// A gate on ground too steep to walk would let nobody through.
+function gateIsBarred({ cx, cy, ux, uy }) {
+    return typeof Terrain !== 'undefined' && Terrain.active() &&
+        [-48, -24, 0, 24, 48].some(way => Terrain.cliffWithin(cx - uy * way, cy + ux * way, 16));
+}
+
 function configureWallGate(building, owner, { upgrade, locked } = {}) {
     if (!hasFortifications() || gameState.gameOver || !building?.wallFootprint ||
         building.player !== owner || building.underConstruction || building.health <= 0 ||
@@ -213,6 +264,10 @@ function configureWallGate(building, owner, { upgrade, locked } = {}) {
     if (upgrade !== undefined) {
         if (!Object.hasOwn(WALL_GATE_COSTS, upgrade) ||
             !(building.type === 'cityWall' || (building.type === 'smallGate' && upgrade === 'largeGate'))) return false;
+        if (gateIsBarred(building.wallFootprint)) {
+            if (owner === getLocalPlayerId()) showNotification('The ground is too steep for a gate here.');
+            return false;
+        }
         const cost = WALL_GATE_COSTS[upgrade];
         if (!canAfford(cost, owner)) {
             if (owner === getLocalPlayerId()) showNotification('Gather more wood and stone for this gate.');
@@ -282,7 +337,7 @@ function updateWallPreview(x, y, force = false) {
     gameState.wallPreview = { ...plan, end };
     if (start) {
         updateWallPreviewHint(plan.reason ||
-            `${plan.sections.length} section(s) · ${plan.cost.wood} wood · ${plan.cost.stone} stone. Click to build.`);
+            `${plan.sections.length} section(s) · ${plan.cost.wood} wood · ${plan.cost.stone} stone. Click to build.${plan.stopped ? ` The wall ends here: ${plan.stopped}` : ''}`);
     }
     return gameState.wallPreview;
 }

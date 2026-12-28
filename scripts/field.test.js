@@ -16,7 +16,7 @@ function world(extra = {}) {
 const peoples = Object.keys(require('../js/lan-rules').civilizations);
 
 test('every civilization has its own model for every building, inside the triangle budget and the plot',async()=>{
-    const { buildingModel, wallModel, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
+    const { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
     await import('../js/render/lifts.mjs');
     const { plans, building } = world();
     const check=(geometry,limit,label)=>{
@@ -44,6 +44,7 @@ test('every civilization has its own model for every building, inside the triang
         for(const length of [160,160*Math.SQRT2]) for(const opening of [0,84,120]) {
             const wall=wallModel(length,40,opening,people);
             check(wall,3000,people+' wall '+opening);
+            assert.ok(wallFooting(length,40,opening,people).boundingBox.max.y>-30,people+' wall footing reaches the wall');
             if(!opening) continue;
             check(gateModel(people,opening),3600,people+' gate');
             // Nothing may hang inside the passage.

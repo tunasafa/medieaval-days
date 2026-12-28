@@ -9,7 +9,7 @@ import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plant
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
-import { buildingModel, wallModel, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
+import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 32000);
@@ -404,6 +404,9 @@ function put(batch, matrix, tint = white, wear = 0, a = 0, b = 0, c = 1, d = 0) 
     batch.userData.pose.setXYZW(i, a, b, c, d);
 }
 
+// Lean a wall along the slope it stands on.
+const lean = grade => shear.set(1, 0, 0, 0, grade, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+
 function setPlace(x, y, z, angle = 0, scale = 1, rise = scale) {
     dummy.position.set(x, y, z);
     dummy.rotation.set(0, angle, 0);
@@ -584,18 +587,20 @@ function drawGuests(building, people, x, y, z, tone, wear, now) {
 function drawBuilding(building, now, delta) {
     const x = building.x + building.width / 2, z = building.y + building.height / 2;
     const people = getCivilizationId(building.player), tone = teamTone(building), wall = building.wallFootprint;
-    const y = building.type === 'navy' ? dockLevel(building) : Terrain.elevation(x, z), done = building.underConstruction ? getConstructionProgressPct(building) / 100 : 1;
+    const opening = wall ? getWallOpening(building) : 0, ground = wall && wallGround(wall);
+    // Plain sections meet end to end along the slope; a gate stands on the ground of its passage.
+    const y = building.type === 'navy' ? dockLevel(building) : wall && !opening ? ground.level : Terrain.elevation(x, z), done = building.underConstruction ? getConstructionProgressPct(building) / 100 : 1;
     const wear = done < 1 ? 0 : Math.max(0, 1 - building.health / (building.maxHealth || building.health));
     const before = standing.get(building.id);
     let height;
     if (wall) {
-        const opening = getWallOpening(building), angle = -Math.atan2(wall.uy, wall.ux), half = wall.length / 2;
-        const rise = (Terrain.elevation(wall.cx + wall.ux * half, wall.cy + wall.uy * half) - Terrain.elevation(wall.cx - wall.ux * half, wall.cy - wall.uy * half)) / wall.length;
+        const angle = -Math.atan2(wall.uy, wall.ux);
         const key = `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${opening}`;
-        const place = setPlace(x, y - 2, z, angle).clone().multiply(shear.set(1, 0, 0, 0, rise, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
+        const place = setPlace(x, y - 2, z, angle).clone().multiply(lean(ground.grade));
         const batch = batchFor((done < 1 ? 'site:' : '') + key, () => wallModel(wall.length, wall.depth, opening, people), done < 1 ? siteMaterial : solidMaterial, 32);
         height = batch.geometry.boundingBox.max.y;
         put(batch, place, tone, wear, height * (0.12 + done * 0.9));
+        if (ground.dip + y - ground.level > 24) put(batchFor(`footing:${people}:${Math.round(wall.length)}:${wall.depth}:${opening}`, () => wallFooting(wall.length, wall.depth, opening, people), solidMaterial, 16), place, tone);
         if (opening && done === 1) {
             const open = !building.gateLocked && getNearbyUnits({ x, y: z }, 80).some(unit => isUnitOnBattlefield(unit) && unitMayUseGate(unit, building) && (unit.x - x) ** 2 + (unit.y - z) ** 2 <= 6400);
             const gate = gates.get(building) || { lift: 0 };
@@ -704,6 +709,7 @@ function drawRemains(now, delta) {
             dummy.rotation.set(drop * 0.13 * r.spin, angle, drop * 0.2 * r.spin);
             dummy.scale.setScalar(1);
             dummy.updateMatrix();
+            if (wall) dummy.matrix.multiply(lean(wallGround(wall).grade));
             put(batchFor(key, null, solidMaterial), dummy.matrix, r.tone, 1);
         }
         const w = wall ? wall.length : r.building.width * 0.72, d = wall ? wall.depth * 1.7 : r.building.height * 0.66, fade = Math.min(1, age / 1.2) - Math.max(0, (age - 24) / 6);
@@ -957,17 +963,17 @@ function drawWallGhost(people) {
         wallGhost.frustumCulled = false;
         scene.add(wallGhost);
     }
-    const sections = preview.sections.length ? preview.sections : [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
+    const sections = preview.sections.length ? [...preview.sections, ...preview.blocked || []] : [{ footprint: wallBox(preview.end.x, preview.end.y, WALL_DEPTH, WALL_DEPTH, 1, 0) }];
     sections.forEach(({ footprint: part }, index) => {
-        dummy.position.set(part.cx, Terrain.elevation(part.cx, part.cy) + WALL_HEIGHT / 2, part.cy);
-        dummy.rotation.set(0, -Math.atan2(part.uy, part.ux), 0);
-        dummy.scale.set(part.length, WALL_HEIGHT, part.depth);
-        dummy.updateMatrix();
-        wallGhost.setMatrixAt(index, dummy.matrix);
+        const { level, grade } = wallGround(part);
+        const matrix = setPlace(part.cx, level + WALL_HEIGHT / 2, part.cy, -Math.atan2(part.uy, part.ux)).clone()
+            .multiply(lean(grade)).scale(normal.set(part.length, WALL_HEIGHT, part.depth));
+        wallGhost.setMatrixAt(index, matrix);
+        // Green is what will be built; red is what stands beyond the obstacle.
+        wallGhost.setColorAt(index, colour.setHex(preview.reason || preview.sections.length && index >= preview.sections.length ? 0xf27666 : 0xade396));
     });
     wallGhost.count = sections.length;
-    wallGhost.instanceMatrix.needsUpdate = true;
-    wallGhost.material.color.setHex(preview.reason ? 0xf27666 : 0xade396);
+    wallGhost.instanceMatrix.needsUpdate = wallGhost.instanceColor.needsUpdate = true;
 }
 
 function project(x, y, height = Terrain.elevation(x, y)) {
@@ -1165,6 +1171,7 @@ function entityAt(x, y) {
         if (!batch) continue;
         probe.geometry = batch.geometry;
         probe.matrixWorld.copy(setPlace(bx, by, bz, wall ? -Math.atan2(wall.uy, wall.ux) : 0));
+        if (wall) probe.matrixWorld.multiply(lean(wallGround(wall).grade));
         const hits = raycaster.intersectObject(probe, false);
         if (hits.length) offer(building, hits[0].distance);
     }

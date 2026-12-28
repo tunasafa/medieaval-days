@@ -1414,7 +1414,7 @@ function checkWinConditions() {
     }
 }
 
-const END_ART = { victory: ['beacon'], defeat: ['crown', 'burning'] };
+const END_ART = { victory: ['beacon', 'banner'], defeat: ['crown', 'burning'] };
 
 function endGame(victory, message) {
     if (typeof SFX !== 'undefined') SFX.signal(getLocalPlayerId(),victory ? 'victory' : 'defeat');

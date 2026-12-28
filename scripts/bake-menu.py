@@ -1,6 +1,6 @@
-# The start menu's art: six pictures, the sword and the title.
+# The start menu's art: six pictures and the title.
 #
-# The pictures and the sword are painted by the open image model Z-Image-Turbo (Apache 2.0) on an
+# The pictures are painted by the open image model Z-Image-Turbo (Apache 2.0) on an
 # Apple computer: a small draft first, then the same scene again, larger and sharper, on top of it.
 # The title is not painted. Its letters are the shapes of UnifrakturCook (j. 'mach' wust, SIL Open
 # Font License 1.1, https://github.com/google/fonts/tree/main/ofl/unifrakturcook) raised into
@@ -12,7 +12,7 @@
 import sys
 from pathlib import Path
 import numpy as np
-from PIL import Image,ImageDraw,ImageFilter,ImageFont
+from PIL import Image,ImageDraw,ImageFont
 
 OUT=Path(__file__).resolve().parent.parent/'assets/ui/menu'
 MODEL='mflux-community/z-image-turbo-mflux-q4'
@@ -24,28 +24,16 @@ PICTURES={
 'skydisc':(23,'On the right side of the picture hangs a precious enormous round medieval astronomical sky disc of carved wood, gold leaf and enamel, a painting of day and night: its left half is a warm golden dawn sky with small painted clouds, its right half a deep cobalt blue night sky with small gold stars and a silver crescent moon, and in its centre a large gilded sun with a calm human face and long rays. Its edge is a smooth, plain, polished, undecorated band of gilded bronze. In front of the disc on a carved oak ledge stand three large hand-carved, painted wooden statues close together, facing the viewer, in sharp focus, with visible chisel marks, cracked old paint and gold leaf: in the middle a knight in silver armour with a royal blue surcoat and a blue feather plume, resting both hands on a long sword; beside him a proud emir with a large white turban, a black beard and an orange silk cloak; on the other side a northern chieftain with a horned helmet, a red braided beard and a green cloak. Warm candlelight from below, one cool beam of dusty daylight from above. The whole left half of the picture is an empty, bare, dark old stone wall in deep quiet blue shadow. Hyperrealistic photograph, cinematic historical epic film still, natural colour grading, deep rich shadows, real weathered materials with visible texture, fine scratches and dust, extremely detailed, sharp focus on the main subject. Wide panoramic framing.'),
 'tapestry':(11,'A grand medieval tapestry being woven on a huge old oak loom in a dark workshop, on the right side of the picture, seen close at a slight angle, thick wool and silk threads clearly visible. The richly coloured woven picture shows a shining golden sun with a calm face in the middle, a white castle with cobalt blue cone roofs beneath it, a palace with golden domes, a crimson pagoda, a black gothic castle under a silver moon, and a timber longhouse with dragon gables, among stylised trees, stags and flowers in deep blue, crimson, green and gold. The lower part is unfinished: hundreds of bare taut threads glow in the light, and loose strands of golden thread hang down to wooden bobbins and a basket of blue, red and gold wool. A single warm beam of window light with floating dust falls across the weave. The whole left half of the picture is an empty dark wooden room in deep quiet blue shadow. Hyperrealistic photograph, cinematic historical epic film still, natural colour grading, deep rich shadows, real weathered materials with visible texture, fine scratches and dust, extremely detailed, sharp focus on the main subject. Wide panoramic framing.'),
 }
-SWORD="Museum photograph of one single long medieval knight's sword lying perfectly horizontal, exactly side-on, the whole sword inside the frame, pointing to the right, on a pure solid black background. Battle-worn polished steel blade with a fuller and fine scratches, a straight dark steel crossguard with subtle gold inlay, dark leather wrapped grip, round pommel with a small engraved crown. Cold rim light from above, soft warm reflection. Nothing else in the picture, pure black empty background."
 
 
 def paint(folder,names):
     from mflux.models.z_image import ZImageTurbo
     model=ZImageTurbo(model_path=MODEL);folder.mkdir(parents=True,exist_ok=True)
-    def two(name,seed,prompt,small,big,keep):
-        draft=folder/f'{name}-draft.png';final=folder/f'{name}.png'
-        for path,(w,h),start in ((draft,small,None),(final,big,draft)):
-            model.generate_image(seed=seed,prompt=prompt,num_inference_steps=9,width=w,height=h,image_path=start,image_strength=keep if start else None).image.save(path)
-        return Image.open(final).convert('RGB')
-    for name in names or [*PICTURES,'sword']:
-        if name=='sword': cut(two(name,11,SWORD,(1536,384),(2560,640),.6)).save(OUT/'sword.webp',quality=90,method=6)
-        else: two(name,*PICTURES[name],(1152,640),(1920,1088),.4).save(OUT/f'{name}.webp',quality=86,method=6)
-
-
-# The sword lies on black: what is black from the edge inwards becomes clear.
-def cut(picture,dark=22):
-    a=np.asarray(picture).max(2);h,w=a.shape;m=Image.new('L',(w+2,h+2),0)
-    m.paste(Image.fromarray(np.where(a<dark,0,255).astype('uint8')),(1,1));ImageDraw.floodfill(m,(0,0),128)
-    k=Image.fromarray(np.where(np.asarray(m)==128,0,255).astype('uint8')).crop((1,1,w+1,h+1)).filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1))
-    picture.putalpha(k);return picture.crop(k.point(lambda v:255 if v>100 else 0).getbbox())
+    for name in names or PICTURES:
+        seed,prompt=PICTURES[name];draft=folder/f'{name}-draft.png';final=folder/f'{name}.png'
+        for path,w,h,start in ((draft,1152,640,None),(final,1920,1088,draft)):
+            model.generate_image(seed=seed,prompt=prompt,num_inference_steps=9,width=w,height=h,image_path=start,image_strength=.4 if start else None).image.save(path)
+        Image.open(final).convert('RGB').save(OUT/f'{name}.webp',quality=86,method=6)
 
 
 def noise(sh,scales,seed):
@@ -65,14 +53,20 @@ def env(nx,ny,nz,rough):
     for p,s,col,k in [((-.45,.72),.20,(1,.95,.84),1.5),((.5,.62),.13,(.86,.93,1),.9),((0,.02),.10,(1,.97,.92),.30),((-.2,-.75),.28,(1,.62,.30),.55),((.8,-.25),.18,(.55,.72,1),.45),((-.85,.0),.16,(1,.82,.55),.7)]:
         c+=(L(p,s)*k)[...,None]*np.array(col)
     return c
-def title(text,font,out,W=3000,track=.012,ss=1.0):
-    pad=170;size=600
-    f=ImageFont.truetype(font,size);xs=[];x=0
-    for ch in text: xs.append(x);x+=f.getlength(ch)+track*size
-    k=(W-2*pad)/x;size=int(size*k);f=ImageFont.truetype(font,size)
-    H=int(size*1.02)+2*pad;m=Image.new('L',(W,H*2),0);d=ImageDraw.Draw(m)
-    for ch,a in zip(text,xs): d.text((pad+a*k,H*.4),ch,font=f,fill=255)
-    bb=m.getbbox();m=m.crop((0,bb[1]-110,W,bb[3]+190));a=np.asarray(m,'f4')/255;H=a.shape[0]
+def title(lines,font,out,W=1500,track=.012):
+    # The words stand one above the other, the long one as wide as the picture.
+    pad=130;size=600
+    f=ImageFont.truetype(font,size);rows=[]
+    for text in lines:
+        xs=[];x=0
+        for ch in text: xs.append(x);x+=f.getlength(ch)+track*size
+        rows.append((text,xs,x))
+    k=(W-2*pad)/max(x for _,_,x in rows);size=int(size*k);f=ImageFont.truetype(font,size)
+    m=Image.new('L',(W,size*(len(lines)+2)),0);d=ImageDraw.Draw(m)
+    for row,(text,xs,_) in enumerate(rows):
+        for ch,a in zip(text,xs): d.text((pad+a*k,size*(.5+.80*row)),ch,font=f,fill=255)
+    bb=m.getbbox();m=m.crop((0,bb[1]-110,W,bb[3]+150))
+    a=np.asarray(m,'f4')/255;H=a.shape[0]
     a=blur(a,1.6);ins=a>.5;dist=edt(ins)-edt(~ins)
     # rim, groove, blade
     R=.026*size;grow=R*.55;D=dist+grow                     # the rim stands a little outside the letter
@@ -83,11 +77,11 @@ def title(text,font,out,W=3000,track=.012,ss=1.0):
     n1=noise(a.shape,[(2.2,.5),(9,1),(26,1.6)],3);n2=noise(a.shape,[(.9,1),(2,.6)],5)
     h=blur(rim+blade,1.3)
     steel=smooth(R*1.02,R*1.16,D)
-    h=h+steel*n1*.42+(1-steel)*n1*.45
+    h=h+steel*n1*.2+(1-steel)*n1*.45
     r=np.random.default_rng(9);sc=Image.new('L',(W,H),0);dr=ImageDraw.Draw(sc)
     for _ in range(520):
         x,y,an,l=r.random()*W,r.random()*H,r.normal(.5,.5),r.random()**2*150+10;dr.line((x,y,x+np.cos(an)*l,y+np.sin(an)*l),fill=int(90+r.random()*165),width=int(1+r.random()*2))
-    sc=blur(np.asarray(sc,'f4')/255,.8);h=h-steel*sc*1.0
+    sc=blur(np.asarray(sc,'f4')/255,.8);h=h-steel*sc*.45
     gy,gx=np.gradient(h);nx,ny=-gx,gy;nz=np.ones_like(h);q=np.sqrt(nx*nx+ny*ny+1);nx,ny,nz=nx/q,ny/q,nz/q
     c=env(nx,ny,nz,.10+.05*np.clip(n2,-1,1))
     yy=np.linspace(1,0,H)[:,None]
@@ -113,11 +107,11 @@ def title(text,font,out,W=3000,track=.012,ss=1.0):
     sh=blur(np.roll(A,16,0),14)*.62;T=A+(1-A)*sh
     rgb=np.where(T[...,None]>0,img*(A/np.maximum(T,1e-4))[...,None],0)
     o=Image.fromarray((np.dstack([np.clip(rgb,0,1),T])*255).astype('uint8'),'RGBA');o=o.crop(o.getchannel('A').point(lambda v:255 if v>3 else 0).getbbox())
-    o.resize((2400,round(o.height*2400/o.width)),Image.LANCZOS).save(out,quality=90,method=6)
+    o.resize((1200,round(o.height*1200/o.width)),Image.LANCZOS).save(out,quality=90,method=6)
 
 
 if __name__=='__main__':
     if sys.argv[1]=='title':
         from scipy.ndimage import distance_transform_edt as edt,gaussian_filter as blur,map_coordinates
-        title('Medieval Days',sys.argv[2],OUT/'title.webp')
+        title(['Medieval','Days'],sys.argv[2],OUT/'title.webp')
     else: paint(Path(sys.argv[2]),sys.argv[3:])

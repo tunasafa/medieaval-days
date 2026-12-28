@@ -19,7 +19,7 @@ function transform(re, im, start, step, count) {
     }
 }
 
-const waves = { value: new THREE.DataArrayTexture(new Uint8Array(4).fill(128), 1, 1, 1) };
+export const waves = { value: new THREE.DataArrayTexture(new Uint8Array(4).fill(128), 1, 1, 1) };
 async function makeWaves() {
     let seed = 7; const random = () => { seed = Math.imul(seed ^ seed >>> 15, 1 | seed); seed ^= seed + Math.imul(seed ^ seed >>> 7, 61 | seed); return ((seed ^ seed >>> 14) >>> 0) / 4294967296; }, bell = () => sqrt(-2 * Math.log(random() + 1e-9)) * cos(2 * PI * random());
     const wind = [0.87, 0.49], parts = [], reach = 22;
@@ -55,6 +55,13 @@ if (globalThis.document && location.protocol !== 'file:') setTimeout(() => makeW
 // After a graphics card reset: the waves were dropped from memory once uploaded, so work them out again.
 export const remakeWaves = () => makeWaves();
 
+// The upper river and the lake share the same film of ripples.
+export const waveSampling = /* glsl */`
+    vec4 sea(vec2 at, float tile, float speed, float late) {
+        float f = fract(time * speed / ${SECONDS.toFixed(1)} + late) * ${FRAMES}.0, a = floor(f);
+        return (mix(texture(waves, vec3(at / tile, a)), texture(waves, vec3(at / tile, mod(a + 1.0, ${FRAMES}.0))), f - a) - 0.5) * 6.375;
+    }`;
+
 export function waterMaterial(own) {
     const uniforms = { ...own, waves, ...Object.fromEntries(VISION.map(name => [name, shared[name]])) };
     return new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false,
@@ -65,10 +72,7 @@ export function waterMaterial(own) {
         fragmentShader: `precision highp sampler2DArray;
             varying vec3 vPlace; uniform vec3 shallow, deep, sky, zenith, sunColour, sunDirection, viewDirection; uniform float swell; uniform vec3 bankTone; uniform sampler2DArray waves; uniform sampler2D landMap;
             ${visionPars}
-            vec4 sea(vec2 at, float tile, float speed, float late) {
-                float f = fract(time * speed / ${SECONDS.toFixed(1)} + late) * ${FRAMES}.0, a = floor(f);
-                return (mix(texture(waves, vec3(at / tile, a)), texture(waves, vec3(at / tile, mod(a + 1.0, ${FRAMES}.0))), f - a) - 0.5) * 6.375;
-            }
+            ${waveSampling}
             float ground(vec2 at) { return texture2D(landMap, (at / ${Terrain.cell}.0 + 0.5) / vec2(${Terrain.nodes}, ${Terrain.nodeRows})).r; }
             void main() {
                 vec2 at = vPlace.xz;

@@ -1,8 +1,7 @@
 /* The start menu: a painting that changes every fifteen seconds (js/menu.js), the title in steel and
-   gold above it, and a sword below with the four choices under its blade. The pictures are shown as
+   gold in the corner, and the four choices along the foot. The pictures are shown as
    painted, with no shade over them: the lettering brings its own shadow. */
 @font-face { font-family: "Fell Caps"; src: url("../assets/fonts/im-fell-english-sc.woff2") format("woff2"); font-display: swap; }
-@property --gleam { syntax: "<percentage>"; inherits: true; initial-value: 24%; }
 .main-menu {
     position: fixed;
     inset: 0;
@@ -20,45 +19,23 @@ body:not(.match-menu) {
     & .menu-content { position: absolute; inset: 0; }
     & .menu-title {
         position: absolute;
-        left: 50%;
+        left: 2em;
         top: 1.6em;
-        width: 49em;
+        width: 19em;
         margin: 0;
         font-size: 1em;
-        transform: translateX(-50%);
         & img { display: block; width: 100%; }
     }
     & .menu-actions {
-        --sword: url("../assets/ui/menu/sword.webp") center / 100% 100% no-repeat;
         position: absolute;
         left: 50%;
         bottom: 1.1em;
         display: flex;
         justify-content: space-between;
         width: 72em;
-        padding: 12.4em 1em 0;
+        padding: 0 1em;
         transform: translateX(-50%);
-        &:has(#btn-menu-mp:is(:hover, :focus-visible)) { --gleam: 37%; }
-        &:has(#btn-menu-lan:is(:hover, :focus-visible)) { --gleam: 67%; }
-        &:has(#btn-menu-settings:is(:hover, :focus-visible)) { --gleam: 91%; }
-        &:has(#btn-menu-start:is(:hover, :focus-visible)) { --gleam: 9%; }
     }
-    & .menu-actions::before, & .menu-actions::after {
-        content: "";
-        position: absolute;
-        inset: 0 0 auto;
-        aspect-ratio: 1451 / 278;
-        pointer-events: none;
-    }
-    & .menu-actions::before { background: var(--sword); filter: drop-shadow(0 0.35em 0.4em #000b); }
-    /* Light runs along the steel to the choice that is pointed at. */
-    & .menu-actions::after {
-        background: radial-gradient(ellipse 13% 70% at var(--gleam) 50%, #fffaf0, #ffdf9e 40%, transparent);
-        mask: var(--sword);
-        mix-blend-mode: overlay;
-        opacity: 0;
-    }
-    & .menu-actions:has(button:is(:enabled:hover, :focus-visible))::after { opacity: 1; }
     & .menu-actions button {
         position: relative;
         z-index: 1;
@@ -75,12 +52,10 @@ body:not(.match-menu) {
         &:enabled:active { transform: translateY(1px); }
         &:disabled { color: #c9c3b5; }
     }
-    /* Clear of the sword's crossguard. */
-    & #btn-menu-mp { margin-left: 1.6em; }
     & :is(.graphics-requirement, .browser-advice) {
         position: absolute;
         left: 50%;
-        bottom: 21em;
+        bottom: 6.5em;
         width: max-content;
         max-width: min(44em, 90vw);
         margin: 0;
@@ -126,8 +101,6 @@ body:not(.match-menu) {
 }
 @media (prefers-reduced-motion: no-preference) {
     body:not(.match-menu) .menu-actions button { transition: color 150ms, text-shadow 200ms; }
-    body:not(.match-menu) .menu-actions { transition: --gleam 380ms ease-out; }
-    body:not(.match-menu) .menu-actions::after { transition: opacity 250ms; }
 }
 
 /* The menu over a match, in the two previews of css/hud.css, is a plain panel with a list. */

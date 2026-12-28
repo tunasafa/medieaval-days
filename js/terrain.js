@@ -765,21 +765,37 @@ const Terrain = (() => {
                 const top = plain + 380 + n.fbm(x / 2600 - 4, y / 2600, 3) * 24 + n.ridged(x / 1300, y / 1300, 4) * 26;
                 return mix(low, top, table);
             },
-            // The river comes in through a cleft in the hills at the edge of the map, so it seems
-            // to come from far away, and runs straight for the brink; read off the finished
-            // ground, it falls where the land drops.
+            // A narrow inlet between two ridges opens into a headwater pool. The river
+            // gathers again at the shoals, then fans out before it reaches the cliff.
             finish(kit) {
-                const line = [[-4200, 0, 170], [-3400, 60, 200], [-2700, -40, 230], [-1900, 70, 250], [-1100, -30, 258], [-400, 0, 255], [300, 0, 245]]
-                    .map(([a, b, r]) => { const [x, y] = corner.world(a, b); return { x, y, r }; });
-                const { height } = kit, [px, py] = corner.world(-2500, 0), level = sample(height, px, py);
-                for (const p of along(line.slice(0, 4), 32)) {
-                    const reach = p.r + 260;
-                    for (let j = Math.max(0, Math.floor((p.y - reach) / cell)); j <= Math.min(cellRows, Math.ceil((p.y + reach) / cell)); j++)
-                        for (let i = Math.max(0, Math.floor((p.x - reach) / cell)); i <= Math.min(cells, Math.ceil((p.x + reach) / cell)); i++) {
-                            const k = j * nodes + i, d = Math.hypot(i * cell - p.x, j * cell - p.y);
-                            height[k] = Math.min(height[k], mix(level, height[k], ease(p.r + 40, reach, d)));
-                        }
+                const course = [[-4200, 0, 135], [-3210, -78, 162], [-2500, 64, 455], [-2190, 58, 406],
+                    [-1610, -92, 250], [-1020, -62, 340], [-500, 0, 424], [300, 0, 424]];
+                const section = u => {
+                    let i = 1;
+                    while (i < course.length - 1 && u > course[i][0]) i++;
+                    const [a, av, ar] = course[i - 1], [b, bv, br] = course[i], t = ease(a, b, u);
+                    return { v: mix(av, bv, t), r: mix(ar, br, t) };
+                };
+                const line = [];
+                for (let u = -4200; u <= 300; u += 36) {
+                    const { v, r } = section(u), [x, y] = corner.world(u, v);
+                    line.push({ x, y, r });
                 }
+                const { height, noise } = kit, [px, py] = corner.world(-2000, 0), level = sample(height, px, py);
+                // Shape the valley on both sides of the inlet. Leave the low ground,
+                // roads and the actual cliff alone. The stream finds the edge below.
+                const [cx, cy] = corner.world(-2500, 0);
+                for (let j = Math.max(0, Math.floor((cy - 2300) / cell)); j <= Math.min(cellRows, (cy + 2300) / cell); j++)
+                    for (let i = Math.max(0, Math.floor((cx - 2300) / cell)); i <= Math.min(cells, (cx + 2300) / cell); i++) {
+                        const x = i * cell, y = j * cell, k = j * nodes + i, { u, v } = corner.frame(x, y);
+                        if (u > -940 || u < -4400) continue;
+                        const p = section(u), bank = Math.abs(v - p.v) - p.r;
+                        if (bank > 660) continue;
+                        const ridge = ease(-1660, -3140, u) * ease(660, 240, bank) * ease(-55, 190, bank);
+                        const cleft = level + 52 * ease(-2700, -3340, u) + 10 * ease(-1350, -1800, u);
+                        const rock = height[k] + ridge * (80 + 115 * noise.ridged(x / 570, y / 570, 3));
+                        height[k] = mix(rock, cleft, ease(265, -40, bank) * ease(-940, -1600, u));
+                    }
                 kit.stream(line);
             },
             place: { gold: (ground, random) => highGround(ground, random, 300, 0.5), stone: (ground, random) => highGround(ground, random, 300, 0.3) }
@@ -1624,7 +1640,7 @@ const Terrain = (() => {
     // A mountain stream: band and bed over the high ground, then a fall wherever the ground
     // drops away under it, down to the water below.
     function stream(kit, line) {
-        const { height, shore } = kit, points = along(line, 24);
+        const { height, shore } = kit, points = along(line, 24), great = kit.map === 'great-waterfall';
         let lip = -1;
         for (let i = 0; i < points.length - 1; i++) {
             const here = sample(height, points[i].x, points[i].y), ahead = sample(height, points[i + 1].x, points[i + 1].y);
@@ -1636,14 +1652,27 @@ const Terrain = (() => {
         for (let d = 16; d < 900 && !foot; d += 16) if (sample(shore, p.x + dx * d, p.y + dy * d) < -14) foot = { x: p.x + dx * d, y: p.y + dy * d };
         if (!foot || sample(height, p.x, p.y) < 60) return;
         band(kit.brook, upper, 26);
-        channel(height, upper, 10, 50);
-        // The river wears a straight notch into the edge: a level brink, then a sheer drop to the water.
-        const bed = sample(height, p.x, p.y), half = p.r, reach = Math.hypot(foot.x - p.x, foot.y - p.y) + 64, floor = Math.min(-12, sample(height, foot.x, foot.y));
-        const box = Math.max(reach, half) + 96;
+        channel(height, upper, great ? 16 : 10, 50);
+        // The river cuts a shelf across the cliff. Read the level far enough
+        // upstream that a partially submerged shore cell cannot lower the lip.
+        const inset = great ? 80 : 0, bed = sample(height, p.x - dx * inset, p.y - dy * inset), half = p.r;
+        const reach = Math.hypot(foot.x - p.x, foot.y - p.y) + (great ? 330 : 64), floor = Math.min(-12, sample(height, foot.x, foot.y));
+        const box = (great ? Math.hypot(reach, half * 1.15) : Math.max(reach, half)) + 96;
         for (let j = Math.max(0, Math.floor((p.y - box) / cell)); j <= Math.min(nodeRows - 1, Math.ceil((p.y + box) / cell)); j++)
             for (let i = Math.max(0, Math.floor((p.x - box) / cell)); i <= Math.min(nodes - 1, Math.ceil((p.x + box) / cell)); i++) {
-                const ox = i * cell - p.x, oy = j * cell - p.y, d = ox * dx + oy * dy, side = Math.abs(ox * -dy + oy * dx);
+                const ox = i * cell - p.x, oy = j * cell - p.y, d = ox * dx + oy * dy, v = ox * -dy + oy * dx, side = Math.abs(v);
                 if (d < -half * 0.8 || d > reach) continue;
+                if (great) {
+                    const lip = 12 + 19 * Math.sin(v / 91) + 8 * Math.sin(v / 33 + 1);
+                    const below = d > lip, spread = half * (1 + 0.085 * ease(0, 280, d));
+                    const k = j * nodes + i, cut = ease(-half * 0.8, -90, d) * ease(spread + 26, spread - 45, side);
+                    if (below) {
+                        const depth = Math.min(d - lip, spread - side, reach - d);
+                        if (depth > 0) shore[k] = Math.min(shore[k], -depth);
+                        height[k] = mix(height[k], Math.min(height[k], floor), cut * ease(reach, reach - 120, d));
+                    } else height[k] = mix(height[k], bed, cut);
+                    continue;
+                }
                 const spread = half * (1 + 0.12 * Math.max(0, d) / reach), keep = ease(spread * 0.92, spread * 1.12, side);
                 if (keep >= 1) continue;
                 const k = j * nodes + i, want = d <= 16 ? bed : floor;
@@ -1651,7 +1680,7 @@ const Terrain = (() => {
                 if (d > 16 && keep < 0.5) shore[k] = Math.min(shore[k], -16);       // the notch fills with the pool
             }
         kit.streams.push({ points: along(upper, 48).map(q => ({ x: q.x, y: q.y, r: q.r })), fall: kit.falls.length });
-        kit.falls.push({ x: p.x, y: p.y, dx, dy, width: p.r * 2, top: bed + 2, foot });
+        kit.falls.push({ x: p.x, y: p.y, dx, dy, width: p.r * 2, top: bed + (great ? 9 : 2), foot });
     }
 
     // Which of these solid things ({ x, y, radius }, middle of each) shut off a piece of country?

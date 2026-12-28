@@ -270,6 +270,29 @@ function cherry(seed, { far = false } = {}) {
     return f.finish();
 }
 
+// A tile of a field (js/render/farms.mjs), two rows of 40: shoots, green growth, then the ripe crop.
+export function farmCrop(kind, stage, far = false) {
+    const f = new Form(kind.length * 7 + stage + 3), light = () => [0.1, 1, 0.2], n = far ? 4 : 7, up = () => unit([(f.random() - 0.5) * 0.24, 1, (f.random() - 0.5) * 0.24]);
+    const sheet = (picture, hex, x, z, w, h, low = 0.45) => { const a = f.random() * TAU; card(f, picture, hex, [x, -1, z], up(), [sin(a) * 0.6, 0, cos(a) + 0.7], w, h, { light, shade: t => mix(low, 1.12, t) }); };
+    const { deep } = { deep: { wheat: 0x858c70, rice: 0x8a9478, melon: 0x747c62, mushroom: 0x77757c, cabbage: 0x7f8a74 }[kind] };
+    for (const row of [-7.5, 7.5]) for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * 40 / n + (f.random() - 0.5) * 3, z = row + (f.random() - 0.5) * 3, wide = far ? 1.6 : 1;
+        if (kind === 'mushroom' && stage) {
+            const s = (stage === 2 ? 1 : 0.7) * wide, h = (7 + f.random() * 7) * s, w = (4.4 + f.random() * 3) * s, seg = far ? 5 : 9;
+            f.use(0xe4dcd0, 'plain').lathe(x, 1, z, [[w * 0.36, 0], [w * 0.24, h]], { seg: far ? 4 : 6 }).use(stage === 2 ? [0x6a5f84, 0x7d7196, 0x584e72][i % 3] : 0x847d8c, 'plain', { glow: stage === 2 ? 0.08 : 0 }).lathe(x, h, z, [[w, 0], [w * 0.86, w * 0.42], [w * 0.4, w * 0.74], [0, w * 0.82]], { seg });
+        } else if (stage === 0) sheet('grass', deep, x, z, 9 * wide, 11);
+        else if (kind === 'wheat' || kind === 'rice') {
+            const ripe = kind === 'wheat' ? [0xbdb298, 0xaca188] : [0xa9ab86, 0x999e7a], h = (kind === 'wheat' ? 33 : 26) + f.random() * 6;
+            for (let k = 0; k < (far ? 1 : 2); k++) sheet(stage === 2 ? 'wheat' : 'grass', stage === 2 ? ripe[(i + k) % 2] : deep, x + k * 2.4, z + (k - 0.5) * 5, (stage === 2 ? 19 : 14) * wide, h);
+        } else if (i % 2 === 0 || far) {
+            const s = (stage === 2 ? 1 : 0.8) * wide;
+            for (let k = 0; k < (far ? 3 : 6); k++) { const a = k * TAU / (far ? 3 : 6) + i, out = kind === 'cabbage' ? 0.75 : 1.5; card(f, 'beech', kind === 'cabbage' ? [0x7c8a72, 0x8f9a86][k % 2] : deep, [x + cos(a) * 1.5, 1.5, z + sin(a) * 1.5], unit([cos(a) * out, 1, sin(a) * out]), [-cos(a), 0.8, -sin(a)], 12 * s, 13 * s, { light: () => [cos(a) * 0.4, 1, sin(a) * 0.4], shade: t => mix(0.55, 1.14, t) }); }
+            if (stage === 2) f.use(kind === 'cabbage' ? 0xa6b592 : [0xb07c3c, 0x7f8848, 0xb88f48][i % 3], 'plain', { jitter: 0.1 }).ball(x + (kind === 'melon' ? 4 : 0), kind === 'cabbage' ? 6 : 4.6, z, (kind === 'cabbage' ? 5 : 5.6) * s ** 0.4, { sy: 0.82, seg: far ? 6 : 10 });
+        }
+    }
+    return f.finish();
+}
+
 // One plant of a garden bed, leafy or in flower, in the given colour
 function crop(hex) {
     const f = new Form(hex % 9973 + 3), c = tone.set(hex), green = c.g > c.r * 0.96 && c.g > c.b, crown = [0, 3, 0], size = [7, 7];

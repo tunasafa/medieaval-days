@@ -89,7 +89,7 @@ const Multiplayer = (() => {
     // Lists in a snapshot. Rows are arrays (first item the id) or objects with an id.
     const SNAPSHOT_LISTS = ['units', 'enemyUnits', 'buildings', 'enemyBuildings', 'wildlife', 'worldObjects', 'resourceAmounts'];
     const CLIENT_PLAYER_SLOTS = ['player2'];
-    const LAN_BUILDINGS = new Set(['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower', 'lift']);
+    const LAN_BUILDINGS = new Set(['house', 'farm', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'bridge', 'defenseTower', 'lift']);
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
@@ -1304,6 +1304,7 @@ const Multiplayer = (() => {
             maxHealth: building.maxHealth,
             wallFootprint: building.wallFootprint,
             lift: building.lift,
+            crop: Farms.snapshot(building),
             wallRunId: ownBuilding ? building.wallRunId : undefined,
             gateLocked: building.wallFootprint ? !!building.gateLocked : undefined,
             underConstruction: building.underConstruction || false,
@@ -1645,6 +1646,12 @@ const Multiplayer = (() => {
                             .slice(0, GAME_CONFIG.construction.maxWorkers).map(unit => unit.id)
                     });
                 }
+                break;
+            }
+
+            case 'FARM': {
+                const farm = getOwnedCommandBuilding(command.buildingId, owner);
+                if (Farms.ready(farm)) Farms.assign(farm, getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'villager'));
                 break;
             }
 

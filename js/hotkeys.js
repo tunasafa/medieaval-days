@@ -14,6 +14,7 @@ const Hotkeys = (function() {
     };
     const quickBuildMap = {
         'z': 'house',
+        'f': 'farm',
         'x': 'barracks',
         'c': 'archeryRange',
         'v': 'craftery',

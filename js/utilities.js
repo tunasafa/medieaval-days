@@ -586,7 +586,7 @@ function clampTargetToAllowed(unit, tx, ty) {
     const isVessel = !!GAME_CONFIG.units[unit.type]?.vessel;
     // If target is inside any building footprint, clamp to a safe point outside
     if (!isVessel) {
-        const bld = [...gameState.buildings, ...gameState.enemyBuildings].find(b => pointOnBuildingGround(tx, ty, b));
+        const bld = [...gameState.buildings, ...gameState.enemyBuildings].find(b => b.type !== 'farm' && pointOnBuildingGround(tx, ty, b));
         if (bld) {
             return getDropOffPointOutside(unit, bld, EDGE_CLEARANCE);
         }

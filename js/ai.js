@@ -278,7 +278,7 @@ function settleVillage(town) {
     const inward = Math.atan2(GAME_CONFIG.world.height / 2 - centre.y, GAME_CONFIG.world.width / 2 - centre.x);
     const plots = [['barracks', 0.75, 850], ['stable', -0.75, 870], ['archeryRange', 1.5, 830], ['blacksmith', -1.5, 820],
         ['craftery', 0.2, 990], ['university', -2.3, 840], ['house', 2.2, 780], ['house', 2.65, 820], ['house', -1.12, 1040], ['house', 1.12, 1040],
-        ['defenseTower', -0.28, 920]];
+        ['defenseTower', -0.28, 920], ['farm', -1.95, 1010], ['farm', 1.85, 1050], ['farm', 2.95, 960]];
     for (const [type, turn, reach] of plots) {
         for (let attempt = 0; attempt < 40; attempt++) {
             const angle = inward + turn + (attempt % 2 ? 1 : -1) * Math.ceil(attempt / 2) * 0.11;
@@ -290,11 +290,13 @@ function settleVillage(town) {
                 factionColor: getFactionColor(town), x: x - width / 2, y: y - height / 2, width, height, health: maxHealth, maxHealth,
                 rallyPoint: null, trainingQueue: [] };
             getBuildingContainerForPlayer(town.player).push(building);
-            Terrain.settle(building);
+            if (type === 'farm') Object.assign(building, { crop: { ...Farms.newCrop(), phase: 'grow', sown: 1, growth: Math.random() * 0.8 } });
+            else Terrain.settle(building);
             clearDecorations(building);
             break;
         }
     }
+    (gameState.farmsAtStart ||= {})[town.player] = getBuildingsForPlayer(town.player).filter(Farms.isFarm).length;
     markPathfindingDirty();
     updatePathfindingGrid();
 }
@@ -425,8 +427,9 @@ const AIManager = (function() {
             const from = getCombatCenter(enemyTC), to = targetBuilding && getCombatCenter(targetBuilding);
             const bySea = to && typeof Terrain !== 'undefined' && Terrain.active() && Terrain.data.apart && !Terrain.sameLand(from.x, from.y, to.x, to.y), crew = [];
             let baseSpawnedCount = 0;
+            const fed = Farms.supply(enemyTC.player);         // burnt fields feed fewer soldiers
             composition.forEach(group => {
-                for (let i = 0; i < group.count; i++) {
+                for (let i = 0; i < Math.max(1, Math.round(group.count * fed)); i++) {
                     if (remaining <= 0) break;
                     const cfg = getEffectiveUnitConfig({ type: group.type, player: enemyTC.player });
                     if (!cfg.maxHealth) continue;

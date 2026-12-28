@@ -261,7 +261,7 @@ class PathfindingGrid {
         // Mark large buildings as obstacle seeds. Clearance expands these seeds
         // by unit radius, which keeps corridors usable when units actually fit.
         for (const building of [...(gameState.buildings || []), ...(gameState.enemyBuildings || [])]) {
-            if (!touches(building)) continue;
+            if (building.type === 'farm' || !touches(building)) continue;
             const parts = this.useGroundPlans && getBuildingGroundParts(building);
             if (parts) {
                 for (const part of parts) this._stampSolidPart(part);

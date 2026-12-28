@@ -363,6 +363,7 @@ function completeConstruction(building) {
     if (!building.wallFootprint && typeof markPathfindingDirty === 'function') markPathfindingDirty(building);
     // A finished wall section is only a step in the run: the builders speak at the end.
     if (typeof SFX !== 'undefined') SFX.buildingDone(owner, building.wallFootprint || building.lift ? [] : builders);
+    if (building.type === 'farm') Farms.assign(building, builders);        // whoever dug it works it
     if (building.wallFootprint) continueWallRun(building, wallWorkers);
     else if (building.lift) Lifts.stationDone(building, wallWorkers);
     else if (owner === getLocalPlayerId()) showNotification(`${buildingName(building.type, owner)} constructed!`);
@@ -442,6 +443,7 @@ function repairPrice(building, health) {
 }
 
 function finishRepair(building) {
+    const menders = building.type === 'farm' && building.health > 0 ? getAllUnits().filter(unit => unit.buildTargetId === building.id) : null;
     for (const unit of getAllUnits()) {
         if (unit.buildTargetId !== building.id) continue;
         clearConstructionMovement(unit);
@@ -451,6 +453,7 @@ function finishRepair(building) {
         if (unit.state === 'building') unit.state = 'idle';
     }
     delete building.repair;
+    if (menders) Farms.assign(building, menders);
 }
 
 // Light the build button of the building being placed, so that it reads as the current order.
@@ -709,6 +712,7 @@ function pushOffSite(footprint) {
 
 function canPlaceBuilding(type, x, y) {
     if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return false;
+    if (type === 'farm') return Farms.canPlace(x, y);
     if (type === 'lift') return !Lifts.plan(getLocalPlayerId(), x, y).reason;
     const config = getBuildingConfig(type);
     const proposedX = x - config.width / 2;
@@ -820,7 +824,7 @@ function canPlaceGroundPlan(parts, type) {
         const right = part.x + part.width;
         const bottom = part.y + part.height;
         if (edgeDistance(part.x, part.y) < 0 || edgeDistance(right, bottom) < 0) return false;
-        if (type !== 'navy' && typeof Terrain !== 'undefined' && !Terrain.flatGround(part)) return false;
+        if (type === 'farm' ? !Farms.tillable(part) : type !== 'navy' && typeof Terrain !== 'undefined' && !Terrain.flatGround(part)) return false;
         for (const building of buildings) {
             if (building.wallFootprint) {
                 if (wallFootprintsOverlap(part, building.wallFootprint)) return false;
@@ -895,6 +899,11 @@ function showBuildingActions(building) {
 
     if (building.wallFootprint) {
         showWallActions(building, unitList);
+        return;
+    }
+
+    if (building.type === 'farm') {
+        Farms.showActions(building, unitList);
         return;
     }
 

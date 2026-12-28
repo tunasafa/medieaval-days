@@ -102,6 +102,7 @@ function updateTrainingQueueUI(force = false) {
         const unload = document.getElementById('btn-unload-tower');
         if (unload) unload.disabled = crew === 0;
     }
+    if (b.type === 'farm' && !b.underConstruction) Farms.refreshPanel(b, list);
     if (b.underConstruction) {
         const pct = typeof getConstructionProgressPct === 'function' ? getConstructionProgressPct(b) : 0;
         const workers = typeof getConstructionWorkers === 'function' ? getConstructionWorkers(b).length : 0;
@@ -217,6 +218,7 @@ function getBuildingTooltipHTML(buildingType) {
     return tooltipHTML({
         name: buildingName(buildingType), cost: cfg.cost || {},
         note: buildingType === 'house' ? `Room for ${cfg.population} more people. Workers also bring food, wood, stone and gold here, so build houses close to the work.` :
+            buildingType === 'farm' ? `Up to ${FARM.crew} villagers sow it, tend it and bring in ${FARM.harvest} food each harvest, again and again. It follows gentle slopes, and grows faster near water. Keep enemies off the crop.` :
             buildingType === 'lift' ? `${GAME_UPGRADES[Lifts.kindOf(getLocalPlayerId()).id].desc} Workers must first reach both ends on foot.` :
             buildingType === 'cityWall' ? 'The price is for each section. Drag to lay a wall, then add gates.' : '',
         stats: [

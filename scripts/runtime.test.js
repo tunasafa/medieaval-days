@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -530,6 +530,70 @@ test('woods never shut off a valley, marchers do not drive idle soldiers along, 
         return JSON.stringify(out);
     })()`, context));
     assert.deepEqual(result, { opened: true, leftAlone: true, delivered: 120 });
+});
+
+test('villagers sow, reap and sow again; water, care and enemy feet change the harvest, and burnt fields mean smaller waves', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [], resources: { food: 0, wood: 100, stone: 0, gold: 0 } });
+        const [town] = Terrain.data.towns, out = {};
+        gameState.buildings = [{ id: 'tc', type: 'town-center', player: 'player', x: town.x - 300, y: town.y - 900, width: 600, height: 600, health: 1000, maxHealth: 1000 }];
+        let ids = 100;
+        const person = (type, player, x, y) => { const unit = { id: ids++, type, player, x, y, prevX: x, prevY: y, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } };
+            (player === 'player' ? gameState.units : gameState.enemyUnits).push(unit); return unit; };
+        const run = seconds => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); } };
+        const crew = [0, 1, 2, 3, 4].map(i => person('villager', 'player', town.x - 300 + i * 30, town.y + 20));
+        initializePathfinding();
+        const before = Terrain.elevation(town.x, town.y);
+        out.placed = placeBuilding('farm', town.x, town.y + 60, { workerIds: crew.slice(0, 4).map(unit => unit.id), allowUnassigned: false }) !== false;
+        const farm = gameState.buildings.find(building => building.type === 'farm');
+        farm.watered = false;
+        out.overlap = canPlaceBuilding('farm', town.x + 100, town.y + 60);
+        for (let i = 0; i < 60 && farm.underConstruction; i++) run(1);
+        out.built = !farm.underConstruction;
+        out.crew = Farms.farmersOf(farm).length;
+        out.full = Farms.assign(farm, [crew[4]]);
+        for (let i = 0; i < 40 && farm.crop.phase === 'sow'; i++) run(1);
+        out.growing = farm.crop.phase;
+        let seconds = 0;
+        while (farm.crop.phase === 'grow' && seconds < 90) { run(1); seconds++; }
+        out.quicker = seconds < 40 && seconds > 15;
+        out.ripe = farm.crop.food > 300;
+        const inside = crew.slice(0, 4).filter(unit => unit.x > farm.x && unit.x < farm.x + farm.width && unit.y > farm.y && unit.y < farm.y + farm.height).length;
+        out.inside = inside;
+        for (seconds = 0; farm.crop.phase === 'ripe' && seconds < 200; seconds++) run(1);
+        out.harvest = Math.round(gameState.resources.food + crew.reduce((sum, unit) => sum + unit.gatheredAmount, 0));
+        for (seconds = 0; farm.crop.phase === 'sow' && seconds < 60; seconds++) run(1);
+        out.again = farm.crop.phase === 'grow';
+        // Marchers cross a field; an enemy in it ruins the crop.
+        for (const unit of crew) { unit.health = 0; } gameState.units = [];
+        const walker = person('militia', 'player', farm.x - 60, farm.y + 120);
+        initializePathfinding();
+        setUnitDestination(walker, farm.x + 160, farm.y + 120);
+        run(8);
+        out.crossed = Math.hypot(walker.x - farm.x - 160, walker.y - farm.y - 120) < 6;
+        gameState.units = [];
+        Object.assign(farm.crop, { phase: 'grow', growth: 0.5 });
+        Farms.update(5000); const alone = farm.crop.growth;
+        farm.watered = true; farm.crop.growth = 0.5; Farms.update(5000); out.water = farm.crop.growth > alone;
+        farm.watered = false; farm.crop.growth = 0.5;
+        person('militia', 'enemy-1', farm.x + 100, farm.y + 100); person('militia', 'enemy-1', farm.x + 160, farm.y + 100); person('militia', 'enemy-1', farm.x + 160, farm.y + 60);
+        updateUnits(0);
+        Farms.update(5000); out.trampled = farm.crop.growth < 0.5;
+        gameState.enemyBuildings = [0, 1, 2].map(i => ({ id: 'f' + i, type: 'farm', player: 'enemy-1', x: 9000 + i * 400, y: 9000, width: 320, height: 240, health: 9 }));
+        gameState.farmsAtStart = { 'enemy-1': 3 };
+        out.supply = [Farms.supply('enemy-1')];
+        gameState.enemyBuildings.length = 1; out.supply.push(+Farms.supply('enemy-1').toFixed(2));
+        gameState.enemyBuildings.length = 0; out.supply.push(Farms.supply('enemy-1'), Farms.supply('enemy-2'));
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { placed: true, overlap: false, built: true, crew: 4, full: 0, growing: 'grow', quicker: true, ripe: true, inside: 4, harvest: 360, again: true,
+        crossed: true, water: true, trampled: true, supply: [1, 0.8, 0.7, 1] });
 });
 
 test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {

@@ -236,7 +236,7 @@ dd { font-weight: 700; text-align: right; }
 }
 .orders-note { display: flex; grid-column: 1 / -1; grid-row: 1 / 3; flex-wrap: wrap; align-content: center; justify-content: center; gap: 10px; text-align: center; }
 .orders-note p { flex-basis: 100%; }
-.construction-state .progress-bar { position: static; flex-basis: min(420px, 90%); height: 10px; border: 1px solid #0b0704; box-shadow: 0 0 0 1px rgba(199, 154, 74, 0.7); }
+:is(.construction-state, .farm-state) .progress-bar { position: static; flex-basis: min(420px, 90%); height: 10px; border: 1px solid #0b0704; box-shadow: 0 0 0 1px rgba(199, 154, 74, 0.7); }
 
 /* Realm */
 .realm-well { display: flex; flex-direction: column; justify-content: space-between; padding: 14px 16px; }

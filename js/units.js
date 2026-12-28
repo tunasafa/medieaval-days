@@ -744,6 +744,7 @@ function updateUnits(deltaTime) {
     if (typeof updateConstructionSites === 'function') {
         updateConstructionSites(deltaTime);
         updateRepairs(deltaTime);
+        Farms.update(deltaTime);
     }
     updateTrainingQueue(deltaTime);
 }
@@ -983,6 +984,7 @@ function updateUnit(unit, deltaTime) {
 
             if (gathered >= unit.targetResource.amount || gathered >= carryCapacity) {
                 takeFromResource(unit.targetResource, unit.gatheredAmount);
+                unit.farmId = null;
                 unit.atWork = false;
                 unit.closedResources = null;
 
@@ -1007,6 +1009,8 @@ function updateUnit(unit, deltaTime) {
                 planNearestDelivery(unit);
             }
         }
+    } else if (unit.state === 'gathering' && unit.farmId != null) {
+        Farms.updateFarmer(unit, deltaTime, config, carryCapacity);
     } else if (unit.state === 'returning') {
         // Keep one stable, pathable delivery plan until the carrier arrives.
         const home = getDeliveryBuilding(unit);
@@ -1092,6 +1096,7 @@ function updateUnit(unit, deltaTime) {
             unit.returnResource = null;
             const resumeOffset = unit.returnGatherOffset;
             unit.returnGatherOffset = null;
+            if (!resumeRes && Farms.resume(unit)) return;
             if (resumeRes && resumeRes.amount > 0) {
                 unit.state = 'gathering';
                 unit.targetResource = resumeRes;
@@ -1266,7 +1271,7 @@ function isValidSpawnPosition(x, y, unitType, buildingCenter) {
     const bodyRadius = isVessel ? 0 : 18;
     for (const b of [...gameState.buildings, ...gameState.enemyBuildings]) {
         if (isPointInRoundedRectangle(x, y, b, spawnClearance)) return false;
-        if (!b.wallFootprint && x > b.x - bodyRadius && x < b.x + b.width + bodyRadius &&
+        if (!b.wallFootprint && b.type !== 'farm' && x > b.x - bodyRadius && x < b.x + b.width + bodyRadius &&
             y > b.y - bodyRadius && y < b.y + b.height + bodyRadius) return false;
     }
 
@@ -1678,6 +1683,7 @@ function handleUnitDeath(unit) {
 
 // Rounded rectangle collision detection for buildings
 function isPointInRoundedRectangle(x, y, building, buffer) {
+    if (building.type === 'farm') return false;             // people walk through a field
     if (x < building.x - buffer || y < building.y - buffer ||
         x > building.x + building.width + buffer || y > building.y + building.height + buffer) return false;
     const parts = getBuildingGroundParts(building);

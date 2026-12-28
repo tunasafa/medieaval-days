@@ -10,6 +10,7 @@ import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
 import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
+import { soilModel, cornerModel, scarecrowModel, farmPortrait, cropModel, layoutOf, cropOnTile, CROP_OF } from './render/farms.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
 
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 32000);
@@ -215,6 +216,7 @@ function raiseLandscape() {
     shared.cloudShade.value = weather.cloud;
     effects.settle(Terrain.data.climate, weather);
     wakes.clear();
+    Farms.keepGround();
     Terrain.settleBuildings();
     landscape = new Landscape(scene, Terrain.data, plantMaterial);
     landscape.waterUniforms.sunDirection.value.copy(sunDirection);
@@ -584,7 +586,41 @@ function drawGuests(building, people, x, y, z, tone, wear, now) {
     });
 }
 
+// A field: earth, furrows and crop, tile by tile, with a fence corner at each end.
+function drawField(farm, now, delta, burnt = 0) {
+    const climate = Terrain.data.climate, people = getCivilizationId(farm.player), tone = teamTone(farm), wide = (gameState.zoomLevel || 1) * resolution < 0.5, { tiles } = layoutOf(farm);
+    const done = farm.underConstruction ? getConstructionProgressPct(farm) / 100 : 1, crop = !burnt && done === 1 ? farm.crop : null, wear = burnt ? 1 : done < 1 ? 0 : 1 - farm.health / (farm.maxHealth || farm.health);
+    const sown = crop ? (crop.phase === 'sow' ? crop.sown : 1) : burnt ? 1 : 0, sunk = burnt > 22 ? (burnt - 22) * 0.6 : 0;
+    for (const tile of tiles) {
+        if (tile.order > done) continue;
+        const ploughed = tile.order <= sown;
+        const place = sunk ? setPlace(tile.x, tile.y - sunk, tile.z) : tile.matrix;
+        put(batchFor(`farm:soil:${climate}:${ploughed}`, () => soilModel(climate, ploughed), solidMaterial, 256), place, tone, burnt ? 0.8 : 0);
+        const plant = cropOnTile(crop, tile);
+        if (!plant || tile.chance < wear * 0.8) continue;
+        const { stage, size } = plant, kind = CROP_OF[people] || 'wheat', flip = tile.turn ? -1 : 1;
+        normal.set(flip, size, flip);
+        put(batchFor(`farm:${kind}:${stage}${wide ? ':far' : ''}`, () => cropModel(kind, stage, wide), plantMaterial, 256), dummy.matrix.copy(tile.matrix).scale(normal));
+    }
+    if (burnt) return;
+    const { x, y, width, height } = farm, corners = [[x + 4, y + 4, 0], [x + 4, y + height - 4, Math.PI / 2], [x + width - 4, y + height - 4, Math.PI], [x + width - 4, y + 4, -Math.PI / 2]];
+    for (const [px, pz, turn] of corners) put(batchFor(`farm:corner:${people}`, () => cornerModel(people), solidMaterial, 32), setPlace(px, Terrain.elevation(px, pz), pz, turn), tone, 0);
+    const mx = x + width / 2, mz = y + height / 2, my = Terrain.elevation(mx, mz);
+    if (done === 1) put(batchFor(`farm:scarecrow:${people}`, () => scarecrowModel(people), solidMaterial, 16), setPlace(mx, my, mz, 0.4), tone, 0);
+    if (!settledWear.has(farm.id)) { settledWear.add(farm.id); Farms.keepGround(); landscape.wear(farm); }
+    const visible = FogOfWar.isVisible(mx, mz);
+    standing.set(farm.id, { building: farm, x: mx, y: my, z: mz, height: 40, people, seen: now, visible, done, wear, studied: 0 });
+    if (visible) {
+        if (done < 1 && atWork(farm)) for (let n = effects.often(3.5, delta); n--;) effects.dust(mx + (Math.random() - 0.5) * width * 0.8, mz + (Math.random() - 0.5) * height * 0.8, { count: 2, size: 14 });
+        // Battered, it burns from more and more places.
+        for (let i = 0; i < Math.round(wear * 6); i++) { const tile = tiles[(i * 23 + farm.id % 17) % tiles.length]; effects.blaze(tile.x, tile.y + 6, tile.z, 11, farm.id * 1.7 + i * 5.3, delta); }
+    }
+    if (farm.isSelected) frameField(farm);
+    if (farm.isSelected || farm.underConstruction || farm.health < farm.maxHealth) bars.push({ entity: farm, x: mx, z: mz, height: my, modelHeight: 46, building: true, research: null });
+}
+
 function drawBuilding(building, now, delta) {
+    if (building.type === 'farm') return drawField(building, now, delta);
     const x = building.x + building.width / 2, z = building.y + building.height / 2;
     const people = getCivilizationId(building.player), tone = teamTone(building), wall = building.wallFootprint;
     const opening = wall ? getWallOpening(building) : 0, ground = wall && wallGround(wall);
@@ -677,6 +713,7 @@ function settleLosses(now) {
         const { building, x, y, z, height, people } = record, wall = building.wallFootprint;
         const fell = client ? !findBuildingById(id) && FogOfWar.isVisible(x, z) : !(building.health > 0);
         if (!fell || !record.visible) continue;
+        if (building.type === 'farm') { remains.push({ building, x, z, at: now, farm: true }); continue; }
         effects.collapse(x, y, z, wall ? wall.length * 0.7 : building.width * 0.8, wall ? 40 : building.height * 0.8, height * 0.7, 0x9c9282, 0x6d4b30);
         remains.push({ building, people, x, y, z, height, at: now, fall: building.type === 'town-center' ? 2.8 : 1.5, tone: teamTone(building).clone(), spin: Math.random() - 0.5 });
         const palace = building.type === 'town-center';
@@ -699,6 +736,11 @@ function drawRemains(now, delta) {
         const r = remains[i], age = (now - r.at) / 1000, wall = r.building.wallFootprint;
         if (age > 30) { remains.splice(i, 1); continue; }
         if (!onScreen(r.x, r.z, 200)) continue;
+        if (r.farm) {
+            drawField(r.building, now, delta, Math.max(0.01, age));
+            if (age < 12) for (const [i, tile] of layoutOf(r.building).tiles.entries()) if (i % 9 === 4) effects.blaze(tile.x, tile.y + 5, tile.z, 15 * Math.min(1, (12 - age) / 6), i * 3.1, delta);
+            continue;
+        }
         const key = wall ? `wall:${r.people}:${r.building.type}:${Math.round(wall.length)}:${wall.depth}:${getWallOpening(r.building)}` : `building:${r.people}:${r.building.type}:${r.building.width}:${r.building.height}`;
         const angle = wall ? -Math.atan2(wall.uy, wall.ux) : 0;
         if (age < r.fall) effects.crumble(r.x, r.y, r.z, wall ? wall.length * 0.8 : r.building.width * 0.85, wall ? 40 : r.building.height * 0.8, r.height * (1 - (age / r.fall) ** 2), delta, 0x9c9282, 0x6d4b30);
@@ -871,6 +913,7 @@ function drawEntities(now, delta) {
     figuresInView = 0;
     for (const batch of batches.values()) batch.count = 0;
     drawScenery(now);
+    if (fieldFrame) fieldFrame.visible = false;
     for (const building of getAllBuildings()) {
         if (building.health <= 0 || !canPlayerSeeEntity(building, false)) continue;
         if (onScreen(building.x + building.width / 2, building.y + building.height / 2, Math.max(building.width, building.height))) drawBuilding(building, now, delta);
@@ -921,15 +964,56 @@ function drawLiftGhost(people) {
     for (const mesh of [liftGhost, line]) for (const attribute of [mesh.instanceMatrix, mesh.userData.tint, mesh.userData.pose]) attribute.needsUpdate = true;
 }
 
+// The selection brackets of a field, laid over the slope just outside its crop
+let fieldFrame = null;
+function frameField(farm) {
+    if (!fieldFrame) {
+        const geometry = new THREE.PlaneGeometry(1, 1, 16, 12).rotateX(-Math.PI / 2);
+        geometry.setAttribute('mark', new THREE.InstancedBufferAttribute(new Float32Array([...colour.set(0xe9f5b4).toArray(), 1]), 4));
+        fieldFrame = new THREE.InstancedMesh(geometry, rings.material, 1);
+        fieldFrame.frustumCulled = false;
+        fieldFrame.renderOrder = 3;
+        scene.add(fieldFrame);
+    }
+    fieldFrame.visible = true;
+    const x = farm.x + farm.width / 2, z = farm.y + farm.height / 2, wide = farm.width * 1.13, deep = farm.height * 1.15, points = fieldFrame.geometry.attributes.position;
+    const laid = [farm.id, Terrain.changes.length, Terrain.revision].join();
+    if (fieldFrame.userData.laid === laid) return;
+    fieldFrame.userData.laid = laid;
+    for (let i = 0; i < points.count; i++) points.setY(i, Terrain.elevation(x + points.getX(i) * wide, z + points.getZ(i) * deep) + 3);
+    points.needsUpdate = true;
+    fieldFrame.setMatrixAt(0, dummy.matrix.makeScale(wide, 1, deep).setPosition(x, 0, z));
+    fieldFrame.instanceMatrix.needsUpdate = true;
+}
+
+// The field as it will lie on the slope
+let fieldGhost = null;
+function drawFieldGhost() {
+    const { width, height } = getBuildingConfig('farm'), { x, y } = gameState.placingBuildingPosition;
+    if (!fieldGhost) {
+        fieldGhost = createBatch(soilModel('temperate', true), ghostMaterial, 80);
+        fieldGhost.castShadow = false;
+        scene.add(fieldGhost);
+    }
+    fieldGhost.count = 0;
+    fieldGhost.visible = true;
+    ghostMaterial.userData.ghost.value.setHex(Farms.canPlace(x, y) ? 0x9fe070 : 0xf25a44);
+    const at = { id: 'ghost', x: x - width / 2, y: y - height / 2, width, height };
+    for (const tile of layoutOf(at).tiles) put(fieldGhost, tile.matrix);
+    for (const attribute of [fieldGhost.instanceMatrix, fieldGhost.userData.tint, fieldGhost.userData.pose]) attribute.needsUpdate = true;
+}
+
 function drawGhost() {
     const type = gameState.placingBuilding;
     if (ghost) ghost.visible = false;
     if (liftGhost) liftGhost.visible = liftGhost.userData.line.visible = false;
     if (wallGhost) wallGhost.count = 0;
+    if (fieldGhost) fieldGhost.visible = false;
     if (!type) return;
     const people = getCivilizationId(getLocalPlayerId());
     if (type === 'cityWall') return drawWallGhost(people);
     if (type === 'lift') return drawLiftGhost(people);
+    if (type === 'farm') return drawFieldGhost();
     const { x, y } = gameState.placingBuildingPosition, config = getBuildingConfig(type);
     if (!config) return;
     const bridge = type === 'bridge' ? computeBridgeBlockAt(x, y) : null;
@@ -1182,6 +1266,8 @@ function entityAt(x, y) {
         const ground = Terrain.elevation(ox, oz), tall = object.species ? 16 : plantHeight[plantFor(object.spriteName, Terrain.data.climate)] ? object.height * 0.85 : object.height * 0.32;
         if (near(project(ox, oz, ground + 8), project(ox, oz, ground + tall), Math.max(9, object.width * 0.3 * zoom))) offer(object, depth(ox, ground + 10, oz));
     }
+    // A field lies flat: whatever stands in front of it comes first.
+    if (!best) { const spot = screenToWorld(x, y), farm = spot && Farms.at(spot.x, spot.y); if (farm && canPlayerSeeEntity(farm, false)) return farm; }
     return best;
 }
 
@@ -1332,7 +1418,7 @@ function portrait(kind, type, owner, size = 200) {
         return null;
     }
     if (shared.toneMap.value.image.width === 4) studio.placeholder = true;
-    const source = figure ? figure.geometry : type === 'cityWall' || getWallOpening({ type }) ? wallModel(160, 40, getWallOpening({ type }), people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
+    const source = figure ? figure.geometry : type === 'cityWall' || getWallOpening({ type }) ? wallModel(160, 40, getWallOpening({ type }), people) : type === 'farm' ? farmPortrait(people) : buildingModel({ type, x: 0, y: 0, width: config.width, height: config.height }, people);
     const mesh = createBatch(source, figure ? figure.material ||= modelMaterial({ clips: figure.clips }) : solidMaterial, 1);
     put(mesh, setPlace(0, 0, 0, figure ? 0.5 : 0), colour.set(hex), 0, figure ? figure.rows.idle[0] : 0, 0, 1);
     const box = source.boundingBox, tall = figure ? figure.height : box.max.y, wide = figure ? Math.max(figure.height, (figure.radius || 18) * 2.3) : Math.max(box.max.x - box.min.x, box.max.z - box.min.z);

@@ -86,7 +86,7 @@ async function drawUIIcons() {
     layOutOrders();
     const player = getLocalPlayerId();
     let drawn = 0;
-    for (const type of ['house', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall', 'lift']) {
+    for (const type of ['house', 'farm', 'barracks', 'archeryRange', 'stable', 'craftery', 'blacksmith', 'university', 'navy', 'defenseTower', 'cityWall', 'lift']) {
         const icon = document.querySelector(`.building-icon.${type}`);
         if (!icon) continue;
         // Reading a portrait back stalls the GPU. Share the work across frames
@@ -127,6 +127,7 @@ function createWorldObjects() {
     });
     gameState.waterLayout = map;
     gameState.waterSeed = seed;
+    Farms.keepGround();
     Terrain.settleBuildings();
     addStartingResources();
     // A forest map has more trees to fell, a farmland map fewer.

@@ -681,6 +681,14 @@ function handleRightClick(x, y, picked = null, bombard = false) {
         showNotification(order);
         return;
     }
+    // One's own field: villagers work it, everyone else just walks there.
+    const field = Farms.at(x, y), hands = gameState.selectedUnits.filter(unit => unit.type === 'villager');
+    if (field && isLocalPlayerEntity(field) && hands.length) {
+        const added = Farms.order(field, hands);
+        if (added && typeof SFX !== 'undefined') SFX.speak('food');
+        showNotification(added ? 'To the field!' : 'This field has all the villagers it can use.');
+        return;
+    }
     const resource = picked?.type === 'resource' ? picked : gameState.worldObjects.find(obj =>
         obj.type === 'resource' && obj.amount > 0 &&
         x >= obj.x && x <= obj.x + obj.width &&

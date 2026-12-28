@@ -365,6 +365,8 @@ const GAME_CONFIG = {
             width: 300,
             height: 250
         },
+        // An open field; see js/farms.js.
+        farm: { cost: { wood: 60 }, health: 260, maxHealth: 260, buildTime: 12, width: 320, height: 240 },
         defenseTower: {
             cost: { wood: 70, stone: 80 },
             health: 500, maxHealth: 500, buildTime: 38,

@@ -606,6 +606,8 @@ const SFX = (() => {
         },
         arrowHit: (x,y)=>{ if (!at('arrowHit',x,y,.3,{gap:70})) effect('arrow',.28,110); },
         siegeFire: unit=>{ const [x,y] = centre(unit); if (!at('launch',x,y,.62,{gap:250})) effect('siegeFire',.49,280); },
+        // The same field recording near and far: whole and slow for the roll, quick for the crack.
+        thunder: (x,y)=>{ at('thunder',x,y,.95,{gap:380,voices:3,rate:1.12}); at('smash',x,y,.4,{gap:200,voices:2,rate:1.5}); },
         siegeHit: (x,y)=>{ if (!at('smash',x,y,.62,{gap:120})) effect('impact',.33,110); },
         resourceDeposit: (unit)=>{
             const [x,y] = centre(unit), goods = unit?.gatherType;

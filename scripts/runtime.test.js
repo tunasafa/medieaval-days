@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/faith.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/faith.js', 'js/storms.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -78,7 +78,7 @@ test('the minimap captures a drag, stops at the edge of the map and works at mob
         getBoundingClientRect: () => rect,
         setPointerCapture: id => captures.push(id)
     };
-    const context = load(['js/config.js', 'js/game-state.js', 'js/event-listeners.js', 'js/init-game.js', 'js/ui.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/storms.js', 'js/event-listeners.js', 'js/init-game.js', 'js/ui.js'], {
         document: { addEventListener: () => {} }
     });
     vm.runInContext('Object.assign(GAME_CONFIG.canvas, { width: 800, height: 600 }); gameState.zoomLevel = 2;', context);
@@ -111,7 +111,7 @@ test('the minimap outlines the ground on the screen, turned with the 3D camera a
     const lines = [], noop = () => {}, ctx = { clearRect: noop, beginPath: noop, closePath: noop, drawImage: noop, stroke: noop,
         moveTo: (...at) => lines.push(at), lineTo: (...at) => lines.push(at) };
     let turned = true;
-    const context = load(['js/config.js', 'js/game-state.js', 'js/minimap.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/storms.js', 'js/minimap.js'], {
         Battlefield3D: { active: () => turned, groundView: () => [{ x: 10000, y: 3840 }, { x: 15000, y: 7680 }, { x: 10000, y: 11520 }, { x: 5000, y: 7680 }] },
         performance: { now: () => turned ? 0 : 1000 },
         document: { getElementById: () => ({ width: 160, height: 122.88, getContext: () => ctx }) },
@@ -678,6 +678,61 @@ test('priests pray, follow orders and heal; blessings cost Faith, rest between u
     })()`, context));
     assert.deepEqual(result, { sent: 5, praying: 5, gain: 20.5, place: 1, left: ['idle', 'praying'], healed: true, peaceful: true, poor: false, foreign: false, oath: true, left80: true, again: false,
         signs: true, guarded: 6, over: 10, fury: 14, thirst: 4, road: 1.4, ward: 2.5, noShrine: false });
+});
+
+test('a storm walks from the shrine, strikes the highest thing, spares people beside a tower, waters fields and is driven back by priests', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], faith: {}, miracles: [], storms: [], bolts: [], wildlife: [], civilizations: { player: 'kingdom', 'enemy-1': 'warlike-clan' } });
+        canFactionSeeEntity = (owner, spot) => spot.x > 0;
+        const [town] = Terrain.data.towns, out = {};
+        const shrine = { id: 7, type: 'shrine', player: 'player', x: town.x - 120, y: town.y - 110, width: 240, height: 220, health: 480, maxHealth: 480, trainingQueue: [] };
+        gameState.buildings = [shrine];
+        let ids = 100;
+        const person = (type, player, x, y) => { const unit = { id: ids++, type, player, x, y, prevX: x, prevY: y, health: getEffectiveUnitConfig({ type, player }).maxHealth, state: 'idle' };
+            (player === 'player' ? gameState.units : gameState.enemyUnits).push(unit); return unit; };
+        initializePathfinding();
+        const own = Faith.purse('player'), goal = { x: town.x + 1500, y: town.y };
+        const tick = seconds => { for (let i = 0; i < seconds * 60; i++) { gameState.gameTime += 1000 / 60; Storms.update(1000 / 60); } };
+        own.points = 100; out.poor = Faith.speak('player', 'storm', goal);
+        own.points = 200; out.nowhere = Faith.speak('player', 'storm'); out.unseen = Faith.speak('player', 'storm', { x: -5, y: 9 });
+        out.called = Faith.speak('player', 'storm', goal); out.left80 = own.points === 80; out.again = Faith.speak('player', 'storm', goal);
+        const [storm] = gameState.storms;
+        out.starts = Math.round(storm.x - town.x);
+        tick(3); out.walks = Math.round(storm.x - town.x); out.calm = gameState.bolts.length;
+        // Beside a tower one is safe; in the open, or beneath a tree, one is not.
+        const tower = { id: 8, type: 'defenseTower', player: 'enemy-1', x: town.x + 3000, y: town.y, width: 110, height: 110, health: 500, maxHealth: 500 };
+        gameState.enemyBuildings.push(tower);
+        const beside = person('warrior', 'enemy-1', tower.x + 150, tower.y + 50), whole = beside.health;
+        out.tower = Storms.strike(beside).kind; out.sheltered = beside.health === whole; out.towerHurt = tower.health < 500;
+        gameState.enemyBuildings = [];
+        const open = person('warrior', 'player', town.x + 5000, town.y), before = open.health;
+        out.open = Storms.strike(open).kind; out.openHurt = open.health < before; open.health = before;
+        gameState.worldObjects.push({ id: 9, type: 'resource', resourceType: 'wood', amount: 50, x: open.x + 20, y: open.y - 15, width: 30, height: 30 });
+        out.tree = Storms.strike(open).kind; out.treeHurt = open.health < before;
+        gameState.worldObjects = []; gameState.units = [];
+        // A computer sends one at an army before its door, unless the game is easy.
+        const host = Array.from({ length: 8 }, (_, i) => person('warrior', 'player', tower.x + 300 + i * 30, tower.y));
+        gameState.enemyBuildings = [tower]; gameState.difficulty = 'easy'; out.easy = Storms.targetFor('enemy-1');
+        gameState.difficulty = 'medium'; const aim = Storms.targetFor('enemy-1'); out.aims = !!aim && Math.abs(aim.x - host[0].x) < 300;
+        gameState.units = []; gameState.enemyUnits = [];
+        const field = { id: 10, type: 'farm', player: 'enemy-1', x: goal.x - 160, y: goal.y - 120, width: 320, height: 240, health: 260, crop: { phase: 'grow', growth: 0, food: 0, sown: 1 } };
+        gameState.enemyBuildings = [field];
+        tick(5); out.breaks = storm.broke != null; out.bolts = gameState.bolts.length > 0; out.watered = field.crop.growth > 0.1;
+        const at = storm.x; person('priest', 'enemy-1', storm.x + 200, storm.y); person('priest', 'enemy-1', storm.x + 240, storm.y);
+        out.held = Storms.drivers(storm); gameState.enemyUnits.forEach(unit => { unit.health = 1e6; }); tick(3); out.driven = storm.x < at - 200;
+        person('priest', 'player', storm.x, storm.y); person('priest', 'player', storm.x, storm.y + 30); gameState.units.forEach(unit => { unit.health = 1e6; });
+        out.even = Storms.drivers(storm);
+        tick(16); out.gone = gameState.storms.length;
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { poor: false, nowhere: false, unseen: false, called: true, left80: true, again: false, starts: 0, walks: 720, calm: 0,
+        tower: 'building', sheltered: true, towerHurt: true, open: 'unit', openHurt: true, tree: 'tree', treeHurt: true, easy: null, aims: true, breaks: true, bolts: true, watered: true, held: 2, driven: true, even: 0, gone: 0 });
 });
 
 test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {

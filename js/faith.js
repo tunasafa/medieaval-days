@@ -11,10 +11,11 @@ const FAITH = {
     rest: 45000                                 // before the same blessing can be spoken again
 };
 
-// Every people knows the first two; the third belongs to its own faith.
+// Every people knows the first two and the storm (js/storms.js); the other belongs to its own faith.
 const BLESSINGS = {
     mending: { name: 'Mending Light', cost: 40, icon: 'mending', desc: 'All your people near a priest recover 40% of their health at once.' },
     harvest: { name: 'Harvest Prayer', cost: 50, icon: 'harvest', desc: 'Every growing field of yours ripens at once.' },
+    storm: { name: 'Wandering Storm', cost: 120, icon: 'storm', rests: 120000, desc: 'A storm rises from your shrine and walks to the place you choose. Lightning strikes the highest thing near it, friend or foe: towers shelter the people beside them, trees and water do not. Enemy priests can drive it back to you. Its rain makes fields grow.' },
     kingdom: { name: 'Oath of Dawn', cost: 80, icon: 'kingdom', lasts: 25000, kind: 'oath', desc: 'Troops near a priest take 40% less damage for 25 seconds.' },
     emirate: { name: 'Lamplit Road', cost: 80, icon: 'emirate', lasts: 25000, kind: 'road', desc: 'Troops near a priest move 40% faster for 25 seconds.' },
     'iron-host': { name: 'Weight of the Mountain', cost: 80, icon: 'iron-host', lasts: 30000, ward: true, desc: 'Your buildings and walls take only a quarter of all damage for 30 seconds.' },
@@ -33,7 +34,7 @@ const FAITHS = {
 const Faith = (() => {
     const clock = () => gameState.gameTime || 0;
     const isPriest = unit => unit?.type === 'priest';
-    const known = owner => ['mending', 'harvest', getCivilizationId(owner)];
+    const known = owner => ['mending', 'harvest', getCivilizationId(owner), 'storm'];
     const purse = owner => (gameState.faith ||= {})[owner] ||= { points: 0, rate: 0, rest: {}, ward: 0 };
     const isShrine = building => building?.type === 'shrine' && !building.underConstruction && building.health > 0;
     const shrinesOf = owner => getBuildingsForPlayer(owner).filter(isShrine);
@@ -156,9 +157,9 @@ const Faith = (() => {
         return null;
     }
 
-    function speak(owner, id) {
+    function speak(owner, id, spot) {
         const blessing = BLESSINGS[id], say = text => { if (owner === getLocalPlayerId()) showNotification(text); return false; };
-        const why = hindrance(owner, id);
+        const why = hindrance(owner, id) || (id === 'storm' ? Storms.hindrance(owner, spot) : null);
         if (why) return say(why);
         const own = purse(owner), now = clock(), spots = [];
         if (id === 'mending') {
@@ -170,6 +171,8 @@ const Faith = (() => {
             const fields = Farms.ripen(owner);
             if (!fields.length) return say('No field of yours is growing.');
             spots.push(...fields.map(getCombatCenter));
+        } else if (id === 'storm') {
+            spots.push(Storms.call(owner, spot, shrinesOf(owner)));
         } else if (blessing.ward) {
             own.ward = now + blessing.lasts;
             spots.push(...shrinesOf(owner).map(getCombatCenter), ...priestsOf(owner));
@@ -180,7 +183,7 @@ const Faith = (() => {
             spots.push(...priestsOf(owner));
         }
         own.points -= blessing.cost;
-        own.rest[id] = now + FAITH.rest;
+        own.rest[id] = now + (blessing.rests || FAITH.rest);
         const signs = gameState.miracles ||= [];
         for (const { x, y } of spots.slice(0, 12)) signs.push({ id: generateId(), blessing: id, x: Math.round(x), y: Math.round(y), time: now });
         if (owner === getLocalPlayerId()) showNotification(`${blessing.name}!`);
@@ -231,7 +234,9 @@ const Faith = (() => {
         const own = getCivilizationId(owner), fresh = entity => clock() - (entity.lastHurt ?? -1e9) < 5000;
         if (BLESSINGS[own].ward ? getBuildingsForPlayer(owner).some(fresh) : gathered(owner, unit => fighting(unit) && fresh(unit)).length >= 3) { if (!hindrance(owner, own)) return speak(owner, own); }
         if (!hindrance(owner, 'mending') && gathered(owner, unit => isLiving(unit) && unit.health < mostHealth(unit) * 0.6).length >= 4) return speak(owner, 'mending');
-        if (purse(owner).points > 170 && !hindrance(owner, 'harvest')) speak(owner, 'harvest');
+        if (purse(owner).points > 170 && !hindrance(owner, 'harvest') && speak(owner, 'harvest')) return;
+        const spot = hindrance(owner, 'storm') ? null : Storms.targetFor(owner);
+        if (spot) speak(owner, 'storm', spot);
     }
 
     // A new priest kneels at the shrine that taught them, unless told where to gather.
@@ -246,7 +251,8 @@ const Faith = (() => {
     function orderBlessing(id) {
         const why = hindrance(getLocalPlayerId(), id);
         if (why) return showNotification(why);
-        if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'BLESS', blessing: id });
+        if (id === 'storm') Storms.aim();
+        else if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'BLESS', blessing: id });
         else speak(getLocalPlayerId(), id);
     }
 
@@ -274,7 +280,7 @@ const Faith = (() => {
             tile.setAttribute('aria-disabled', String(!ready));
             const key = wait ? `${Math.ceil(wait / 1000)} s` : `${cost}`;
             if (tile.dataset.shown !== key) { tile.dataset.shown = key; tile.querySelector('.command-cost').innerHTML = wait ? key : `${faithMark} ${cost}`; }
-            tile.querySelector('.progress-fill').style.width = `${Math.round((wait ? 1 - wait / FAITH.rest : Math.min(1, own.points / cost)) * 100)}%`;
+            tile.querySelector('.progress-fill').style.width = `${Math.round((wait ? 1 - wait / (BLESSINGS[id].rests || FAITH.rest) : Math.min(1, own.points / cost)) * 100)}%`;
         }
     }
 

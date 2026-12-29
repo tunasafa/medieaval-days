@@ -1123,7 +1123,9 @@ const Multiplayer = (() => {
             soundEvents: typeof SFX !== 'undefined' ? SFX.guestSounds() : undefined,
             projectileShots: ProjectileSystem.serializeShots(visible, lan),
             navalImpacts: ProjectileSystem.serializeNavalImpacts(visible),
-            miracles: (gameState.miracles || []).filter(visible)
+            miracles: (gameState.miracles || []).filter(visible),
+            storms: Storms.snapshot(),
+            bolts: (gameState.bolts || []).filter(visible)
         };
     }
 
@@ -1200,7 +1202,7 @@ const Multiplayer = (() => {
         const steps = since && [...since, step];
         const state = { sequence, base: steps ? base : null, key: !steps, lists: {},
             gameTime: current.gameTime, gameOver: current.gameOver, soundEvents: current.soundEvents,
-            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts, miracles: current.miracles };
+            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts, miracles: current.miracles, storms: current.storms, bolts: current.bolts };
         for (const name of SNAPSHOT_LISTS) {
             const rows = current.lists[name];
             if (!steps || (mode === 'refresh' && REFRESHED_LISTS.has(name))) {
@@ -1351,6 +1353,8 @@ const Multiplayer = (() => {
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
         if (state.p2Faith) (gameState.faith ||= {}).player2 = state.p2Faith;
         gameState.miracles = state.miracles || [];
+        gameState.storms = state.storms || [];
+        gameState.bolts = state.bolts || [];
         if (typeof SFX !== 'undefined') SFX.receive(state.soundEvents);
         ProjectileSystem.showRemoteShots(state.projectileShots || [], state.navalImpacts || []);
         const lists = state.lists || {}, key = !!state.key;
@@ -1667,7 +1671,7 @@ const Multiplayer = (() => {
             }
 
             case 'BLESS': {
-                if (typeof command.blessing === 'string' && Object.hasOwn(BLESSINGS, command.blessing)) Faith.speak(owner, command.blessing);
+                if (typeof command.blessing === 'string' && Object.hasOwn(BLESSINGS, command.blessing)) Faith.speak(owner, command.blessing, validPoint(command.x, command.y) ? { x: command.x, y: command.y } : null);
                 break;
             }
 

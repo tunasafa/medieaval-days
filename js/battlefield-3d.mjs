@@ -864,6 +864,30 @@ function drawMiracles() {
     if (fresh.length) lastMiracle = Math.max(...fresh.map(sign => sign.time));
 }
 
+// Storms (js/storms.js): each keeps its own place between snapshots, so that a guest sees it glide.
+let lastBolt = -1e9;
+const skies = new Map();
+function drawStorms(delta) {
+    const time = gameState.gameTime || 0;
+    if (time < lastBolt - 1e4) lastBolt = -1e9;
+    for (const storm of gameState.storms || []) {
+        let sky = skies.get(storm.id);
+        if (!sky) skies.set(storm.id, sky = { x: storm.x, y: storm.y });
+        const follow = 1 - Math.exp(-delta * 9);
+        sky.x += (storm.x - sky.x) * follow;
+        sky.y += (storm.y - sky.y) * follow;
+        const breaking = Storms.isBreaking(storm), left = storm.broke == null ? 1 : 1 - (time - storm.broke - STORM.breaks) / STORM.fades;
+        if (!onScreen(sky.x, sky.y, STORM.reach * 2)) continue;
+        effects.storm(storm.id, sky.x, sky.y, STORM.reach, Math.min(1, (time - storm.born) / 2500, Math.max(0, left)), breaking, delta);
+        if (breaking) ring(sky.x, sky.y, STORM.reach * 2, STORM.reach * 2, storm.held ? 0xffe2a0 : 0x9fb8ff);
+    }
+    for (const id of skies.keys()) if (!gameState.storms?.some(storm => storm.id === id)) skies.delete(id);
+    const fresh = (gameState.bolts || []).filter(bolt => bolt.time > lastBolt);
+    for (const { x, y, tall } of fresh) if (onScreen(x, y, 500)) { effects.bolt(x, Terrain.elevation(x, y) + tall * 0.9, y); SFX.thunder(x, y); }
+    if (fresh.length) lastBolt = Math.max(...fresh.map(bolt => bolt.time));
+    if (Storms.isAiming() && hoverPoint) { const spot = screenToWorld(hoverPoint.x, hoverPoint.y), { x, y } = spot || {}; if (spot) ring(x, y, STORM.reach * 2, STORM.reach * 2, canFactionSeeEntity(getLocalPlayerId(), { x, y }, false) ? 0x9fb8ff : 0xd05040); }
+}
+
 function drawUnits(now, delta) {
     let hoverDistance = 26 ** 2;
     const draw = (performer, unit, dead) => {
@@ -1199,6 +1223,7 @@ function render(inputCanvas, ctx, now) {
     drawGhost();
     effects.projectiles(onScreen, p => isHumanFaction(p.fromPlayer) && getModifiersForPlayer(p.fromPlayer).projectileFire);
     drawMiracles();
+    drawStorms(delta);
     effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
     if (gameState.zoomLevel > 0.3) effects.landmarks(focusX, focusY, reach, delta, landscape.falls?.geometry.userData.impacts);

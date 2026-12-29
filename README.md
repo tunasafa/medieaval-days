@@ -54,6 +54,8 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 - **Twelve maps**, each with its own landscape, music, ambience and wild animals. No map comes with bridges: build your own where the roads meet the water.
 - **LAN multiplayer**: double-click a launcher and your browser opens on a room ready to share. Your friend needs only a browser.
 - **More to do on the field**: hunting, climbing cliffs by hand, cliff lifts, city walls with gates, and towers manned by archers.
+- **Farms and faith**: sow and reap fields, build a shrine, send priests to pray and heal, and spend their Faith on blessings.
+- **The Wandering Storm**: a storm rises from your shrine and walks across the map to where you send it. Lightning takes the highest thing near it, enemy priests can drive it back to you, and its rain makes fields grow.
 - **Damage you can see**: buildings lose battlements and roofs as they are hit, and villagers can repair them.
 - **Careful aim**: catapult splash, burning pitch and warship bombs hurt your own troops and buildings too.
 - **Orderly crowds**: troops keep a little room between them and walk round each other instead of through.

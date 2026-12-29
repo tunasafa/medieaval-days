@@ -68,6 +68,7 @@ function drawMinimap() {
         ctx.fillStyle = getFactionColor(building);
         ctx.fillRect(x, y, width, height);
     }
+    Storms.drawOnMap(ctx, scaleX, scaleY);
     // The ground on the screen: a rectangle, turned with the camera in 3D.
     const { x, y } = gameState.camera, zoom = gameState.zoomLevel || 1;
     const right = x + GAME_CONFIG.canvas.width / zoom, bottom = y + GAME_CONFIG.canvas.height / zoom;

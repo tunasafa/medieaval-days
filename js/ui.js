@@ -84,6 +84,7 @@ function updateUI(force = false) {
     document.querySelectorAll('[data-good]').forEach(price =>
         price.classList.toggle('short', resources[price.dataset.good] < Number(price.dataset.amount)));
     Faith.refreshCounter();
+    Storms.watch();
     updateAgeProgress(resources);
     updateSelectionHealth();
     updateRealmSummary();

@@ -246,6 +246,7 @@ async function main() {
             await verifyWalls(host, guest);
             await verifyLift(host, guest);
             await verifyOrders(host, guest);
+            await verifyStorm(host, guest);
         } else {
             for (const client of clients) {
                 assert.equal(await evaluate(client,
@@ -424,6 +425,23 @@ async function verifyOrders(host, guest) {
     await evaluate(guest, `Multiplayer.sendCommand({ action: 'STOP', unitIds: [${before.worker}] })`);
     await waitFor(host, `findUnitById(${before.worker}).state === 'idle'`);
     await evaluate(guest, `selectUnits([])`);
+}
+
+// A guest sends a storm from their shrine; both see the same one walk and break.
+async function verifyStorm(host, guest) {
+    const goal = await evaluate(host, `(() => {
+        const town = getBuildingsForPlayer('player2').find(b => b.type === 'town-center'), x = town.x + town.width / 2, y = town.y + town.height / 2;
+        gameState.enemyBuildings.push({ id: generateId(), type: 'shrine', player: 'player2', faction: 'player2', x: x - 900, y, width: 240, height: 220, health: 480, maxHealth: 480, trainingQueue: [] });
+        Faith.purse('player2').points = 200;
+        return { x, y: y - 200 };
+    })()`);
+    await waitFor(guest, `getBuildingsForPlayer('player2').some(Faith.isShrine) && Faith.purse('player2').points >= 120`);
+    await evaluate(guest, `Faith.orderBlessing('storm'); if (!Storms.isAiming()) throw new Error('not aiming'); Storms.send(${goal.x}, ${goal.y})`);
+    await waitFor(host, `gameState.storms.length === 1 && gameState.storms[0].owner === 'player2'`);
+    await waitFor(guest, `gameState.storms.length === 1 && gameState.bolts.length > 0`);
+    assert(await evaluate(guest, `Faith.purse('player2').points`) < 120, 'a storm costs the guest Faith');
+    await evaluate(host, `gameState.storms.length = 0; gameState.enemyBuildings = gameState.enemyBuildings.filter(b => b.type !== 'shrine'); const hurt = getBuildingsForPlayer('player2').find(b => b.type === 'town-center'); hurt.health = hurt.maxHealth`);
+    await waitFor(guest, `gameState.storms.length === 0`);
 }
 
 async function verifyDefenseTowers(host, guest) {

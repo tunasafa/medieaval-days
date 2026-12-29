@@ -54,6 +54,11 @@ function setupEventListeners() {
             return;
         }
         if (e.button === 0) {
+            if (Storms.isAiming()) {
+                const { worldX, worldY } = getCanvasPoint(e);
+                Storms.send(worldX, worldY);
+                return;
+            }
             if (gameState.placingBuilding) {
                 const { worldX, worldY } = getCanvasPoint(e);
                 if (gameState.placingBuilding === 'cityWall') {
@@ -238,6 +243,7 @@ function setupEventListeners() {
     });
     canvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
+        if (Storms.cancel()) return;
         if (gameState.placingBuilding) {
             cancelBuildingPlacement();
             return;
@@ -293,6 +299,10 @@ function setupEventListeners() {
         if (e.key === 'Escape' && typeof isMainMenuOpen === 'function' && isMainMenuOpen()) {
             e.preventDefault();
             toggleMainMenu(false);
+            return;
+        }
+        if (e.key === 'Escape' && Storms.cancel()) {
+            e.preventDefault();
             return;
         }
         if (gameState.placingBuilding && e.key === 'Escape') {
@@ -354,17 +364,21 @@ function setupEventListeners() {
 function setupMinimapNavigation(minimap) {
     const input = gameState.input;
 
-    function moveCamera(event) {
+    // Gives the point of the map under the pointer to `use`.
+    function pointAt(event, use) {
         const rect = minimap.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
 
         const share = value => Math.max(0, Math.min(1, value));
-        centerCameraOn(share((event.clientX - rect.left) / rect.width) * GAME_CONFIG.world.width,
+        use(share((event.clientX - rect.left) / rect.width) * GAME_CONFIG.world.width,
             share((event.clientY - rect.top) / rect.height) * GAME_CONFIG.world.height);
     }
 
+    const moveCamera = event => pointAt(event, centerCameraOn);
+
     minimap.addEventListener('pointerdown', event => {
         if (event.button !== 0 || input.minimapPointerId != null) return;
+        if (Storms.isAiming()) { pointAt(event, Storms.send); return; }
         moveCamera(event);
         minimap.setPointerCapture(event.pointerId);
         input.minimapPointerId = event.pointerId;

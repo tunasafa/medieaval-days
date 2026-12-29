@@ -746,6 +746,7 @@ function updateUnits(deltaTime) {
         updateRepairs(deltaTime);
         Farms.update(deltaTime);
         Faith.update(deltaTime);
+        Storms.update(deltaTime);
     }
     updateTrainingQueue(deltaTime);
 }

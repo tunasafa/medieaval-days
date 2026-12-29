@@ -137,7 +137,7 @@ const markFragment = /* glsl */`
 
 export class Effects {
     constructor(scene) {
-        Object.assign(this, { scene, sprites: [], still: [], chips: [], marks: [], stuck: [], flying: new Map(), now: 0, soil: new THREE.Color(SOIL.temperate), climate: 'temperate', view: new THREE.Vector3(0, 1, 0) });
+        Object.assign(this, { scene, sprites: [], still: [], chips: [], marks: [], stuck: [], bolts: [], tint: new THREE.Color(), flying: new Map(), now: 0, soil: new THREE.Color(SOIL.temperate), climate: 'temperate', view: new THREE.Vector3(0, 1, 0) });
         const world = VISION, common = () => Object.fromEntries(world.map(name => [name, shared[name]]));
         const quad = new THREE.InstancedBufferGeometry();
         quad.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
@@ -189,9 +189,9 @@ export class Effects {
     }
 
     // ------------------------------------------------------------- building blocks
-    make(kind, x, y, z, { vx = 0, vy = 0, vz = 0, life = 1, size = 10, grow = 0, colour = 0xffffff, alpha = 1, gravity = 0, drag = 0.6, spin = 0, wide = 1, fadeIn = 0.1, boost = 1, erode = 0, glow = 0, trail = 0, angle = null, seed = chance(), wind = 0, floor = false }) {
+    make(kind, x, y, z, { vx = 0, vy = 0, vz = 0, life = 1, size = 10, grow = 0, colour = 0xffffff, alpha = 1, gravity = 0, drag = 0.6, spin = 0, wide = 1, fadeIn = 0.1, boost = 1, erode = 0, glow = 0, trail = 0, angle = null, seed = chance(), wind = 0, floor = false, front = 0 }) {
         const c = colour.isColor ? colour : this.colour.set(colour);
-        return { kind, x, y, z, vx, vy, vz, life, age: 0, size, grow, r: c.r * boost, g: c.g * boost, b: c.b * boost, alpha, gravity, drag, angle: angle ?? (kind === PUFF ? random(-0.5, 0.5) : 0), spin, wide, fadeIn, erode, glow, trail, seed, wind, floor, k: 0 };
+        return { kind, x, y, z, vx, vy, vz, life, age: 0, size, grow, r: c.r * boost, g: c.g * boost, b: c.b * boost, alpha, gravity, drag, angle: angle ?? (kind === PUFF ? random(-0.5, 0.5) : 0), spin, wide, fadeIn, erode, glow, trail, seed, wind, floor, front, k: 0 };
     }
     sprite(kind, x, y, z, options) { if (this.sprites.length >= SPRITES - 600) this.sprites.splice(0, 80); this.sprites.push(this.make(kind, x, y, z, options)); }
     // Shown for this frame only: the caller asks again for as long as it lasts.
@@ -380,6 +380,51 @@ export class Effects {
         this.mark(HALO, x, z, 90, { life: 1.3, grow: 260, strength: 0.7 });
     }
 
+    // A storm: a broad dark deck turning slowly over its own shadow, rain beneath, a glow inside once it breaks.
+    storm(seed, x, z, reach, strength, breaking, delta) {
+        const base = this.ground(x, z) + 430, n = 34;          // high enough to leave the fight beneath in view
+        for (let i = 0; i < 26; i++) {
+            const r = Math.sqrt((i + 0.5) / 26) * reach * 0.9, a = i * 2.4, px = x + cos(a) * r, pz = z + sin(a) * r;
+            this.hold(MOTE, px, this.ground(px, pz) + 24, pz, { size: reach * 0.62, wide: 1.5, colour: 0x05070d, alpha: 0.3 * strength, erode: 1 });
+        }
+        for (let i = 0; i < n; i++) {
+            const own = (i * 0.618 + seed % 97 * 0.37) % 1, out = Math.sqrt((i + 0.5) / n), r = out * reach * 1.05, a = i * 2.4 + this.now * 0.06, dark = 0.07 + own * 0.1 + (1 - out) * 0.02;
+            this.hold(PUFF, x + cos(a) * r, base + (1 - out) * 60 + own * 34, z + sin(a) * r, { size: reach * (0.42 + own * 0.2), wide: 2.1, angle: (own - 0.5) * 0.3, seed: own, colour: this.tint.setRGB(dark * 0.8, dark * 0.95, dark * 1.45), alpha: strength * (0.4 + out * 0.4), erode: 0.04 });
+        }
+        if (breaking) for (let i = 0; i < 3; i++) { const flicker = max(0, sin(this.now * (7 + i * 3.1) + i * 2) * sin(this.now * 2.3 + i)) ** 2; if (flicker > 0.05) this.hold(GLOW, x + cos(i * 2.1) * reach * 0.6, base + 40, z + sin(i * 2.1) * reach * 0.6, { size: reach * 1.2, colour: 0x86a6ff, alpha: flicker * 0.6 * strength }); }
+        for (let i = this.often(900 * strength, delta); i--;) {
+            const a = random(0, 6.28), r = Math.sqrt(chance()) * reach, px = x + cos(a) * r, pz = z + sin(a) * r;
+            this.sprite(DROP, px, this.ground(px, pz) + random(200, 420), pz, { vx: 60, vy: -760, vz: 16, life: 0.55, size: 2.6, colour: 0xc6d6ea, alpha: 0.6, trail: 0.075, drag: 0, fadeIn: 0.02, floor: true });
+        }
+    }
+    // One stroke of lightning: a crooked line with a few branches, seen for a blink, and what it does below.
+    bolt(x, y, z) {
+        const stroke = (from, to, bend, size) => {
+            const steps = max(3, floor(hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) / 34));
+            let last = from;
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps, loose = i === steps ? 0 : bend, next = [0, 1, 2].map(k => from[k] + (to[k] - from[k]) * t + (k === 1 ? 0 : random(-loose, loose)));
+                this.bolts.push({ from: last, to: next, size, until: this.now + 0.34 });
+                if (size > 6 && i > 2 && i < steps - 1 && chance() < 0.4) stroke(next, [next[0] + random(-90, 90), next[1] - random(50, 110), next[2] + random(-90, 90)], 12, size * 0.45);
+                last = next;
+            }
+        };
+        stroke([x + random(-60, 60), max(y + 190, this.ground(x, z) + 440), z + random(-60, 60)], [x, y, z], 26, 15);
+        this.sprite(GLOW, x, y + 10, z, { life: 0.3, size: 330, colour: 0xa9c4ff, alpha: 0.75, fadeIn: 0.01 });
+        this.sparks(x, y + 4, z, { count: 16, colour: 0xcfe0ff, speed: 150, flash: 26 });
+        if (this.wet(x, z)) { this.splash(x, z, 1.6); return; }
+        if (y - this.ground(x, z) < 30) this.mark(SCORCH, x, z, 60, { life: 24, strength: 0.8 });
+        this.smoke(x, y + 6, z, { size: 16, dark: 0.3, speed: 30 });
+    }
+    drawBolts() {
+        this.bolts = this.bolts.filter(bolt => bolt.until > this.now);
+        for (const { from, to, size, until } of this.bolts) {
+            const alpha = min(1, (until - this.now) / 0.2), way = { vx: to[0] - from[0], vy: to[1] - from[1], vz: to[2] - from[2], trail: 1.5, front: 1e5 };
+            this.hold(SPARK, ...to, { ...way, size: size * 3.4, colour: 0x5f86ff, alpha: alpha * 0.6 });
+            this.hold(SPARK, ...to, { ...way, size, colour: 0xe6eeff, boost: 2.6, alpha });
+        }
+    }
+
     // Leaves shaken loose by the axe, or thrown up when the tree comes down
     leaves(x, y, z, { count = 4, spread = 24, colour = 0x6f8a3c, speed = 18 } = {}) {
         for (let i = 0; i < count; i++) this.chip(x + random(-spread, spread), y + random(-0.4, 0.4) * spread, z + random(-spread, spread), { vx: random(-speed, speed), vy: random(-4, speed), vz: random(-speed, speed), size: random(1.4, 2.6), colour, stretch: 1.3, wood: true, life: random(1.6, 3) });
@@ -429,6 +474,7 @@ export class Effects {
             const strength = min(1, (now - fire.from) * 3, (fire.until - now) / 1.6);
             for (let i = 0; i < 6; i++) { const a = i * 2.4 + fire.seed, r = 13 * Math.sqrt(i) * fire.size * 1.4, px = fire.x + cos(a) * r, pz = fire.z + sin(a) * r; this.blaze(px, this.ground(px, pz) + 1, pz, (17 - i * 1.3) * strength * fire.size, fire.seed + i, deltaSeconds, { smoke: i < 2, glow: 0.5 }); }
         }
+        this.drawBolts();
         const { spot, look, paint, aim } = this.mesh.geometry.attributes, { view } = this, wind = shared.wind.value;
         let kept = 0;
         for (const p of this.sprites) {
@@ -444,7 +490,7 @@ export class Effects {
         }
         this.sprites.length = kept;
         this.sprites.sort((a, b) => a.k - b.k);          // far ones first; hardly changes from frame to frame
-        for (const p of this.still) p.k = p.x * view.x + p.y * view.y + p.z * view.z;
+        for (const p of this.still) p.k = p.x * view.x + p.y * view.y + p.z * view.z + p.front;
         this.still.sort((a, b) => a.k - b.k);
         let count = 0, i = 0, j = 0;
         const { sprites, still } = this;

@@ -129,6 +129,9 @@ function createWorldObjects() {
     gameState.waterSeed = seed;
     gameState.faith = {};
     gameState.miracles = [];
+    gameState.storms = [];
+    gameState.bolts = [];
+    Storms.cancel('');
     Farms.keepGround();
     Terrain.settleBuildings();
     addStartingResources();

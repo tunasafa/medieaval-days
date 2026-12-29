@@ -1308,7 +1308,7 @@ function resetView() {
     updateCamera();
     yaw = restingYaw;
     pitch = restingPitch;
-    gameState.zoomLevel = getOpeningZoom();
+    gameState.zoomLevel = getBattlefieldZoomRange().min;
     gameState.camera.x = focusX - GAME_CONFIG.canvas.width / (2 * gameState.zoomLevel);
     gameState.camera.y = focusY - GAME_CONFIG.canvas.height / (2 * gameState.zoomLevel);
     clampCameraToBounds();

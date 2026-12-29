@@ -46,10 +46,10 @@ const GAME_CONFIG = {
         workRange: 30
     },
     enemyFactions: [
-        { id: 'enemy-1', name: 'Iron Host', assetFolder: 'enemy', color: '#e35f44' },
-        { id: 'enemy-2', name: 'Sun Emirate', assetFolder: 'desert', color: '#3fa845' },
-        { id: 'enemy-3', name: 'Night Court', assetFolder: 'gothic_vampiric', color: '#b45cff' },
-        { id: 'enemy-4', name: 'Warlike Clan', assetFolder: 'jagged_warlike', color: '#f0a92e' }
+        { id: 'enemy-1', name: 'Ferrgard', assetFolder: 'enemy', color: '#e35f44' },
+        { id: 'enemy-2', name: 'Shamsar', assetFolder: 'desert', color: '#3fa845' },
+        { id: 'enemy-3', name: 'Noctharn', assetFolder: 'gothic_vampiric', color: '#b45cff' },
+        { id: 'enemy-4', name: 'Skarnvik', assetFolder: 'jagged_warlike', color: '#f0a92e' }
     ],
     // Terrain/water tuning. terrain.tileSize is the logical water-mask resolution
     // that all gameplay reads; bridgeBlockSize is kept independent so bridge
@@ -300,8 +300,8 @@ const GAME_CONFIG = {
             health: 2400,
             maxHealth: 2400,
             buildTime: 120,
-            width: 1100,
-            height: 900
+            width: 1260,
+            height: 1020
         },
         house: {
             cost: { wood: 25 },

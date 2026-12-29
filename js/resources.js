@@ -152,7 +152,7 @@ function createResourceNode(resourceType, variant, x, y, amount) {
 
 function addStartingResources() {
     // Every town starts on level ground with open land on both sides of its gate.
-    const offsets = [ ['food', -300, 560], ['wood', 300, 560], ['stone', -640, 330], ['gold', 640, 330] ];
+    const offsets = [ ['food', -300, 620], ['wood', 300, 620], ['stone', -720, 330], ['gold', 720, 330] ];
     for (const town of getAllBuildings().filter(building => building.type === 'town-center')) {
         for (const [type, dx, dy] of offsets) {
             const variant = RESOURCE_VARIANTS[type][0];

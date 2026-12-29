@@ -764,7 +764,7 @@ test('River Valley routes through the castle gate and uses exact points around i
     const result = vm.runInContext(`JSON.stringify((() => {
         Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
         gameState.waterLayout = 'river-valley';
-        // The square court of the Night Court
+        // The square court of Noctharn
         if (typeof LAN_RULES !== 'undefined') gameState.soloCivilizations = { player: 'night-court' };
         gameState.buildings.push({ type:'town-center', x:1000, y:980, width:1200, height:1200, player:'player' });
         initializePathfinding();
@@ -805,7 +805,7 @@ test('every palace has solid walls, an open court that can be reached from the f
             Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
             gameState.waterLayout = 'river-valley';
             gameState.soloCivilizations = { player: '${people}' };
-            gameState.buildings = [{ id: 1, type:'town-center', x:1050, y:1150, width:1100, height:900, player:'player' }];
+            gameState.buildings = [{ id: 1, type:'town-center', x:970, y:1090, width:1260, height:1020, player:'player' }];
             initializePathfinding();
             const parts = getBuildingGroundParts(gameState.buildings[0]), at = (x, z) => [1600 + x, 1600 + z];
             const free = (x, z) => validateTerrainMovement({ type:'villager' }, ...at(x, z));
@@ -813,9 +813,9 @@ test('every palace has solid walls, an open court that can be reached from the f
             // Every palace keeps the way open between its gate and the middle of its court
             // Wherever someone can stand within the walls, there is a way out.
             let trapped = 0;
-            for (let x = -530; x <= 530; x += 53) for (let z = -430; z <= 430; z += 43) if (free(x, z) && !way([x, z], [0, 520])) trapped++;
-            return { trapped, inside: parts.every(p => p.x >= 1050 && p.y >= 1150 && p.x + p.width <= 2150 && p.y + p.height <= 2050),
-                keep: free(0, -200), court: free(0, 232), enter: way([0, 480], [0, 232]), round: way([-590, 0], [590, -40]) };
+            for (let x = -610; x <= 610; x += 53) for (let z = -490; z <= 490; z += 43) if (free(x, z) && !way([x, z], [0, 590])) trapped++;
+            return { trapped, inside: parts.every(p => p.x >= 970 && p.y >= 1090 && p.x + p.width <= 2230 && p.y + p.height <= 2110),
+                keep: free(0, -200), court: free(0, 232), enter: way([0, 560], [0, 232]), round: way([-670, 0], [670, -40]) };
         })())`, context));
         assert.equal(seen.inside, true, people + ' palace leaves its plot');
         assert.equal(seen.trapped, 0, people + ' palace has pockets without a way out');
@@ -1158,7 +1158,7 @@ test('LAN assigns distinct civilizations, preserves manual choices and locks the
     const rules = require('../js/lan-rules');
     const ids = Object.keys(rules.civilizations);
     assert.deepEqual(Object.values(rules.civilizations).map(c => c.name).sort(),
-        ['Crown Kingdom', 'Iron Host', 'Night Court', 'Sun Emirate', 'Warlike Clan']);
+        ['Ferrgard', 'Noctharn', 'Shamsar', 'Skarnvik', 'Valmere']);
     const wss = new EventEmitter();
     const server = Object.assign(new EventEmitter(), { listen() {} });
     const modules = {

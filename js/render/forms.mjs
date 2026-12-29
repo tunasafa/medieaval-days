@@ -1,8 +1,8 @@
 import { slopes } from './ornament.mjs';
 
-// Shapes that belong to one people only: the diamond roofs and stepped gables of the Crown Kingdom,
-// the ribbed domes, the brick dome and the slim minarets of the Sun Emirate, the plated shell of the Iron Host,
-// the ship-shaped roof of the Warlike Clan.
+// Shapes that belong to one people only: the diamond roofs and stepped gables of Valmere,
+// the ribbed domes, the brick dome and the slim minarets of Shamsar, the plated shell of Ferrgard,
+// the ship-shaped roof of Skarnvik.
 const { sin, cos, PI, abs, max, min, round, hypot, atan2 } = Math, SIDES = [-1, 1];
 
 // Courses of iron laid one over the other, each smaller than the last. Straight, tight eaves.

@@ -4,21 +4,21 @@
 
 | Civilization | Pick it if you enjoy… | The decision that defines it | What the opponent can exploit |
 | --- | --- | --- | --- |
-| [Crown Kingdom](#crown-kingdom) | Winning ground with archers | Send the surveyor to the front or shorten the timber route? | Make the line move. It takes the longest to break a fortified position. |
-| [Sun Emirate](#sun-emirate) | Racing between two fronts | Spend food on runners, save it for the next age, or pay extra gold? | Force a prolonged fight around one objective. Its infantry have the least health. |
-| [Iron Host](#iron-host) | Bringing the same veterans home alive | Promote a militia unit now or keep it in the line until a replacement arrives? | Separate the army from its infirmary. Losses take the longest to replace. |
-| [Night Court](#night-court) | Keeping the opponent guessing | Field a recruit now or tie up population for a later entrance elsewhere? | Watch the belfries and keep troops together. Its field archers do the least damage. |
-| [Warlike Clan](#warlike-clan) | Moving a camp towards the next breach | Spend banked work on a recruit or move the camp and lose the head start? | Switch crossings. Its troops take the longest to get there. |
+| [Valmere](#valmere) | Winning ground with archers | Send the surveyor to the front or shorten the timber route? | Make the line move. It takes the longest to break a fortified position. |
+| [Shamsar](#shamsar) | Racing between two fronts | Spend food on runners, save it for the next age, or pay extra gold? | Force a prolonged fight around one objective. Its infantry have the least health. |
+| [Ferrgard](#ferrgard) | Bringing the same veterans home alive | Promote a militia unit now or keep it in the line until a replacement arrives? | Separate the army from its infirmary. Losses take the longest to replace. |
+| [Noctharn](#noctharn) | Keeping the opponent guessing | Field a recruit now or tie up population for a later entrance elsewhere? | Watch the belfries and keep troops together. Its field archers do the least damage. |
+| [Skarnvik](#skarnvik) | Moving a camp towards the next breach | Spend banked work on a recruit or move the camp and lose the head start? | Switch crossings. Its troops take the longest to get there. |
 
 **[Vehicles and fleets](vehicles-and-fleets.md)** gives each civilization four land vehicles, four water units and five tools. Its production rules replace the common Craftery and Navy menus in this proposal.
 
 | Civilization | Signature engine | Flagship | What changes across the river |
 | --- | --- | --- | --- |
-| [Crown Kingdom](vehicles-and-fleets.md#crown-kingdom) | Dawnhurler | The Astrolabe | Trade fishing income for vision and guide Longwatch from the water. |
-| [Sun Emirate](vehicles-and-fleets.md#sun-emirate) | Sunwheel | The Golden Souk | Spend food on speed or move the food delivery point itself. |
-| [Iron Host](vehicles-and-fleets.md#iron-host) | Walking Keep | The Long Sabbath | Turn a crossing into a recovery route for veteran troops. |
-| [Night Court](vehicles-and-fleets.md#night-court) | Midnight Bell | The Second Moon | Spend the same four reserves on decoys, stronger attacks or real landings. |
-| [Warlike Clan](vehicles-and-fleets.md#warlike-clan) | Rubblemaw | The Foundry | Ship a packed hall or build vehicles on a new bank. |
+| [Valmere](vehicles-and-fleets.md#valmere) | Dawnhurler | The Astrolabe | Trade fishing income for vision and guide Longwatch from the water. |
+| [Shamsar](vehicles-and-fleets.md#shamsar) | Sunwheel | The Golden Souk | Spend food on speed or move the food delivery point itself. |
+| [Ferrgard](vehicles-and-fleets.md#ferrgard) | Walking Keep | The Long Sabbath | Turn a crossing into a recovery route for veteran troops. |
+| [Noctharn](vehicles-and-fleets.md#noctharn) | Midnight Bell | The Second Moon | Spend the same four reserves on decoys, stronger attacks or real landings. |
+| [Skarnvik](vehicles-and-fleets.md#skarnvik) | Rubblemaw | The Foundry | Ship a packed hall or build vehicles on a new bank. |
 
 Everyone wins by destroying the last hostile Town Center while protecting their own. Keep the same starting units, resource nodes, population rules, age costs, common buildings and shared technologies for both seats. Standard starts with 300 food, 250 wood, 125 stone and 100 gold. A civilization belongs to its owner, independent of seat, color or art. LAN players can pick manually or choose Random. Each match has two different civilizations.
 
@@ -28,11 +28,11 @@ Each column measures a job the existing game already supports. **20 points means
 
 | Civilization | Archery | Endurance | March | Breach | Muster | Total |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Crown Kingdom | 24 | 20 | 18 | 16 | 22 | 100 |
-| Sun Emirate | 22 | 16 | 24 | 18 | 20 | 100 |
-| Iron Host | 18 | 24 | 20 | 22 | 16 | 100 |
-| Night Court | 16 | 18 | 22 | 20 | 24 | 100 |
-| Warlike Clan | 20 | 22 | 16 | 24 | 18 | 100 |
+| Valmere | 24 | 20 | 18 | 16 | 22 | 100 |
+| Shamsar | 22 | 16 | 24 | 18 | 20 | 100 |
+| Ferrgard | 18 | 24 | 20 | 22 | 16 | 100 |
+| Noctharn | 16 | 18 | 22 | 20 | 24 | 100 |
+| Skarnvik | 20 | 22 | 16 | 24 | 18 | 100 |
 
 | Job | Apply once to | Keep separate |
 | --- | --- | --- |
@@ -42,13 +42,13 @@ Each column measures a job the existing game already supports. **20 points means
 | Breach | Melee troop and land siege damage to walls, either gate, towers and other buildings except Town Centers and bridges | Works against production buildings on maps without walls. Final Town Center damage stays common. |
 | Muster | Training **rate** of the five common foot troops and the exclusive combat recruit | Divide work seconds by the multiplier. Villagers, specialists, vehicles, siege, construction and research use ordinary timing. |
 
-Apply common upgrades first. For example, Grey Goose Shafts makes a Crown Archer deal `(4 + 1) × 1.20 = 6` to a unit. Retain fractional damage until display. Determine damage from the attacking owner once per hit, including delayed projectiles. For queues, divide base work by the owner's usual age and research speed and by any muster factor at enqueue. A 20% rate increase turns 30 seconds into 25. It never gives free resources or population.
+Apply common upgrades first. For example, Grey Goose Shafts makes a Valmere Archer deal `(4 + 1) × 1.20 = 6` to a unit. Retain fractional damage until display. Determine damage from the attacking owner once per hit, including delayed projectiles. For queues, divide base work by the owner's usual age and research speed and by any muster factor at enqueue. A 20% rate increase turns 30 seconds into 25. It never gives free resources or population.
 
 ### Where the advantage changes hands
 
-A Warrior normally has 60 HP. Iron gets 72 and Sun gets 48. Over the same clear distance, Clan Warriors take 50% longer than Sun Warriors. Once in position, the Clan's Rubblemaw takes six hits to remove a 460 HP wall, against 15 for Crown's Dawnhurler. [Starting across the water can reverse the result](vehicles-and-fleets.md#reading-the-battle-rules).
+A Warrior normally has 60 HP. Ferrgard gets 72 and Shamsar gets 48. Over the same clear distance, Skarnvik Warriors take 50% longer than Shamsar Warriors. Once in position, Skarnvik's Rubblemaw takes six hits to remove a 460 HP wall, against 15 for Valmere's Dawnhurler. [Starting across the water can reverse the result](vehicles-and-fleets.md#reading-the-battle-rules).
 
-Give each side **one ordinary Warrior** and an undefended wall. Count the walk to attack range plus one second per hit after the first. Over 600 world units the Clan wins in **56.6 s** against Iron's **59.7 s**. Over 3,600 units Iron wins in **98.2 s** against the Clan's **104.7 s**. Their times cross at 1,560 units. That is a reason to relocate the Clan's production even if the player already has enough troops.
+Give each side **one ordinary Warrior** and an undefended wall. Count the walk to attack range plus one second per hit after the first. Over 600 world units Skarnvik wins in **56.6 s** against Ferrgard's **59.7 s**. Over 3,600 units Ferrgard wins in **98.2 s** against Skarnvik's **104.7 s**. Their times cross at 1,560 units. That is a reason to relocate Skarnvik's production even if the player already has enough troops.
 
 The score gives the five jobs equal weight. The exclusive branches below have a separate, equal investment budget. A shorter timber route, a rescued veteran and a surprise deployment have no fixed exchange rate. Their actual value depends on terrain and decisions. The [playtest plan](#how-to-test-balance) checks that part.
 
@@ -78,13 +78,13 @@ The score gives the five jobs equal weight. The exclusive branches below have a 
 | One Golden invention | 150 | 0 | 0 | 200 |
 | Total | 410 | 450 | 80 | 510 |
 
-This core investment counts the whole promotion price for Iron and the ordinary hiring price for Sun. It excludes shared infrastructure, aging, repeat orders and operating costs. See the [combined budget](vehicles-and-fleets.md#counting-the-cost) for the other vehicles and Blacksmith tools.
+This core investment counts the whole promotion price for Ferrgard and the ordinary hiring price for Shamsar. It excludes shared infrastructure, aging, repeat orders and operating costs. See the [combined budget](vehicles-and-fleets.md#counting-the-cost) for the other vehicles and Blacksmith tools.
 
 Reserve resources and population when an order is accepted. Keep the 20-order queue limit. Hold finished orders if the door is blocked. Count foundations, queued vehicles, passengers and reserves against their respective limits. A lost producer loses its unfinished orders and releases reservations. Completed research survives. Existing facilities keep working if the hall falls. Rebuild the hall to place another facility.
 
 ### Why train the exclusive troop?
 
-Each costs 120 resources and 35 seconds of base work. Each can beat its own civilization's shared Banner unit by **20% in one specialty** before research. The price is a weaker stat, a condition or both. Compare Longwatch to the Crossbowman and the other four to the Axeman. For instance, an Iron Axeman has 120 HP after Endurance. An Oathwall has 144, but moves at 1.1 instead of 1.8.
+Each costs 120 resources and 35 seconds of base work. Each can beat its own civilization's shared Banner unit by **20% in one specialty** before research. The price is a weaker stat, a condition or both. Compare Longwatch to the Crossbowman and the other four to the Axeman. For instance, an Ferrgard Axeman has 120 HP after Endurance. An Oathwall has 144, but moves at 1.1 instead of 1.8.
 
 | Exclusive troop | HP | Attack | Speed | Range | Peak stat | Peak value | Tradeoff |
 | --- | ---: | ---: | ---: | ---: | --- | ---: | --- |
@@ -100,7 +100,7 @@ One sight cell is 64 world units. Distances below use world units. Movement, boa
 
 ### A Banner race with two population spaces
 
-Start the clock with one completed hall and one completed facility each. Deduct their prices from the same Banner budget. Give each side two free population spaces, clear doors, no research, no prior recruits and no banked work. Queue the combat recruit immediately. In parallel, queue the specialist followed by the tool at the facility. Crown's specialist trains with the recruit, so its facility starts the tool immediately. Night releases its recruit at the Theatre. The usual Banner speed multiplier is 1.08.
+Start the clock with one completed hall and one completed facility each. Deduct their prices from the same Banner budget. Give each side two free population spaces, clear doors, no research, no prior recruits and no banked work. Queue the combat recruit immediately. In parallel, queue the specialist followed by the tool at the facility. Valmere's specialist trains with the recruit, so its facility starts the tool immediately. Noctharn releases its recruit at the Theatre. The usual Banner speed multiplier is 1.08.
 
 | First combat order | Food | Wood | Gold | Spaces | First fighter (s) | Fighter, specialist and tool (s) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -110,11 +110,11 @@ Start the clock with one completed hall and one completed facility each. Deduct 
 | Vesper | 80 | 0 | 40 | 1 | 27.0 | 50.9 |
 | Doorbreaker | 60 | 0 | 60 | 1 | 36.0 | 50.9 |
 
-The first fighters arrive **25.6 seconds apart**. The complete groups finish **1.7 seconds apart**. This gives Night a window to contest the crossing before Crown can set up. Early preparation changes the order again. Iron can promote an existing Militia in 16.2 s, and Clan can spend 20 saved seconds to train in 15.4 s.
+The first fighters arrive **25.6 seconds apart**. The complete groups finish **1.7 seconds apart**. This gives Noctharn a window to contest the crossing before Valmere can set up. Early preparation changes the order again. Ferrgard can promote an existing Militia in 16.2 s, and Skarnvik can spend 20 saved seconds to train in 15.4 s.
 
-Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and Night can still start. Clan needs 20 more gold. Crown needs another space and 50 more gold, so an ordinary Archer is an alternative once it finds 5 more gold. With only 40 food, 50 wood and 95 gold in the same one-space test, Sun alone can start an exclusive troop by switching contracts.
+Now give each hall **one space, 100 food, 50 wood and 40 gold**. Shamsar, Ferrgard and Noctharn can still start. Skarnvik needs 20 more gold. Valmere needs another space and 50 more gold, so an ordinary Archer is an alternative once it finds 5 more gold. With only 40 food, 50 wood and 95 gold in the same one-space test, Shamsar alone can start an exclusive troop by switching contracts.
 
-## Crown Kingdom
+## Valmere
 
 **Hold a sightline.** Open with an Archery Range. Place the first post by timber near a crossing. Moving the surveyor up to the army gives up short deliveries just when more wood would pay for a Craftery.
 
@@ -132,9 +132,9 @@ Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and N
 - **Tower choice.** *Triangulation* lets a parked wagon guide two Longwatch within 192. *Timber Grading* gives villagers carrying wood to a staffed Post +5 capacity, including with Shoulder Yokes. If the Post closes, take the existing load home.
 - **Golden — Guild Charters.** The Lodge can train either member separately for the listed price and individual work time. This frees population for a late siege force.
 
-**Against Crown**, approach through ridge cover, threaten the Post and change crossings while the Longwatch are moving.
+**Against Valmere**, approach through ridge cover, threaten the Post and change crossings while the Longwatch are moving.
 
-## Sun Emirate
+## Shamsar
 
 **Make the opponent choose a front.** Move a small force ahead of the army and turn a distant food patch into a second supply route. Hiring a second runner with gold can preserve the 800 food needed for Castle, but it competes with the 200 gold requirement.
 
@@ -152,9 +152,9 @@ Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and N
 - **Tower choice.** *Letters of Credit* lowers the coin contract to 40 food and 85 gold. *Relay Schedules* gives loaded Drovers and food coaches +25% speed. The empty trip stays normal.
 - **Golden — Exchange Houses.** At delivery, optionally exchange each whole 50 food in a shipment for 30 gold. Credit any remainder as food. No conversion of food already in the treasury.
 
-**Against Sun**, hold a single valuable crossing, contest the delivery route and make the 48 HP Mirage Runners stay in contact.
+**Against Shamsar**, hold a single valuable crossing, contest the delivery route and make the 48 HP Mirage Runners stay in contact.
 
-## Iron Host
+## Ferrgard
 
 **Preserve a line of veterans.** Open with Militia. Promote survivors in shifts, then pull the injured back through an Infirmary. Every soldier in treatment is missing from the line.
 
@@ -166,15 +166,15 @@ Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and N
 | Specialist | Chirurgeon | 60 | 0 | 0 | 20 | Restores 1 HP/s to one adjacent foot troop within 64 after both spend 6 s out of combat. Cannot combine with a bed. |
 | Tool | Folding Cot | 20 | 50 | 0 | 80 | A Chirurgeon staffing the Infirmary opens a third bed. |
 
-**Promotion.** From scratch, pay the whole troop row and reserve one space. The Hall performs both stages in one 35 s order. Only the Oathwall leaves. Alternatively, bring a surviving Militia from a Barracks. Its 60 food, 20 gold and 21 s of work are already paid. Charge just 20 food, 20 gold and 14 s at the Hall once it arrives. Both routes use Iron's 0.80 muster rate. A promotion keeps the same population slot and percentage of HP. A half-health Militia becomes a 72/144 Oathwall.
+**Promotion.** From scratch, pay the whole troop row and reserve one space. The Hall performs both stages in one 35 s order. Only the Oathwall leaves. Alternatively, bring a surviving Militia from a Barracks. Its 60 food, 20 gold and 21 s of work are already paid. Charge just 20 food, 20 gold and 14 s at the Hall once it arrives. Both routes use Ferrgard's 0.80 muster rate. A promotion keeps the same population slot and percentage of HP. A half-health Militia becomes a 72/144 Oathwall.
 
 - **Castle vehicle — Litter Cart.** Speed 1.4. Carries two injured foot troops to safety. They cannot act or recover aboard. Use normal transport loss rules.
 - **Tower choice.** *Triage* doubles bed recovery up to half HP, then returns to normal. *Field Medicine* lets a stationary Chirurgeon work at 128 distance instead of 64. One patient at a time.
 - **Golden — Rotation Rolls.** A fully recovered Militia in an Infirmary can start the normal paid promotion there, occupying its bed and the facility queue until completion. This adds a second training route without bypassing the Militia cost.
 
-**Against Iron**, trade space for time. Threaten a second resource patch or catch reinforcements between the Barracks and Hall instead of meeting paired Oathwalls in a narrow lane.
+**Against Ferrgard**, trade space for time. Threaten a second resource patch or catch reinforcements between the Barracks and Hall instead of meeting paired Oathwalls in a narrow lane.
 
-## Night Court
+## Noctharn
 
 **Keep a second army in reserve.** Put a Belfry near each of two routes. Train quickly and wait to see which side needs help. A full reserve costs four population and contributes no field presence.
 
@@ -192,9 +192,9 @@ Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and N
 - **Tower choice.** *Stage Machinery* reduces the Belfry call to 4 s. *Coded Bells* lets a staffed Belfry that sees at least three enemies call two reserves together in 6 s. Reserve both slots and require two clear exits.
 - **Golden — Rehearsed Exits.** The player may redirect one active call to a free Belfry once. Restart the full timer and warning at the new door. Only single calls qualify.
 
-**Against Night**, travel in pairs, scout the doors and threaten the Theatre when the field army looks unusually small. The Court gains no knowledge of units hidden by fog.
+**Against Noctharn**, travel in pairs, scout the doors and threaten the Theatre when the field army looks unusually small. The Court gains no knowledge of units hidden by fog.
 
-## Warlike Clan
+## Skarnvik
 
 **Bring production to the breach.** Let the hall accumulate work while saving for the next recruit. Once the first wall falls, decide whether to spend that work or move the hall before the slow army outpaces its replacements.
 
@@ -212,7 +212,7 @@ Now give each hall **one space, 100 food, 50 wood and 40 gold**. Sun, Iron and N
 - **Tower choice.** *Modular Frames* halves both packing times. *Shift Bells* allows the Pit to bank 25 s instead of 20. The shortest order still needs 10 base seconds.
 - **Golden — Traveling Guilds.** A second sled may carry an empty, unstaffed Stone Yard under the same rules. A relocated Yard still needs a Delver. There is still only one Muster Pit.
 
-**Against Clan**, leave threatened walls, pressure the exposed stone route and force another march. The Doorbreaker's extra damage never applies to the Town Center. With no walls on the map, the Clan can still dismantle forward production.
+**Against Skarnvik**, leave threatened walls, pressure the exposed stone route and force another march. The Doorbreaker's extra damage never applies to the Town Center. With no walls on the map, Skarnvik can still dismantle forward production.
 
 ## Ten matchups to try
 
@@ -220,16 +220,16 @@ The table gives each side a decision in the same position. It predicts where a f
 
 | Pair | Decision for the first player | Reply for the second |
 | --- | --- | --- |
-| Crown / Sun | Keep the Surveyor at timber until the coach appears. | Send the coach down one bank and Runners down the other. |
-| Crown / Iron | Move the sightline past the crossing before beds come online. | Rotate wounded guards behind the ridge between engagements. |
-| Crown / Night | Cover a Belfry door or use the wagon to watch a flank. | Wait for the wagon to park before calling the opposite door. |
-| Crown / Clan | Contest a camp site before the Pit can unpack. | Move production while the slow Longwatch line changes banks. |
-| Sun / Iron | Draw the patrol away from its Infirmary with a small party. | Guard a food route and refuse the chase. |
-| Sun / Night | Show a coach before committing its passengers. | Hold reserves until the coach unloads. |
-| Sun / Clan | Move the food route when the Pit appears. | Threaten the Waystation while it still contains stock. |
-| Iron / Night | Keep two Oathwalls together at the contested mine. | Call reserves near the more distant Barracks to split the pair. |
-| Iron / Clan | Decide whether to defend a wall or give it up to protect the beds. | Switch from the wall to the Infirmary if the line pulls back. |
-| Night / Clan | Leave a Listener near an unpacking site and save a call. | Force a deployment at one Belfry, then move the Pit towards the other. |
+| Valmere / Shamsar | Keep the Surveyor at timber until the coach appears. | Send the coach down one bank and Runners down the other. |
+| Valmere / Ferrgard | Move the sightline past the crossing before beds come online. | Rotate wounded guards behind the ridge between engagements. |
+| Valmere / Noctharn | Cover a Belfry door or use the wagon to watch a flank. | Wait for the wagon to park before calling the opposite door. |
+| Valmere / Skarnvik | Contest a camp site before the Pit can unpack. | Move production while the slow Longwatch line changes banks. |
+| Shamsar / Ferrgard | Draw the patrol away from its Infirmary with a small party. | Guard a food route and refuse the chase. |
+| Shamsar / Noctharn | Show a coach before committing its passengers. | Hold reserves until the coach unloads. |
+| Shamsar / Skarnvik | Move the food route when the Pit appears. | Threaten the Waystation while it still contains stock. |
+| Ferrgard / Noctharn | Keep two Oathwalls together at the contested mine. | Call reserves near the more distant Barracks to split the pair. |
+| Ferrgard / Skarnvik | Decide whether to defend a wall or give it up to protect the beds. | Switch from the wall to the Infirmary if the line pulls back. |
+| Noctharn / Skarnvik | Leave a Listener near an unpacking site and save a call. | Force a deployment at one Belfry, then move the Pit towards the other. |
 
 ## How computer rivals should play
 
@@ -237,11 +237,11 @@ These are priorities for an economy-driven rival. Use the same costs, queues, vi
 
 | Rival | Opening priority | Decision during play | Fallback |
 | --- | --- | --- | --- |
-| Crown | Start with Archers and keep two spaces for the first Lodge order. | Move a Surveyor from timber when Longwatch have a clear view of a contested crossing. | If a ridge blocks the shot, reposition. Train single Archers while short on space. |
-| Sun | Put the first Waystation on the longest safe food route. | Use the coin contract when it preserves enough food for the next age and also leaves enough gold to advance. | If a shipment is lost, send villagers home with the next loads until the route is clear. |
-| Iron | Train Militia early and promote in pairs when the front is quiet. | Rotate a guard below 40% HP out when a healthy replacement is in position. | If beds are full, keep the next guard in the field with a Chirurgeon. |
-| Night | Release the first Vesper immediately. Scout a second route for a Belfry. | Keep one reserve while both doors are safe. Call it when an isolated enemy enters sight. | If the Theatre comes under attack, release reserves locally before they are lost. |
-| Clan | Save idle work while scouting the nearest crossing. | Move the Pit when the next site is safe and the expected walking time saved on several recruits exceeds the move and setup time. | If the route is unsafe, spend banked work at home and march together. |
+| Valmere | Start with Archers and keep two spaces for the first Lodge order. | Move a Surveyor from timber when Longwatch have a clear view of a contested crossing. | If a ridge blocks the shot, reposition. Train single Archers while short on space. |
+| Shamsar | Put the first Waystation on the longest safe food route. | Use the coin contract when it preserves enough food for the next age and also leaves enough gold to advance. | If a shipment is lost, send villagers home with the next loads until the route is clear. |
+| Ferrgard | Train Militia early and promote in pairs when the front is quiet. | Rotate a guard below 40% HP out when a healthy replacement is in position. | If beds are full, keep the next guard in the field with a Chirurgeon. |
+| Noctharn | Release the first Vesper immediately. Scout a second route for a Belfry. | Keep one reserve while both doors are safe. Call it when an isolated enemy enters sight. | If the Theatre comes under attack, release reserves locally before they are lost. |
+| Skarnvik | Save idle work while scouting the nearest crossing. | Move the Pit when the next site is safe and the expected walking time saved on several recruits exceeds the move and setup time. | If the route is unsafe, spend banked work at home and march together. |
 
 ## How to test balance
 

@@ -2,21 +2,29 @@
 
 The 3D battlefield draws everything from code: land, water, plants, buildings, people, animals, machines and effects. There are no model files to download. Three.js r180 is the only library.
 
-![Crown Kingdom town with a raised wall, two gates, yards and workshops](field-town.webp)
+![Valmere town with a raised wall, two gates, yards and workshops](field-town.webp)
 
 ## Five ways to build
 
 | Civilization | Architecture | Yards and details |
 | --- | --- | --- |
-| Crown Kingdom | Flanders and Burgundy: stepped gables, steep roofs of glazed tile laid in diamonds, square town towers, oak framing | Post fences, flower beds, straw training figures, horses |
-| Sun Emirate | Agha Bozorg in Kashan and the stone mansions of Mardin and Midyat: a great brick dome, slim tiled minarets, terraces, arcades, ribbed domes, wind towers | Palms, pools, striped awnings, camels and an elephant at the craftery |
-| Iron Host | Leaning stone walls, stacked iron-plate roofs with a crest of blades, blunt turrets with ember slits | Plate-topped walls, hanging embers, cypresses, boar pens |
-| Night Court | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, fountains, bare trees |
-| Warlike Clan | Viking halls with bowed sides and ship-shaped roofs of thatch, turf or shingle, slanting posts, dragon-head gables | Stake palisades hung with shields, painted rune stones, bear pens |
+| Valmere | Flanders and Burgundy: stepped gables, steep roofs of glazed tile laid in diamonds, square town towers, oak framing | Post fences, flower beds, straw training figures, horses |
+| Shamsar | Agha Bozorg in Kashan and the stone mansions of Mardin and Midyat: a great brick dome, slim tiled minarets, terraces, arcades, ribbed domes, wind towers | Palms, pools, striped awnings, camels and an elephant at the craftery |
+| Ferrgard | Leaning stone walls, stacked iron-plate roofs with a crest of blades, blunt turrets with ember slits | Plate-topped walls, hanging embers, cypresses, boar pens |
+| Noctharn | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, fountains, bare trees |
+| Skarnvik | Viking halls with bowed sides and ship-shaped roofs of thatch, turf or shingle, slanting posts, dragon-head gables | Stake palisades hung with shields, painted rune stones, bear pens |
 
 Everything is measured against someone on foot, who stands 47 tall. Doors are at least 36 and grow with their storey (`RISE` in `js/render/architecture.mjs`). Trees have a height for each kind (`grownHeight` in `js/render/nature.mjs`), from olives at about 100 to spruces at 214, and wild ones differ from it by a sixth at most (`treeGrowth` in `js/solids.js`). Ships are drawn at `AFLOAT` (`js/render/figures.mjs`), which makes their crews life-sized; `HULLS` in `js/sailing.js` must hold the same lengths.
 
-The town center is a palace, the largest building on the field: a town palace with a belfry in the middle of a wide hall, a chapel on flying buttresses and a kitchen like the one at Fontevraud, a wide palace with a great arch, two slim minarets and a brick dome between terraced stone mansions, round a garden court, a fortress built into a mountain with a forge at its mouth, a cathedral with cloisters, and a Viking ring fort round a king's hall with two cross halls and a tower of staves, with a longship on its slip. The Night Court stands on the plan in `BUILDING_GROUND_PLANS` in `js/utilities.js`; the other four have their own (`SEATS`). A change to a layout must be made in both places.
+The town center is a palace on a plot of 1260 by 1020, the largest building on the field. The camera turns, so every palace has a finished back and sides as well as a front:
+
+- Valmere: a great hall with a belfry, wings, a chapel and gardens inside a castle wall with towers and a gatehouse.
+- Shamsar: a wide palace with a great arch, two slim minarets and a brick dome between terraced stone mansions, round a garden court.
+- Ferrgard: a square of halls with corner towers, and a throne hall under a stepped tower on a stone podium.
+- Noctharn: a cathedral with cloisters and a tower at each corner.
+- Skarnvik: a ring wall with watch towers round a king's hall, two cross halls and a tower of staves, with a longship on its slip.
+
+Noctharn stands on the plan in `BUILDING_GROUND_PLANS` in `js/utilities.js`; the other four have their own (`SEATS`). A change to a layout must be made in both places.
 
 Each building shows its trade: bays and a drill yard for the barracks, butts and a shooting lane for the archery range, stalls and a paddock for the stable, a half-built engine and a crane for the craftery, a forge and chimney for the blacksmith, gardens and instruments for the university, and a slipway for the navy.
 
@@ -30,11 +38,11 @@ Window frames have a bevel, a recessed pane and a projecting sill. Each pane car
 
 | Civilization | Mount | Siege engine | Vehicle |
 | --- | --- | --- | --- |
-| Crown Kingdom | Horse | Dawnhurler | March Tower |
-| Sun Emirate | Camel | Walltusker | Kite Chariot |
-| Iron Host | War boar | Walking Keep | Turtleback Wagon |
-| Night Court | Wolf | Midnight Bell | Mirror Coach |
-| Warlike Clan | Bear | Rubblemaw | Mending Wagon |
+| Valmere | Horse | Dawnhurler | March Tower |
+| Shamsar | Camel | Walltusker | Kite Chariot |
+| Ferrgard | War boar | Walking Keep | Turtleback Wagon |
+| Noctharn | Wolf | Midnight Bell | Mirror Coach |
+| Skarnvik | Bear | Rubblemaw | Mending Wagon |
 
 ![Five fleets on a lake](field-fleet.webp)
 
@@ -67,11 +75,11 @@ Nobody hops up a cliff. Troops have three ways up, and the route finder weighs t
 
 | People | Lift | Carries |
 | --- | --- | --- |
-| Crown Kingdom | Treadwheel Crane | Everyone, also riders and engines |
-| Sun Emirate | Basket Ropeway, the longest | People on foot |
-| Iron Host | Cliff Gallery, a timber stair walked at any time | People on foot and riders |
-| Night Court | Night Gondola, the fastest | People on foot |
-| Warlike Clan | Log Incline | Everyone, also riders and engines |
+| Valmere | Crane | Everyone, also riders and engines |
+| Shamsar | Ropeway, the longest | People on foot |
+| Ferrgard | Cliff Stairs, a timber stair walked at any time | People on foot and riders |
+| Noctharn | Gondola, the fastest | People on foot |
+| Skarnvik | Log Lift | Everyone, also riders and engines |
 
 ### What the newer maps add
 
@@ -121,7 +129,7 @@ New modules must also be listed in the import map in `index.html`.
 
 The shader moves cloth and hanging lanterns in both the colour and shadow passes. `Form.drape` measures each vertex from the fixed edge so the hem and emblem move with the fabric. `Form.suspend` measures down from a fixed hook to the end of the cord. The lamp and tassel below it swing together, with longer drops taking more time per swing. The fourth byte of `make` selects the effect on solid models.
 
-The Crown university's armillary sphere turns inside a stationary ring. The Night Court telescope sweeps an arc with its dome. `Form.turntable` stores the axis, sweep and speed in `rim`, so both instruments can move inside the existing building mesh. Wrap the instrument and its mount in `Form.assembly` to make them break and repair together even when their parts share no vertices.
+The Crown university's armillary sphere turns inside a stationary ring. Noctharn telescope sweeps an arc with its dome. `Form.turntable` stores the axis, sweep and speed in `rim`, so both instruments can move inside the existing building mesh. Wrap the instrument and its mount in `Form.assembly` to make them break and repair together even when their parts share no vertices.
 
 Houses and palaces can emit light wisps of smoke while idle. Workshop smoke follows work. Courtyard fires, lights and fountain spray use the shared effects pool and stop when damage passes 60%. Place the vent for a lamp or chimney inside its `Form.assembly` so the glow or smoke stops when the fixture breaks off and resumes when it is repaired.
 

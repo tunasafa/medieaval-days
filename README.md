@@ -43,9 +43,9 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 
 ### v3 (December 2026), the latest
 
-<img width="100%" alt="v3: a Crown Kingdom palace and houses on the Mediterranean map, with the game screen around it" src="assets/screenshots/version-2026-12-21-town.webp" />
+<img width="100%" alt="v3: a Valmere palace and houses on the Mediterranean map, with the game screen around it" src="assets/screenshots/version-2026-12-21-town.webp" />
 
-<img width="32.5%" alt="Start menu: a king reviews his army in an arena, with the title in the corner and the choices along the foot" src="docs/menu/start.webp" /> <img width="32.5%" alt="v3: Crown Kingdom and Sun Emirate troops fighting on River Valley" src="assets/screenshots/version-2026-12-21-battle.webp" /> <img width="32.5%" alt="v3: the waterfall on the Great Waterfall map" src="assets/screenshots/version-2026-12-21-waterfall.webp" />
+<img width="32.5%" alt="Start menu: a king reviews his army in an arena, with the title in the corner and the choices along the foot" src="docs/menu/start.webp" /> <img width="32.5%" alt="v3: Valmere and Shamsar troops fighting on River Valley" src="assets/screenshots/version-2026-12-21-battle.webp" /> <img width="32.5%" alt="v3: the waterfall on the Great Waterfall map" src="assets/screenshots/version-2026-12-21-waterfall.webp" />
 
 ## What's new in v3
 
@@ -75,15 +75,15 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 
 ## Civilizations
 
-In LAN and solo play you can choose any of the five. In online play the host is Crown Kingdom and the guest is Sun Emirate.
+In LAN and solo play you can choose any of the five. In online play the host is Valmere and the guest is Shamsar.
 
 | Civilization | Strength | Mount | Siege engine | Vehicle |
 | --- | --- | --- | --- | --- |
-| Crown Kingdom | Long-range archers | Horse | Royal Trebuchet | March Tower |
-| Sun Emirate | Speed | Camel | War Elephant | Kite Chariot |
-| Iron Host | Sturdy, well-armoured troops | War boar | Walking Keep | Shield Wagon |
-| Night Court | Ambushes on isolated troops | Wolf | Midnight Bell | Mirror Coach |
-| Warlike Clan | Wrecking buildings | Bear | Hammerhead | Scaffold Wagon |
+| Valmere | Long-range archers | Horse | Dawnhurler | March Tower |
+| Shamsar | Speed | Camel | Walltusker | Kite Chariot |
+| Ferrgard | Sturdy, well-armoured troops | War boar | Walking Keep | Turtleback Wagon |
+| Noctharn | Ambushes on isolated troops | Wolf | Midnight Bell | Mirror Coach |
+| Skarnvik | Wrecking buildings | Bear | Rubblemaw | Mending Wagon |
 
 Pictures of every civilization's town, army and fleet are in [battlefield art](docs/field-art.md).
 

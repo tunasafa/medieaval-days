@@ -94,7 +94,7 @@ CAST = {
             'build': ["Make it solid.", "I'll lay the stone."],
             'hunt': ["Meat for the mess hall."], 'done': ["Built to last."]}),
         'infantry': ('am_fenrir', .87, {
-            'select': ["Iron Host.", "Awaiting orders.", "Ready for the line.", "Shields locked."],
+            'select': ["Shields locked.", "Awaiting orders.", "Ready for the line.", "Awaiting orders."],
             'move': ["In step.", "On the double.", "March."],
             'attack': ["Iron endures!", "No retreat!", "Crush them!"],
             'annoyed': ["Orders, not pokes.", "This armour is heavy, you know.", "Stop tapping my helmet."],

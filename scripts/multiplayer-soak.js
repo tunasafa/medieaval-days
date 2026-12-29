@@ -431,7 +431,7 @@ async function verifyDefenseTowers(host, guest) {
         const town = getBuildingsForPlayer('player2').find(b => b.type === 'town-center');
         const config = GAME_CONFIG.buildings.defenseTower;
         const cx = town.x + town.width / 2, cy = town.y + town.height / 2;
-        const site = [[535,120],[500,-180],[-510,100],[440,310]].map(([x,y]) => [cx+x,cy+y])
+        const site = Array.from({ length: 72 }, (_, i) => [cx + Math.cos(i * Math.PI / 12) * (town.width / 2 + 60 + Math.floor(i / 24) * 60), cy + Math.sin(i * Math.PI / 12) * (town.height / 2 + 60 + Math.floor(i / 24) * 60)])
             .find(([x,y]) => canPlaceBuilding('defenseTower',x,y) && canFactionSeeEntity('player2',{x,y}));
         if (!site) return null;
         const [x,y] = site;

@@ -61,7 +61,10 @@ function stack(f, x, z, base, h, colour, surface = 'masonry', s = 13, rate = 2.2
     });
 }
 
-// -------------------------------------------------------------- Crown Kingdom
+// A palace drawn on 1100 by 900, on today's wider plot
+const widened = (f, sy, draw) => f.at(0, 0, 0, draw, { sx: 1260 / 1100, sy, sz: 1020 / 900 });
+
+// -------------------------------------------------------------- Valmere
 
 const k = {
     wall(f, x, z, w, d, h, y = 0) {
@@ -334,7 +337,7 @@ const kingdom = {
     gate(f, opening) { const a = opening / 2; f.use(0x4a4038, 'metal'); for (let x = -a + 6; x < a; x += 12) f.box(x, 0, 0, 3.4, GATE_CLEARANCE - 4, 3.4).cone(x, -1, 0, 2.4, 1, { seg: 4 }); for (let y = 12; y < GATE_CLEARANCE - 6; y += 14) f.box(0, y, 0, opening - 3, 3, 4); }
 };
 
-// ---------------------------------------------------------------- Sun Emirate
+// ---------------------------------------------------------------- Shamsar
 
 const e = {
     jar(f, x, y, z, s = 1) {
@@ -444,7 +447,7 @@ const e = {
 
 const emirate = {
     palette: EMIRATE,
-    townCenter: f => emiratePalace(f, kit),
+    townCenter: f => widened(f, 1.1, () => emiratePalace(f, kit)),
     // Seven lamps: six on their pillars down a garden of still water, the seventh over the dome.
     shrine(f) {
         paving(f, 0, 52, 200, 108, 0xdcc39a, 'sandstone', 2.4);
@@ -567,7 +570,7 @@ const emirate = {
     gate(f, opening) { const a = opening / 2; f.use(EMIRATE.door, 'planks', { team: 0.35 }).box(0, 0, 0, opening - 2, GATE_CLEARANCE - 2, 6).use(EMIRATE.gold, 'metal'); for (let x = -a + 9; x < a - 4; x += 13) for (let y = 10; y < GATE_CLEARANCE - 8; y += 15) f.ball(x, y, 3.4, 2, { seg: 6 }).ball(x, y, -3.4, 2, { seg: 6 }); f.box(0, 0, 0, 2, GATE_CLEARANCE - 2, 7); }
 };
 
-// ------------------------------------------------------------------ Iron Host
+// ------------------------------------------------------------------ Ferrgard
 
 const r = {
     plinth(f, x, z, w, d, h = 16) { f.use(IRON.stone, 'masonry').box(x, -8, z, w, h + 8, d, { taper: 0.95 }).use(0xa7a49c, 'ashlar').box(x, h - 3, z, w * 0.96, 4, d * 0.96); },
@@ -747,7 +750,7 @@ const iron = {
     gate(f, opening) { f.use(IRON.door, 'planks', { team: 0.25 }).box(0, 0, 0, opening - 2, GATE_CLEARANCE - 2, 7).use(0x3a3836, 'metal').box(0, 12, 0, opening - 2, 5, 8.4).box(0, 60, 0, opening - 2, 5, 8.4).box(0, 0, 0, 2, GATE_CLEARANCE - 2, 8); f.use(IRON.gold, 'metal'); for (const a of [-1, 1]) for (const s of [-1, 1]) f.ball(a * 12, 38, s * 4, 4.4, { seg: 8 }); for (let x = -opening / 2 + 10; x < opening / 2; x += 14) for (const y of [26, 48, 74]) f.ball(x, y, 4, 1.7, { seg: 5 }).ball(x, y, -4, 1.7, { seg: 5 }); }
 };
 
-// ---------------------------------------------------------------- Night Court
+// ---------------------------------------------------------------- Noctharn
 
 const n = {
     pinnacle(f, x, y, z, s = 1) { f.use(NIGHT.trim, 'ashlar').box(x, y, z, 7 * s, 13 * s, 7 * s).use(NIGHT.roof, 'slate').cyl(x, y + 13 * s, z, 5.6 * s, 22 * s, { r2: 0, seg: 4, from: Math.PI / 4, smooth: false }).use(NIGHT.trim, 'ashlar').ball(x, y + 36 * s, z, 1.8 * s, { seg: 5 }); },
@@ -804,7 +807,7 @@ const n = {
 
 const night = {
     palette: NIGHT,
-    townCenter: f => nightPalace(f, kit),
+    townCenter: f => widened(f, 1.04, () => nightPalace(f, kit)),
     // A narrow chapel behind a ring of stone, the full moon that the dead look through.
     shrine(f) {
         f.use(0x64626f, 'ashlar').box(0, -5, 62, 176, 8, 84);
@@ -942,7 +945,7 @@ const night = {
     gate(f, opening) { const a = opening / 2; f.use(0x1f2028, 'metal'); for (let x = -a + 5; x < a; x += 9) f.box(x, 0, 0, 2.4, GATE_CLEARANCE - 8, 2.4).cone(x, GATE_CLEARANCE - 8, 0, 2.6, 7, { seg: 4 }); for (const y of [8, 40, 68]) f.box(0, y, 0, opening - 2, 3.6, 3.6); f.use(0xffffff, 'damask', { team: 1 }); for (const s of [-1, 1]) f.at(s * opening * 0.25, 54, 0, () => f.cyl(0, -2, 0, 9, 4, { seg: 12, bottom: true }), { rx: Math.PI / 2 }); }
 };
 
-// --------------------------------------------------------------- Warlike Clan
+// --------------------------------------------------------------- Skarnvik
 
 const c = {
     // Neck and head of a dragon as on a ship's prow: open jaws, a curled crest, facing +x.
@@ -1298,7 +1301,7 @@ function breakApart(geometry, assemblies) {
 }
 
 const typeOf = type => type === 'town-center' ? 'townCenter' : type;
-const SIZES = { townCenter: [1100, 900], house: [180, 156], barracks: [288, 244], archeryRange: [320, 262], stable: [330, 270], craftery: [284, 234], blacksmith: [268, 230], university: [322, 280], navy: [300, 250], defenseTower: [110, 110], shrine: [240, 220] };
+const SIZES = { townCenter: [1260, 1020], house: [180, 156], barracks: [288, 244], archeryRange: [320, 262], stable: [330, 270], craftery: [284, 234], blacksmith: [268, 230], university: [322, 280], navy: [300, 250], defenseTower: [110, 110], shrine: [240, 220] };
 
 // Storeys are high enough for the people who live in them: someone on foot stands 47 tall.
 const RISE = { house: 1.25, blacksmith: 1.2, stable: 1.2, archeryRange: 1.2, craftery: 1.2, navy: 1.2, barracks: 1.14, university: 1.14, shrine: 1.14 };

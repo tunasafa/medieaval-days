@@ -31,11 +31,11 @@ Open **Options** on the main menu or **Settings** during play. Each browser reme
 
 | Civilization | Worker | Archer | Soldier | Rider |
 | --- | --- | --- | --- | --- |
-| Crown Kingdom | Ready to work. | Bow strung. | For the Crown! | Sir knight, ready. |
-| Sun Emirate | Gold for the bazaar. | Swift as the wind. | For the Emir! | My camel is restless. |
-| Iron Host | Make it solid. | Crossbow loaded. | Iron endures! | The boar is fed. |
-| Night Court | Still awake. | On silent feet. | Night falls! | The wolves are hungry. |
-| Warlike Clan | Into the pines. | Through the trees. | For the clan! | The bear is grumpy. |
+| Valmere | Ready to work. | Bow strung. | For the Crown! | Sir knight, ready. |
+| Shamsar | Gold for the bazaar. | Swift as the wind. | For the Emir! | My camel is restless. |
+| Ferrgard | Make it solid. | Crossbow loaded. | Iron endures! | The boar is fed. |
+| Noctharn | Still awake. | On silent feet. | Night falls! | The wolves are hungry. |
+| Skarnvik | Into the pines. | Through the trees. | For the clan! | The bear is grumpy. |
 
 ## Files
 

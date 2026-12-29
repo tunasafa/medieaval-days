@@ -6,15 +6,15 @@ An expansion of the [five-civilization proposal](civilizations.md). These are ru
 
 | Pick | The play you came for | The moment to worry |
 | --- | --- | --- |
-| [Crown Kingdom](#crown-kingdom) | A fishing boat stops fishing. Suddenly your Dawnhurler on the other bank can see the gate. | The boat leaves and the whole battery goes quiet. |
-| [Sun Emirate](#sun-emirate) | Your opponent commits to the wall. Your ferry is already on its second trip upstream. | You spent the food for your next age on one glorious crossing. |
-| [Iron Host](#iron-host) | The same wounded guards who left the bridge sail back at full health. | Everyone is safe in a bed and nobody holds the bridge. |
-| [Night Court](#night-court) | The enemy follows a second fleet that never existed. Your real landing party is still backstage. | Somebody checks the decoy and marches straight for the Theatre. |
-| [Warlike Clan](#warlike-clan) | The enemy expects twelve troops. Your raft unloads an entire recruitment hall. | Your only hall is on that boat. |
+| [Valmere](#valmere) | A fishing boat stops fishing. Suddenly your Dawnhurler on the other bank can see the gate. | The boat leaves and the whole battery goes quiet. |
+| [Shamsar](#shamsar) | Your opponent commits to the wall. Your ferry is already on its second trip upstream. | You spent the food for your next age on one glorious crossing. |
+| [Ferrgard](#ferrgard) | The same wounded guards who left the bridge sail back at full health. | Everyone is safe in a bed and nobody holds the bridge. |
+| [Noctharn](#noctharn) | The enemy follows a second fleet that never existed. Your real landing party is still backstage. | Somebody checks the decoy and marches straight for the Theatre. |
+| [Skarnvik](#skarnvik) | The enemy expects twelve troops. Your raft unloads an entire recruitment hall. | Your only hall is on that boat. |
 
 ## What goes in the queues
 
-The **Dawnhurler belongs only to Crown**. The **Rubblemaw belongs only to Clan**. The two Craftery entries below replace the shared Ballista and Catapult. The Navy offers the four local hulls in place of the generic boats. Use the owner's civilization to select the roster. The building costs, map rules and victory condition in the main proposal stay in force.
+The **Dawnhurler belongs only to Valmere**. The **Rubblemaw belongs only to Skarnvik**. The two Craftery entries below replace the shared Ballista and Catapult. The Navy offers the four local hulls in place of the generic boats. Use the owner's civilization to select the roster. The building costs, map rules and victory condition in the main proposal stay in force.
 
 | Slot | Age | Queue | Wood | Gold | Base seconds | Limit per owner |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
@@ -55,25 +55,25 @@ Only engines, escorts and vehicles explicitly given an attack can deal damage. E
 | Midnight Bell | 4 | 20.0 | 25.8 | 47.6 |
 | Rubblemaw | 6 | 5.0 | 24.3 | 54.3 |
 
-That last Clan hit only clears the threshold by **0.8 HP**. With Twice-Set Stone a wall has 552 HP and needs eight hits. Night can get down to three cycles on the original wall by committing a Vesper, at the cost of a possible landing.
+That last Skarnvik hit only clears the threshold by **0.8 HP**. With Twice-Set Stone a wall has 552 HP and needs eight hits. Noctharn can get down to three cycles on the original wall by committing a Vesper, at the cost of a possible landing.
 
 ### Can each engine win a race?
 
-Repeat with one paid ration for Sun at departure and one paid reserve committed to Night for the entire race. These are specialty tests and the costs of those extras differ. Use the same 460 HP wall. In the last row impose a constant HP loss from the start, even while walking. This models pressure in isolation and ignores actual tower placement, attack intervals and visibility.
+Repeat with one paid ration for Shamsar at departure and one paid reserve committed to Noctharn for the entire race. These are specialty tests and the costs of those extras differ. Use the same 460 HP wall. In the last row impose a constant HP loss from the start, even while walking. This models pressure in isolation and ignores actual tower placement, attack intervals and visibility.
 
 | Start distance | HP lost per second | First to finish | Seconds | What changed |
 | ---: | ---: | --- | ---: | --- |
 | 0 | 0 | Rubblemaw | 5.0 | It starts in contact. |
-| 576 | 0 | Midnight Bell | 15.0 | Three echoes beat the Clan's 16.3 s. Calling that Vesper elsewhere would cost Night the lead. |
-| 960 | 0 | Dawnhurler | 18.0 | Crown can start immediately with an observer. Sun has to move even with the sprint. |
-| 2400 | 0 | Sunwheel | 34.4 | Sun covers 792 units during the sprint and still has the best ordinary speed. |
-| 960 | 10 | Walking Keep | 31.6 | Iron finishes with about 14 HP. All four others run out before the wall falls. |
+| 576 | 0 | Midnight Bell | 15.0 | Three echoes beat Skarnvik's 16.3 s. Calling that Vesper elsewhere would cost Noctharn the lead. |
+| 960 | 0 | Dawnhurler | 18.0 | Valmere can start immediately with an observer. Shamsar has to move even with the sprint. |
+| 2400 | 0 | Sunwheel | 34.4 | Shamsar covers 792 units during the sprint and still has the best ordinary speed. |
+| 960 | 10 | Walking Keep | 31.6 | Ferrgard finishes with about 14 HP. All four others run out before the wall falls. |
 
 ## The water game
 
 **Food or control.** Every fisher earns 2.5 food per second while fishing, credited in lots of 25 as in the current game. Its other job pauses this income. No partial catch duplication. No passive gold. Two fishers scouting for a minute cost up to 300 food in missed production.
 
-**Ferries.** One seat per foot unit, four per empty cart, support or field vehicle, six per engine. No loaded vehicles inside another except the Clan's explicit packed-building rule. Passengers stay inactive and keep their population. Boarding and unloading require legal adjacent positions. A blocked passenger stays aboard. Sinking loses cargo. Use connected navigable water and existing clearance around bridges. The east fork, land cuts and isolated lakes in River Valley do not form one free travel network.
+**Ferries.** One seat per foot unit, four per empty cart, support or field vehicle, six per engine. No loaded vehicles inside another except Skarnvik's explicit packed-building rule. Passengers stay inactive and keep their population. Boarding and unloading require legal adjacent positions. A blocked passenger stays aboard. Sinking loses cargo. Use connected navigable water and existing clearance around bridges. The east fork, land cuts and isolated lakes in River Valley do not form one free travel network.
 
 | Ferry | Seats | Speed | First 4 ashore (s) | All 8 ashore (s) | All 12 ashore (s) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -83,7 +83,7 @@ Repeat with one paid ration for Sun at departure and one paid reserve committed 
 | Masquerade | 7 | 1.7 | 8.8 | 26.5 | 26.5 |
 | Great Raft | 12 | 1 | 15.0 | 15.0 | 15.0 |
 
-One ferry starts loaded for a 900-unit crossing. Count empty returns between loads and assume immediate handoffs with no tools or sprints. **Send six and Sun wins. Seven gives Night the lead, eight favors Crown, ten favors Iron and twelve favors Clan.** A single extra villager can change the best choice.
+One ferry starts loaded for a 900-unit crossing. Count empty returns between loads and assume immediate handoffs with no tools or sprints. **Send six and Shamsar wins. Seven gives Noctharn the lead, eight favors Valmere, ten favors Ferrgard and twelve favors Skarnvik.** A single extra villager can change the best choice.
 
 ### Escorts
 
@@ -99,7 +99,7 @@ Use the live Warship as the 20-point baseline for each column. Multiply its 640 
 
 Flagships trade the escort's attack for a civilization ability. They can still be sunk by ordinary escorts. Parking, mooring and anchoring require the vehicle to remain still for the stated time, or take effect immediately if no time is listed. Movement ends these stationary effects. Identical effects never stack and losing a source ends its ongoing benefits.
 
-## Crown Kingdom
+## Valmere
 
 **Make the map work for you.** The player who can keep a cheap observer in the right place gets the most out of the expensive units. A guide enables Longwatch's special range. An observer supplies ordinary vision. These are separate jobs.
 
@@ -126,7 +126,7 @@ Flagships trade the escort's attack for a civilization ability. They can still b
 
 **How to beat it.** Contest the observer first. Once vision goes, a 400-resource engine may contribute less than a single Archer. A ridge still blocks direct fire.
 
-## Sun Emirate
+## Shamsar
 
 **Spend tomorrow's food to win today's race.** A ration costs 25 credited food. Pay at activation. Each vehicle has a 30 s cooldown shared by all its ration actions. No borrowing from future catches or undelivered cargo. The player can set a food floor that automatic spending must respect.
 
@@ -153,7 +153,7 @@ Flagships trade the escort's attack for a civilization ability. They can still b
 
 **How to beat it.** Force repeated changes of direction without giving up a crossing. Four full-price sprints cost the food for two Villagers. Forcing a loaded Coach to wait on the wrong bank hurts twice.
 
-## Iron Host
+## Ferrgard
 
 **Count who comes home.** Injured means below maximum HP. Recovery starts after 6 s without dealing or taking damage. The wait normally restarts on unloading. Each patient receives one recovery effect at a time. Vehicles, ships and packed buildings are ineligible. A bed on the water gives up a transport or an escort opportunity.
 
@@ -178,9 +178,9 @@ Flagships trade the escort's attack for a civilization ability. They can still b
 
 **Two ways to play.** *Hospitallers* takes Triage, Copper Kettle and Ward Register to keep a crossing for a long time. *Iron Procession* takes Field Medicine, Muster Slate and Porter's Harness to move the recovery route behind the Walking Keep.
 
-**How to beat it.** Change objectives while the beds are full. A protecting Breakwater is an escort that has voluntarily stopped fighting. Make Iron choose which ferry matters.
+**How to beat it.** Change objectives while the beds are full. A protecting Breakwater is an escort that has voluntarily stopped fighting. Make Ferrgard choose which ferry matters.
 
-## Night Court
+## Noctharn
 
 **Make the opponent count twice.** The same four paid Vespers supply deployments, echoes and decoys. Commit one to a performance and it cannot be called elsewhere. Release it when the effect ends. Destruction of the Theatre ends all performances and loses the reserves. Losing a performer on the map ends the effect and returns its committed reserve to the Theatre.
 
@@ -209,7 +209,7 @@ Each decoy ties up one reserve for up to 12 s. Copy a real friendly land vehicle
 
 **How to beat it.** Check a suspicious landing with one cheap unit. Stay together when Vespers show up. Every convincing false fleet leaves fewer actors available for the real one.
 
-## Warlike Clan
+## Skarnvik
 
 **Move the town.** The Pit's 20 s of saved work are a single owner-wide balance, raised to 25 by Shift Bells. Spend each second once. Work is earned only while the unpacked Pit is idle. A trip can carry the means to make a new army, but it shuts down your only hall.
 
@@ -240,11 +240,11 @@ Each decoy ties up one reserve for up to 12 s. Copy a real friendly land vehicle
 
 | Situation | What the player should have to decide | What to observe |
 | --- | --- | --- |
-| Crown vs Clan, a wall beside the main crossing | Hold the bank with a lookout or pull back to cover a raft landing? | Does either player have a reason to take the longer route? Record time with vision and time in contact. |
-| Sun vs Night, seven passengers at the east fork | Leave one behind to arrive first or risk the empty return? Is the other fleet real? | Count real passengers landed, food spent and reserves tied up when the landing starts. |
-| Iron vs Clan, a second contested crossing | Treat two veterans or return the ferry for reinforcements? Move a hall or leave it producing? | Compare usable troops on the bank after 60 s, including time lost to beds and packing. |
-| Crown vs Night, a crowded lake | Spend a surveyor checking a decoy or keep the Longwatch guided? | A false contact must never reveal fog, occupy a real berth or divert automatic attacks. |
-| Iron vs Sun, a food route under pressure | Protect a transport or race the Coach before the next age? | Compare deliveries and age times against a land-only game. |
+| Valmere vs Skarnvik, a wall beside the main crossing | Hold the bank with a lookout or pull back to cover a raft landing? | Does either player have a reason to take the longer route? Record time with vision and time in contact. |
+| Shamsar vs Noctharn, seven passengers at the east fork | Leave one behind to arrive first or risk the empty return? Is the other fleet real? | Count real passengers landed, food spent and reserves tied up when the landing starts. |
+| Ferrgard vs Skarnvik, a second contested crossing | Treat two veterans or return the ferry for reinforcements? Move a hall or leave it producing? | Compare usable troops on the bank after 60 s, including time lost to beds and packing. |
+| Valmere vs Noctharn, a crowded lake | Spend a surveyor checking a decoy or keep the Longwatch guided? | A false contact must never reveal fog, occupy a real berth or divert automatic attacks. |
+| Ferrgard vs Shamsar, a food route under pressure | Protect a transport or race the Coach before the next age? | Compare deliveries and age times against a land-only game. |
 
 **Prototype order.** First test carts, engines and ferries with no optional tools. Next add observers, escorts, paid cargo, recovery, reserves and packing. Add the tool choices and flagships last. Use both banks for all ten distinct pairs in the [balance plan](civilizations.md#how-to-test-balance). Include a map with no useful water and one where a bridge cuts a route. Give each side an equal resource budget and record orders queued as well as units that actually deploy.
 

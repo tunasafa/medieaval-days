@@ -32,36 +32,41 @@ const BUILDING_GROUND_PLANS = {
     navy: [['hall', 0.13, 0.17, 0.44, 0.45], ['dock', 0.52, 0.47, 0.35, 0.39]]
 };
 
-// Three peoples build their palace on ground of their own. World units from the centre of an
-// 1100 by 900 plot: name, x and z of the middle, width and depth. `both` also stands mirrored.
-const seat = parts => parts.flatMap(([name, x, z, width, depth, both]) => (both ? [-x, x] : [x]).map(at =>
-    [name, (at - width / 2 + 550) / 1100, (z - depth / 2 + 450) / 900, width / 1100, depth / 900]));
+// Four peoples build their palace on ground of their own. World units from the centre of the
+// plot: name, x and z of the middle, width and depth. `both` also stands mirrored.
+const seat = (parts, w = 1260, d = 1020) => parts.flatMap(([name, x, z, width, depth, both]) => (both ? [-x, x] : [x]).map(at =>
+    [name, (at - width / 2 + w / 2) / w, (z - depth / 2 + d / 2) / d, width / w, depth / d]));
 const SEATS = {
-    // Great hall with a wing across each end, the belfry's porch, chapel, guest gallery, kitchen, town tower
+    // The castle wall with its towers and gatehouse; inside, the great hall and what leans on the wall
     kingdom: seat([
-        ['keep', 0, -265, 520, 186], ['wing', 262, -240, 126, 250, 1], ['keep', 0, -150, 140, 74], ['stairs', 0, -84, 104, 72],
-        ['wing', 450, -142, 194, 352], ['keep', 450, 50, 118, 74], ['wing', -462, -84, 108, 344], ['tower', -456, 192, 128, 128],
-        ['tower', 456, 206, 90, 90], ['wall', 246, 268, 284, 24, 1], ['garden', 206, 92, 174, 126, 1], ['fountain', 0, 160, 92, 92]
+        ['wall', 588, -15, 40, 900, 1], ['wall', 350, 440, 440, 40, 1], ['tower', 94, 440, 92, 92, 1],
+        ['tower', 580, -460, 98, 98, 1], ['tower', 580, 430, 98, 98, 1], ['tower', 586, -26, 84, 84, 1],
+        ['keep', 0, -330, 716, 300], ['keep', 0, -470, 190, 76], ['wing', 463, -430, 230, 80], ['wing', -463, -430, 230, 80],
+        ['stairs', 0, -145, 104, 82], ['wing', 463, -190, 230, 400], ['keep', 450, -10, 118, 74],
+        ['wing', -514, -200, 130, 344], ['tower', -502, 54, 152, 128], ['wing', 514, 238, 130, 250], ['garden', -490, 268, 170, 236],
+        ['garden', 212, 46, 178, 116, 1], ['garden', 212, 234, 178, 116, 1], ['fountain', 0, 140, 92, 92], ['statue', 70, 330, 34, 34, 1]
     ]),
-    // One wide front with the great arch, a terraced mansion down each side, the garden court, corner gatehouses
+    // One wide front with the great arch and the domed bay behind it, a terraced mansion down each side, the
+    // garden court, corner gatehouses. Drawn on 1100 by 900 and widened with the plot.
     emirate: seat([
-        ['keep', 0, -288, 704, 196], ['keep', 0, -166, 200, 48], ['stairs', 0, -118, 116, 48],
+        ['keep', 0, -288, 704, 196], ['keep', 0, -406, 120, 72], ['keep', 0, -166, 200, 48], ['stairs', 0, -118, 116, 48],
         ['wing', 438, -127, 178, 518, 1], ['wing', 396, 142, 92, 22, 1], ['tower', 466, 212, 106, 98, 1],
         ['wall', 256, 250, 320, 32, 1], ['garden', 328, 40, 50, 174, 1], ['pool', 0, 40, 312, 212]
-    ]),
-    // A round bank with one gate, the king's hall across the back with two cross halls, a hall on each side of the court
+    ], 1100, 900),
+    // The ring wall with its towers and two gates, the king's hall on its terrace, covered walks to a hall on each side.
+    // The narrow strips behind the halls count as solid: they lead nowhere.
     'warlike-clan': seat([
-        ...Array.from({ length: 40 }, (_, i) => (i + 0.5) * Math.PI / 20).filter(angle => Math.abs(angle - Math.PI / 2) > 0.16)
-            .map(angle => ['wall', Math.cos(angle) * 514, 10 + Math.sin(angle) * 405, 70, 62]),
-        ['tower', 78, 410, 58, 78, 1], ['keep', 0, -200, 650, 196], ['wing', 224, -180, 112, 214, 1], ['keep', 0, -84, 190, 70], ['wing', 322, 70, 96, 180, 1],
-        ['store', 0, -334, 190, 78], ['ship', -146, 250, 140, 88], ['fountain', 0, 95, 92, 92]
+        ...Array.from({ length: 44 }, (_, i) => (i + 0.5) * Math.PI / 22).filter(angle => Math.abs(angle % Math.PI - Math.PI / 2) > 0.17)
+            .map(angle => ['wall', Math.cos(angle) * 588, 6 + Math.sin(angle) * 458, 74, 64]),
+        ...[-0.86, 0, 0.86].map(angle => ['tower', Math.cos(angle) * 578, 6 + Math.sin(angle) * 458, 100, 100, 1]),
+        ['tower', 84, 464, 70, 82, 1], ['tower', 84, -452, 70, 82, 1], ['keep', 0, -210, 794, 264], ['keep', 0, -78, 200, 88], ['keep', 0, -376, 470, 90],
+        ['wing', 434, 30, 182, 390, 1], ['ship', -196, 300, 150, 92], ['store', 210, 290, 240, 110], ['fountain', 0, 95, 92, 92]
     ]),
-    // Bastions that narrow to the front, halls that step down on both sides, a gate of leaning stones
+    // A square of halls with a tower at each corner, the gatehouse, the podium of the throne hall
     'iron-host': seat([
-        ['keep', 0, -290, 690, 230], ['keep', 0, -150, 510, 80], ['keep', 0, -90, 360, 80], ['stairs', 0, -15, 176, 76],
-        ['wing', 400, -318, 124, 150, 1], ['wing', 390, -172, 114, 140, 1], ['wing', 372, -36, 106, 130, 1],
-        ['tower', 330, 142, 124, 124, 1], ['wall', 214, 222, 150, 36, 1], ['tower', 118, 245, 54, 50, 1],
-        ['statue', 128, 22, 40, 54, 1], ['fountain', 0, 120, 92, 92]
+        ['wing', 552, 0, 132, 1000, 1], ['wing', 404, -430, 176, 100, 1], ['wall', 318, 436, 344, 48, 1], ['tower', 104, 436, 96, 108, 1],
+        ['keep', 0, -300, 656, 316], ['stairs', 0, -109, 194, 86], ['stairs', 0, -474, 110, 52], ['stairs', 170, -140, 100, 26, 1],
+        ['garden', 400, -302, 62, 166, 1], ['statue', 150, 26, 44, 58, 1], ['fountain', 0, 120, 92, 92]
     ])
 };
 
@@ -177,10 +182,10 @@ function getFactionConfig(entityOrFaction) {
         return { id: 'player', name: 'Kingdom', color: '#1fc4bd', assetFolder: '' };
     }
     if (factionId === 'player2') {
-        return { id: 'player2', name: 'Sun Emirate', color: '#3fa845', assetFolder: 'desert' };
+        return { id: 'player2', name: 'Shamsar', color: '#3fa845', assetFolder: 'desert' };
     }
     const factions = GAME_CONFIG.enemyFactions || [];
-    // Online, the second player already leads the green Sun Emirate, so the computer's flies blue.
+    // Online, the second player already leads the green Shamsar, so the computer's flies blue.
     if (factionId === 'enemy-2' && gameState.matchMode === 'online') return { ...factions[1], color: '#4f8cff' };
     return factions.find(faction => faction.id === factionId) ||
         (factionId === 'enemy' ? factions[0] : null) ||

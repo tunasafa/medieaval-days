@@ -22,9 +22,9 @@ const CIVILIZATIONS = {
             fishingBoat: { name: 'Gullboat' }, transportLarge: { name: 'Broadbeam', health: 230 }, warship: { name: 'Dawnkeel', attack: 20 }
         },
         buildings: {
-            'town-center': 'Dawnflame Court', house: 'Hearthstead', farm: 'Sunfurrow', shrine: 'Dawn Chapel', barracks: 'Banner Loft',
-            archeryRange: 'Yewgreen', stable: 'Larkmews', craftery: 'Slingwright Yard', blacksmith: 'Dawnforge', university: 'Compass Hall',
-            navy: 'Gullhouse', defenseTower: 'Lantern Watch', cityWall: 'Dawnwall', lift: 'Treadwheel Crane'
+            'town-center': 'Castle', house: 'Cottage', farm: 'Farm', shrine: 'Chapel', barracks: 'Barracks',
+            archeryRange: 'Archery Yard', stable: 'Stable', craftery: 'Workshop', blacksmith: 'Smithy', university: 'Academy',
+            navy: 'Shipyard', defenseTower: 'Watchtower', cityWall: 'Castle Wall', lift: 'Crane'
         }
     },
     emirate: {
@@ -45,9 +45,9 @@ const CIVILIZATIONS = {
             fishingBoat: { name: 'Pearl Skimmer', speed: 1.75 }, transportLarge: { name: 'Palm Carrier', speed: 1.8 }, warship: { name: 'Sunspear', speed: 1.65 }
         },
         buildings: {
-            'town-center': 'Amberstone Court', house: 'Shadehouse', farm: 'Oasis Plot', shrine: 'Seven Lamps', barracks: 'Sunblade Court',
-            archeryRange: 'Falcon Terrace', stable: 'Caravan Rest', craftery: 'Tusker Yard', blacksmith: 'Glasswind Forge', university: 'Question Garden',
-            navy: 'Pearl Quay', defenseTower: 'Windcatcher', cityWall: 'Dunewall', lift: 'Basket Ropeway'
+            'town-center': 'Palace', house: 'Villa', farm: 'Palm Farm', shrine: 'Temple', barracks: 'Guardhouse',
+            archeryRange: 'Archery Hall', stable: 'Camel Stable', craftery: 'Siege Yard', blacksmith: 'Forge', university: 'Library',
+            navy: 'Harbor', defenseTower: 'Lookout', cityWall: 'City Wall', lift: 'Ropeway'
         }
     },
     'iron-host': {
@@ -68,9 +68,9 @@ const CIVILIZATIONS = {
             fishingBoat: { name: 'Reedfisher' }, transportLarge: { name: 'Ironbelly', health: 270 }, warship: { name: 'Ironback', health: 300, speed: 1.2, armor: 2, deckArchers: null }
         },
         buildings: {
-            'town-center': 'Rootforge Hold', house: 'Stoneden', farm: 'Ledge Field', shrine: 'Deepbell Shrine', barracks: 'Oathhall',
-            archeryRange: 'Boltcleft', stable: 'Boarhold', craftery: 'Ramworks', blacksmith: 'Slagheart', university: 'Starshaft',
-            navy: 'Ironslip', defenseTower: 'Cragwatch', cityWall: 'Rivetwall', lift: 'Cliff Gallery'
+            'town-center': 'Fortress', house: 'Stone House', farm: 'Field', shrine: 'Shrine', barracks: 'War Hall',
+            archeryRange: 'Bow Range', stable: 'Boar Stable', craftery: 'Foundry', blacksmith: 'Ironworks', university: 'College',
+            navy: 'Dockyard', defenseTower: 'Guard Tower', cityWall: 'Iron Wall', lift: 'Cliff Stairs'
         }
     },
     'night-court': {
@@ -91,9 +91,9 @@ const CIVILIZATIONS = {
             fishingBoat: { name: 'Lantern Skiff' }, transportLarge: { name: 'Black Barge' }, warship: { name: 'Gloomsail', attackRange: 700 }
         },
         buildings: {
-            'town-center': 'Palace of Last Light', house: 'Duskgable', farm: 'Moonseed Patch', shrine: 'Veil Chapel', barracks: 'Hall of Masks',
-            archeryRange: 'Blindfold Gallery', stable: 'Wolf Cloister', craftery: 'Bellcaster Yard', blacksmith: 'Coldsmithy', university: 'Moonglass Dome',
-            navy: 'Ferrycrypt', defenseTower: 'Sleepless Spire', cityWall: 'Hushwall', lift: 'Night Gondola'
+            'town-center': 'Night Palace', house: 'Townhouse', farm: 'Moon Farm', shrine: 'Abbey', barracks: 'Garrison',
+            archeryRange: 'Bow Hall', stable: 'Kennel', craftery: 'Engine Yard', blacksmith: 'Blacksmith', university: 'Observatory',
+            navy: 'Dock', defenseTower: 'Spire', cityWall: 'High Wall', lift: 'Gondola'
         }
     },
     'warlike-clan': {
@@ -114,9 +114,9 @@ const CIVILIZATIONS = {
             fishingBoat: { name: 'Netkicker' }, transportLarge: { name: 'Herdboat', speed: 1.7 }, warship: { name: 'Beastprow', attack: 22, speed: 1.55 }
         },
         buildings: {
-            'town-center': 'Great Beast Hall', house: 'Turfden', farm: 'Mudrow', shrine: 'Elk Stones', barracks: 'Brawlhall',
-            archeryRange: 'Notchfield', stable: 'Bear Den', craftery: 'Hammer Yard', blacksmith: 'Sootpit', university: 'Tale Ring',
-            navy: 'Keelbank', defenseTower: 'Crowperch', cityWall: 'Stakewall', lift: 'Log Incline'
+            'town-center': 'Great Hall', house: 'Cabin', farm: 'Crop Field', shrine: 'Stone Circle', barracks: 'Warrior Hall',
+            archeryRange: 'Bow Field', stable: 'Bear Den', craftery: 'Siege Camp', blacksmith: 'Forge Hut', university: 'Elder House',
+            navy: 'Boathouse', defenseTower: 'Watch Post', cityWall: 'Palisade', lift: 'Log Lift'
         }
     }
 };
@@ -133,31 +133,31 @@ const CIVILIZATION_UPGRADES = {
     timber_grading: ['kingdom', 'tool', 'Heartwood Eye', 'Workers fell wood 25% faster.', { food: 120, wood: 60 }, { gatherWood: 0.25 }],
     triangulation: ['kingdom', 'invention', 'Three-Peg Sighting', 'Dawnhurlers, March Towers and Longwatch reach 90 further.', { wood: 160, gold: 160 }, { engineRange: 90 }],
     stirrups: ['kingdom', 'invention', 'Daybreak Stirrups', 'Daybreak Riders deal +5 damage.', { food: 160, gold: 160 }, { mountAttack: 5 }],
-    treadwheel_crane: ['kingdom', 'invention', 'Treadwheel Crane', 'Workers can build a crane on a cliff. It hoists troops, riders and even engines straight up.', { wood: 180, gold: 120 }, {}],
+    treadwheel_crane: ['kingdom', 'invention', 'Crane', 'Workers can build a crane on a cliff. It hoists troops, riders and even engines straight up.', { wood: 180, gold: 120 }, {}],
 
     panniers: ['emirate', 'tool', 'Camel Panniers', 'Workers carry 15 more.', { food: 100, wood: 80 }, { villagerCarry: 15 }],
     letters_of_credit: ['emirate', 'tool', 'Promise Scrolls', 'Workers mine gold 30% faster.', { food: 120, wood: 80 }, { gatherGold: 0.3 }],
     relay_schedules: ['emirate', 'invention', 'Way-Well Relays', 'All troops move 12% faster.', { food: 200, gold: 120 }, { troopSpeed: 0.12 }],
     watered_steel: ['emirate', 'invention', 'Rippled Steel', 'Foot and mounted melee troops deal +3 damage.', { wood: 120, gold: 200 }, { meleeAttack: 3, mountAttack: 3 }],
-    basket_ropeway: ['emirate', 'invention', 'Basket Ropeway', 'Workers can string a ropeway up a cliff. Baskets carry foot troops over the longest distances.', { wood: 180, gold: 120 }, {}],
+    basket_ropeway: ['emirate', 'invention', 'Ropeway', 'Workers can string a ropeway up a cliff. Baskets carry foot troops over the longest distances.', { wood: 180, gold: 120 }, {}],
 
     quarry_sledge: ['iron-host', 'tool', 'Quarry Sledge', 'Workers cut stone 40% faster.', { food: 100, wood: 100 }, { gatherStone: 0.4 }],
     folding_cot: ['iron-host', 'tool', 'Folding Cot', 'Troops out of combat recover 1 HP a second.', { food: 140, wood: 80 }, { regeneration: 1 }],
     lamellar_plates: ['iron-host', 'invention', 'Doubled Rivets', 'Melee troops and Tuskriders gain 2 armour.', { wood: 80, gold: 220 }, { troopArmor: 2 }],
     field_medicine: ['iron-host', 'invention', 'Bitterroot Flask', 'Melee troops and Tuskriders gain 15% health.', { food: 220, gold: 100 }, { troopHealth: 0.15 }],
-    cliff_gallery: ['iron-host', 'invention', 'Cliff Gallery', 'Workers can pin a plank road to a cliff. Foot troops and riders walk up it without waiting.', { wood: 200, gold: 100 }, {}],
+    cliff_gallery: ['iron-host', 'invention', 'Cliff Stairs', 'Workers can pin a plank road to a cliff. Foot troops and riders walk up it without waiting.', { wood: 200, gold: 100 }, {}],
 
     bell_rope: ['night-court', 'tool', 'Bell Rope', 'Units train 20% faster.', { food: 120, gold: 80 }, { trainingSpeedMult: 0.2 }],
     copper_kettle: ['night-court', 'tool', 'Copper Kettle', 'Workers gather food 25% faster.', { wood: 100, gold: 40 }, { gatherFood: 0.25 }],
     stage_machinery: ['night-court', 'invention', 'Stage Machinery', 'Midnight Bells and Black Thorns deal 30% more damage.', { wood: 200, gold: 140 }, { engineAttack: 0.3 }],
     coded_bells: ['night-court', 'invention', 'Coded Howls', 'Pack Riders move 12% faster and deal +3 damage.', { food: 180, gold: 140 }, { mountSpeed: 0.12, mountAttack: 3 }],
-    night_gondola: ['night-court', 'invention', 'Night Gondola', 'Workers can hang a gondola line on a cliff. It is the fastest way up for foot troops.', { wood: 160, gold: 140 }, {}],
+    night_gondola: ['night-court', 'invention', 'Gondola', 'Workers can hang a gondola line on a cliff. It is the fastest way up for foot troops.', { wood: 160, gold: 140 }, {}],
 
     log_tongs: ['warlike-clan', 'tool', 'Log Tongs', 'Workers fell wood 30% faster.', { food: 130, wood: 40 }, { gatherWood: 0.3 }],
     shipwrights_adze: ['warlike-clan', 'tool', 'Shipwright\'s Adze', 'Ships move 25% faster.', { wood: 160, gold: 40 }, { shipSpeed: 0.25 }],
     modular_frames: ['warlike-clan', 'invention', 'Peg-and-Wedge Frames', 'Workers build 50% faster and engines roll 20% faster.', { wood: 220, gold: 100 }, { buildSpeed: 0.5, engineSpeed: 0.2 }],
     war_drums: ['warlike-clan', 'invention', 'Thunder Drums', 'Melee troops and Bearbacks strike 20% more often.', { food: 200, gold: 150 }, { strikeRate: 0.2 }],
-    log_incline: ['warlike-clan', 'invention', 'Log Incline', 'Workers can lay a log track up a cliff. Its sled hauls troops, riders and engines.', { wood: 220, gold: 80 }, {}]
+    log_incline: ['warlike-clan', 'invention', 'Log Lift', 'Workers can lay a log track up a cliff. Its sled hauls troops, riders and engines.', { wood: 220, gold: 80 }, {}]
 };
 
 for (const [id, [civilization, kind, name, desc, cost, bonus]] of Object.entries(CIVILIZATION_UPGRADES)) {

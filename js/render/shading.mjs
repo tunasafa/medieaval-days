@@ -42,6 +42,8 @@ export const shared = {
     groundTones: { value: null },
     groundReliefs: { value: null },
     groundScale: { value: groundScale },
+    dryMap: { value: null },                                 // where a drought lies (js/droughts.js), one value for each 64 units
+    dryness: { value: 0 },                                   // 0 when there is none, so that nothing is read
     occlusionMap: { value: null },
     depthMap: { value: null },
     occlusionFrame: { value: new THREE.Vector3(1, 1, 0) }        // pixels across, pixels down, strength
@@ -95,6 +97,13 @@ export const visionPars = /* glsl */`
         float rim = smoothstep(-90.0, 420.0, length(max(beyond, 0.0)) + min(max(beyond.x, beyond.y), 0.0)) * worldEdge;
         return mix(mix(fog, light, explored), mist, rim);
     }
+`;
+
+// Drought: green turns to straw, and darker things fade.
+export const dryPars = /* glsl */`
+    uniform sampler2D dryMap; uniform float dryness;
+    float dryAt(vec2 spot) { return dryness > 0.0 ? smoothstep(0.15, 0.8, texture2D(dryMap, spot / worldSize).r + (mistNoise(spot / 46.0) - 0.5) * 0.5) * step(0.01, texture2D(dryMap, spot / worldSize).r) : 0.0; }
+    vec3 parched(vec3 tone, float dry) { return mix(tone, vec3(1.32, 0.98, 0.5) * dot(tone, vec3(0.34, 0.56, 0.1)), dry * 0.85); }
 `;
 
 // Shade gathered where surfaces meet, from the pass in occlusion.mjs.
@@ -221,7 +230,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
     material.onBeforeCompile = shader => {
         deform(shader, false);
         if (ghost) shader.uniforms.ghostColour = ghostUniform;
-        shader.fragmentShader = `${plant ? `varying float vKin;${leafPars}uniform sampler2DArray leafReliefs;\n` : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}\nuniform vec3 ghostColour;\n${surfacePars}${visionPars}${occlusionPars}${skyPars}\n`
+        shader.fragmentShader = `${plant ? `varying float vKin;${leafPars}uniform sampler2DArray leafReliefs;\n` : ''}varying vec4 vMake; varying vec4 vTint; varying vec3 vPlace; varying vec2 vTile; varying vec4 vRim; varying float vLift; ${clips ? 'varying vec3 vRest; varying vec3 vRestFace; varying float vClay;' : ''}\nuniform vec3 ghostColour;\n${surfacePars}${visionPars}${plant ? dryPars : ''}${occlusionPars}${skyPars}\n`
             + shader.fragmentShader
             .replace('#include <lights_fragment_maps>', skyFragment)
             .replace('#include <color_fragment>', `#include <color_fragment>
@@ -291,7 +300,7 @@ export function modelMaterial({ clips = null, plant = false, ghost = false, cut 
                     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.011, 0.01) + surfaceTone.a * 0.02, charred * 0.94);
                     embers = smoothstep(0.02, 0.0, abs(burnt - front - 0.03)) * smoothstep(0.3, 0.55, vTint.a) * smoothstep(0.56, 0.82, mistNoise(sootAt * 0.11 + time * 0.3)) * smoothstep(6.0, 22.0, vLift) * (1.0 - smoothstep(0.0, 0.1, vMake.y / 255.0));
                 }`}
-                ${plant ? 'diffuseColor.a = cover;' : ''}`)
+                ${plant ? 'diffuseColor.rgb = parched(diffuseColor.rgb, dryAt(vPlace.xz)); diffuseColor.a = cover;' : ''}`)
             .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = roughness * surfaceRelief.b;')
             .replace('#include <metalnessmap_fragment>', `float metalnessFactor = ${plant ? '!leafy && ' : ''}((layer >= ${LAYER.mail} && layer <= ${LAYER.iron}) || layer == ${LAYER.bronze}) ? 0.6 : 0.0;`)
             .replace('#include <normal_fragment_begin>', plant ? '#include <normal_fragment_begin>\nif (leafy) normal = normalize(vNormal);' : '#include <normal_fragment_begin>')

@@ -343,12 +343,38 @@ function createEnemyBase() {
     }
 }
 
+// Soldiers a computer sends on an errand (js/witch.js, js/villages.js) stay there, defend themselves and join no attack.
+const Envoys = (() => {
+    const of = (owner, errand) => getUnitsForPlayer(owner).filter(unit => unit.envoy?.errand === errand && isUnitOnBattlefield(unit));
+    // Taken from those farthest from any fight, and never more than a third of the army
+    function send(owner, errand, spot, count) {
+        const now = gameState.gameTime || 0, troops = getUnitsForPlayer(owner).filter(unit => isUnitOnBattlefield(unit) && !unit.leg && !['villager', 'priest'].includes(unit.type) && !GAME_CONFIG.units[unit.type]?.vessel && !ENGINES.has(unit.type));
+        const free = troops.filter(unit => !unit.envoy && now - (unit.lastHurt ?? -1e9) > 10000 && Terrain.sameLand(unit.x, unit.y, spot.x, spot.y)).sort((a, b) => getDistance(a, spot) - getDistance(b, spot));
+        const room = Math.floor(troops.length / 3) - troops.filter(unit => unit.envoy).length;
+        if (room < count || free.length < count) return 0;
+        free.slice(0, count).forEach((unit, i) => {
+            const place = clampTargetToAllowed(unit, spot.x + (i - (count - 1) / 2) * 34, spot.y + i % 2 * 26);
+            Object.assign(unit, { envoy: { errand, x: place.x, y: place.y }, state: 'idle', target: null, targetPoint: undefined });
+            resetAttackPath(unit);
+            setUnitDestination(unit, place.x, place.y);
+        });
+        return count;
+    }
+    function release(units, town) {
+        const target = selectWaveTarget(town);
+        for (const unit of units) { unit.envoy = null; if (target) assignAttackTarget(unit, target); }
+    }
+    const keep = unit => { if (unit.state === 'idle' && getDistance(unit, unit.envoy) > 70) setUnitDestination(unit, unit.envoy.x, unit.envoy.y); };
+    return { of, send, release, keep };
+})();
+
 function updateEnemyAI(unit, deltaTime = 16) {
     unit.aiThinkElapsed = (unit.aiThinkElapsed || 0) + deltaTime;
     const thinkInterval = unit.aiThinkInterval || (260 + Math.floor(Math.random() * 180));
     if (unit.aiThinkElapsed < thinkInterval) return;
     unit.aiThinkElapsed = 0;
     unit.aiThinkInterval = thinkInterval;
+    if (unit.envoy) { Envoys.keep(unit); return; }
 
     if ((unit.state === 'idle' || unit.state === 'patrol') && getEffectiveUnitConfig(unit).attackRange > 0) {
         let nearbyTarget = findNearestHostileUnit(unit, 240);
@@ -429,7 +455,7 @@ const AIManager = (function() {
             const from = getCombatCenter(enemyTC), to = targetBuilding && getCombatCenter(targetBuilding);
             const bySea = to && typeof Terrain !== 'undefined' && Terrain.active() && Terrain.data.apart && !Terrain.sameLand(from.x, from.y, to.x, to.y), crew = [];
             let baseSpawnedCount = 0;
-            const fed = Farms.supply(enemyTC.player);         // burnt fields feed fewer soldiers
+            const fed = Farms.supply(enemyTC.player) * Villages.support(enemyTC.player);         // burnt fields feed fewer soldiers, friendly villages more
             composition.forEach(group => {
                 if (group.type === 'priest' && !getBuildingsForPlayer(enemyTC.player).some(Faith.isShrine)) return;
                 for (let i = 0; i < Math.max(1, Math.round(group.count * fed)); i++) {

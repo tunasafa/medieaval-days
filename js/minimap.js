@@ -25,7 +25,7 @@ function getMinimapBaseLayer(minimapCanvas, scaleX, scaleY) {
     baseCtx.drawImage(Terrain.paint(base.width, base.height), 0, 0);
 
     gameState.worldObjects.forEach(obj => {
-        if (obj.type === 'resource' || obj.type === 'decoration' || obj.type === 'water') return;
+        if (obj.type === 'resource' || obj.type === 'decoration' || obj.type === 'water' || obj.hut || obj.village) return;
         baseCtx.fillStyle = obj.type === 'water' || obj.type === 'bridge' ? obj.color : '#696969';
         baseCtx.fillRect(obj.x * scaleX, obj.y * scaleY,
             Math.max(1, obj.width * scaleX), Math.max(1, obj.height * scaleY));
@@ -68,6 +68,9 @@ function drawMinimap() {
         ctx.fillStyle = getFactionColor(building);
         ctx.fillRect(x, y, width, height);
     }
+    Witch.drawOnMap(ctx, scaleX, scaleY);
+    Villages.drawOnMap(ctx, scaleX, scaleY);
+    Droughts.drawOnMap(ctx, scaleX, scaleY);
     Storms.drawOnMap(ctx, scaleX, scaleY);
     // The ground on the screen: a rectangle, turned with the camera in 3D.
     const { x, y } = gameState.camera, zoom = gameState.zoomLevel || 1;

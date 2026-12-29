@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/faith.js', 'js/storms.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -78,7 +78,7 @@ test('the minimap captures a drag, stops at the edge of the map and works at mob
         getBoundingClientRect: () => rect,
         setPointerCapture: id => captures.push(id)
     };
-    const context = load(['js/config.js', 'js/game-state.js', 'js/storms.js', 'js/event-listeners.js', 'js/init-game.js', 'js/ui.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/event-listeners.js', 'js/init-game.js', 'js/ui.js'], {
         document: { addEventListener: () => {} }
     });
     vm.runInContext('Object.assign(GAME_CONFIG.canvas, { width: 800, height: 600 }); gameState.zoomLevel = 2;', context);
@@ -111,7 +111,7 @@ test('the minimap outlines the ground on the screen, turned with the 3D camera a
     const lines = [], noop = () => {}, ctx = { clearRect: noop, beginPath: noop, closePath: noop, drawImage: noop, stroke: noop,
         moveTo: (...at) => lines.push(at), lineTo: (...at) => lines.push(at) };
     let turned = true;
-    const context = load(['js/config.js', 'js/game-state.js', 'js/storms.js', 'js/minimap.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/minimap.js'], {
         Battlefield3D: { active: () => turned, groundView: () => [{ x: 10000, y: 3840 }, { x: 15000, y: 7680 }, { x: 10000, y: 11520 }, { x: 5000, y: 7680 }] },
         performance: { now: () => turned ? 0 : 1000 },
         document: { getElementById: () => ({ width: 160, height: 122.88, getContext: () => ctx }) },
@@ -733,6 +733,132 @@ test('a storm walks from the shrine, strikes the highest thing, spares people be
     })()`, context));
     assert.deepEqual(result, { poor: false, nowhere: false, unseen: false, called: true, left80: true, again: false, starts: 0, walks: 720, calm: 0,
         tower: 'building', sheltered: true, towerHurt: true, open: 'unit', openHurt: true, tree: 'tree', treeHurt: true, easy: null, aims: true, breaks: true, bolts: true, watered: true, held: 2, driven: true, even: 0, gone: 0 });
+});
+
+test('a drought creeps, spares moist land, withers fields that nobody waters, slows all but the Shamsar and ends in rain', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], faith: {}, miracles: [], storms: [], droughts: [], bolts: [], wildlife: [], civilizations: { player: 'kingdom', 'enemy-1': 'emirate' } });
+        canFactionSeeEntity = () => true;
+        const out = {}, shore = Terrain.data.shore; let dry, moist;
+        for (let y = 1500; y < 14000; y += 200) for (let x = 1500; x < 18500; x += 200) { const far = Terrain.sample(shore, x, y); if (far > 1700) dry ||= { x, y }; if (far > 60 && far < 200) moist ||= { x, y }; }
+        const shrine = { id: 7, type: 'shrine', player: 'player', x: dry.x - 3000, y: dry.y, width: 240, height: 220, health: 480, maxHealth: 480, trainingQueue: [] };
+        const field = (id, player, x, y) => ({ id, type: 'farm', player, x: x - 160, y: y - 120, width: 320, height: 240, health: 260, maxHealth: 260, crop: { phase: 'grow', growth: 0.5, food: 0, sown: 1, hands: 0 } });
+        const lone = field(8, 'player', dry.x, dry.y), kept = field(9, 'player', dry.x + 500, dry.y), wet = field(10, 'player', moist.x, moist.y);
+        gameState.buildings = [shrine, lone, kept, wet];
+        initializePathfinding();
+        const own = Faith.purse('player'); own.points = 200;
+        out.called = Faith.speak('player', 'drought', dry); out.cost = 200 - own.points;
+        const [drought] = gameState.droughts, tick = seconds => { for (let i = 0; i < seconds * 10; i++) { gameState.gameTime += 100; Storms.update(100); Droughts.update(100); Farms.update(100); } };
+        out.small = Math.round(Droughts.radiusOf(drought));
+        tick(4); out.falls = lone.crop.growth < 0.5; out.beyond = kept.crop.growth > 0.5;
+        Droughts.call('enemy-1', moist); out.moist = Droughts.at(moist.x, moist.y); gameState.droughts.pop();
+        // Four workers with water hold a field; it neither grows nor withers.
+        out.held = Droughts.toll(lone, 4, 500).loss; out.half = Droughts.toll(lone, 2, 500).loss * 2 === Droughts.toll(lone, 0, 500).loss;
+        const walker = (type, player) => Droughts.paceOf({ type, player, ...dry }, { speed: 1 }).speed;
+        out.pace = [walker('warrior', 'player'), walker('warrior', 'enemy-1'), walker('catapult', 'player')];
+        tick(30); out.withered = lone.crop.phase; tick(30); out.grown = Math.round(Droughts.radiusOf(drought)); out.reached = Droughts.at(dry.x + 500, dry.y);
+        gameState.difficulty = 'easy'; out.easy = Droughts.targetFor('enemy-1'); gameState.difficulty = 'medium'; const aim = Droughts.targetFor('enemy-1'); out.aims = Math.abs(aim.x - dry.x) <= 500 && aim.y === dry.y;
+        Storms.call('player', { x: dry.x + 200, y: dry.y }, [{ x: dry.x - 700, y: dry.y, width: 0, height: 0 }]);
+        tick(6); out.ended = gameState.droughts.length;
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { called: true, cost: 100, small: 160, falls: true, beyond: true, moist: 0, held: 0, half: true, pace: [0.8, 1, 1], withered: 'sow', grown: 900, reached: 1, easy: null, aims: true, ended: 0 });
+});
+
+test('the witch sells curses for Doom, prayer pays it off, and full Doom turns every curse on the buyer', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [], faith: {}, miracles: [], storms: [], droughts: [], bolts: [], wildlife: [], civilizations: { player: 'kingdom', 'enemy-1': 'emirate' } });
+        canFactionSeeEntity = () => true; globalThis.FogOfWar = { getOwnerState: () => 2 };
+        const out = {}, towns = Terrain.data.towns;
+        Witch.reset(); Witch.settle();
+        const [hut] = Witch.huts(), ways = towns.map(town => Math.min(...Witch.huts().filter(({ x, y }) => Terrain.sameLand(town.x, town.y, x - 40, y - 40)).map(({ x, y, width, height }) => Math.hypot(town.x - x - width / 2, town.y - y - height / 2))));
+        out.far = Math.min(...ways) > 1900; out.fair = Math.max(...ways) / Math.min(...ways) < 1.25;
+        initializePathfinding();
+        const door = Witch.doorOf(hut), open = pathfindingGrid.worldToGrid(door.x, door.y), inside = pathfindingGrid.worldToGrid(hut.x + hut.width / 2, hut.y + hut.height / 2);
+        out.door = pathfindingGrid.grid[open.y][open.x].walkable; out.solid = !pathfindingGrid.grid[inside.y][inside.x].walkable;
+        const field = { x: door.x + 2500, y: door.y }, person = (id, type, player, x, y) => ({ id, type, player, x, y, health: 100, state: 'idle', target: null });
+        const foe = person(1, 'warrior', 'enemy-1', field.x, field.y), engine = person(2, 'catapult', 'enemy-1', field.x + 60, field.y), away = person(3, 'warrior', 'enemy-1', field.x + 900, field.y);
+        const mine = person(4, 'warrior', 'player', field.x + 2000, field.y);
+        const wall = (id, player, x, y) => ({ id, type: 'house', player, x, y, width: 180, height: 156, health: 5000, maxHealth: 5000, trainingQueue: [] });
+        const theirs = wall(5, 'enemy-1', field.x, field.y + 100), ours = wall(6, 'player', field.x + 2000, field.y + 300);
+        gameState.enemyUnits = [foe, engine, away]; gameState.enemyBuildings = [theirs]; gameState.units = [mine]; gameState.buildings = [ours];
+        gameState.gameTime = 100000;
+        out.absent = Witch.bargain('player', 'sleep', field);
+        gameState.units.push(person(7, 'villager', 'player', door.x, door.y));
+        out.empty = Witch.bargain('player', 'sleep', { x: field.x, y: field.y + 3000 });
+        out.free = gameState.doom.player?.points || 0;
+        out.sleep = Witch.bargain('player', 'sleep', field);
+        out.asleep = [foe, engine, away, mine].map(Witch.isAsleep);
+        out.shut = Witch.bargain('player', 'blunt', field);
+        const loss = (target, damage, attacker) => { const was = target.health; wound(target, damage, attacker); return +(was - target.health).toFixed(2); };
+        gameState.gameTime += 500; loss(foe, 10, mine); out.woken = !Witch.isAsleep(foe);
+        gameState.gameTime += 26000;
+        out.blunt = Witch.bargain('player', 'blunt', field); out.weak = [loss(mine, 10, foe), loss(mine, 10, away)];
+        out.owed = gameState.doom.player.points;
+        Witch.atone('player', 5, 10); out.paid = +(out.owed - gameState.doom.player.points).toFixed(2);
+        gameState.gameTime += 26000;
+        out.worm = Witch.bargain('player', 'worm', field); out.eaten = [loss(theirs, 100, mine), loss(ours, 100, away)];
+        out.kept = [mine, ours].map(Witch.marks);
+        gameState.gameTime += 50000;
+        out.last = Witch.bargain('player', 'blunt', field);
+        out.reckoned = [Witch.marks(mine), Witch.marks(ours), gameState.doom.player.points, gameState.doom.player.bought.length];
+        gameState.gameTime += 41000; out.over = [Witch.marks(mine), Witch.marks(ours)];
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { far: true, fair: true, door: true, solid: true, absent: false, empty: false, free: 0, sleep: true, asleep: [true, false, false, false], shut: false, woken: true,
+        blunt: true, weak: [6.5, 10], owed: 65, paid: 5, worm: true, eaten: [160, 100], kept: ['', ''], last: true, reckoned: ['blunt sleep', 'worm', 0, 0], over: ['', ''] });
+});
+
+test('free villages trust whoever helps them, send friends goods, remember harm, and computers keep watch', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }, FogOfWar: { getOwnerState: () => 2 }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'blackwood-moor'; gameState.difficulty = 'medium';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'blackwood-moor', seed: Terrain.recipes['blackwood-moor'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [], faith: {}, miracles: [], storms: [], droughts: [], bolts: [], wildlife: [], civilizations: { player: 'kingdom', 'enemy-1': 'emirate' } });
+        canFactionSeeEntity = () => true;
+        const out = {}, towns = Terrain.data.towns, town = (id, player, { x, y }) => ({ id, type: 'town-center', player, x: x - 630, y: y - 510, width: 1260, height: 1020, health: 5000, maxHealth: 5000, trainingQueue: [] });
+        gameState.buildings = [town(1, 'player', towns[0])]; gameState.enemyBuildings = [town(2, 'enemy-1', towns[1])];
+        Witch.reset(); Witch.settle(); Villages.reset(); Villages.settle();
+        initializePathfinding();
+        const [home, far] = Villages.all(), green = Villages.greenOf(home), person = (id, type, player, { x, y }, i = 0) => ({ id, type, player, x: x + i * 30, y, health: 100, state: 'idle', target: null });
+        out.count = Villages.all().length;
+        out.land = Villages.all().every((village, i) => { const spot = Villages.greenOf(village); return Terrain.sameLand(spot.x, spot.y, towns[i].x, towns[i].y); });
+        const tick = seconds => { for (let i = 0; i < seconds * 2; i++) { gameState.gameTime += 500; Villages.update(500); } }, wish = (village, kind) => { village.wish = { kind, until: gameState.gameTime + 150000, done: {} }; };
+        gameState.gameTime = 0; tick(61); out.asks = !!home.wish;
+        const goods = getResourcesForPlayer('player'); goods.food = 150; goods.wood = 0;
+        wish(home, 'bread'); out.alone = Villages.give('player', home.id);
+        gameState.units = [person(10, 'villager', 'player', green)];
+        out.bread = Villages.give('player', home.id); out.food = goods.food; out.poor = (wish(home, 'bread'), Villages.give('player', home.id)); out.trust = home.trust.player; out.early = home.friend;
+        gameState.units.push(person(11, 'priest', 'player', green)); wish(home, 'care'); tick(11); out.nearly = home.trust.player; tick(2); out.cared = home.trust.player; out.friend = home.friend;
+        const wood = goods.wood; tick(31); out.sent = [goods.food - out.food, goods.wood - wood];
+        gameState.units.push(...[0, 1, 2].map(i => person(20 + i, 'warrior', 'player', green, i))); wish(home, 'watch'); tick(31); out.few = home.trust.player;
+        gameState.units.push(person(23, 'warrior', 'player', green, 3)); wish(home, 'watch'); tick(31); out.many = home.trust.player;
+        Villages.offend('player', home, 420, 25); out.harm = home.trust.player; Villages.offend('player', home, 900, 25, true); out.hungry = home.wish.kind; out.lost = [home.trust.player, home.friend];
+        // A computer sends a third of its army at most, and its soldiers stay until the watch is done.
+        gameState.enemyUnits = Array.from({ length: 18 }, (_, i) => ({ ...person(40 + i, 'warrior', 'enemy-1', Villages.greenOf(far), i % 6), y: Villages.greenOf(far).y + 420 + (i / 6 | 0) * 30, state: 'attacking', target: gameState.buildings[0] }));
+        wish(far, 'watch'); tick(5); const sent = Envoys.of('enemy-1', 'village'); out.envoys = sent.length;
+        for (const unit of sent) Object.assign(unit, { x: unit.envoy.x, y: unit.envoy.y, state: 'idle' });
+        updateEnemyAI(sent[0], 5000); out.stays = sent[0].state; const before = Villages.support('enemy-1');
+        tick(40); out.won = far.trust['enemy-1']; far.trust['enemy-1'] = 60; far.next = 1e9; Villages.grant(far, 'enemy-1'); out.support = [before, +Villages.support('enemy-1').toFixed(2)]; tick(5); out.back = Envoys.of('enemy-1', 'village').length;
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { count: 2, land: true, asks: true, alone: false, bread: true, food: 50, poor: false, trust: 30, early: null, nearly: 30, cared: 60, friend: 'player', sent: [45, 30], few: 60, many: 90,
+        harm: 65, hungry: 'bread', lost: [40, null], envoys: 5, stays: 'idle', won: 30, support: [1, 1.15], back: 0 });
 });
 
 test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {

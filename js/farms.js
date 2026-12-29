@@ -148,7 +148,12 @@ const Farms = (() => {
             crop.hands = computer ? 0 : farmersOf(farm).length;
             if (computer && crop.phase === 'sow' && (crop.sown += ms / FARM.sowMs) >= 1) Object.assign(crop, { phase: 'grow', sown: 1, growth: 0 });
             else if (computer && crop.phase === 'ripe' && (crop.food -= ms / 1000 * 6) <= 0) Object.assign(crop, newCrop());
-            if (crop.phase === 'grow') {
+            const { dry, loss } = Droughts.toll(farm, tenders, ms);
+            if (loss && crop.phase !== 'sow') {
+                if (crop.phase === 'grow') crop.growth -= loss; else crop.food -= loss * FARM.harvest;
+                if ((crop.phase === 'grow' ? crop.growth : crop.food) <= 0) { Object.assign(crop, newCrop()); if (farm.player === getLocalPlayerId()) showNotification('A field has withered. It must be sown again.'); }
+            }
+            if (crop.phase === 'grow' && !dry) {
                 crop.growth += ms / FARM.growMs * (1 + tenders * FARM.tending) * (isWatered(farm) ? 1 + FARM.watered : 1);
                 if (crop.growth >= 1) {
                     Object.assign(crop, { phase: 'ripe', growth: 1, food: FARM.harvest });
@@ -171,9 +176,9 @@ const Farms = (() => {
         return growing;
     }
 
-    // A computer kingdom that has lost its fields sends smaller armies.
+    // A computer kingdom that has lost its fields, or whose fields lie in a drought, sends smaller armies.
     function supply(owner) {
-        const farms = getBuildingsForPlayer(owner).filter(isFarm), most = gameState.farmsAtStart?.[owner] || 0;
+        const farms = getBuildingsForPlayer(owner).filter(farm => isFarm(farm) && !Droughts.toll(farm, 0, 0).dry), most = gameState.farmsAtStart?.[owner] || 0;
         return most ? 1 - 0.3 * (1 - Math.min(1, farms.length / most)) : 1;
     }
 
@@ -188,6 +193,8 @@ const Farms = (() => {
     // ---- Panel ----
     function status(farm) {
         const crop = farm.crop || newCrop(), hands = crop.hands || 0;
+        if (crop.phase !== 'sow' && Droughts.toll(farm, 0, 0).dry) return { share: crop.phase === 'grow' ? crop.growth : crop.food / FARM.harvest,
+            text: hands >= FARM.crew ? 'Drought! Your workers carry enough water to save the crop.' : `Drought! The crop withers. ${FARM.crew} workers can hold it.` };
         if (crop.phase === 'sow') return { share: crop.sown, text: hands ? 'The field is being sown.' : 'The field lies bare. Send workers to sow it.' };
         if (crop.phase === 'grow') return { share: crop.growth, text: hands ? 'The crop is growing, faster while it is tended.' : 'The crop is growing.' };
         return { share: crop.food / FARM.harvest, text: hands ? `Harvest: ${Math.ceil(crop.food)} food left in the field.` : `Ripe: ${Math.ceil(crop.food)} food. Send workers to reap it.` };

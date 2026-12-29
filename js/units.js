@@ -747,6 +747,9 @@ function updateUnits(deltaTime) {
         Farms.update(deltaTime);
         Faith.update(deltaTime);
         Storms.update(deltaTime);
+        Droughts.update(deltaTime);
+        Witch.update(deltaTime);
+        Villages.update(deltaTime);
     }
     updateTrainingQueue(deltaTime);
 }
@@ -766,8 +769,10 @@ function updateUnit(unit, deltaTime) {
         unit.bombardPoint = null;
     }
     if (unit.leg) { advanceLeg(unit, config); return; }
+    if (unit.curse && Witch.isAsleep(unit)) return;
     if (onAuthoredMap()) config = slopedConfig(unit, config);
     if (unit.blessing) config = Faith.paceOf(unit, config);
+    if (gameState.droughts?.length) config = Droughts.paceOf(unit, config);
     if (unit.type === 'priest' && Faith.updatePriest(unit, deltaTime, config)) return;
     if (typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
 

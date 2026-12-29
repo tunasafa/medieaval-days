@@ -11,17 +11,58 @@ const FAITH = {
     rest: 45000                                 // before the same blessing can be spoken again
 };
 
-// Every people knows the first two and the storm (js/storms.js); the other belongs to its own faith.
+// Every people knows the first two, the storm (js/storms.js) and the drought (js/droughts.js); the other belongs to its own faith.
 const BLESSINGS = {
     mending: { name: 'Mending Light', cost: 40, icon: 'mending', desc: 'All your people near a priest recover 40% of their health at once.' },
     harvest: { name: 'Harvest Prayer', cost: 50, icon: 'harvest', desc: 'Every growing field of yours ripens at once.' },
     storm: { name: 'Wandering Storm', cost: 120, icon: 'storm', rests: 120000, desc: 'A storm rises from your shrine and walks to the place you choose. Lightning strikes the highest thing near it, friend or foe: towers shelter the people beside them, trees and water do not. Enemy priests can drive it back to you. Its rain makes fields grow.' },
+    drought: { name: 'Creeping Drought', cost: 100, icon: 'drought', rests: 150000, desc: 'A dry spot appears where you choose and creeps outwards. Crops wither and everyone walks slower in it, except the Shamsar. Land near water stays green, four workers can save a field, and the rain of a storm ends it.' },
     kingdom: { name: 'Oath of Dawn', cost: 80, icon: 'kingdom', lasts: 25000, kind: 'oath', desc: 'Troops near a priest take 40% less damage for 25 seconds.' },
     emirate: { name: 'Lamplit Road', cost: 80, icon: 'emirate', lasts: 25000, kind: 'road', desc: 'Troops near a priest move 40% faster for 25 seconds.' },
     'iron-host': { name: 'Weight of the Mountain', cost: 80, icon: 'iron-host', lasts: 30000, ward: true, desc: 'Your buildings and walls take only a quarter of all damage for 30 seconds.' },
     'night-court': { name: 'Moonthirst', cost: 80, icon: 'night-court', lasts: 25000, kind: 'thirst', desc: 'Troops near a priest heal by 40% of the damage they deal for 25 seconds.' },
     'warlike-clan': { name: 'Elk\'s Fury', cost: 80, icon: 'warlike-clan', lasts: 25000, kind: 'fury', desc: 'Troops near a priest deal 40% more damage for 25 seconds.' }
 };
+
+// Those that are sent to a place: how wide a ring shows while aiming, and what to say
+const AIMED = {
+    storm: { reach: 340, how: 'Click where the storm should break, on the ground or on the small map.', dropped: 'The storm was not called.' },
+    drought: { reach: 900, how: 'Click where the drought should begin, on the ground or on the small map.', dropped: 'The drought was not called.' }
+};
+
+// Choosing the place, with the mouse on the ground or on the small map (js/event-listeners.js)
+const Aiming = (() => {
+    let chosen = null;
+    const mark = on => document.getElementById('gameCanvas')?.classList.toggle('placing-building', on);
+    function hindrance(owner, spot, id = chosen) {
+        if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) return 'Choose a place first.';
+        if (AIMED[id]?.sight) return FogOfWar.getOwnerState(owner, spot.x, spot.y) >= 2 ? null : 'Your people must see the place.';
+        return canFactionSeeEntity(owner, spot, false) ? null : 'Your priests cannot reach land you have not seen.';
+    }
+    function cancel(message = AIMED[chosen]?.dropped) {
+        if (!chosen) return false;
+        chosen = null;
+        mark(false);
+        if (message) showNotification(message);
+        return true;
+    }
+    function start(id) {
+        if (chosen === id) return cancel();
+        cancelBuildingPlacement('');
+        chosen = id;
+        mark(true);
+        showNotification(`${AIMED[id].how} Right-click or Esc cancels.`);
+    }
+    function send(x, y) {
+        const id = chosen, why = hindrance(getLocalPlayerId(), { x, y });
+        if (why) return showNotification(why);
+        cancel('');
+        if (Multiplayer.isClient) Multiplayer.sendCommand(CURSES[id] ? { action: 'CURSE', curse: id, x, y } : { action: 'BLESS', blessing: id, x, y });
+        else if (CURSES[id]) Witch.bargain(getLocalPlayerId(), id, { x, y });
+        else Faith.speak(getLocalPlayerId(), id, { x, y });
+    }
+    return { hindrance, start, cancel, send, chosen: () => chosen };
+})();
 
 const FAITHS = {
     kingdom: { name: 'The Dawnflame', creed: 'A flame lit at the first sunrise and never let go out.' },
@@ -34,7 +75,7 @@ const FAITHS = {
 const Faith = (() => {
     const clock = () => gameState.gameTime || 0;
     const isPriest = unit => unit?.type === 'priest';
-    const known = owner => ['mending', 'harvest', getCivilizationId(owner), 'storm'];
+    const known = owner => ['mending', 'harvest', getCivilizationId(owner), 'storm', 'drought'];
     const purse = owner => (gameState.faith ||= {})[owner] ||= { points: 0, rate: 0, rest: {}, ward: 0 };
     const isShrine = building => building?.type === 'shrine' && !building.underConstruction && building.health > 0;
     const shrinesOf = owner => getBuildingsForPlayer(owner).filter(isShrine);
@@ -159,7 +200,7 @@ const Faith = (() => {
 
     function speak(owner, id, spot) {
         const blessing = BLESSINGS[id], say = text => { if (owner === getLocalPlayerId()) showNotification(text); return false; };
-        const why = hindrance(owner, id) || (id === 'storm' ? Storms.hindrance(owner, spot) : null);
+        const why = hindrance(owner, id) || (AIMED[id] ? Aiming.hindrance(owner, spot, id) : null);
         if (why) return say(why);
         const own = purse(owner), now = clock(), spots = [];
         if (id === 'mending') {
@@ -173,6 +214,11 @@ const Faith = (() => {
             spots.push(...fields.map(getCombatCenter));
         } else if (id === 'storm') {
             spots.push(Storms.call(owner, spot, shrinesOf(owner)));
+            Villages.offend(owner, spot, STORM.reach, 25);
+        } else if (id === 'drought') {
+            spots.push(...shrinesOf(owner).slice(0, 1).map(getCombatCenter));
+            Droughts.call(owner, spot);
+            Villages.offend(owner, spot, DROUGHT.most, 25, true);
         } else if (blessing.ward) {
             own.ward = now + blessing.lasts;
             spots.push(...shrinesOf(owner).map(getCombatCenter), ...priestsOf(owner));
@@ -221,7 +267,10 @@ const Faith = (() => {
         for (const owner of new Set([...shrines.map(shrine => shrine.player), ...Object.keys(gameState.faith || {})])) {
             const own = purse(owner), ours = shrines.filter(shrine => shrine.player === owner);
             const praying = ours.length ? priestsOf(owner).filter(unit => unit.state === 'praying').length : 0;
-            own.rate = Math.round((ours.length * FAITH.shrine + praying * FAITH.prayer) * 100) / 100;
+            // While a debt to the witch stands (js/witch.js), prayer pays it off instead.
+            const owing = Witch.owes(owner);
+            if (owing) Witch.atone(owner, praying, seconds);
+            own.rate = Math.round((ours.length * FAITH.shrine + (owing ? 0 : praying * FAITH.prayer)) * 100) / 100;
             own.points = Math.min(FAITH.most, own.points + own.rate * seconds);
         }
         if ((thought += seconds) < 3) return;
@@ -236,7 +285,9 @@ const Faith = (() => {
         if (!hindrance(owner, 'mending') && gathered(owner, unit => isLiving(unit) && unit.health < mostHealth(unit) * 0.6).length >= 4) return speak(owner, 'mending');
         if (purse(owner).points > 170 && !hindrance(owner, 'harvest') && speak(owner, 'harvest')) return;
         const spot = hindrance(owner, 'storm') ? null : Storms.targetFor(owner);
-        if (spot) speak(owner, 'storm', spot);
+        if (spot) return speak(owner, 'storm', spot);
+        const fields = hindrance(owner, 'drought') ? null : Droughts.targetFor(owner);
+        if (fields) speak(owner, 'drought', fields);
     }
 
     // A new priest kneels at the shrine that taught them, unless told where to gather.
@@ -251,7 +302,7 @@ const Faith = (() => {
     function orderBlessing(id) {
         const why = hindrance(getLocalPlayerId(), id);
         if (why) return showNotification(why);
-        if (id === 'storm') Storms.aim();
+        if (AIMED[id]) Aiming.start(id);
         else if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'BLESS', blessing: id });
         else speak(getLocalPlayerId(), id);
     }

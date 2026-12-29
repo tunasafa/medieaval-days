@@ -1,7 +1,7 @@
 import { waterMaterial } from './water.mjs';
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { GROUND_LAYER, groundScale, TONE_LEVEL } from './surfaces.mjs';
-import { shared, visionPars, occlusionPars, occlusionFragment, skyPars, skyFragment, mistNoise, attachShared } from './shading.mjs';
+import { shared, visionPars, dryPars, occlusionPars, occlusionFragment, skyPars, skyFragment, mistNoise, attachShared } from './shading.mjs';
 import { coverModel, natureModel, castingLightly, shadeLightly, plantHeight } from './nature.mjs';
 import { fallsMesh } from './falls.mjs';
 
@@ -223,7 +223,7 @@ export class Landscape {
                 uniform float peakLine, sunken; uniform vec3 rockBand, bedColour, pavingTint, shallowTint;
                 const vec3 CROPS[6] = vec3[6](vec3(0.56, 0.42, 0.14), vec3(0.44, 0.39, 0.16), vec3(0.2, 0.29, 0.08), vec3(0.22, 0.14, 0.08), vec3(0.6, 0.5, 0.08), vec3(0.24, 0.29, 0.1));
                 ${names.map(n => `uniform int ${n}Layer; uniform vec3 ${n}Tint;`).join(' ')}
-                ${landPars}${visionPars}${occlusionPars}${skyPars}
+                ${landPars}${visionPars}${dryPars}${occlusionPars}${skyPars}
                 float slideHere; vec3 groundTone; vec4 groundRelief; float groundHeight; vec3 groundNormal;
                 // Plates of lava crust: how far inside its plate a point lies (0 on the crack between
                 // two), which way the border is (the plate rises away from it), and a number for the plate.
@@ -430,6 +430,16 @@ export class Landscape {
                     steep = smoothstep(0.0, 1.0, clamp(steep * 1.5 - 0.5 + (tone.a - 0.4) * (1.0 - steep) * 1.5 + 0.25 * steep, 0.0, 1.0));
                     groundTone = mix(groundTone, stone, steep);
                     groundRelief = mix(groundRelief, relief, steep);
+                }
+                float dry = dryAt(at) * (1.0 - steep);
+                if (dry > 0.0) {
+                    // The soil shrinks into plates, wide cracks among finer ones.
+                    vec2 rimWay; float plateId, gape = lavaPlates(at / 74.0 + (mistNoise(at / 30.0) - 0.5) * 0.35, rimWay, plateId);
+                    vec2 fineWay; float fineId, fineGape = lavaPlates(at / 27.0 + 9.0, fineWay, fineId);
+                    float crackLine = max(1.0 - smoothstep(0.012, 0.05, gape), (1.0 - smoothstep(0.01, 0.06, fineGape)) * 0.5) * smoothstep(0.45, 0.95, dry);
+                    groundTone = parched(groundTone, dry);
+                    groundTone = mix(groundTone, vec3(0.5, 0.36, 0.2) * (0.62 + 0.3 * plateId + 0.25 * fine), smoothstep(0.35, 0.75, broad * 0.5 + fine * 0.5 + (dry - 0.75) * 0.5) * dry * 0.8);
+                    groundTone *= 1.0 - crackLine * 0.62;
                 }
                 // Wet banks, then the bed sinking out of sight.
                 float wet = 1.0 - smoothstep(1.0, 9.0 + sunken * 5.0, vPlace.y + fine * 3.0);

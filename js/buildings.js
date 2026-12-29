@@ -488,7 +488,7 @@ function startPlacingBuilding(type) {
         cancelBuildingPlacement(same ? 'Building placement cancelled.' : '');
         if (same) return;
     }
-    Storms.cancel('');
+    Aiming.cancel('');
     const buildingConfig = getBuildingConfig(type);
     const owner = getLocalPlayerId();
     if ((type === 'cityWall' || type === 'defenseTower') && !hasFortifications()) return;

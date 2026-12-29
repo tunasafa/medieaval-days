@@ -54,9 +54,9 @@ function setupEventListeners() {
             return;
         }
         if (e.button === 0) {
-            if (Storms.isAiming()) {
+            if (Aiming.chosen()) {
                 const { worldX, worldY } = getCanvasPoint(e);
-                Storms.send(worldX, worldY);
+                Aiming.send(worldX, worldY);
                 return;
             }
             if (gameState.placingBuilding) {
@@ -92,6 +92,11 @@ function setupEventListeners() {
 
             const { screenX, screenY, worldX, worldY } = getCanvasPoint(e);
             const picked = view3D()?.entityAt(screenX, screenY);
+            if (picked ? picked.hut : Witch.at(worldX, worldY)) { Witch.open(); return; }
+            Witch.close();
+            const village = picked ? picked.village && Villages.all().find(({ id }) => id === picked.village) : Villages.at(worldX, worldY);
+            if (village) { Villages.open(village); return; }
+            Villages.close();
 
             // Check for building clicks first
             const clickedBuilding = picked ? (picked.player && picked.width && isLocalPlayerEntity(picked) ? picked : null) : getAllBuildings().find(building =>
@@ -243,7 +248,7 @@ function setupEventListeners() {
     });
     canvas.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        if (Storms.cancel()) return;
+        if (Aiming.cancel()) return;
         if (gameState.placingBuilding) {
             cancelBuildingPlacement();
             return;
@@ -301,7 +306,7 @@ function setupEventListeners() {
             toggleMainMenu(false);
             return;
         }
-        if (e.key === 'Escape' && Storms.cancel()) {
+        if (e.key === 'Escape' && (Aiming.cancel() || Witch.close() || Villages.close())) {
             e.preventDefault();
             return;
         }
@@ -378,7 +383,7 @@ function setupMinimapNavigation(minimap) {
 
     minimap.addEventListener('pointerdown', event => {
         if (event.button !== 0 || input.minimapPointerId != null) return;
-        if (Storms.isAiming()) { pointAt(event, Storms.send); return; }
+        if (Aiming.chosen()) { pointAt(event, Aiming.send); return; }
         moveCamera(event);
         minimap.setPointerCapture(event.pointerId);
         input.minimapPointerId = event.pointerId;
@@ -557,6 +562,11 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             return;
         }
     }
+    // The witch's house: go and stand before her door.
+    const hut = picked ? (picked.hut ? picked : null) : Witch.at(x, y);
+    if (hut) { ({ x, y } = Witch.doorOf(hut)); picked = null; Witch.open(); }
+    const village = picked ? picked.village && Villages.all().find(({ id }) => id === picked.village) : Villages.at(x, y);
+    if (village) { ({ x, y } = Villages.greenOf(village)); picked = null; Villages.open(village); }
     const tower = hasFortifications() && getBuildingsForPlayer(getLocalPlayerId()).find(building =>
         building.type === 'defenseTower' && !building.underConstruction &&
         (picked === building || pointOnBuildingGround(x, y, building)));

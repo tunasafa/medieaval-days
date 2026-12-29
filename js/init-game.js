@@ -131,7 +131,10 @@ function createWorldObjects() {
     gameState.miracles = [];
     gameState.storms = [];
     gameState.bolts = [];
-    Storms.cancel('');
+    gameState.droughts = [];
+    Witch.reset();
+    Villages.reset();
+    Aiming.cancel('');
     Farms.keepGround();
     Terrain.settleBuildings();
     addStartingResources();
@@ -139,6 +142,8 @@ function createWorldObjects() {
     const counts = Terrain.counts();
     scatterResourcesAcrossWorld(counts.wood ? { woodCount: counts.wood } : {});
     scatterDecorationsAcrossWorld({ count: counts.decorations || 630, positionFor: Terrain.decorationPosition });
+    Witch.settle();
+    Villages.settle();
 }
 
 function createStartingVillagerForTownCenter(playerTC) {

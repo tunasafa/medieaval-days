@@ -9,6 +9,8 @@ import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plant
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
+import { witchHouse } from './render/witch.mjs';
+import { villageModel } from './render/village.mjs';
 import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { soilModel, cornerModel, scarecrowModel, farmPortrait, cropModel, layoutOf, cropOnTile, CROP_OF } from './render/farms.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
@@ -568,9 +570,9 @@ function statueOf(type, people, light) {
     return statues.get(key);
 }
 
-function drawGuests(building, people, x, y, z, tone, wear, now) {
+function drawGuests(building, people, x, y, z, tone, wear, now, guests = buildingGuests(building, people)) {
     const climate = Terrain.data.climate, zoom = (gameState.zoomLevel || 1) * resolution;
-    buildingGuests(building, people).forEach((guest, i) => {
+    guests.forEach((guest, i) => {
         const [kind, name] = guest.kind.split(':'), place = () => setPlace(x + guest.x, y + guest.y, z + guest.z, guest.ry, guest.s);
         if (kind === 'plant') {
             if (name.startsWith('crop') && zoom < 0.3) return;
@@ -854,7 +856,7 @@ function drawLifts(now, delta) {
 
 // Blessings as they are spoken (js/faith.js), each shown once
 let lastMiracle = -1e9;
-const HOLY = { mending: 0xffe2a0, harvest: 0xb8e070, kingdom: 0xffb350, emirate: 0x6fe0d8, 'iron-host': 0xe8c888, 'night-court': 0xc3a4ff, 'warlike-clan': 0xff7a4a };
+const HOLY = { mending: 0xffe2a0, harvest: 0xb8e070, kingdom: 0xffb350, emirate: 0x6fe0d8, 'iron-host': 0xe8c888, 'night-court': 0xc3a4ff, 'warlike-clan': 0xff7a4a, blunt: 0xd2643c, sleep: 0x8a72ff, worm: 0xa6c24a };
 function drawMiracles() {
     for (const { time, x, y, blessing } of gameState.miracles || []) {
         if (time <= lastMiracle - 1e4) lastMiracle = -1e9;                       // a new match starts its clock again
@@ -862,6 +864,73 @@ function drawMiracles() {
     const fresh = (gameState.miracles || []).filter(sign => sign.time > lastMiracle);
     for (const { x, y, blessing } of fresh) if (onScreen(x, y, 300)) effects.miracle(x, Terrain.elevation(x, y), y, HOLY[blessing]);
     if (fresh.length) lastMiracle = Math.max(...fresh.map(sign => sign.time));
+}
+
+// Where a drought lies, painted for the ground and the plants from the same rules the game goes by.
+const parched = { map: null, columns: 0, rows: 0, due: 0 };
+function drawDroughts(now) {
+    const droughts = gameState.droughts || [], { width, height } = GAME_CONFIG.world, columns = Math.ceil(width / 64), rows = Math.ceil(height / 64);
+    shared.dryness.value = droughts.length ? 1 : 0;
+    if (!droughts.length || now < parched.due) return;
+    parched.due = now + 350;
+    if (parched.columns !== columns || parched.rows !== rows) {
+        parched.map?.dispose();
+        Object.assign(parched, { columns, rows, map: new THREE.DataTexture(new Uint8Array(columns * rows), columns, rows, THREE.RedFormat) });
+        Object.assign(parched.map, { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, unpackAlignment: 1 });
+        shared.dryMap.value = parched.map;
+    }
+    const cells = parched.map.image.data.fill(0);
+    for (const drought of droughts) {
+        const radius = Droughts.radiusOf(drought), clamp = (value, most) => Math.max(0, Math.min(most, value));
+        for (let j = clamp(Math.floor((drought.y - radius) / 64), rows); j < clamp(Math.ceil((drought.y + radius) / 64), rows); j++)
+            for (let i = clamp(Math.floor((drought.x - radius) / 64), columns); i < clamp(Math.ceil((drought.x + radius) / 64), columns); i++) cells[j * columns + i] = Droughts.at(i * 64 + 32, j * 64 + 32) * 255;
+    }
+    parched.map.needsUpdate = true;
+}
+
+// The witch's house, the free villages, and a ring in the colour of each curse under whoever lies beneath it (js/witch.js)
+const UNCLAIMED = new THREE.Color(0xb9ab8c);
+function drawHearths(model, x, y, z, scale, seed, delta) {
+    if (!FogOfWar.isVisible(x, z) || gameState.zoomLevel * resolution < 0.6) return;
+    for (const [vx, vy, vz, kind, rate] of model.userData.vents) {
+        const px = x + vx * scale, py = y + vy * scale, pz = z + vz * scale;
+        if (kind === 'brazier') effects.blaze(px, py, pz, rate * scale, seed, delta, { smoke: false, glow: 0.85 });
+        else if (effects.often(rate * 0.65, delta)) effects.smoke(px, py, pz, { size: 10, speed: 17, dark: 0.7, alpha: 0.23, life: 3.8 });
+    }
+}
+function drawWitch(now, delta) {
+    for (const hut of Witch.huts()) {
+        const x = hut.x + hut.width / 2, z = hut.y + hut.height / 2;
+        if (!onScreen(x, z, 220) || !FogOfWar.isLandmarkKnown(hut)) continue;
+        const y = Terrain.elevation(x, z);
+        put(batchFor('witch:house', witchHouse, solidMaterial, 4), setPlace(x, y, z, 0, 1.4, 1.4));
+        drawHearths(witchHouse(), x, y, z, 1.4, hut.id, delta);
+        const spot = hoverPoint && !hoveredUnit && !gameState.isSelecting && project(x, z, y + 50);
+        if (spot && Math.hypot(spot.x - hoverPoint.x, spot.y - hoverPoint.y) < 85 * gameState.zoomLevel) hoveredUnit = { text: 'The Witch under the Ship', x, z, height: y + 215 };
+    }
+    for (const village of Villages.all()) {
+        const { x, y: z, friend, name } = village, object = Villages.objectOf(village);
+        if (!object || !onScreen(x, z, 300) || !FogOfWar.isLandmarkKnown(object)) continue;
+        const y = Terrain.elevation(x, z), model = villageModel();
+        put(batchFor('village:free', villageModel, solidMaterial, 8), setPlace(x, y, z, 0), friend ? teamTone({ player: friend }) : UNCLAIMED);
+        drawGuests(village, 'kingdom', x, y, z, UNCLAIMED, 0, now, model.userData.guests);
+        drawHearths(model, x, y, z, 1, village.id, delta);
+        const spot = hoverPoint && !hoveredUnit && !gameState.isSelecting && project(x, z, y + 40);
+        if (spot && Math.hypot(spot.x - hoverPoint.x, spot.y - hoverPoint.y) < 150 * gameState.zoomLevel) hoveredUnit = { text: friend ? `${name} · friend of ${getFactionName(friend)}` : `${name} · free village`, x, z, height: y + 150 };
+    }
+    for (const entity of [...getAllUnits(), ...getAllBuildings()]) {
+        if (!entity.curse || !(entity.health > 0) || (!entity.width && !isUnitOnBattlefield(entity)) || !canPlayerSeeEntity(entity)) continue;
+        const x = entity.width ? entity.x + entity.width / 2 : entity.__renderX ?? entity.x, z = entity.width ? entity.y + entity.height / 2 : entity.__renderY ?? entity.y;
+        if (!onScreen(x, z, entity.width || 0)) continue;
+        const wide = entity.width ? Math.max(entity.width, entity.height) * 1.15 : 40;
+        Witch.marks(entity).split(' ').forEach((id, i) => { if (id) ring(x, z, wide + i * 12, wide + i * 12, HOLY[id]); });
+    }
+}
+
+// The ring under the mouse while a place is chosen: red over land nobody has seen
+function aimRing(reach) {
+    const spot = hoverPoint && screenToWorld(hoverPoint.x, hoverPoint.y);
+    if (spot) ring(spot.x, spot.y, reach * 2, reach * 2, Aiming.hindrance(getLocalPlayerId(), spot) ? 0xd05040 : 0x9fb8ff);
 }
 
 // Storms (js/storms.js): each keeps its own place between snapshots, so that a guest sees it glide.
@@ -885,7 +954,6 @@ function drawStorms(delta) {
     const fresh = (gameState.bolts || []).filter(bolt => bolt.time > lastBolt);
     for (const { x, y, tall } of fresh) if (onScreen(x, y, 500)) { effects.bolt(x, Terrain.elevation(x, y) + tall * 0.9, y); SFX.thunder(x, y); }
     if (fresh.length) lastBolt = Math.max(...fresh.map(bolt => bolt.time));
-    if (Storms.isAiming() && hoverPoint) { const spot = screenToWorld(hoverPoint.x, hoverPoint.y), { x, y } = spot || {}; if (spot) ring(x, y, STORM.reach * 2, STORM.reach * 2, canFactionSeeEntity(getLocalPlayerId(), { x, y }, false) ? 0x9fb8ff : 0xd05040); }
 }
 
 function drawUnits(now, delta) {
@@ -955,6 +1023,7 @@ function drawEntities(now, delta) {
         if (onScreen(building.x + building.width / 2, building.y + building.height / 2, Math.max(building.width, building.height))) drawBuilding(building, now, delta);
     }
     drawUnits(now, delta);
+    drawWitch(now, delta);
     settleLosses(now);
     drawRemains(now, delta);
     for (const building of getAllBuildings()) {
@@ -1224,6 +1293,8 @@ function render(inputCanvas, ctx, now) {
     effects.projectiles(onScreen, p => isHumanFaction(p.fromPlayer) && getModifiersForPlayer(p.fromPlayer).projectileFire);
     drawMiracles();
     drawStorms(delta);
+    drawDroughts(now);
+    if (Aiming.chosen()) aimRing(AIMED[Aiming.chosen()].reach);
     effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);
     if (gameState.zoomLevel > 0.3) effects.landmarks(focusX, focusY, reach, delta, landscape.falls?.geometry.userData.impacts);
@@ -1303,6 +1374,22 @@ function entityAt(x, y) {
         if (!onScreen(ox, oz) || !FogOfWar.isLandmarkKnown(object)) continue;
         const ground = Terrain.elevation(ox, oz), tall = object.species ? 16 : grownHeight[plantFor(object.spriteName, Terrain.data.climate)] * 0.75 || object.height * 0.32;
         if (near(project(ox, oz, ground + 8), project(ox, oz, ground + tall), Math.max(9, object.width * 0.3 * zoom))) offer(object, depth(ox, ground + 10, oz));
+    }
+    for (const hut of Witch.huts()) {
+        const hx = hut.x + hut.width / 2, hz = hut.y + hut.height / 2;
+        if (!onScreen(hx, hz, 200) || !FogOfWar.isLandmarkKnown(hut)) continue;
+        probe.geometry = witchHouse();
+        probe.matrixWorld.copy(setPlace(hx, Terrain.elevation(hx, hz), hz, 0, 1.4, 1.4));
+        const hits = raycaster.intersectObject(probe, false);
+        if (hits.length) offer(hut, hits[0].distance);
+    }
+    for (const village of Villages.all()) {
+        const object = Villages.objectOf(village);
+        if (!object || !onScreen(village.x, village.y, 300) || !FogOfWar.isLandmarkKnown(object)) continue;
+        probe.geometry = villageModel();
+        probe.matrixWorld.copy(setPlace(village.x, Terrain.elevation(village.x, village.y), village.y, 0));
+        const hits = raycaster.intersectObject(probe, false);
+        if (hits.length) offer(object, hits[0].distance);
     }
     // A field lies flat: whatever stands in front of it comes first.
     if (!best) { const spot = screenToWorld(x, y), farm = spot && Farms.at(spot.x, spot.y); if (farm && canPlayerSeeEntity(farm, false)) return farm; }

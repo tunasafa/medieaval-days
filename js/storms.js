@@ -8,7 +8,7 @@
 
 const STORM = {
     pace: 240, turn: 60,                        // units a second on its way, and for each priest who drives it off
-    reach: 340, hold: 760,                      // how wide it strikes, and from how far priests can hold it
+    reach: AIMED.storm.reach, hold: 760,                      // how wide it strikes, and from how far priests can hold it
     breaks: 14000, beat: 650, fades: 2500,      // how long it strikes, how often, and how long it takes to clear
     draws: 190,                                 // a bolt looks this far round for something high
     blow: { building: 85, palace: 55, body: 55, beside: 24, near: 85, water: 170 },
@@ -22,11 +22,6 @@ const Storms = (() => {
     const isBreaking = storm => storm.broke != null && clock() - storm.broke < STORM.breaks;
 
     // ---- Calling it ----
-    function hindrance(owner, spot) {
-        if (!spot || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)) return 'Choose where the storm should go.';
-        return canFactionSeeEntity(owner, spot, false) ? null : 'Your priests cannot send a storm to land you have not seen.';
-    }
-
     function call(owner, spot, shrines) {
         const [home] = shrines.map(getCombatCenter).sort((a, b) => getDistance(a, spot) - getDistance(b, spot));
         all().push({ id: generateId(), owner, x: home.x, y: home.y, homeX: home.x, homeY: home.y, goalX: Math.round(spot.x), goalY: Math.round(spot.y), born: clock(), broke: null, next: 0 });
@@ -132,31 +127,6 @@ const Storms = (() => {
         return found.length ? getCombatCenter(found[Math.floor(Math.random() * found.length)]) : null;
     }
 
-    // ---- Aiming ----
-    let aiming = false;
-    const canvas = () => document.getElementById('gameCanvas');
-    function aim() {
-        if (aiming) return cancel();
-        cancelBuildingPlacement('');
-        aiming = true;
-        canvas()?.classList.add('placing-building');
-        showNotification('Click where the storm should break, on the ground or on the small map. Right-click or Esc cancels.');
-    }
-    function cancel(message = 'The storm was not called.') {
-        if (!aiming) return false;
-        aiming = false;
-        canvas()?.classList.remove('placing-building');
-        if (message) showNotification(message);
-        return true;
-    }
-    function send(x, y) {
-        const why = hindrance(getLocalPlayerId(), { x, y });
-        if (why) return showNotification(why);
-        cancel('');
-        if (Multiplayer.isClient) Multiplayer.sendCommand({ action: 'BLESS', blessing: 'storm', x, y });
-        else Faith.speak(getLocalPlayerId(), 'storm', { x, y });
-    }
-
     // Each browser warns its own player once.
     const told = new Set();
     function watch() {
@@ -184,5 +154,5 @@ const Storms = (() => {
 
     const snapshot = () => (gameState.storms || []).map(({ id, owner, x, y, goalX, goalY, born, broke, held }) => ({ id, owner, x: Math.round(x), y: Math.round(y), goalX, goalY, born, broke, held: held || 0 }));
 
-    return { call, hindrance, highest, strike, drivers, update, targetFor, isBreaking, aim, cancel, send, isAiming: () => aiming, watch, drawOnMap, snapshot };
+    return { call, highest, strike, drivers, update, targetFor, isBreaking, watch, drawOnMap, snapshot };
 })();

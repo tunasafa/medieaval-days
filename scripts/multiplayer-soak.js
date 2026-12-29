@@ -436,12 +436,44 @@ async function verifyStorm(host, guest) {
         return { x, y: y - 200 };
     })()`);
     await waitFor(guest, `getBuildingsForPlayer('player2').some(Faith.isShrine) && Faith.purse('player2').points >= 120`);
-    await evaluate(guest, `Faith.orderBlessing('storm'); if (!Storms.isAiming()) throw new Error('not aiming'); Storms.send(${goal.x}, ${goal.y})`);
+    await evaluate(guest, `Faith.orderBlessing('storm'); if (Aiming.chosen() !== 'storm') throw new Error('not aiming'); Aiming.send(${goal.x}, ${goal.y})`);
     await waitFor(host, `gameState.storms.length === 1 && gameState.storms[0].owner === 'player2'`);
     await waitFor(guest, `gameState.storms.length === 1 && gameState.bolts.length > 0`);
     assert(await evaluate(guest, `Faith.purse('player2').points`) < 120, 'a storm costs the guest Faith');
     await evaluate(host, `gameState.storms.length = 0; gameState.enemyBuildings = gameState.enemyBuildings.filter(b => b.type !== 'shrine'); const hurt = getBuildingsForPlayer('player2').find(b => b.type === 'town-center'); hurt.health = hurt.maxHealth`);
     await waitFor(guest, `gameState.storms.length === 0`);
+    // The same for a drought: the guest sees it dry, and where, from the host's word alone.
+    await evaluate(host, `Droughts.call('player2', { x: ${goal.x}, y: ${goal.y} })`);
+    await waitFor(guest, `gameState.droughts.length === 1 && Droughts.radiusOf(gameState.droughts[0]) >= 160`);
+    const spots = JSON.stringify([[0, 0], [60, 60], [900, 0]]);
+    const dryness = client => evaluate(client, `${spots}.map(([x, y]) => Droughts.at(${goal.x} + x, ${goal.y} + y) > 0)`);
+    assert.deepEqual(await dryness(guest), await dryness(host));
+    await evaluate(host, `gameState.droughts.length = 0`);
+    await waitFor(guest, `gameState.droughts.length === 0`);
+    // The guest bargains with the witch: both see the same house, the debt and the sleepers.
+    await evaluate(host, `(() => {
+        const hut = Witch.huts()[0], door = Witch.doorOf(hut), mine = getUnitsForPlayer('player2')[0], foe = getUnitsForPlayer('player')[0];
+        window.__places = [mine, foe].map(({ x, y }) => ({ x, y }));
+        Object.assign(mine, { x: door.x, y: door.y, state: 'idle', path: null });
+        Object.assign(foe, { x: door.x + 90, y: door.y + 30, state: 'idle', path: null });
+    })()`);
+    await waitFor(guest, `Witch.huts().length > 0 && Witch.callers('player2').length > 0 && getUnitsForPlayer('player').length > 0`);
+    await evaluate(guest, `(() => { Aiming.start('sleep'); const { x, y } = Witch.doorOf(Witch.huts()[0]); Aiming.send(x + 60, y); })()`);
+    await waitFor(guest, `gameState.doom?.player2?.points === CURSES.sleep.doom && getUnitsForPlayer('player').some(Witch.isAsleep)`);
+    assert.equal(await evaluate(host, `gameState.doom.player2.points`), 40);
+    await evaluate(host, `[getUnitsForPlayer('player2')[0], getUnitsForPlayer('player')[0]].forEach((unit, i) => { Object.assign(unit, window.__places[i]); unit.curse = null; }); gameState.doom = {}; 0`);
+    // A guest feeds a village: the bread is paid for on the host, and the guest sees the trust.
+    await evaluate(host, `(() => {
+        const village = Villages.all()[0], mine = getUnitsForPlayer('player2')[0], green = Villages.greenOf(village);
+        window.__home = { x: mine.x, y: mine.y };
+        Object.assign(mine, { x: green.x, y: green.y, state: 'idle', path: null });
+        village.wish = { kind: 'bread', until: gameState.gameTime + 1e6, done: {} };
+        gameState.p2Resources.food += 100;
+    })()`);
+    await waitFor(guest, `Villages.all()[0]?.wish?.kind === 'bread' && Villages.helpers(Villages.all()[0], 'player2').length > 0`);
+    await evaluate(guest, `(() => { Villages.open(Villages.all()[0]); document.querySelector('.village-give').click(); Villages.close(); })()`);
+    await waitFor(guest, `Villages.all()[0].trust.player2 === 30`);
+    await evaluate(host, `Object.assign(getUnitsForPlayer('player2')[0], window.__home); 0`);
 }
 
 async function verifyDefenseTowers(host, guest) {

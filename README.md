@@ -56,6 +56,9 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 - **More to do on the field**: hunting, climbing cliffs by hand, cliff lifts, city walls with gates, and towers manned by archers.
 - **Farms and faith**: sow and reap fields, build a shrine, send priests to pray and heal, and spend their Faith on blessings.
 - **The Wandering Storm**: a storm rises from your shrine and walks across the map to where you send it. Lightning takes the highest thing near it, enemy priests can drive it back to you, and its rain makes fields grow.
+- **The Creeping Drought**: a dry spot spreads over the land, crops wither and marches slow down. Land near water stays green, workers can save a field, and the rain of a storm ends it.
+- **The Witch under the Ship**: she sells curses for no gold, only Doom. Praying priests pay it off. At full Doom every curse you bought strikes your own people.
+- **Free villages**: no army can take one. Help when a village asks for bread, a priest or soldiers, and it becomes your friend and sends goods. Disasters called down on it cost you its trust.
 - **Damage you can see**: buildings lose battlements and roofs as they are hit, and villagers can repair them.
 - **Careful aim**: catapult splash, burning pitch and warship bombs hurt your own troops and buildings too.
 - **Orderly crowds**: troops keep a little room between them and walk round each other instead of through.

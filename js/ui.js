@@ -85,6 +85,9 @@ function updateUI(force = false) {
         price.classList.toggle('short', resources[price.dataset.good] < Number(price.dataset.amount)));
     Faith.refreshCounter();
     Storms.watch();
+    Droughts.watch();
+    Witch.watch();
+    Villages.watch();
     updateAgeProgress(resources);
     updateSelectionHealth();
     updateRealmSummary();

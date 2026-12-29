@@ -93,7 +93,7 @@ const Multiplayer = (() => {
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
-        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading', 'blessing'];
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading', 'blessing', 'curse'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -1116,7 +1116,9 @@ const Multiplayer = (() => {
                 p2CurrentAge: gameState.p2CurrentAge || 'Hearth Days',
                 p2Upgrades: gameState.p2Upgrades || null,
                 p2Modifiers: gameState.p2Modifiers || null,
-                p2Faith: Faith.snapshot('player2')
+                p2Faith: Faith.snapshot('player2'),
+                p2Witch: Witch.snapshot('player2'),
+                villages: Villages.snapshot('player2')
             },
             gameTime: gameState.gameTime,
             gameOver: gameState.gameOver,
@@ -1125,6 +1127,7 @@ const Multiplayer = (() => {
             navalImpacts: ProjectileSystem.serializeNavalImpacts(visible),
             miracles: (gameState.miracles || []).filter(visible),
             storms: Storms.snapshot(),
+            droughts: Droughts.snapshot(),
             bolts: (gameState.bolts || []).filter(visible)
         };
     }
@@ -1202,7 +1205,7 @@ const Multiplayer = (() => {
         const steps = since && [...since, step];
         const state = { sequence, base: steps ? base : null, key: !steps, lists: {},
             gameTime: current.gameTime, gameOver: current.gameOver, soundEvents: current.soundEvents,
-            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts, miracles: current.miracles, storms: current.storms, bolts: current.bolts };
+            projectileShots: current.projectileShots, navalImpacts: current.navalImpacts, miracles: current.miracles, storms: current.storms, droughts: current.droughts, bolts: current.bolts };
         for (const name of SNAPSHOT_LISTS) {
             const rows = current.lists[name];
             if (!steps || (mode === 'refresh' && REFRESHED_LISTS.has(name))) {
@@ -1274,6 +1277,7 @@ const Multiplayer = (() => {
             state: unit.state,
             way: unit.way || null,
             blessing: Faith.blessingOf(unit),
+            curse: Witch.marks(unit),
             heading: GAME_CONFIG.units[unit.type]?.vessel ? Math.round((unit.heading ?? 0) * 50) / 50 : undefined,      // where the bow points
             gatherType: ownUnit ? unit.gatherType || null : null,
             gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,
@@ -1310,6 +1314,7 @@ const Multiplayer = (() => {
             wallFootprint: building.wallFootprint,
             lift: building.lift,
             crop: Farms.snapshot(building),
+            curse: Witch.marks(building),
             wallRunId: ownBuilding ? building.wallRunId : undefined,
             gateLocked: building.wallFootprint ? !!building.gateLocked : undefined,
             underConstruction: building.underConstruction || false,
@@ -1352,8 +1357,11 @@ const Multiplayer = (() => {
         if (state.p2Upgrades) gameState.p2Upgrades = state.p2Upgrades;
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
         if (state.p2Faith) (gameState.faith ||= {}).player2 = state.p2Faith;
+        if (state.villages) gameState.villages = state.villages;
+        if (state.p2Witch) Witch.receive('player2', state.p2Witch);
         gameState.miracles = state.miracles || [];
         gameState.storms = state.storms || [];
+        gameState.droughts = state.droughts || [];
         gameState.bolts = state.bolts || [];
         if (typeof SFX !== 'undefined') SFX.receive(state.soundEvents);
         ProjectileSystem.showRemoteShots(state.projectileShots || [], state.navalImpacts || []);
@@ -1672,6 +1680,16 @@ const Multiplayer = (() => {
 
             case 'BLESS': {
                 if (typeof command.blessing === 'string' && Object.hasOwn(BLESSINGS, command.blessing)) Faith.speak(owner, command.blessing, validPoint(command.x, command.y) ? { x: command.x, y: command.y } : null);
+                break;
+            }
+
+            case 'GIVE': {
+                if (Number.isSafeInteger(command.villageId)) Villages.give(owner, command.villageId);
+                break;
+            }
+
+            case 'CURSE': {
+                if (typeof command.curse === 'string' && Object.hasOwn(CURSES, command.curse) && validPoint(command.x, command.y)) Witch.bargain(owner, command.curse, { x: command.x, y: command.y });
                 break;
             }
 

@@ -286,7 +286,7 @@ function strikeDamage(attacker, target, attack, config = getEffectiveUnitConfig(
 function wound(target, damage, attacker) {
     if (!(target.health > 0)) return;
     if (target.player === 'wild') { Wildlife.hurt(target, damage, attacker); return; }
-    if (typeof Faith !== 'undefined') damage = Faith.temper(target, damage, attacker);
+    if (typeof Faith !== 'undefined') damage = Witch.temper(target, Faith.temper(target, damage, attacker), attacker);
     target.health -= damage;
     target.lastHurt = gameState.gameTime || 0;
     if (damage > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);

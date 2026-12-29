@@ -38,6 +38,7 @@ a { color: var(--gold); }
 .goods.stone { background-image: url("../assets/ui/rock.webp"); }
 .gold { background-image: url("../assets/ui/gold.webp"); }
 .faith { background-image: url("../assets/ui/faith.webp"); }
+.doom { background-image: url("../assets/ui/doom.webp"); }
 .resource[hidden] { display: none; }
 .people { background-image: url("../assets/ui/people.webp"); }
 .menu { background-image: url("../assets/ui/menu-bars.webp"); }
@@ -108,6 +109,26 @@ img[src=""] { visibility: hidden; }
 .battlefield-notice { top: 50%; padding: 10px 18px; font-size: 18px; translate: 0 -50%; }
 .battlefield-notice[hidden] { display: none; }
 .wall-placement-hint { bottom: 12px; }
+#witch-panel, #village-panel { position: absolute; z-index: 5; bottom: 14px; left: 50%; width: min(440px, calc(100% - 32px)); padding: 4px 8px; transform: translateX(-50%); text-align: center; border: 11px solid transparent; border-image: url("../assets/ui/button.webp") 22 fill / 11px; }
+#witch-panel[hidden], #village-panel :is([hidden]), #village-panel[hidden] { display: none; }
+:is(#witch-panel, #village-panel) .selection-name { display: block; font-size: 21px; }
+.witch-word { margin: 2px 0 8px; color: var(--dim); font-size: 15px; }
+.witch-cards { display: grid; height: 142px; gap: 8px; grid-template-columns: repeat(3, 1fr); }
+.witch-cards .command-tile { text-align: center; }
+.witch-cards .tile-scene > img[src] { top: 0; right: 0; width: 100%; height: 88%; object-fit: cover; object-position: 50% 30%; }
+.witch-cards .tile-scene::after { background: linear-gradient(transparent 46%, rgba(16, 9, 5, 0.9) 82%); }
+.witch-cards .command-cost { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.witch-debt { display: grid; align-items: center; margin-top: 9px; gap: 3px 8px; grid-template-columns: 24px 1fr; font-size: 14px; line-height: 1.25; }
+.witch-debt .goods { width: 24px; height: 24px; }
+.witch-debt .progress-bar { position: static; height: 8px; }
+.witch-debt .progress-fill { background: #9a6bea; }
+.witch-owed { grid-column: 1 / -1; color: var(--dim); }
+#village-panel { width: min(360px, calc(100% - 32px)); }
+#village-panel .witch-debt { grid-template-columns: auto 1fr; }
+#village-panel .witch-debt .progress-fill { background: #8dbb55; }
+#village-panel .village-done { position: relative; bottom: auto; display: block; height: 7px; margin: 0 14px 6px; }
+.village-give { min-height: 40px; padding: 2px 18px; }
+.witch-close { position: absolute; top: -4px; right: -2px; width: 30px; height: 30px; color: var(--gold); font-size: 24px; line-height: 1; }
 @keyframes arrive { from { opacity: 0; transform: translate(-50%, -8px); } }
 
 /* ---- Console: one low wall, flat on top */
@@ -213,6 +234,13 @@ dd { font-weight: 700; text-align: right; }
 .cards .command-cost .cost { justify-content: center; }
 .cards :is(.command-name, .order .command-cost) { white-space: normal; }
 .cards .research-card .command-name { font-size: 14px; line-height: 1; }
+.cards:has(.blessing-card) .command-name { margin-inline: -4px; font-size: 13px; letter-spacing: -0.02em; line-height: 1; }
+@media (max-width: 1480px) {
+    .command-grid.cards:has(.blessing-card):has(.training) { grid-template-columns: repeat(var(--columns), minmax(0, 152px)) minmax(84px, 1fr); }
+    .cards:has(.blessing-card) .command-name { font-size: 12px; letter-spacing: -0.03em; }
+    .cards:has(.blessing-card) .command-cost { margin-inline: -5px; font-size: 12px; }
+    .cards:has(.blessing-card) .training-note { font-size: 12px; }
+}
 .cards .order .command-cost { font-size: 13px; line-height: 1.1; }
 .training { display: flex; min-width: 0; flex-direction: column; gap: 6px; grid-row: 1 / -1; grid-column: -2 / -1; padding: 4px 2px 2px 8px; border-left: 1px solid rgba(199, 154, 74, 0.35); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: #8b6a3c transparent; }
 .training-note { color: var(--dim); font-size: 14px; line-height: 1.2; }

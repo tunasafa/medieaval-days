@@ -731,7 +731,6 @@ const Terrain = (() => {
         },
         'great-waterfall': {
             seeds: [218003, 7741, 90481, 330517],
-            unfordable: true,
             // A high table of rock at the top of the map, in a corner if the towns leave one free.
             // A broad river comes in over its edge from beyond the map and soon pours over the
             // brink in one great fall, straight towards the viewer, into a lake; from the lake it
@@ -768,7 +767,7 @@ const Terrain = (() => {
             },
             // A narrow inlet between two ridges opens into a headwater pool. The river
             // gathers again at the shoals, then fans out before it reaches the cliff.
-            finish(kit) {
+            headwaters() {
                 const course = [[-4200, 0, 135], [-3210, -78, 162], [-2500, 64, 455], [-2190, 58, 406],
                     [-1610, -92, 250], [-1020, -62, 340], [-500, 0, 424], [300, 0, 424]];
                 const section = u => {
@@ -782,7 +781,11 @@ const Terrain = (() => {
                     const { v, r } = section(u), [x, y] = corner.world(u, v);
                     line.push({ x, y, r });
                 }
-                const { height, noise } = kit, [px, py] = corner.world(-2000, 0), level = sample(height, px, py);
+                return { line, section };
+            },
+            finish(kit) {
+                const { height, noise, headwaters: { line, section } } = kit;
+                const [px, py] = corner.world(-2000, 0), level = sample(height, px, py);
                 // Shape the valley on both sides of the inlet. Leave the low ground,
                 // roads and the actual cliff alone. The stream finds the edge below.
                 const [cx, cy] = corner.world(-2500, 0);
@@ -1465,7 +1468,13 @@ const Terrain = (() => {
         settleTowns();
 
         const highway = recipe.highway ? splinePolyline(recipe.highway.map(([u, v]) => { const [x, y] = draw.at(u, v); return { x, y, r: 0 }; }), 12) : null;
-        let roads = planRoads(height, shore, towns, recipe.sea, { avoid: lava, highway }).map(resample);
+        // The high river is carved after roads, but its course must already
+        // bar the road planner from going around the lake over the plateau.
+        const headwaters = recipe.headwaters?.();
+        kit.headwaters = headwaters;
+        const avoid = headwaters ? new Uint8Array(nodes * nodeRows) : lava;
+        if (headwaters) band(avoid, headwaters.line, roadHalf + cell);
+        let roads = planRoads(height, shore, towns, recipe.sea, { avoid, highway }).map(resample);
         // Where the lands lie apart, a road ends at its own shore: no causeway joins them.
         if (recipe.apart) roads = roads.map(road => road.slice(0, Math.max(0, road.findIndex(p => water.sdf(p.x, p.y) < 180)) || road.length)).filter(road => road.length > 3);
         kit.highwayLine = highway ? roads[0] : null;
@@ -1479,12 +1488,12 @@ const Terrain = (() => {
             }
         };
         const narrow = recipe.sea ? 96 : 12;                   // a neck between two bays gets shoulders as well
-        const site = recipe.unfordable && waterfallCrossing(water, roads);
+        const site = headwaters && waterfallCrossing(water, roads);
         if (site) {
             crossings.push(site);
             // Route the roads through the chosen span so the graded approaches
             // meet the future deck, even when the first route crossed a lake.
-            roads = planRoads(height, shore, towns, false, { crossing: site }).map(resample);
+            roads = planRoads(height, shore, towns, false, { avoid, crossing: site }).map(resample);
         } else for (const road of roads) {
             for (let a = 0; a < road.length; a++) {
                 if (water.sdf(road[a].x, road[a].y) > narrow) continue;
@@ -1497,7 +1506,7 @@ const Terrain = (() => {
                 if (axis) {
                     // Two bridge sites never lie side by side.
                     if (!crossings.some(c => Math.hypot(c.x - middle.x, c.y - middle.y) < 520)) crossings.push({ x: middle.x, y: middle.y, axis });
-                } else if (!recipe.unfordable) {
+                } else if (!headwaters) {
                     causeway(road, a, b);
                 }
                 a = b;
@@ -1576,7 +1585,7 @@ const Terrain = (() => {
         // The high river sits far above the sea-level water mask. Its bed
         // bars walkers, climbers and trail carving all the way to the pool.
         // The smaller streams in the fjords remain shallow enough to wade.
-        const barrier = recipe.unfordable ? brook : lava;
+        const barrier = headwaters ? brook : lava;
         const inTown = (x, y) => towns.some(town => Math.hypot(x - town.x, y - town.y) < townReach + 60);
         const trailDistance = new Float32Array(nodes * nodeRows).fill(1e9), trodden = trailDistance.slice();
         const slopes = new Float32Array(cells * cellRows);
@@ -2214,8 +2223,17 @@ const Terrain = (() => {
                 if (palette.peak) color = mixColor(color, palette.peak, ease(300, 420, h));
                 if (ground.farm) { const crop = sample(ground.farm, x, y) / 255; if (crop > 0.04) color = mixColor(color, CROPS[parcel(x, y).kind], ease(0.1, 0.8, crop) * 0.85); }
                 if (ground.paved) { const stone = sample(ground.paved, x, y) / 255; if (stone > 0.04) color = mixColor(color, palette.paving || palette.road, ease(0.1, 0.7, stone) * 0.85); }
-                if (ground.brook) { const wet = sample(ground.brook, x, y) / 255; if (wet > 0.04) color = mixColor(color, palette.shallow, ease(0.1, 0.7, wet)); }
-                const light = 1 + Math.max(-0.42, Math.min(0.36, (dx * 0.55 - dy * 0.8) / cell * -0.42));
+                let light = 1 + Math.max(-0.42, Math.min(0.36, (dx * 0.55 - dy * 0.8) / cell * -0.42));
+                if (ground.brook) {
+                    const wet = sample(ground.brook, x, y) / 255;
+                    if (wet > 0.04) {
+                        // White water marks the drop on the minimap. Shading the
+                        // cliff through the river would draw a dark line across it.
+                        const foam = ground.map === 'great-waterfall' ? ease(0.6, 3, slope) : 0;
+                        light = mix(light, 1, foam * wet);
+                        color = mixColor(color, mixColor(palette.shallow, [214, 235, 239], foam), ease(0.1, 0.7, wet));
+                    }
+                }
                 color = color.map(value => value * light);
                 if (ground.basalt) { const rock = sample(ground.basalt, x, y) / 255; if (rock > 0.02) color = mixColor(color, [44, 40, 40], ease(0.1, 0.7, rock) * 0.85); }
                 if (ground.lava) { const heat = sample(ground.lava, x, y) / 255; if (heat > 0.02) color = mixColor(mixColor(color, [34, 28, 26], ease(0.02, 0.3, heat)), [238, 106, 34], ease(0.5, 0.9, heat)); }

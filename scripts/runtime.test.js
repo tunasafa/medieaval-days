@@ -445,7 +445,10 @@ test('edge scrolling follows the inset battlefield and stays off outside its pla
 test('Great Waterfall separates both banks until a bridge is built on every layout', () => {
     const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/units.js'],
         { document: { createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }, Path2D: class { moveTo() {} lineTo() {} closePath() {} } });
-    const report = JSON.parse(vm.runInContext(`JSON.stringify(Terrain.recipes['great-waterfall'].seeds.flatMap(seed => [2, 3, 4, 5].map(towns => {
+    // On seed 5 the border cliffs used to hide the real brink, and the
+    // four-town road planner tried to cross the plateau instead of the bridge.
+    const report = JSON.parse(vm.runInContext(`JSON.stringify(Terrain.recipes['great-waterfall'].seeds
+        .flatMap(seed => [2, 3, 4, 5].map(towns => [seed, towns])).concat([[5, 4]]).map(([seed, towns]) => {
         gameState.waterLayout = 'great-waterfall';
         gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'great-waterfall', seed, towns });
         const { cells, cellRows, cell, data } = Terrain, seen = new Uint8Array(cells * cellRows), from = data.towns[0];
@@ -480,7 +483,7 @@ test('Great Waterfall separates both banks until a bridge is built on every layo
             return joined;
         });
         return { seed, towns, apart: apart.length, agrees, sealed, gap, bridged, reachable: data.towns.every(t => Terrain.isReachable(t.x, t.y)) };
-    })))`, context));
+    }))`, context));
     for (const r of report) {
         assert.ok(r.apart && r.agrees && r.sealed && !r.gap, 'river can be crossed: ' + JSON.stringify(r));
         assert.ok(r.bridged && r.reachable, 'no usable crossing: ' + JSON.stringify(r));

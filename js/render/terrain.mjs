@@ -346,16 +346,24 @@ export class Landscape {
                     float strewn = smoothstep(1.2, 1.75, worked + ragged * 0.7);
                     if (strewn > 0.02) {
                         // Broken stone, rolled in, paler where feet keep it clean
-                        cover(strewnLayer, mix(rockTint, vec3(0.4, 0.36, 0.29), 0.65) * (0.7 + 0.3 * mistNoise(at / 44.0)), at * 2.5, strewn);
+                        float dust = mistNoise(at / 25.0);
+                        cover(strewnLayer, mix(rockTint, vec3(0.44, 0.36, 0.26), 0.75) * (0.72 + 0.35 * dust), at * 4.5, strewn * (0.92 - 0.25 * dust));
                     }
                     float laid = smoothstep(2.12, 2.4, worked + (ragged - 0.45) * 0.24);
                     if (laid > 0.02) {
-                        // Setts of many sizes, rounded by wheels, with earth and a little moss in the joints
-                        vec2 side; float sett, edge = lavaPlates(at / 12.0 + (mistNoise(at / 26.0) - 0.5) * 0.25, side, sett);
-                        float joint = smoothstep(0.03, 0.11, edge), dome = 1.0 - smoothstep(0.03, 0.3, edge);
+                        // Stagger the courses, round the corners and soften the joints at a distance.
+                        vec2 p = (at + vec2(fine + speck, fine - speck) * 2.4) / vec2(9.0, 6.0);
+                        float detail = 1.0 - smoothstep(0.22, 0.68, length(fwidth(p)));
+                        p.x += floor(p.y) * 0.5;
+                        float sett = mistNoise(floor(p) * 2.37);
+                        vec2 local = (fract(p) - 0.5) * vec2(1.5, 1.0);
+                        vec2 corner = abs(local) - vec2(0.57, 0.32);
+                        float edge = 0.18 - length(max(corner, 0.0)) - min(0.0, max(corner.x, corner.y)) + 0.04 * (sett - 0.5);
+                        vec2 side = normalize(max(corner, 0.001)) * sign(local);
+                        float joint = mix(0.84, smoothstep(0.015, 0.1, edge), detail), dome = (1.0 - smoothstep(0.03, 0.24, edge)) * detail;
                         vec3 stone = mix(mix(rockTint, pavingTint, 0.5), vec3(0.42, 0.4, 0.37), 0.5) * (0.74 + 0.42 * sett) * (0.94 + speck * 0.22);
                         vec4 grain, bumps; look(rockLayer, at * 3.0, grain, bumps);
-                        stone *= mix(vec3(1.0), grain.rgb * ${TONE_LEVEL.toFixed(4)}, 0.75) * mix(0.72, 1.0, smoothstep(0.03, 0.26, edge));
+                        stone *= mix(vec3(1.0), grain.rgb * ${TONE_LEVEL.toFixed(4)}, 0.75) * (1.0 - 0.24 * dome);
                         vec3 seam = mix(pathTint * 0.42, vec3(0.12, 0.15, 0.06), smoothstep(0.5, 0.75, mistNoise(at / 36.0 + 11.0)) * 0.7);
                         groundTone = mix(groundTone, mix(seam, stone, joint), laid);
                         groundRelief = mix(groundRelief, vec4(mix(bumps.xy, vec2(0.5), 0.35) - side * dome * 0.24, 0.8 + 0.2 * (1.0 - joint), 1.0), laid);

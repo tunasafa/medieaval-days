@@ -138,6 +138,10 @@ export const RIDE = { legR: [-1.15, 0, 0.62], shinR: [1.2], legL: [-1.15, 0, -0.
 
 // ------------------------------------------------------------------ beasts
 
+// Cross-sections the harness has to follow: half width, height of the widest
+// point, height above it, and where the trunk begins and ends.
+export const TRUNK = { horse: [7.9, 34.6, 8.9, -21, 17.5], camel: [8.4, 41, 10, -21, 18], boar: [9.2, 25, 10.2, -19, 18], wolf: [6.8, 28, 7.4, -18, 15], bear: [10.8, 29, 11, -21, 19], elephant: [18.4, 51, 19.2, -30, 25] };
+
 // Proportions: shoulder height, half body length, half width of stance, neck root, head root.
 export const BEASTS = {
     horse: { h: 31, l: 15, w: 4.6, neck: [0, 34, 14], head: [0, 49, 23], tail: [0, 34, -18] },

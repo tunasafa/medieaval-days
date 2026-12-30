@@ -111,7 +111,6 @@ PIECES.arrow = icon(r => r.add(line(4, [12, 52], [48, 16]), { mat: 'timber', lif
 PIECES.tower = icon(r => r.add(path('M10 6H20V14H27V6H37V14H44V6H54V26L48 32V60H16V32L10 26Z'), { mat: 'stone', lift: 9, bevel: 6 }).add(lancet(32, 60, 8, 48, 10), { mat: 'leather', lift: -6, bevel: 2 }), 0.75);
 PIECES.rope = icon(r => r.add(path('M32 8C18 2 8 8 14 16 22 26 8 30 6 24', 5), { mat: 'parchment', lift: 5, bevel: 2.5 }).add(path('M32 14V56M10 36C10 52 20 57 32 57 44 57 54 52 54 36', 6), { mat: 'steel', lift: 6, bevel: 3 }).add(poly([2, 42], [10, 26], [18, 42]), { mat: 'steel', lift: 6, bevel: 4 }).add(poly([46, 42], [54, 26], [62, 42]), { mat: 'steel', lift: 6, bevel: 4 }).add(hoop(32, 10, 8, 4), { mat: 'steel', lift: 6, bevel: 2 }), 0.75);
 PIECES.hammer = icon(r => r.add(line(8, [14, 56], [38, 26]), { mat: 'timber', lift: 6, bevel: 4 }).add(moved(box(-20, -10, 40, 20, 3), 42, 20, 0.67), { mat: 'steel', lift: 8, bevel: 6 }));
-PIECES.wheel = icon(r => { r.add(hoop(32, 32, 28, 20), { mat: 'timber', lift: 6, bevel: 4 }); for (let i = 0; i < 4; i++) r.add(moved(box(-2.5, -22, 5, 44, 1), 32, 32, i * Math.PI / 4), { mat: 'timber', lift: 4, bevel: 2, flat: 0 }); r.add(disc(32, 32, 8), { mat: 'iron', lift: 5, bevel: 5 }); }, 0.75);
 PIECES.flask = icon(r => r.add(path('M25 6H39V24L54 50C57 57 53 60 48 60H16C11 60 7 57 10 50L25 24Z'), { mat: 'steel', lift: 8, bevel: 8 }).add(path('M18 44H46L50 52C51 55 49 56 47 56H17C15 56 13 55 14 52Z'), { mat: 'crimson', lift: 3, bevel: 4 }).add(box(21, 3, 22, 7, 3), { mat: 'timber', lift: 5, bevel: 3 }), 0.75);
 PIECES.scroll = icon(r => { r.add(box(14, 10, 36, 44, 2), { mat: 'parchment', lift: 5, bevel: 5 }); for (const b of [5, 49]) r.add(box(8, b, 48, 10, 5), { mat: 'parchment', lift: 8, bevel: 5 }); for (const b of [22, 30, 38]) r.add(line(2.5, [20, b], [44, b]), { mat: 'leather', lift: -1, bevel: 1 }); r.add(disc(42, 42, 6), { mat: 'crimson', lift: 5, bevel: 4 }); }, 0.75);
 PIECES.lift = icon(r => r.add(line(4, [2, 10], [62, 22]), { mat: 'steel', lift: 4, bevel: 2 }).add(path('M32 16V30M18 30H46', 4), { mat: 'iron', lift: 4, bevel: 2 }).add(disc(32, 16, 7), { mat: 'gold', lift: 6, bevel: 4 }).add(path('M14 32H50L46 58H18Z'), { mat: 'timber', lift: 8, bevel: 5 }).add(line(2.5, [16, 44], [48, 44]), CARVED), 0.75);
@@ -119,3 +118,170 @@ PIECES.shield = icon(r => r.add(shield(32, 30, 0.48), { mat: 'gold', lift: 6, be
 PIECES.faith = icon(r => r.add(hoop(32, 32, 30, 24), { mat: 'gold', lift: 6, bevel: 4 }).add(path('M33 9C37 20 49 25 47 39 46 49 39 54 32 54 24 54 17 49 17 39 17 31 23 28 24 20 28 23 30 26 30 30 34 25 35 17 33 9Z'), { mat: 'crimson', lift: 8, bevel: 7 }).add(path('M33 32C35 38 40 40 39 45 38 50 35 51 32 51 28 51 25 49 25 44 25 40 31 38 33 32Z'), { mat: 'gold', lift: 6, bevel: 5 }), 0.75);
 PIECES.herbs = icon(r => { r.add(path('M32 62V14', 4), { mat: 'leaf', lift: 4, bevel: 2 }); for (const [b, size] of [[52, 18], [38, 16], [24, 13]]) r.add(x => { leaf(32, b, -0.5, size)(x); x.beginPath(); leaf(32, b, Math.PI + 0.5, size)(x); }, { mat: 'leaf', lift: 6, bevel: 5 }); r.add(leaf(32, 18, -Math.PI / 2, 10), { mat: 'leaf', lift: 6, bevel: 4 }); }, 0.8);
 PIECES.horn = icon(r => r.add(path('M4 22C14 50 44 56 60 18L46 12C42 32 24 34 14 16Z'), { mat: 'parchment', lift: 9, bevel: 9 }).add(path('M60 18L46 12 48 6 63 13ZM4 22L14 16 11 11 1 17Z'), { mat: 'gold', lift: 8, bevel: 4 }), 0.75);
+
+// Worker upgrades. Set each piece at its own depth so rims, spokes and bindings
+// keep a clean silhouette over the layers behind them at action-button size.
+const craftIcon = draw => icon(r => {
+    const add = (shape, mat, flat, lift = 3, bevel = 2) => r.add(shape, { mat, flat, lift, bevel });
+    const wheel = (x, y, radius, depth = 3, spokes = 8) => {
+        const part = (shape, mat, z, lift, bevel) => add(moved(shape, x, y, 0, radius / 16), mat, depth + z, lift, bevel * radius / 16);
+        for (let i = 0; i < spokes / 2; i++) part(moved(box(-1.5, -14, 3, 28, 1), 0, 0, i * TAU / spokes), 'timber', 0, 2.8, 1.6);
+        part(hoop(0, 0, 16, 11), 'iron', 0, 3.5, 1.6);
+        part(hoop(0, 0, 14.6, 11.4), 'bronze', 2, 2.4, 1.4);
+        part(disc(0, 0, 5.2), 'iron', 2, 3.2, 2.2);
+        part(disc(0, 0, 3.4), 'gold', 4, 3, 2);
+    };
+    draw(add, wheel);
+}, 0.74);
+
+PIECES.wheel = craftIcon((add, wheel) => {
+    wheel(32, 32, 29);
+    for (let i = 0; i < 8; i++) add(disc(32 + 23.6 * Math.cos(i * TAU / 8), 32 + 23.6 * Math.sin(i * TAU / 8), 1.7), 'gold', 7, 1.5, 1.2);
+    add(disc(32, 32, 3.6), 'steel', 10, 2.5);
+});
+PIECES.cart = craftIcon((add, wheel) => {
+    add(line(4.5, [24, 40], [59, 26]), 'timber', 0);
+    add(path('M8 32L9 16Q12 8 21 9L34 11L30 35Z'), 'timber', 0, 6, 5);
+    add(path('M12 12L11 29M23 10L21 30', 3), 'steel', 4, 2, 1.2);
+    add(path('M21 31Q19 19 29 14L27 8L39 6L37 13Q49 17 45 32Z'), 'parchment', 3, 5, 5);
+    add(line(3, [29, 14], [37, 12]), 'crimson', 6, 2);
+    add(path('M3 22L48 25L43 44L9 42Z'), 'oak', 5);
+    for (const y of [26, 33, 40]) add(line(6, [5 + (y - 26) / 4, y], [46 - (y - 26) / 4, y + 2]), 'timber', 6, 4, 2);
+    add(path('M9 22L13 42M43 24L39 45', 4), 'iron', 8);
+    for (const [x, y] of [[10, 26], [42, 28], [13, 39], [40, 42]]) add(disc(x, y, 1.65), 'gold', 10, 2, 1.3);
+    add(line(5, [40, 41], [59, 34]), 'timber', 7);
+    add(line(5, [54, 36], [59, 34]), 'crimson', 9);
+    wheel(26, 46, 15, 10);
+});
+const plough = deep => craftIcon((add, wheel) => {
+    add(path('M17 8L23 10Q32 18 32 39', 5), 'bronze', 0);
+    add(line(6, [14, 7], [21, 9]), 'crimson', 1);
+    add(line(5, [17, 26], [29, 20]), 'timber', 1);
+    add(path('M25 47L26 27Q37 22 58 16', 6.5), 'timber', 2, 4, 3);
+    add(line(4.5, [30, 43], [41, 22]), 'bronze', 2);
+    add(line(4.5, [52, 14], [55, 21]), 'gold', 4);
+    add(path('M6 17Q18 19 24 42L30 48', 6), 'timber', 3, 4, 3);
+    add(line(6.6, [5, 16], [12, 19]), 'crimson', 4);
+    add(line(3, [16, 18], [12, 23]), 'gold', 6, 2);
+    add(disc(25, 30, 4), 'iron', 5);
+    add(disc(25, 30, 2.3), 'gold', 7);
+    if (deep) {
+        add(line(5, [44, 22], [48, 37]), 'iron', 4);
+        wheel(48, 37, 13.7, 6, 6);
+    }
+    add(path(deep ? 'M8 37Q22 45 35 33Q34 48 52 54Q19 67 8 37Z' : 'M11 40Q26 45 38 34Q39 46 56 52Q26 63 11 40Z'), 'steel', 7, 6, 5);
+    add(path(deep ? 'M11 41Q26 54 37 48L52 54Q23 64 11 41Z' : 'M13 42Q28 52 42 46L56 52Q27 60 13 42Z'), 'steel', 9, 3, 2);
+    add(line(2.4, [19, 42], [29, 41]), deep ? 'gold' : 'bronze', 11, 2, 1);
+});
+PIECES.plough = plough(false);
+PIECES.plough2 = plough(true);
+
+PIECES.scaffold = craftIcon(add => {
+    add(path('M9 55L29 32L49 55M11 34L29 54L50 32M9 31L28 10L49 32', 4.5), 'bronze', 0);
+    for (const x of [9, 30, 50]) add(line(5.5, [x, 6], [x, 57]), 'timber', 1);
+    for (const y of [11, 33, 55]) {
+        add(box(3, y - 3, 54, 6, 1), 'timber', 3, 4);
+        for (const x of [9, 30, 50]) add(box(x - 3, y - 4, 6, 8, 1), 'parchment', 5, 2);
+    }
+    add(path('M14 9H26V25L20 21L14 25Z'), 'crimson', 5);
+    add(line(2.5, [15, 11], [25, 11]), 'gold', 7, 2);
+    for (let i = 0; i < 5; i++) add(line(3, [36 + i * 1.8, 29 + i * 7], [48 + i * 1.8, 29 + i * 7]), 'parchment', 6);
+    add(path('M34 24L44 60M47 24L57 60', 4), 'bronze', 7);
+});
+PIECES.hoist = craftIcon((add, wheel) => {
+    add(path('M5 22L21 11L56 16M54 16L54 40L42 49M54 40L60 49', 2.6), 'parchment', 0, 2, 1.2);
+    add(path('M12 57L20 16L30 57M16 31L30 50M25 29L13 51', 5), 'timber', 1);
+    add(line(6, [21, 6], [21, 30]), 'timber', 3);
+    add(path('M23 3L39 6L23 12Z'), 'crimson', 4);
+    add(line(6.5, [6, 25], [55, 16]), 'timber', 3);
+    add(box(3, 23, 10, 11, 1), 'stone', 4);
+    for (const [x, y] of [[21, 22], [54, 16]]) {
+        add(disc(x, y, 5), 'iron', 5);
+        add(disc(x, y, 3), 'gold', 7);
+    }
+    wheel(19, 44, 16, 5);
+    add(box(41, 46, 19, 10, 2), 'stone', 3, 4);
+    add(path('M44 46V57M57 46V57', 2.4), 'bronze', 6, 2, 1);
+    add(line(4, [39, 57], [60, 57]), 'timber', 7);
+    add(disc(54, 39, 3.5), 'gold', 2);
+});
+
+const fishingNet = ring => craftIcon(add => {
+    const oval = (r, y, h) => moved(disc(0, 0, r), 32, y, 0, 1, h / r);
+    const floats = (count, y, h, back) => {
+        for (let i = 0; i < count; i++) {
+            const a = i * TAU / count;
+            if ((i > count / 2) !== back) continue;
+            const x = 32 + Math.cos(a) * 26, top = y + Math.sin(a) * h;
+            add(disc(x, top, ring ? 4 : 2.8), ring ? 'parchment' : 'iron', 6, 3);
+            add(disc(x, top - 0.6, ring ? 2.85 : 1.65), ring ? (i % 2 ? 'crimson' : 'gold') : 'steel', 8, 2, 1.4);
+        }
+    };
+    if (ring) {
+        add(oval(27, 38, 17), 'water', 0, 3);
+        add(moved(hoop(0, 0, 28, 24), 32, 38, 0, 1, 0.66), 'gold', 2);
+        floats(12, 38, 17, true);
+        // The forked tail and dorsal fin stand clear of the silver flank.
+        add(path('M17 33L6 25L9 35L5 44L21 37ZM21 20L19 9L34 14Z'), 'bronze', 4);
+        add(path('M14 36Q21 8 49 9Q53 25 36 32Q28 36 14 36Z'), 'steel', 5, 6, 6);
+        add(path('M15 34Q22 9 49 9Q31 13 15 34Z'), 'water', 8, 2);
+        add(path('M35 14Q32 24 42 27', 2), 'bronze', 10, 2, 1);
+        add(disc(43, 16, 3.4), 'gold', 10);
+        add(disc(43, 16, 1.9), 'iron', 12, 2, 1);
+        add(path('M27 27L23 38L34 28Z'), 'gold', 10);
+        add(path('M14 41Q20 36 27 41T44 41M27 47Q35 44 39 46', 2.2), 'parchment', 3, 1.5, 1);
+        floats(12, 38, 17, false);
+    } else {
+        add(oval(27, 44, 11), 'water', 0);
+        add(path('M6 44Q14 39 30 12H34Q47 36 58 44Q34 61 6 44Z'), 'water', 1);
+        add(path('M6 44Q14 39 30 12M34 12Q47 36 58 44', 3.6), 'bronze', 2);
+        // Tie each row to the two neighbouring knots in the row below.
+        const knot = (i, row) => {
+            const u = i * 2 / (row + 1) - 1;
+            return [32 + u * (3 + 5.65 * row), 15 + row * (9.5 - u * u * 2)];
+        };
+        for (let j = 0; j < 4; j++) for (let i = 0; i <= j + 1; i++)
+            add(line(2, knot(i, j + 1), knot(i, j), knot(i + 1, j + 1)), 'parchment', 3, 2, 1);
+        add(path('M6 44Q32 66 58 44', 4), 'gold', 4);
+        add(hoop(32, 9, 6.7, 3), 'gold', 4);
+        add(box(25, 13, 14, 6, 2), 'crimson', 6);
+        floats(10, 44, 11, false);
+    }
+});
+PIECES.castnet = fishingNet(false);
+PIECES.ringnet = fishingNet(true);
+
+const road = paved => craftIcon(add => {
+    // The stone courses follow the same bend and foreshortening as the verges.
+    const lane = (u, t) => [35 + 6 * Math.cos(Math.PI * (1.12 * t + 0.1)) + u * (6 + 18 * t), 6 + 49 * t - u * (2 - 6 * t)];
+    const outline = width => {
+        const points = [];
+        for (let i = 0; i <= 12; i++) points.push(lane(width, i / 12));
+        for (let i = 12; i >= 0; i--) points.push(lane(-width, i / 12));
+        return poly(...points);
+    };
+    add(outline(1.13), 'leaf', 0, 4, 3);
+    add(outline(1), paved ? 'leather' : 'timber', 1, 2);
+    if (paved) {
+        const rows = [0, 0.07, 0.16, 0.27, 0.4, 0.56, 0.76, 1];
+        for (let i = 1; i < rows.length; i++) {
+            const a = rows[i - 1] + 0.008, b = rows[i] - 0.008;
+            for (let j = -1; j < 3; j++) {
+                const u = Math.max(-1, (j + (i % 2) / 2) * 2 / 3 - 1) + 0.02;
+                const v = Math.min(1, (j + 1 + (i % 2) / 2) * 2 / 3 - 1) - 0.02;
+                if (u < v) add(poly(lane(u, a), lane(v, a), lane(v, b), lane(u, b)), 'stone', 2, 2 + hash(i, j, 1) * 2, 0.9 + b);
+            }
+        }
+    } else {
+        for (let i = 0; i < 10; i++) for (let j = 0; j < 5; j++) {
+            const t = (i + 0.2 + hash(i, j, 11) * 0.6) / 10, u = (j + hash(i, j, 12) * 0.8 - 2.4) * 0.38;
+            const radius = (1 + t * 3.2) * (0.55 + hash(i, j, 7) * 0.75);
+            add(moved(disc(0, 0, radius), ...lane(u, t), hash(i, j, 1) - 0.5, 1, 0.76), (i + j) % 4 ? 'stone' : 'parchment', 3, 2.6, radius);
+        }
+    }
+    for (const [x, y, s] of [[11, 33, 1], [50, 42, 1.2], [48, 14, 0.75], [24, 16, 0.7]]) {
+        add(moved(path('M0 5Q-4 3 -6 -5L-1 0L1 -8L3 0L7 -4L4 5Z'), x, y, 0, s), 'leaf', 4, 3);
+    }
+});
+PIECES.gravelway = road(false);
+PIECES.pavedway = road(true);

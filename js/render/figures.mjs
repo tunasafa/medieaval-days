@@ -311,7 +311,10 @@ function grazing(kind, look, s = 1) {
 }
 function yardThing(name, people) {
     if (name === 'tusker') return grazing('elephant', { cloth: 24, plates: 0xcaa45a, tusks: true }, 1);
-    if (name === 'mount') { const { kind, s = 1 } = MOUNTS[people]; return grazing(kind, { loose: true }, s); }
+    if (name === 'mount') {
+        const { kind, s = 1 } = MOUNTS[people], mount = grazing(kind, { loose: true }, s);
+        return { ...mount, kind, body: mount.rig.index.body };
+    }
     if (name === 'engine') { const made = SIEGE[people](false); return { ...made, clips: still(made.clips) }; }
     const rig = new Rig(), f = workshop.form(7 + name.length), small = name === 'hen' ? 1 : 0; rig.bone('body', null, 0, 0, 0); if (name !== 'dummy') rig.bone('head', 'body', 0, small ? 5 : 15.6, small ? 2 : 8); workshop.yard(f, { ...rig.index }, name, people);
     const pose = t => name === 'dummy' ? {} : { head: [small ? (abs(sin(t * TAU * 2)) > 0.8 ? 1.1 : 0) * (t < 0.5 ? 1 : 0) : (ramp(0.1, 0.2, t) - ramp(0.6, 0.7, t)) * 0.75, sin(t * TAU) * 0.3, 0] };

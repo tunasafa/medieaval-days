@@ -1,4 +1,4 @@
-import { BEASTS } from '../../js/render/rig.mjs';
+import { BEASTS, TRUNK } from '../../js/render/rig.mjs';
 import { noise, fbm, soft, mix, clamp01 } from './clay.mjs';
 
 // Sculpted animals with their tack and armour. They face +z.
@@ -147,10 +147,6 @@ function elephant(f, b, o, base, hide) {
     for (const [name, m] of [['earR', -1], ['earL', 1]]) f.sheet({ colour: 0x8a817b, surface: 'leather', nu: 12, nv: 12, thick: 1.4, paint: (p, u, v, c) => { scaled(c, 0.85 + fbm(u * 5, v * 5, 2) * 0.4 - u * 0.08); toward(c, rgb(0xa58578), soft(0.7, 1, u) * 0.4); } }, (u, v) => { const out = u * (17.5 * Math.pow(sin(clamp01(v * 0.9 + 0.1) * PI), 0.45)), y = mix(73, 46, v) - u * 4 * (v - 0.2); return [m * (9.6 + out * 0.86), y + sin(u * 5 + v * 4) * 0.4, 33 + out * 0.28 + sin(u * 4 + v * 6) * 0.9 - v * 2]; }, () => [[b[name], 1]]);
     f.clay({ colour: base, surface: 'leather', cell: 0.6, tris: 160, paint: skin }, c => c.chain(b.tail, [[0, 56, -30], [0, 44, -34.6], [0, 32, -35.4]], [1.5, 1, 0.7], { k: 1 })); tail(f, b, [[0, 32, -35.4], [0, 25, -35.6]], [1.1, 1.6], rgb(0x2a2422));
 }
-
-// Cross-sections the harness has to follow: half width, height of the widest
-// point, height above it, and where the trunk begins and ends.
-const TRUNK = { horse: [7.9, 34.6, 8.9, -21, 17.5], camel: [8.4, 41, 10, -21, 18], boar: [9.2, 25, 10.2, -19, 18], wolf: [6.8, 28, 7.4, -18, 15], bear: [10.8, 29, 11, -21, 19], elephant: [18.4, 51, 19.2, -30, 25] };
 
 function tack(f, b, kind, o) {
     const [rx, cy, ry, z0, z1] = TRUNK[kind], big = kind === 'elephant', seatY = { horse: 43.6, camel: 54, boar: 34.4, wolf: 35.2, bear: 40.6, elephant: 70 }[kind];

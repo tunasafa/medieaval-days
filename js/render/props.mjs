@@ -312,6 +312,23 @@ export function wheel(f, x, y, z, r, colour = 0x6b4a2e, width = 3.4, spokes = 6)
     }, { rx: Math.PI / 2 });
 }
 
+// Working wheels on carts and ploughs. Local y points out along the axle.
+export function wagonWheel(f, offset, radius, width, spokes, p) {
+    for (const side of [-1, 1]) f.at(offset * side, 0, 0, () => {
+        const r = radius, t = width / 2;
+        // The iron tyre shares its inside edge with the wooden felloe.
+        f.use(p.deck, 'boards').lathe(0, -t, 0, [[r - 0.7, width], [r * 0.78, width], [r * 0.78, 0], [r - 0.7, 0]], { seg: 16, sharp: true });
+        f.use(0x5b6369, 'iron').lathe(0, -t, 0, [[r - 0.7, 0], [r, 0], [r, width], [r - 0.7, width]], { seg: 16, sharp: true });
+        for (let i = 0; i < spokes / 2; i++) {
+            const a = i * Math.PI * 2 / spokes, x = Math.cos(a) * r * 0.83, z = Math.sin(a) * r * 0.83;
+            f.use(0xbf8951, 'planks').bar([-x, 0, -z], [x, 0, z], t, t);
+        }
+        f.use(p.timber, 'logs').cyl(0, -width, 0, r * 0.26, width * 2, { seg: 8 });
+        f.use(0xc08d45, 'bronze').cyl(0, t, 0, r * 0.265, t, { seg: 8, r2: r * 0.23 });
+        f.use(0x89949a, 'metal').cyl(0, width, 0, r * 0.14, 0.85, { seg: 6 });
+    }, { rz: -side * Math.PI / 2 });
+}
+
 // Small cloths hanging from a line. Each upper edge follows the rope.
 export function drying(f, x, top, z, w, h, colour, team = 0) {
     f.use(colour, team ? 'damask' : 'cloth', { team });

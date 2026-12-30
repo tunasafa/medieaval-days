@@ -39,6 +39,53 @@ test('the landscape loads and each waterfall lane shares one brink vertex with t
     geometry.dispose();
 });
 
+test('moving craft parts fit their axles, lines and loads for every civilization', async () => {
+    const craft = await import('../js/render/crafts.mjs');
+    const { describeFigure } = await import('../js/render/figures.mjs');
+    const { cartBody, cartLoad, cartWheels, WHEEL } = await import('../js/render/carts.mjs');
+    const check = (model, limit) => {
+        const { position, normal, uv } = model.attributes;
+        assert.ok(position.count > 0 && position.count <= limit * 3);
+        for (const attr of [position, normal, uv]) assert.ok(attr.array.every(Number.isFinite));
+    };
+    const wheels = (model, radius) => {
+        check(model, 750);
+        const { min, max } = model.boundingBox;
+        for (const edge of [-min.y, max.y, -min.z, max.z]) assert.ok(Math.abs(edge - radius) < 0.01);
+    };
+    for (const people of peoples) {
+        const { kind, body, rig } = describeFigure('mount', people);
+        assert.equal(rig.bones[body].name, 'body');
+        const harness = craft.harness(kind), [pin, height, forward] = craft.HARNESS_RING[kind];
+        check(harness, 300);
+        for (const x of [-pin, pin]) {
+            const { position } = harness.attributes;
+            let distance = Infinity;
+            for (let i = 0; i < position.count; i++) distance = Math.min(distance, Math.hypot(position.getX(i) - x, position.getY(i) - height, position.getZ(i) - forward));
+            assert.ok(distance < 0.1, kind + ' harness pin');
+        }
+        for (const level of [1, 2]) {
+            check(craft.ploughModel(people, level), 900);
+            check(cartBody(people, level), 600);
+            wheels(cartWheels(people, level), WHEEL[level]);
+        }
+        wheels(craft.ploughWheels(people), craft.PLOUGH_AXLE.radius);
+        check(craft.hoistArm(people), 600);
+        for (const side of [-1, 1]) check(craft.hoistTower(people, 160, side), 1600);
+    }
+    for (const kind of ['stone', 'wood', 'hook']) {
+        const load = craft.hoistLoad(kind);
+        check(load, 750);
+        assert.ok(load.boundingBox.max.y >= craft.HOIST.hook);
+    }
+    for (const kind of ['wood', 'stone', 'gold', 'food']) check(cartLoad(kind, 2), 1500);
+    for (const tool of Object.values(craft.TOOL_OF)) check(craft.toolModel(tool), 600);
+    check(craft.spreadNet(), 2200);
+    assert.ok(craft.spreadNet().boundingBox.max.y >= craft.NET_TOP);
+    check(craft.ringRope(), 1500);
+    check(craft.fishModel(), 200);
+});
+
 test('every civilization has its own model for every building, inside the triangle budget and the plot',async()=>{
     const { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
     await import('../js/render/lifts.mjs');

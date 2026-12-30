@@ -36,7 +36,11 @@ const MATERIALS = {
     crimson: { edge: 0xe07a55, at(x, y) { const broad = fbm(x / 40, y / 40, 91, 4), fine = fbm(x / 2.4, y / 2.4, 92, 2); return { c: mix(rgb(0x6f140d), rgb(0xae2c1b), broad * 0.85 + fine * 0.15), h: fine * 0.4, s: 0.28, g: 18 }; } },
     leather: { edge: 0x9a6a41, at(x, y) { const broad = fbm(x / 50, y / 50, 95, 4); return { c: mix(rgb(0x2a170e), rgb(0x4d2d1a), broad), h: (1 - dents(x / 3.4, y / 3.4, 96)) * 0.9, s: 0.16, g: 12 }; } },
     parchment: { edge: 0xfff4d2, at(x, y) { const broad = fbm(x / 40, y / 40, 97, 5), fine = fbm(x / 3, y / 3, 98, 2); return { c: mix(rgb(0xc9ae78), rgb(0xe8d5a6), broad * 0.8 + fine * 0.2), h: fine * 0.4, s: 0.03, g: 6 }; } },
-    leaf: { edge: 0xa5d886, at(x, y) { const broad = fbm(x / 20, y / 20, 99, 4); return { c: mix(rgb(0x2c6b34), rgb(0x64a548), broad), h: broad, s: 0.1, g: 10 }; } }
+    leaf: { edge: 0xa5d886, at(x, y) { const broad = fbm(x / 20, y / 20, 99, 4); return { c: mix(rgb(0x2c6b34), rgb(0x64a548), broad), h: broad, s: 0.1, g: 10 }; } },
+    water: { edge: 0xacf3e0, at(x, y) {
+        const ripple = fbm(x / 16, y / 3, 113, 3);
+        return { c: mix(rgb(0x0d435b), rgb(0x38afa9), ripple), h: ripple * 1.6, s: 0.38, g: 19 };
+    } }
 };
 const NAMES = Object.keys(MATERIALS);
 

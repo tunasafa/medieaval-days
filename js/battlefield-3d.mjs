@@ -9,8 +9,10 @@ import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plant
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
-import { TOOL_OF, toolModel, seedBag, spreadNet, ringRope, RING, netFloat, fishModel, TEAM, ploughModel, siteModel, HOIST, hoistTower, hoistWheel, hoistArm, hoistRope, hoistLoad } from './render/crafts.mjs';
-import { cartBody, cartWheels, cartLoad, WHEEL, BED } from './render/carts.mjs';
+import { TOOL_OF, GRIP, toolModel, seedBag, spreadNet, NET_TOP, ringRope, RING, FLOATS, netFloat, fishModel,
+    TEAM, harness, HARNESS_RING, trace, ploughModel, ploughWheels, PLOUGH_AXLE, SWINGLETREE,
+    siteModel, HOIST, hoistTower, hoistWheel, hoistArm, hoistRope, hoistLoad } from './render/crafts.mjs';
+import { cartBody, cartWheels, cartLoad, WHEEL, BED, SHAFT } from './render/carts.mjs';
 import { witchHouse } from './render/witch.mjs';
 import { villageModel } from './render/village.mjs';
 import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
@@ -814,12 +816,36 @@ function drawCart(performer, unit, delta, now) {
     turned.setFromAxisAngle(upright, bed.heading).multiply(rolled.setFromAxisAngle(across, pitch));
     const place = (up, roll = 0, rise = 1) => { dummy.position.set(0, up, 0).applyQuaternion(turned); dummy.position.x += bed.x; dummy.position.y += y; dummy.position.z += bed.z; dummy.quaternion.copy(turned); if (roll) dummy.quaternion.multiply(rolled.setFromAxisAngle(across, roll)); dummy.scale.set(1, rise, 1); dummy.updateMatrix(); return dummy.matrix; };
     put(batchFor(`cart:${people}:${level}`, () => cartBody(people, level), solidMaterial, 16), place(0), teamTone(unit));
+    if (level === 2) setHitch(dummy.matrix, SHAFT);
     put(batchFor(`cart:wheels:${people}:${level}`, () => cartWheels(people, level), solidMaterial, 16), place(WHEEL[level], cart.roll % (Math.PI * 2)));
     const share = unit.gatheredAmount > 0 ? Math.min(1, unit.gatheredAmount / getUnitCarryCapacity(unit)) : unit.state === 'returning' ? 1 : 0;
     const kind = performer.meat ? 'food' : unit.gatherType || performer.goods || 'food';
     if (share > 0.04) put(batchFor(`cart:load:${kind}:${level}`, () => cartLoad(kind, level), solidMaterial, 16), place(BED[level], 0, 0.3 + share * 0.7));
     if (level !== 2) return;
     drawDraught(cart, cart.beast, people, beastGone, delta, teamTone(unit));
+}
+// Interpolate the same pose as the figure shader for equipment attached to a bone.
+const boneMatrix = new THREE.Matrix4(), ofUnit = new THREE.Matrix4();
+function attachment(figure, frame, bone) {
+    const { data, width } = figure.clips.image, row = Math.floor(frame), part = frame - row;
+    const o = (row * width + bone * 3) * 4, next = o + width * 4, m = i => data[o + i] + ((data[next + i] ?? data[o + i]) - data[o + i]) * part;
+    boneMatrix.set(m(0), m(1), m(2), m(3), m(4), m(5), m(6), m(7), m(8), m(9), m(10), m(11), 0, 0, 0, 1);
+    return ofUnit.copy(dummy.matrix).multiply(boneMatrix);
+}
+const hitch = [new THREE.Vector3(), new THREE.Vector3()], coupling = new THREE.Vector3(), lineVector = new THREE.Vector3();
+function setHitch(matrix, [x, y, z]) {
+    hitch[0].set(-x, y, z).applyMatrix4(matrix);
+    hitch[1].set(x, y, z).applyMatrix4(matrix);
+}
+// Stretch a unit length of leather or rope between its two fastenings.
+function strand(start, end, width) {
+    const length = lineVector.subVectors(end, start).length();
+    if (length < 0.01) return false;
+    dummy.position.copy(start);
+    dummy.quaternion.setFromUnitVectors(upright, lineVector.normalize());
+    dummy.scale.set(width, length, width);
+    dummy.updateMatrix();
+    return true;
 }
 // The beast that draws a cart or a plough. `team` keeps its step from frame to frame.
 function drawDraught(team, beast, people, gone, delta, tone) {
@@ -831,6 +857,12 @@ function drawDraught(team, beast, people, gone, delta, tone) {
     const row = start + team.phase * frames;
     dummy.position.set(beast.x, Terrain.elevation(beast.x, beast.z), beast.z); dummy.rotation.set(0, beast.heading, 0); dummy.scale.setScalar((figure.scale || 1) * 0.86); dummy.updateMatrix();
     put(batchFor(`figure:${people}:mount${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64), dummy.matrix, tone, 0, row, row, 1, 0);
+    const torso = attachment(figure, row, figure.body), [x, y, z] = HARNESS_RING[figure.kind];
+    put(batchFor('craft:harness:' + figure.kind, () => harness(figure.kind), solidMaterial, 16), torso, tone);
+    for (let i = 0; i < 2; i++) {
+        coupling.set(i ? x : -x, y, z).applyMatrix4(torso);
+        if (strand(hitch[i], coupling, 1)) put(batchFor('craft:trace', trace, solidMaterial, 32), dummy.matrix);
+    }
 }
 
 // The plough of a field and its beast. At work both keep to the furrow just ahead of whoever steers;
@@ -877,10 +909,21 @@ function drawTeam(farm, tool, people, tone, now, delta) {
     if (atPlough && away < 20) { const k = Math.min(1, delta * 14); plough.x += (blade.x - plough.x) * k; plough.z += (blade.z - plough.z) * k; plough.heading = Math.atan2(team.beast.x - plough.x, team.beast.z - plough.z); }
     else trail(plough, team.beast.x, team.beast.z, TEAM, 400 * delta);
     if (!onScreen(team.beast.x, team.beast.z, 60)) return team;
-    const y = Terrain.elevation(plough.x, plough.z), front = Terrain.elevation(plough.x + Math.sin(plough.heading) * 40, plough.z + Math.cos(plough.heading) * 40);
-    // At work the blade is in the ground; on the way it rides on top.
-    dummy.position.set(plough.x, y + (atPlough ? 1.4 : 4), plough.z); dummy.rotation.set(-Math.atan2(front - y, 40), plough.heading, 0, 'YXZ'); dummy.scale.setScalar(1); dummy.updateMatrix(); dummy.rotation.order = 'XYZ';
+    const s = Math.sin(plough.heading), c = Math.cos(plough.heading), moved = (plough.x - before.x) * s + (plough.z - before.z) * c;
+    const y = Terrain.elevation(plough.x, plough.z), front = Terrain.elevation(plough.x + s * 40, plough.z + c * 40);
+    // Lift the share for travel by tilting about the axle. Both wheels stay on the ground.
+    const lift = atPlough ? 1.4 : 4, tilt = tool === 2 ? Math.atan2(lift + PLOUGH_AXLE.y - PLOUGH_AXLE.radius, PLOUGH_AXLE.z) : 0;
+    dummy.position.set(plough.x, y + lift, plough.z); dummy.scale.setScalar(1);
+    dummy.quaternion.setFromAxisAngle(upright, plough.heading).multiply(rolled.setFromAxisAngle(across, tilt - Math.atan2(front - y, 40)));
+    dummy.updateMatrix();
     put(batchFor(`craft:plough:${people}:${tool}`, () => ploughModel(people, tool), solidMaterial, 8), dummy.matrix, tone);
+    setHitch(dummy.matrix, SWINGLETREE);
+    if (tool === 2) {
+        team.roll = (team.roll + moved / PLOUGH_AXLE.radius) % (2 * PI);
+        dummy.translateY(PLOUGH_AXLE.y).translateZ(PLOUGH_AXLE.z).rotateX(team.roll);
+        dummy.updateMatrix();
+        put(batchFor('craft:plough:wheels:' + people, () => ploughWheels(people), solidMaterial, 8), dummy.matrix);
+    }
     drawDraught(team, team.beast, people, stride, delta, tone);
     // The earth it turns over
     if (atPlough && Math.hypot(plough.x - before.x, plough.z - before.z) > delta * 20 && gameState.zoomLevel * resolution > 0.6)
@@ -905,43 +948,63 @@ function drawHoist(building, people, x, z, tall, tone, delta) {
     const swing = ease(0.45, 0.62) - ease(0.8, 1), low = h + 25 - 24, high = Math.max(34, h - tall - 6 + 20), wall = Math.max(high, h + 25 - tall * 0.92), rope = high + (low - high) * (ease(0, 0.2) - ease(0.24, 0.45)) + (wall - high) * (ease(0.62, 0.71) - ease(0.74, 0.8));
     hoist.wheel += (rope - hoist.rope) * 0.03; hoist.rope = rope;
     const turned = -PI * 0.62 + swing * PI * 0.62, angle = side < 0 ? turned : PI - turned, tip = { x: hx + Math.cos(angle) * (HOIST.arm - 1), z: hz - Math.sin(angle) * (HOIST.arm - 1), y: top + 21 };
-    put(batchFor(`craft:hoist:${people}:${h}`, () => hoistTower(people, h), solidMaterial, 4), setPlace(hx, base, hz), tone);
+    put(batchFor(`craft:hoist:${people}:${h}:${side}`, () => hoistTower(people, h, side), solidMaterial, 4), setPlace(hx, base, hz), tone);
     dummy.position.set(hx + side * 29, base + 24, hz); dummy.rotation.set(hoist.wheel, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
     put(batchFor(`craft:hoist:wheel:${people}`, () => hoistWheel(people), solidMaterial, 4), dummy.matrix, tone);
     put(batchFor(`craft:hoist:arm:${people}`, () => hoistArm(people), solidMaterial, 4), setPlace(hx, top, hz, angle), tone);
-    dummy.position.set(tip.x, tip.y - rope, tip.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, rope, 1); dummy.updateMatrix();
+    dummy.position.set(tip.x, tip.y - rope + HOIST.hook, tip.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, rope - HOIST.hook + 3, 1); dummy.updateMatrix();
     put(batchFor('craft:hoist:rope', hoistRope, solidMaterial, 4), dummy.matrix);
-    const kind = Math.floor(building.id) % 2 ? 'stone' : 'wood';
-    if (t > 0.22 && t < 0.73) put(batchFor('craft:hoist:load:' + kind, () => hoistLoad(kind), solidMaterial, 4), setPlace(tip.x, tip.y - rope, tip.z, angle + (t - 0.4) * 0.5));
+    const kind = t > 0.22 && t < 0.73 ? (Math.floor(building.id) % 2 ? 'stone' : 'wood') : 'hook';
+    put(batchFor('craft:hoist:load:' + kind, () => hoistLoad(kind), solidMaterial, 4), setPlace(tip.x, tip.y - rope, tip.z, angle + (t - 0.4) * 0.5));
 }
 
 // What a worker holds that is no part of the figure: it follows the bone of the right hand.
-const handBone = new THREE.Matrix4(), ofUnit = new THREE.Matrix4();
 function drawHandTool(performer, delta) {
-    const { clip, unit, people } = performer, figure = figureModel(unit.type, people), casting = clip === 'cast', { data, width } = figure.clips.image;
+    const { clip, unit, people } = performer, figure = figureModel(unit.type, people), casting = clip === 'cast';
     const thrown = casting && performer.phase > 0.18 && performer.phase < 0.93;
-    ofUnit.copy(dummy.matrix);
-    if (clip === 'scatter') { put(batchFor('craft:seedbag', seedBag, solidMaterial, 16), ofUnit); if (performer.phase > 0.45 && performer.phase < 0.75 && gameState.zoomLevel * resolution > 0.9) for (let n = effects.often(22, delta); n--;) effects.debris(performer.x + Math.sin(performer.heading) * 14, performer.y + 22, performer.z + Math.cos(performer.heading) * 14, { count: 1, size: 0.9, speed: 34, spread: 9, colour: 0xe0c070 }); return; }
-    if (!thrown) {
-        const row = Math.floor(performer.row), part = performer.row - row, o = (row * width + figure.grip * 3) * 4, next = o + width * 4, m = i => data[o + i] + ((data[next + i] ?? data[o + i]) - data[o + i]) * part;
-        handBone.set(m(0), m(1), m(2), m(3), m(4), m(5), m(6), m(7), m(8), m(9), m(10), m(11), 0, 0, 0, 1);
-        put(batchFor('craft:tool:' + TOOL_OF[clip], () => toolModel(TOOL_OF[clip]), solidMaterial, 32), ofUnit.multiply(handBone));
+    if (clip === 'scatter') {
+        put(batchFor('craft:seedbag', seedBag, solidMaterial, 16), dummy.matrix);
+        if (performer.phase > 0.45 && performer.phase < 0.75 && gameState.zoomLevel * resolution > 0.9) for (let n = effects.often(22, delta); n--;) effects.debris(performer.x + Math.sin(performer.heading) * 14, performer.y + 22, performer.z + Math.cos(performer.heading) * 14, { count: 1, size: 0.9, speed: 34, spread: 9, colour: 0xe0c070 });
+        return;
     }
+    const grip = attachment(figure, performer.row, figure.grip);
+    if (!thrown) put(batchFor('craft:tool:' + TOOL_OF[clip], () => toolModel(TOOL_OF[clip]), solidMaterial, 32), grip);
     const spot = performer.fishing;
     if (!spot || spot.x === undefined) return;
     if (clip === 'spear') { if (performer.struck !== (performer.phase > 0.67)) { performer.struck = performer.phase > 0.67; if (performer.struck) { const s = Math.sin(performer.heading), c = Math.cos(performer.heading); dip(performer.x + s * 44, performer.z + c * 44, 6); } } }
-    else if (thrown) castOut(performer, performer.phase, performer.x, performer.y + 30, performer.z, spot.x, spot.y);
+    else if (thrown) {
+        const hand = lineVector.fromArray(GRIP).applyMatrix4(grip);
+        castOut(performer, performer.phase, hand.x, hand.y, hand.z, spot.x, spot.y);
+    }
+}
+// Share the instanced hoist rope. Slack pays out in flight and pulls taut on the return.
+const lineStart = new THREE.Vector3(), lineEnd = new THREE.Vector3();
+function haulLine(x, y, z, endX, endY, endZ, slack) {
+    lineStart.set(x, y, z);
+    for (let i = 1; i <= 3; i++) {
+        const t = i / 3, nx = x + (endX - x) * t, ny = y + (endY - y) * t - slack * t * (1 - t), nz = z + (endZ - z) * t;
+        lineEnd.set(nx, ny, nz);
+        if (strand(lineStart, lineEnd, 0.62)) put(batchFor('craft:hoist:rope', hoistRope, solidMaterial, 4), dummy.matrix);
+        lineStart.copy(lineEnd);
+    }
 }
 // Something light goes into the water: a few drops and a ring, no foam to hide it.
 function dip(x, z, wide) { effects.drops(x, 2, z, { count: 6 + wide / 4, speed: 20 + wide, up: 70, size: 1.3 }); effects.ripple(x, z, wide, 26 + wide, 0.7); }
 // A thrown net: it opens in the air, lies on the water, sinks, and is hauled back closing.
 function castOut(performer, t, x, y, z, wx, wz) {
-    const flight = Math.min(1, (t - 0.18) / 0.12), back = Math.max(0, (t - 0.58) / 0.35), reach = flight * (1 - back * 0.86), open = Math.min(1, 0.25 + flight * 0.75) * (1 - back * 0.72), level = Math.max(Terrain.elevation(wx, wz), 0);
-    const sink = Math.max(0, Math.min(1, (t - 0.34) / 0.12)) * (1 - Math.min(1, back * 3)), py = back ? level + 1.2 + back * back * (y - level) * 0.4 : (1 - flight) * y + flight * (level + 1.4) + Math.sin(flight * PI) * 16 - sink * 1.1;
-    put(batchFor('craft:net:spread', spreadNet, solidMaterial, 16), setPlace(x + (wx - x) * reach, py, z + (wz - z) * reach, t * 2.4, open, Math.max(0.12, flight < 1 ? 1 : 0.16 + back * 1.6)));
+    const flight = Math.min(1, (t - 0.18) / 0.12), back = Math.max(0, (t - 0.58) / 0.35), reach = flight * (1 - back);
+    const open = (0.18 + flight * 0.82) * (1 - back * 0.82), level = Math.max(Terrain.elevation(wx, wz), 0);
+    // Let the mesh settle after impact, then draw its centre back to the hand as the hem closes.
+    const rise = 1 - THREE.MathUtils.smoothstep(t, 0.28, 0.33) * 0.84 + back * 1.35;
+    const sink = THREE.MathUtils.smoothstep(t, 0.34, 0.46) * (1 - Math.min(1, back * 3));
+    const water = level + 1.4 - sink * 1.1, held = y - NET_TOP * rise;
+    const py = back ? water + back * back * (held - water) : held * (1 - flight) + flight * water + Math.sin(flight * PI) * 16;
+    const nx = x + (wx - x) * reach, nz = z + (wz - z) * reach;
+    put(batchFor('craft:net:spread', spreadNet, solidMaterial, 16), setPlace(nx, py, nz, t * 2.4, open, rise));
+    haulLine(x, y, z, nx, py + NET_TOP * rise, nz, reach * 14);
     const landed = t > 0.3 && t < 0.58, lifted = back > 0.72;
     if (landed && performer.netAt !== 1) { performer.netAt = 1; dip(wx, wz, 24); }
-    else if (lifted && performer.netAt !== 2) { performer.netAt = 2; leapingFish(x + (wx - x) * reach, py + 4, z + (wz - z) * reach, 3); }
+    else if (lifted && performer.netAt !== 2) { performer.netAt = 2; leapingFish(nx, py + 4, nz, 3); }
     else if (!landed && !lifted) performer.netAt = 0;
 }
 
@@ -975,7 +1038,11 @@ function drawBoatNets(performer, unit, delta, now) {
     if (share < last - 0.3) { effects.splash(x + side.x * 40, z + side.z * 40, 0.7); leapingFish(x + side.x * 38, 5, z + side.z * 38, 12, 14); }
     if (!isPointInWater(cx, cz) || !isPointInWater(cx + side.x * r, cz + side.z * r)) return;             // no room between boat and bank
     put(batchFor('craft:net:ring', ringRope, solidMaterial, 8), setPlace(cx, 0.6, cz, 0, open, 1));
-    const n = 14; for (let i = 0; i < n; i++) { const a = i / n * PI * 2; put(batchFor('craft:net:float:' + people, () => netFloat(people), solidMaterial, 64), setPlace(cx + Math.cos(a) * r, 0.4 + Math.sin(now / 520 + i * 1.7) * 0.5, cz + Math.sin(a) * r, a), teamTone(unit)); }
+    haulLine(x + side.x * 12, 14, z + side.z * 12, cx - side.x * r, 1.5, cz - side.z * r, 6);
+    for (let i = 0; i < FLOATS; i++) {
+        const a = i / FLOATS * PI * 2;
+        put(batchFor('craft:net:float:' + people, () => netFloat(people), solidMaterial, 64), setPlace(cx + Math.cos(a) * r, 0.4 + Math.sin(now / 520 + i * 1.7) * 0.5, cz + Math.sin(a) * r, a), teamTone(unit));
+    }
     if (share > 0.55 && effects.often(1.6 * share, delta)) leapingFish(cx, 1, cz, 1, r * 0.7);
 }
 

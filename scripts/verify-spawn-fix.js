@@ -24,7 +24,7 @@ function makeCtx(worldObjects = []) {
     };
     sandbox.globalThis = sandbox;
     vm.createContext(sandbox);
-    for (const f of ['js/config.js', 'js/utilities.js', 'js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/pathfinding.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/carts.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/units.js'])
+    for (const f of ['js/config.js', 'js/utilities.js', 'js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/pathfinding.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/carts.js', 'js/crafts.js', 'js/ways.js', 'js/fishing.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/units.js'])
         vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), sandbox, { filename: f });
     vm.runInContext(`
         GAME_CONFIG.world.width=4000; GAME_CONFIG.world.height=4000;

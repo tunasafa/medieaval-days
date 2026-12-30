@@ -9,10 +9,11 @@ import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plant
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
+import { TOOL_OF, toolModel, seedBag, spreadNet, ringRope, RING, netFloat, fishModel, TEAM, ploughModel, siteModel, HOIST, hoistTower, hoistWheel, hoistArm, hoistRope, hoistLoad } from './render/crafts.mjs';
 import { cartBody, cartWheels, cartLoad, WHEEL, BED } from './render/carts.mjs';
 import { witchHouse } from './render/witch.mjs';
 import { villageModel } from './render/village.mjs';
-import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
+import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { soilModel, cornerModel, scarecrowModel, farmPortrait, cropModel, layoutOf, cropOnTile, CROP_OF } from './render/farms.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
 
@@ -593,16 +594,17 @@ function drawGuests(building, people, x, y, z, tone, wear, now, guests = buildin
 function drawField(farm, now, delta, burnt = 0) {
     const climate = Terrain.data.climate, people = getCivilizationId(farm.player), tone = teamTone(farm), wide = (gameState.zoomLevel || 1) * resolution < 0.5, { tiles } = layoutOf(farm);
     const done = farm.underConstruction ? getConstructionProgressPct(farm) / 100 : 1, crop = !burnt && done === 1 ? farm.crop : null, wear = burnt ? 1 : done < 1 ? 0 : 1 - farm.health / (farm.maxHealth || farm.health);
+    const tool = Farms.ploughOf(farm), team = !burnt && done === 1 && tool ? drawTeam(farm, tool, people, tone, now, delta) : null, soil = crop?.phase === 'sow' ? tool : farm.crop?.tool || 0;
     const sown = crop ? (crop.phase === 'sow' ? crop.sown : 1) : burnt ? 1 : 0, sunk = burnt > 22 ? (burnt - 22) * 0.6 : 0;
     for (const tile of tiles) {
         if (tile.order > done) continue;
-        const ploughed = tile.order <= sown;
+        const ploughed = team && crop.phase === 'sow' ? tile.furrow <= team.along : tile.order <= sown;
         const place = sunk ? setPlace(tile.x, tile.y - sunk, tile.z) : tile.matrix;
-        put(batchFor(`farm:soil:${climate}:${ploughed}`, () => soilModel(climate, ploughed), solidMaterial, 256), place, tone, burnt ? 0.8 : 0);
+        put(batchFor(`farm:soil:${climate}:${ploughed}:${soil}`, () => soilModel(climate, ploughed, soil), solidMaterial, 256), place, tone, burnt ? 0.8 : 0);
         const plant = cropOnTile(crop, tile);
         if (!plant || tile.chance < wear * 0.8) continue;
         const { stage, size } = plant, kind = CROP_OF[people] || 'wheat', flip = tile.turn ? -1 : 1;
-        normal.set(flip, size, flip);
+        normal.set(flip, size * [1, 1.06, 1.14][crop.tool || 0], flip);
         put(batchFor(`farm:${kind}:${stage}${wide ? ':far' : ''}`, () => cropModel(kind, stage, wide), plantMaterial, 256), dummy.matrix.copy(tile.matrix).scale(normal));
     }
     if (burnt) return;
@@ -657,7 +659,9 @@ function drawBuilding(building, now, delta) {
         if (done === 1 && !lift) drawGuests(building, people, x, y, z, tone, wear, now);
         if (done < 1) {
             const tall = Math.min(height, building.type === 'town-center' ? 260 : 96);
-            put(batchFor(`scaffold:${building.width}:${building.height}:${Math.round(tall)}`, () => scaffoldModel(building.width, building.height, tall), siteMaterial, 8), setPlace(x, y, z), tone, 0, 30 + tall * Math.min(1, done * 1.35));
+            const craft = Crafts.levelOf('building', building);
+            put(batchFor(`site:${building.width}:${building.height}:${Math.round(tall)}:${craft ? 1 : 0}`, () => siteModel(building.width, building.height, tall, craft ? 1 : 0), siteMaterial, 8), setPlace(x, y, z), tone, 0, craft ? 30 + tall * Math.min(1, done * 1.35) : tall + 20);
+            if (craft === 2) drawHoist(building, people, x, z, tall, tone, delta);
         }
         if (!settledWear.has(building.id)) {
             settledWear.add(building.id);
@@ -815,14 +819,164 @@ function drawCart(performer, unit, delta, now) {
     const kind = performer.meat ? 'food' : unit.gatherType || performer.goods || 'food';
     if (share > 0.04) put(batchFor(`cart:load:${kind}:${level}`, () => cartLoad(kind, level), solidMaterial, 16), place(BED[level], 0, 0.3 + share * 0.7));
     if (level !== 2) return;
+    drawDraught(cart, cart.beast, people, beastGone, delta, teamTone(unit));
+}
+// The beast that draws a cart or a plough. `team` keeps its step from frame to frame.
+function drawDraught(team, beast, people, gone, delta, tone) {
     const figure = figureModel('mount', people);
     if (!figure.geometry) return;
-    const walking = beastGone > delta * 4, clip = walking ? 'walk' : 'idle', [start, frames, seconds] = figure.rows[clip], far = lightFigures();
-    if (cart.clip !== clip) { cart.clip = clip; if (!walking) cart.phase = 0; }
-    cart.phase = (cart.phase + (walking ? beastGone / (figure.stride * (figure.scale || 1)) : delta / seconds)) % 1;
-    const { beast } = cart, row = start + cart.phase * frames;
+    const walking = gone > delta * 4, clip = walking ? 'walk' : 'idle', [start, frames, seconds] = figure.rows[clip], far = lightFigures();
+    if (team.clip !== clip) { team.clip = clip; if (!walking) team.phase = 0; }
+    team.phase = (team.phase + (walking ? gone / (figure.stride * (figure.scale || 1)) : delta / seconds)) % 1;
+    const row = start + team.phase * frames;
     dummy.position.set(beast.x, Terrain.elevation(beast.x, beast.z), beast.z); dummy.rotation.set(0, beast.heading, 0); dummy.scale.setScalar((figure.scale || 1) * 0.86); dummy.updateMatrix();
-    put(batchFor(`figure:${people}:mount${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64), dummy.matrix, teamTone(unit), 0, row, row, 1, 0);
+    put(batchFor(`figure:${people}:mount${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64), dummy.matrix, tone, 0, row, row, 1, 0);
+}
+
+// The plough of a field and its beast. At work both keep to the furrow just ahead of whoever steers;
+// otherwise the beast stands beside the field with the plough behind it.
+const { PI } = Math, teams = new Map();
+function besideField(farm) {
+    const spots = [[farm.x + farm.width + 52, farm.y + farm.height * 0.62, PI], [farm.x - 52, farm.y + farm.height * 0.62, PI], [farm.x + farm.width * 0.62, farm.y + farm.height + 48, PI / 2], [farm.x + farm.width * 0.62, farm.y - 48, PI / 2]];
+    const others = getAllBuildings().filter(other => other !== farm && Math.abs(other.x + other.width / 2 - farm.x - farm.width / 2) < (other.width + farm.width) / 2 + 200 && Math.abs(other.y + other.height / 2 - farm.y - farm.height / 2) < (other.height + farm.height) / 2 + 200);
+    for (const [x, z, heading] of spots) {
+        const s = Math.sin(heading), c = Math.cos(heading), clear = [-96, -48, 0, 28].every(d => { const px = x + s * d, pz = z + c * d;
+            return Terrain.isReachable(px, pz) && !isPointInWater(px, pz) && !others.some(other => px > other.x - 26 && px < other.x + other.width + 26 && pz > other.y - 26 && pz < other.y + other.height + 26); });
+        if (clear) return { x, z, heading };
+    }
+    return null;
+}
+function drawTeam(farm, tool, people, tone, now, delta) {
+    let team = teams.get(farm.id);
+    const crop = farm.crop || {}, { length } = Farms.furrow(farm), lead = crop.phase === 'sow' && crop.lead != null ? performers.get(crop.lead) : null, new_ = !team || now - team.seen > 1500;
+    if (new_) teams.set(farm.id, team = { along: (crop.sown || 0) * length, phase: 0, roll: 0, lookAt: 0, plough: null, beast: null });
+    team.seen = now;
+    if (now > team.lookAt) { team.lookAt = now + 2000; team.rest = besideField(farm); }
+    const told = (crop.sown || 0) * length, working = crop.phase === 'sow' && lead && now - lead.seen < 200;
+    let atPlough = false;
+    if (crop.phase === 'sow') {
+        // The figure behind the plough moves smoothly even when news comes in jerks: read the way from where it is.
+        let best = told, nearest = Infinity;
+        if (working) for (let along = Math.max(0, told - 60); along <= Math.min(length, told + 60); along += 6) { const { x, y } = Farms.furrowAt(farm, along - FARM.behind), away = Math.hypot(x - lead.x, y - lead.z); if (away < nearest) { nearest = away; best = along; } }
+        atPlough = nearest < 34;
+        const goal = atPlough ? best : told;
+        team.along = goal < team.along - 90 ? goal : team.along + Math.max(0, Math.min(goal - team.along, 260 * delta));
+    } else team.along = length;
+    let blade, beast;
+    if (atPlough || (crop.phase === 'sow' && crop.sown > 0.002)) {
+        const at = Farms.furrowAt(farm, team.along), ahead = Farms.furrowAt(farm, team.along + TEAM);
+        blade = { x: at.x, z: at.y }; beast = { x: ahead.x, z: ahead.y, heading: Math.atan2(ahead.dx, ahead.dy) };
+    } else if (team.rest) { beast = team.rest; blade = { x: beast.x - Math.sin(beast.heading) * TEAM, z: beast.z - Math.cos(beast.heading) * TEAM }; }
+    else { teams.delete(farm.id); return team; }
+    if (!team.beast) { team.beast = { ...beast }; team.plough = { ...blade, heading: beast.heading }; }
+    const dx = beast.x - team.beast.x, dz = beast.z - team.beast.z, away = Math.hypot(dx, dz), stride = Math.min(away, (atPlough ? 300 : 105) * delta);
+    if (away > 0.01) { team.beast.x += dx / away * stride; team.beast.z += dz / away * stride; }
+    const facing = away > 14 ? Math.atan2(dx, dz) : beast.heading, turn = Math.atan2(Math.sin(facing - team.beast.heading), Math.cos(facing - team.beast.heading));
+    team.beast.heading += turn * Math.min(1, delta * 6);
+    const { plough } = team, before = { x: plough.x, z: plough.z };
+    if (atPlough && away < 20) { const k = Math.min(1, delta * 14); plough.x += (blade.x - plough.x) * k; plough.z += (blade.z - plough.z) * k; plough.heading = Math.atan2(team.beast.x - plough.x, team.beast.z - plough.z); }
+    else trail(plough, team.beast.x, team.beast.z, TEAM, 400 * delta);
+    if (!onScreen(team.beast.x, team.beast.z, 60)) return team;
+    const y = Terrain.elevation(plough.x, plough.z), front = Terrain.elevation(plough.x + Math.sin(plough.heading) * 40, plough.z + Math.cos(plough.heading) * 40);
+    // At work the blade is in the ground; on the way it rides on top.
+    dummy.position.set(plough.x, y + (atPlough ? 1.4 : 4), plough.z); dummy.rotation.set(-Math.atan2(front - y, 40), plough.heading, 0, 'YXZ'); dummy.scale.setScalar(1); dummy.updateMatrix(); dummy.rotation.order = 'XYZ';
+    put(batchFor(`craft:plough:${people}:${tool}`, () => ploughModel(people, tool), solidMaterial, 8), dummy.matrix, tone);
+    drawDraught(team, team.beast, people, stride, delta, tone);
+    // The earth it turns over
+    if (atPlough && Math.hypot(plough.x - before.x, plough.z - before.z) > delta * 20 && gameState.zoomLevel * resolution > 0.6)
+        for (let n = effects.often(tool === 2 ? 16 : 9, delta); n--;) effects.debris(plough.x + Math.cos(plough.heading) * 5, y + 4, plough.z - Math.sin(plough.heading) * 5, { count: 1, size: tool === 2 ? 2.6 : 1.9, speed: 26, spread: 5, colour: 0x5e4630 });
+    return team;
+}
+
+// A hoist at the back corner of a site (Site Hoist, js/crafts.js). It runs while somebody builds: down with
+// the rope, up with a load, round to the wall, down again and back. The load leaves when it is set down.
+const hoists = new Map(), HOIST_ROUND = 9;
+function drawHoist(building, people, x, z, tall, tone, delta) {
+    let hoist = hoists.get(building.id);
+    if (!hoist) {
+        // On whichever side has room for it
+        const free = side => { const px = x + side * (building.width * 0.45 + 34), pz = z - building.height * 0.24; return !isPointInWater(px, pz) && !getAllBuildings().some(other => other !== building && px > other.x - 44 && px < other.x + other.width + 44 && pz > other.y - 30 && pz < other.y + other.height + 30); };
+        hoists.set(building.id, hoist = { clock: (building.id * 0.37) % 1, wheel: 0, rope: 40, side: free(-1) || !free(1) ? -1 : 1 });
+    }
+    const { side } = hoist, hx = x + side * (building.width * 0.45 + 34), hz = z - building.height * 0.24, base = Terrain.elevation(hx, hz), h = Math.round((tall + 62) / 20) * 20, top = base + h + 5;
+    if (atWork(building)) hoist.clock = (hoist.clock + delta / HOIST_ROUND) % 1;
+    const t = hoist.clock, ease = (a, b) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+    // Down to the pile (0 to 0.2), up (0.45), round (0.62), onto the wall (0.72), free and back round (1)
+    const swing = ease(0.45, 0.62) - ease(0.8, 1), low = h + 25 - 24, high = Math.max(34, h - tall - 6 + 20), wall = Math.max(high, h + 25 - tall * 0.92), rope = high + (low - high) * (ease(0, 0.2) - ease(0.24, 0.45)) + (wall - high) * (ease(0.62, 0.71) - ease(0.74, 0.8));
+    hoist.wheel += (rope - hoist.rope) * 0.03; hoist.rope = rope;
+    const turned = -PI * 0.62 + swing * PI * 0.62, angle = side < 0 ? turned : PI - turned, tip = { x: hx + Math.cos(angle) * (HOIST.arm - 1), z: hz - Math.sin(angle) * (HOIST.arm - 1), y: top + 21 };
+    put(batchFor(`craft:hoist:${people}:${h}`, () => hoistTower(people, h), solidMaterial, 4), setPlace(hx, base, hz), tone);
+    dummy.position.set(hx + side * 29, base + 24, hz); dummy.rotation.set(hoist.wheel, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    put(batchFor(`craft:hoist:wheel:${people}`, () => hoistWheel(people), solidMaterial, 4), dummy.matrix, tone);
+    put(batchFor(`craft:hoist:arm:${people}`, () => hoistArm(people), solidMaterial, 4), setPlace(hx, top, hz, angle), tone);
+    dummy.position.set(tip.x, tip.y - rope, tip.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, rope, 1); dummy.updateMatrix();
+    put(batchFor('craft:hoist:rope', hoistRope, solidMaterial, 4), dummy.matrix);
+    const kind = Math.floor(building.id) % 2 ? 'stone' : 'wood';
+    if (t > 0.22 && t < 0.73) put(batchFor('craft:hoist:load:' + kind, () => hoistLoad(kind), solidMaterial, 4), setPlace(tip.x, tip.y - rope, tip.z, angle + (t - 0.4) * 0.5));
+}
+
+// What a worker holds that is no part of the figure: it follows the bone of the right hand.
+const handBone = new THREE.Matrix4(), ofUnit = new THREE.Matrix4();
+function drawHandTool(performer, delta) {
+    const { clip, unit, people } = performer, figure = figureModel(unit.type, people), casting = clip === 'cast', { data, width } = figure.clips.image;
+    const thrown = casting && performer.phase > 0.18 && performer.phase < 0.93;
+    ofUnit.copy(dummy.matrix);
+    if (clip === 'scatter') { put(batchFor('craft:seedbag', seedBag, solidMaterial, 16), ofUnit); if (performer.phase > 0.45 && performer.phase < 0.75 && gameState.zoomLevel * resolution > 0.9) for (let n = effects.often(22, delta); n--;) effects.debris(performer.x + Math.sin(performer.heading) * 14, performer.y + 22, performer.z + Math.cos(performer.heading) * 14, { count: 1, size: 0.9, speed: 34, spread: 9, colour: 0xe0c070 }); return; }
+    if (!thrown) {
+        const row = Math.floor(performer.row), part = performer.row - row, o = (row * width + figure.grip * 3) * 4, next = o + width * 4, m = i => data[o + i] + ((data[next + i] ?? data[o + i]) - data[o + i]) * part;
+        handBone.set(m(0), m(1), m(2), m(3), m(4), m(5), m(6), m(7), m(8), m(9), m(10), m(11), 0, 0, 0, 1);
+        put(batchFor('craft:tool:' + TOOL_OF[clip], () => toolModel(TOOL_OF[clip]), solidMaterial, 32), ofUnit.multiply(handBone));
+    }
+    const spot = performer.fishing;
+    if (!spot || spot.x === undefined) return;
+    if (clip === 'spear') { if (performer.struck !== (performer.phase > 0.67)) { performer.struck = performer.phase > 0.67; if (performer.struck) { const s = Math.sin(performer.heading), c = Math.cos(performer.heading); dip(performer.x + s * 44, performer.z + c * 44, 6); } } }
+    else if (thrown) castOut(performer, performer.phase, performer.x, performer.y + 30, performer.z, spot.x, spot.y);
+}
+// Something light goes into the water: a few drops and a ring, no foam to hide it.
+function dip(x, z, wide) { effects.drops(x, 2, z, { count: 6 + wide / 4, speed: 20 + wide, up: 70, size: 1.3 }); effects.ripple(x, z, wide, 26 + wide, 0.7); }
+// A thrown net: it opens in the air, lies on the water, sinks, and is hauled back closing.
+function castOut(performer, t, x, y, z, wx, wz) {
+    const flight = Math.min(1, (t - 0.18) / 0.12), back = Math.max(0, (t - 0.58) / 0.35), reach = flight * (1 - back * 0.86), open = Math.min(1, 0.25 + flight * 0.75) * (1 - back * 0.72), level = Math.max(Terrain.elevation(wx, wz), 0);
+    const sink = Math.max(0, Math.min(1, (t - 0.34) / 0.12)) * (1 - Math.min(1, back * 3)), py = back ? level + 1.2 + back * back * (y - level) * 0.4 : (1 - flight) * y + flight * (level + 1.4) + Math.sin(flight * PI) * 16 - sink * 1.1;
+    put(batchFor('craft:net:spread', spreadNet, solidMaterial, 16), setPlace(x + (wx - x) * reach, py, z + (wz - z) * reach, t * 2.4, open, Math.max(0.12, flight < 1 ? 1 : 0.16 + back * 1.6)));
+    const landed = t > 0.3 && t < 0.58, lifted = back > 0.72;
+    if (landed && performer.netAt !== 1) { performer.netAt = 1; dip(wx, wz, 24); }
+    else if (lifted && performer.netAt !== 2) { performer.netAt = 2; leapingFish(x + (wx - x) * reach, py + 4, z + (wz - z) * reach, 3); }
+    else if (!landed && !lifted) performer.netAt = 0;
+}
+
+// Fish that jump out of a net, on little arcs. A handful at a time, and gone within a second.
+const leaps = [];
+function leapingFish(x, y, z, count, spread = 8) {
+    for (let i = 0; i < count && leaps.length < 60; i++) { const a = Math.random() * PI * 2, v = 14 + Math.random() * 26; leaps.push({ x: x + Math.cos(a) * spread * Math.random(), y, z: z + Math.sin(a) * spread * Math.random(), vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: 46 + Math.random() * 38, age: -Math.random() * 0.35, turn: a }); }
+}
+function drawLeaps(delta) {
+    for (let i = leaps.length - 1; i >= 0; i--) {
+        const fish = leaps[i]; fish.age += delta; if (fish.age < 0) continue;
+        const { age } = fish, y = fish.y + fish.vy * age - 95 * age * age;
+        if (y < 0.5 || age > 1.4) { if (y < 0.5) effects.ripple(fish.x + fish.vx * age, fish.z + fish.vz * age, 5, 16, 0.5); leaps.splice(i, 1); continue; }
+        dummy.position.set(fish.x + fish.vx * age, y, fish.z + fish.vz * age); dummy.rotation.set(-Math.atan2(fish.vy - 190 * age, 34), Math.atan2(fish.vx, fish.vz), 0, 'YXZ'); dummy.scale.setScalar(1); dummy.updateMatrix(); dummy.rotation.order = 'XYZ';
+        put(batchFor('craft:fish', fishModel, solidMaterial, 32), dummy.matrix);
+    }
+}
+
+// Fishing boats: a thrown net at first light of the craft, then a ring of floats that closes as the hold fills.
+function drawBoatNets(performer, unit, delta, now) {
+    const { level } = performer.fishing, { x, z, heading, people } = performer, side = { x: Math.cos(heading), z: -Math.sin(heading) };
+    if (level === 1) {
+        performer.castClock = ((performer.castClock ?? (unit.id * 0.37) % 1) + delta / 5.2) % 1;
+        const wx = x + side.x * 66, wz = z + side.z * 66;
+        if (performer.castClock > 0.18 && performer.castClock < 0.93 && isPointInWater(wx, wz)) castOut(performer, performer.castClock, x + side.x * 14, 24, z + side.z * 14, wx, wz);
+        return;
+    }
+    const own = isLocalPlayerEntity(unit), share = own || !Multiplayer.isClient ? Math.min(1, (unit.gatheredAmount || 0) / getUnitCarryCapacity(unit)) : (now / 6000 + unit.id * 0.37) % 1;
+    const last = performer.hold ?? share; performer.hold = share;
+    const open = 1 - share * share * 0.72, r = RING * open, cx = x + side.x * (r + 22), cz = z + side.z * (r + 22);
+    if (share < last - 0.3) { effects.splash(x + side.x * 40, z + side.z * 40, 0.7); leapingFish(x + side.x * 38, 5, z + side.z * 38, 12, 14); }
+    if (!isPointInWater(cx, cz) || !isPointInWater(cx + side.x * r, cz + side.z * r)) return;             // no room between boat and bank
+    put(batchFor('craft:net:ring', ringRope, solidMaterial, 8), setPlace(cx, 0.6, cz, 0, open, 1));
+    const n = 14; for (let i = 0; i < n; i++) { const a = i / n * PI * 2; put(batchFor('craft:net:float:' + people, () => netFloat(people), solidMaterial, 64), setPlace(cx + Math.cos(a) * r, 0.4 + Math.sin(now / 520 + i * 1.7) * 0.5, cz + Math.sin(a) * r, a), teamTone(unit)); }
+    if (share > 0.55 && effects.often(1.6 * share, delta)) leapingFish(cx, 1, cz, 1, r * 0.7);
 }
 
 // Fallen game: it goes down, is cut up as the meat is carried off, and the bones stay.
@@ -931,6 +1085,37 @@ function drawDroughts(now) {
     parched.map.needsUpdate = true;
 }
 
+// Ways worn, strewn and paved by the workers (js/ways.js): the ground follows them while they are in sight.
+// Only squares that changed are written, a few times a second, and grass gives way where a path begins.
+const trodden = { map: null, wear: null, due: 0 };
+const BARE = 45;
+function drawWays(now) {
+    if (now < trodden.due) return;
+    trodden.due = now + 500;
+    const { columns, rows, wear, fresh } = Ways.field();
+    if (!columns) return;
+    if (trodden.wear !== wear) {
+        trodden.map?.dispose();
+        trodden.wear = wear; trodden.any = false;
+        trodden.map = Object.assign(new THREE.DataTexture(new Uint8Array(columns * rows), columns, rows, THREE.RedFormat), { magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter, unpackAlignment: 1 });
+        trodden.map.needsUpdate = true;
+        shared.wayMap.value = trodden.map; shared.ways.value.set(0, 1 / (columns * WAY.cell), 1 / (rows * WAY.cell));
+    }
+    if (!fresh.size) return;
+    const pixels = trodden.map.image.data, moved = new Set(), told = Multiplayer.isClient; let written = false;
+    for (const k of fresh) {
+        const x = (k % columns + 0.5) * WAY.cell, z = (Math.floor(k / columns) + 0.5) * WAY.cell;
+        if (!told && !FogOfWar.isVisible(x, z)) continue;                      // seen when somebody goes there
+        fresh.delete(k);
+        const value = Math.round(wear[k]);
+        if (pixels[k] >= BARE !== value >= BARE) moved.add(k);
+        pixels[k] = value; written = true;
+    }
+    if (!written) return;
+    shared.ways.value.x = 1; trodden.map.needsUpdate = true;
+    for (const k of moved) { const x = (k % columns) * WAY.cell, z = Math.floor(k / columns) * WAY.cell; landscape.forget(x, z, x + WAY.cell, z + WAY.cell); }
+}
+
 // The witch's house, the free villages, and a ring in the colour of each curse under whoever lies beneath it (js/witch.js)
 const UNCLAIMED = new THREE.Color(0xb9ab8c);
 function drawHearths(model, x, y, z, scale, seed, delta) {
@@ -1032,6 +1217,8 @@ function drawUnits(now, delta) {
         if (vessel.vessel) wakes.sail(unit.id, x, z, performer.heading, performer.speed, vessel.length * vessel.scale, vessel.beam * vessel.scale, effects, delta);
         if (unit.type === 'villager' && Carts.inUse(unit)) drawCart(performer, unit, delta, now);
         const height = draw(performer, unit, 0), { y } = performer;
+        if (unit.type === 'villager' && (TOOL_OF[performer.clip] || performer.clip === 'scatter') && vessel.geometry) drawHandTool(performer, delta);
+        else if (unit.type === 'fishingBoat' && performer.fishing?.level && !performer.walking) drawBoatNets(performer, unit, delta, now);
         const radius = Math.max(19, (vessel.radius || 19) * (vessel.vessel ? vessel.scale : 1));
         if (unit.isSelected) ring(x, z, radius * 2.5, radius * 2.5, 0xe2f7a0);
         if (hoverPoint && !gameState.placingBuilding && !gameState.isSelecting) {
@@ -1068,6 +1255,9 @@ function drawEntities(now, delta) {
     }
     drawUnits(now, delta);
     for (const [id, cart] of carts) if (cart.seen !== now) carts.delete(id);
+    for (const id of hoists.keys()) if (!findBuildingById(id)?.underConstruction) hoists.delete(id);
+    for (const [id, team] of teams) if (now - team.seen > 20000) teams.delete(id);
+    drawLeaps(delta);
     drawWitch(now, delta);
     settleLosses(now);
     drawRemains(now, delta);
@@ -1339,6 +1529,7 @@ function render(inputCanvas, ctx, now) {
     drawMiracles();
     drawStorms(delta);
     drawDroughts(now);
+    drawWays(now);
     if (Aiming.chosen()) aimRing(AIMED[Aiming.chosen()].reach);
     effects.view.setFromMatrixColumn(camera.matrixWorld, 2);
     if (gameState.zoomLevel > 0.45) effects.weather(focusX, focusY, reach, delta);

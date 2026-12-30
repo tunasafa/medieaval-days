@@ -198,6 +198,7 @@ export class Landscape {
             pavingTint: { value: srgb(look.paving || look.path[1]) }, shallowTint: { value: srgb(this.weather.shallow) },
             peakLine: { value: look.peak[2] }, rockBand: { value: srgb(look.rock[2]) }, bedColour: { value: srgb(look.bed) }, sunken: { value: this.ground.sea ? 1 : 0 } };
         const names = ['a', 'b', 'c', 'path', 'rock', 'shore', 'peak', 'wood'];
+        uniforms.strewnLayer = { value: GROUND_LAYER.gravel };
         for (const name of names) {
             uniforms[name + 'Layer'] = { value: GROUND_LAYER[look[name][0]] };
             uniforms[name + 'Tint'] = { value: srgb(look[name][1]) };
@@ -220,6 +221,7 @@ export class Landscape {
                 varying vec3 vPlace;
                 uniform sampler2DArray groundTones, groundReliefs;
                 uniform float groundScale[${groundScale.length}];
+                uniform sampler2D wayMap; uniform vec3 ways; uniform int strewnLayer;
                 uniform float peakLine, sunken; uniform vec3 rockBand, bedColour, pavingTint, shallowTint;
                 const vec3 CROPS[6] = vec3[6](vec3(0.56, 0.42, 0.14), vec3(0.44, 0.39, 0.16), vec3(0.2, 0.29, 0.08), vec3(0.22, 0.14, 0.08), vec3(0.6, 0.5, 0.08), vec3(0.24, 0.29, 0.1));
                 ${names.map(n => `uniform int ${n}Layer; uniform vec3 ${n}Tint;`).join(' ')}
@@ -332,6 +334,32 @@ export class Landscape {
                     float w = smoothstep(0.08, 0.6, feature.a + fine * 0.2);
                     groundTone = mix(groundTone, crop, w);
                     groundRelief.xy = mix(groundRelief.xy, vec2(0.5) + (along ? vec2(furrow, 0.0) : vec2(0.0, furrow)) * 0.12, w);
+                }
+                // Ways made by the workers: worn earth, then gravel, then paving. The verge of each is the one before it.
+                float worked = ways.x > 0.5 ? texture2D(wayMap, at * ways.yz).r * 3.0 : 0.0;
+                if (worked > 0.12) {
+                    float ragged = fine * 0.55 + speck * 0.35, earth = smoothstep(0.3, 0.95, worked + ragged * 0.8);
+                    groundTone = mix(groundTone, groundTone * 0.6 + pathTint * 0.22, smoothstep(0.12, 0.6, worked + ragged * 0.4) * 0.6);
+                    cover(pathLayer, pathTint, at, earth);
+                    groundTone = mix(groundTone, pathTint * (0.76 + 0.28 * mistNoise(at / 31.0) + 0.12 * speck), earth * 0.45);
+                    groundRelief.xy = mix(groundRelief.xy, vec2(0.5), earth * 0.55);
+                    float strewn = smoothstep(1.2, 1.75, worked + ragged * 0.7);
+                    if (strewn > 0.02) {
+                        // Broken stone, rolled in, paler where feet keep it clean
+                        cover(strewnLayer, mix(rockTint, vec3(0.4, 0.36, 0.29), 0.65) * (0.7 + 0.3 * mistNoise(at / 44.0)), at * 2.5, strewn);
+                    }
+                    float laid = smoothstep(2.12, 2.4, worked + (ragged - 0.45) * 0.24);
+                    if (laid > 0.02) {
+                        // Setts of many sizes, rounded by wheels, with earth and a little moss in the joints
+                        vec2 side; float sett, edge = lavaPlates(at / 12.0 + (mistNoise(at / 26.0) - 0.5) * 0.25, side, sett);
+                        float joint = smoothstep(0.03, 0.11, edge), dome = 1.0 - smoothstep(0.03, 0.3, edge);
+                        vec3 stone = mix(mix(rockTint, pavingTint, 0.5), vec3(0.42, 0.4, 0.37), 0.5) * (0.74 + 0.42 * sett) * (0.94 + speck * 0.22);
+                        vec4 grain, bumps; look(rockLayer, at * 3.0, grain, bumps);
+                        stone *= mix(vec3(1.0), grain.rgb * ${TONE_LEVEL.toFixed(4)}, 0.75) * mix(0.72, 1.0, smoothstep(0.03, 0.26, edge));
+                        vec3 seam = mix(pathTint * 0.42, vec3(0.12, 0.15, 0.06), smoothstep(0.5, 0.75, mistNoise(at / 36.0 + 11.0)) * 0.7);
+                        groundTone = mix(groundTone, mix(seam, stone, joint), laid);
+                        groundRelief = mix(groundRelief, vec4(mix(bumps.xy, vec2(0.5), 0.35) - side * dome * 0.24, 0.8 + 0.2 * (1.0 - joint), 1.0), laid);
+                    }
                 }
                 if (feature.b > 0.02) {
                     // Flagstones, worn and broken at the edges, with grass in the joints.
@@ -502,7 +530,9 @@ export class Landscape {
         const snowy = ground.climate === 'alpine', add = (kind, x, y, scale, wide = 1) => {
             if (snowy && !kind.startsWith('wild') && kind !== 'rock' && kind !== 'pebble' && (Terrain.sample(ground.height, x, y) > 100 || this.drift(x, y) > 0.45)) return;
             const angle = random() * 6.283, c = Math.cos(angle) * scale * wide, s = Math.sin(angle) * scale * wide;
-            lists.get(kind)?.push(c, 0, -s, 0, 0, scale * (0.85 + random() * 0.3), 0, 0, s, 0, c, 0, x, Terrain.sample(ground.height, x, y) - 0.6, y, 1);
+            const rise = scale * (0.85 + random() * 0.3);
+            if (!kind.startsWith('wild') && kind !== 'rock' && Ways.at(x, y) >= 45) return;                    // trodden down
+            lists.get(kind)?.push(c, 0, -s, 0, 0, rise, 0, 0, s, 0, c, 0, x, Terrain.sample(ground.height, x, y) - 0.6, y, 1);
         };
         for (let k = 0; k < 190; k++) {
             const x = (cx + random()) * CHUNK, y = (cy + random()) * CHUNK, pick = random();

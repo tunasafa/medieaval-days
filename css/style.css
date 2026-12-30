@@ -57,6 +57,14 @@ a { color: var(--gold); }
 .hammer { background-image: url("../assets/ui/hammer.webp"); }
 .wheel { background-image: url("../assets/ui/wheel.webp"); }
 .cart { background-image: url("../assets/ui/cart.webp"); }
+.plough { background-image: url("../assets/ui/plough.webp"); }
+.plough2 { background-image: url("../assets/ui/plough2.webp"); }
+.gravelway { background-image: url("../assets/ui/gravelway.webp"); }
+.pavedway { background-image: url("../assets/ui/pavedway.webp"); }
+.scaffold { background-image: url("../assets/ui/scaffold.webp"); }
+.hoist { background-image: url("../assets/ui/hoist.webp"); }
+.castnet { background-image: url("../assets/ui/castnet.webp"); }
+.ringnet { background-image: url("../assets/ui/ringnet.webp"); }
 .flask { background-image: url("../assets/ui/flask.webp"); }
 .scroll { background-image: url("../assets/ui/scroll.webp"); }
 .lift { background-image: url("../assets/ui/lift.webp"); }

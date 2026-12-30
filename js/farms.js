@@ -1,11 +1,17 @@
 // Farms: open fields that people walk on, not buildings that stand in the way. A field is sown,
 // grows by itself (faster while villagers tend it, or near water), and is reaped load by load;
 // then the same villagers sow it again. Enemies in the field trample the crop.
+// The first villager on a field sows it with a digging stick, or behind a plough drawn by a beast (js/crafts.js):
+// then one team goes up and down it and the others lend a hand.
 // Fields are drawn by js/render/farms.mjs.
 
 const FARM = {
     crew: 4,
-    sowMs: 16000,               // work of one villager
+    sowMs: 40000,               // work of one villager with a digging stick
+    unseenMs: 16000,            // a computer's field
+    lane: 60, inset: 34,        // the width a plough covers, and how far before the edge it turns
+    behind: 32,                 // from the plough back to whoever steers it
+    help: 0.12,                 // each other villager in the field speeds the plough by this much
     growMs: 40000,              // left alone, on dry land
     tending: 0.2,               // each villager in the field speeds growth by this much
     watered: 0.35, waterReach: 480,
@@ -51,6 +57,39 @@ const Farms = (() => {
     const isFarmer = unit => unit.farmId != null && !unit.targetResource && unit.health > 0 && (unit.state === 'gathering' || (unit.state === 'returning' && !unit.returnResource));
     const farmersOf = farm => getUnitsForPlayer(farm.player).filter(unit => unit.farmId === farm.id && isFarmer(unit));
 
+    // ---- The way of a plough: up one lane, round, and down the next. Places on it are given by the distance from its start.
+    function furrow(farm) {
+        const lanes = Math.max(1, Math.round(farm.height / FARM.lane)), wide = farm.height / lanes, straight = farm.width - 2 * FARM.inset, bend = Math.PI * wide / 2;
+        return { lanes, wide, straight, bend, length: lanes * straight + (lanes - 1) * bend };
+    }
+    function furrowAt(farm, along) {
+        const { lanes, wide, straight, bend, length } = furrow(farm), lane = Math.max(0, Math.min(lanes - 1, Math.floor(along / (straight + bend)))), way = lane % 2 ? -1 : 1;
+        const on = along - lane * (straight + bend), y = farm.y + (lane + 0.5) * wide, from = way > 0 ? farm.x + FARM.inset : farm.x + farm.width - FARM.inset;
+        if (on <= straight || along >= length) return { x: from + way * on, y, dx: way, dy: 0 };
+        const turn = (on - straight) / wide * 2;
+        return { x: from + way * (straight + Math.sin(turn) * wide / 2), y: y + (1 - Math.cos(turn)) * wide / 2, dx: way * Math.cos(turn), dy: Math.sin(turn) };
+    }
+    // How far the plough has gone when it passes a spot of the field
+    function furrowTo(farm, x, y) {
+        const { lanes, wide, straight, bend } = furrow(farm), lane = Math.max(0, Math.min(lanes - 1, Math.floor((y - farm.y) / wide)));
+        return lane * (straight + bend) + (lane % 2 ? farm.x + farm.width - x : x - farm.x) - FARM.inset;
+    }
+
+    const ploughOf = farm => Crafts.levelOf('plough', farm);
+    const harvestOf = crop => crop.full || FARM.harvest;
+    const ripe = crop => { const full = Math.round(FARM.harvest * PLOUGHS[crop.tool || 0].yield); Object.assign(crop, { phase: 'ripe', growth: 1, food: full, full }); };
+
+    // Who steers the plough: whoever began, for as long as they stay.
+    function steers(farm, unit) {
+        const { crop } = farm;
+        if (crop.phase !== 'sow' || !ploughOf(farm)) return false;
+        if (crop.lead === unit.id) return true;
+        const lead = crop.lead != null && findUnitById(crop.lead);
+        if (lead && lead.farmId === farm.id && lead.state === 'gathering' && isFarmer(lead)) return false;
+        crop.lead = unit.id;
+        return true;
+    }
+
     // Put villagers to work on a field. Returns how many found room.
     function assign(farm, units) {
         if (!ready(farm)) return 0;
@@ -62,7 +101,7 @@ const Farms = (() => {
             if (unit.type !== 'villager' || unit.player !== farm.player || !(unit.health > 0) || !isUnitOnBattlefield(unit) || crew.includes(unit)) continue;
             releaseUnitFromConstruction(unit, 'idle');
             if (unit.gatherType !== 'food') unit.gatheredAmount = 0;
-            Object.assign(unit, { state: 'gathering', farmId: farm.id, farmSpot: null, gatherType: 'food', target: null, targetResource: null, returnResource: null,
+            Object.assign(unit, { state: 'gathering', farmId: farm.id, shore: null, farmSpot: null, gatherType: 'food', target: null, targetResource: null, returnResource: null,
                 workSpotOf: null, gatherStartTime: null, gatherPath: null, path: null, atWork: false });
             room--;
             added++;
@@ -88,8 +127,11 @@ const Farms = (() => {
     function work(unit, farm, deltaTime, config, capacity) {
         const crop = farm.crop, rate = getGatherMultiplier(unit, 'food');
         if (crop.phase === 'sow') {
-            crop.sown = Math.min(1, crop.sown + deltaTime / FARM.sowMs * rate);
-            if (crop.sown >= 1) Object.assign(crop, { phase: 'grow', growth: 0 });
+            const tool = ploughOf(farm);
+            if (!tool) crop.sown = Math.min(1, crop.sown + deltaTime / FARM.sowMs * rate);
+            else if (crop.lead === unit.id) crop.sown = Math.min(1, crop.sown + deltaTime / PLOUGHS[tool].passMs * rate * (1 + FARM.help * Math.max(0, (crop.tenders || 1) - 1)));
+            crop.tool = tool;
+            if (crop.sown >= 1) Object.assign(crop, { phase: 'grow', growth: 0, lead: null });
         } else if (crop.phase === 'ripe') {
             const load = Math.max(0, Math.min(deltaTime / 1000 * config.gatherRate * rate, crop.food, capacity - (unit.gatheredAmount || 0)));
             crop.food -= load;
@@ -109,6 +151,17 @@ const Farms = (() => {
         const farm = findBuildingById(unit.farmId);
         if (!ready(farm) || farm.player !== unit.player) return leave(unit);
         farm.crop ||= newCrop();
+        if (steers(farm, unit)) {
+            // The one behind the plough keeps to the furrow; the work goes on only while they are there.
+            const place = furrowAt(farm, farm.crop.sown * furrow(farm).length - FARM.behind), away = Math.hypot(place.x - unit.x, place.y - unit.y);
+            unit.atWork = away < 34;
+            if (unit.atWork) work(unit, farm, deltaTime, config, capacity);
+            else if (away > 110) keepRoute(unit, 'gatherPath', place, deltaTime);
+            if (away > 110 && followRoute(unit, 'gatherPath', config)) return;
+            if (away > 1.5) stepTowards(unit, place.x, place.y, Math.min(away, config.speed * (unit.atWork ? 2.2 : 1)));
+            if (away > 110 && !unit.leg) watchProgress(unit, 'gatherPath', place, config, deltaTime, strikes => strikes > 6 && (leave(unit), true));
+            return;
+        }
         const spot = unit.farmSpot ||= nextSpot(unit, farm), left = Math.hypot(spot.x - unit.x, spot.y - unit.y), inField = holds(farm, unit.x, unit.y);
         if (inField) work(unit, farm, deltaTime, config, capacity);
         if (unit.state !== 'gathering') return;
@@ -146,17 +199,18 @@ const Farms = (() => {
             const near = getNearbyUnits(middle, Math.hypot(farm.width, farm.height) / 2).filter(unit => unit.health > 0 && isUnitOnBattlefield(unit) && holds(farm, unit.x, unit.y));
             const tenders = near.filter(unit => unit.farmId === farm.id && unit.state === 'gathering' && isFarmer(unit)).length;
             crop.hands = computer ? 0 : farmersOf(farm).length;
-            if (computer && crop.phase === 'sow' && (crop.sown += ms / FARM.sowMs) >= 1) Object.assign(crop, { phase: 'grow', sown: 1, growth: 0 });
+            crop.tenders = tenders;
+            if (computer && crop.phase === 'sow' && (crop.sown += ms / FARM.unseenMs) >= 1) Object.assign(crop, { phase: 'grow', sown: 1, growth: 0 });
             else if (computer && crop.phase === 'ripe' && (crop.food -= ms / 1000 * 6) <= 0) Object.assign(crop, newCrop());
             const { dry, loss } = Droughts.toll(farm, tenders, ms);
             if (loss && crop.phase !== 'sow') {
-                if (crop.phase === 'grow') crop.growth -= loss; else crop.food -= loss * FARM.harvest;
+                if (crop.phase === 'grow') crop.growth -= loss; else crop.food -= loss * harvestOf(crop);
                 if ((crop.phase === 'grow' ? crop.growth : crop.food) <= 0) { Object.assign(crop, newCrop()); if (farm.player === getLocalPlayerId()) showNotification('A field has withered. It must be sown again.'); }
             }
             if (crop.phase === 'grow' && !dry) {
                 crop.growth += ms / FARM.growMs * (1 + tenders * FARM.tending) * (isWatered(farm) ? 1 + FARM.watered : 1);
                 if (crop.growth >= 1) {
-                    Object.assign(crop, { phase: 'ripe', growth: 1, food: FARM.harvest });
+                    ripe(crop);
                     if (farm.player === getLocalPlayerId() && !crop.hands) showNotification('A field is ripe. Send workers to bring the harvest in.');
                 }
             }
@@ -172,7 +226,7 @@ const Farms = (() => {
     // A prayer (js/faith.js) ripens whatever grows. Returns the fields.
     function ripen(owner) {
         const growing = getBuildingsForPlayer(owner).filter(farm => ready(farm) && farm.crop?.phase === 'grow');
-        for (const { crop } of growing) Object.assign(crop, { phase: 'ripe', growth: 1, food: FARM.harvest });
+        for (const { crop } of growing) ripe(crop);
         return growing;
     }
 
@@ -188,16 +242,16 @@ const Farms = (() => {
         if (settled) for (const farm of getAllBuildings()) if (isFarm(farm) && !settled.has(farm.id)) { settled.add(farm.id); Terrain.uproot(farm); }
     }
 
-    const snapshot = farm => isFarm(farm) && farm.crop ? { phase: farm.crop.phase, sown: Math.round(farm.crop.sown * 20) / 20, growth: Math.round(farm.crop.growth * 50) / 50, food: Math.round(farm.crop.food), hands: farm.crop.hands } : undefined;
+    const snapshot = farm => isFarm(farm) && farm.crop ? { phase: farm.crop.phase, tool: farm.crop.tool || 0, full: farm.crop.full, lead: farm.crop.phase === 'sow' ? farm.crop.lead ?? null : null, sown: Math.round(farm.crop.sown * (farm.crop.lead == null ? 20 : 100)) / (farm.crop.lead == null ? 20 : 100), growth: Math.round(farm.crop.growth * 50) / 50, food: Math.round(farm.crop.food), hands: farm.crop.hands } : undefined;
 
     // ---- Panel ----
     function status(farm) {
         const crop = farm.crop || newCrop(), hands = crop.hands || 0;
-        if (crop.phase !== 'sow' && Droughts.toll(farm, 0, 0).dry) return { share: crop.phase === 'grow' ? crop.growth : crop.food / FARM.harvest,
+        if (crop.phase !== 'sow' && Droughts.toll(farm, 0, 0).dry) return { share: crop.phase === 'grow' ? crop.growth : crop.food / harvestOf(crop),
             text: hands >= FARM.crew ? 'Drought! Your workers carry enough water to save the crop.' : `Drought! The crop withers. ${FARM.crew} workers can hold it.` };
-        if (crop.phase === 'sow') return { share: crop.sown, text: hands ? 'The field is being sown.' : 'The field lies bare. Send workers to sow it.' };
+        if (crop.phase === 'sow') return { share: crop.sown, text: hands ? ['The field is being dug and sown by hand.', 'A beast draws the plough.', 'The iron plough turns the soil over.'][ploughOf(farm)] : 'The field lies bare. Send workers to sow it.' };
         if (crop.phase === 'grow') return { share: crop.growth, text: hands ? 'The crop is growing, faster while it is tended.' : 'The crop is growing.' };
-        return { share: crop.food / FARM.harvest, text: hands ? `Harvest: ${Math.ceil(crop.food)} food left in the field.` : `Ripe: ${Math.ceil(crop.food)} food. Send workers to reap it.` };
+        return { share: crop.food / harvestOf(crop), text: hands ? `Harvest: ${Math.ceil(crop.food)} food left in the field.` : `Ripe: ${Math.ceil(crop.food)} food. Send workers to reap it.` };
     }
 
     function order(farm, units) {
@@ -230,5 +284,5 @@ const Farms = (() => {
         document.getElementById('btn-farm-hand').disabled = (farm.crop?.hands || 0) >= FARM.crew;
     }
 
-    return { isFarm, ready, newCrop, tillable, canPlace, isWatered, at, isFarmer, farmersOf, assign, updateFarmer, resume, update, ripen, supply, keepGround, snapshot, showActions, refreshPanel, order };
+    return { ploughOf, harvestOf, furrow, furrowAt, furrowTo, isFarm, ready, newCrop, tillable, canPlace, isWatered, at, isFarmer, farmersOf, assign, updateFarmer, resume, update, ripen, supply, keepGround, snapshot, showActions, refreshPanel, order };
 })();

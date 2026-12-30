@@ -3,7 +3,8 @@
 // Carved icons of the technologies, by upgrade. Files are in assets/ui.
 const UPGRADE_ICONS = {
     iron_weapons: 'sword', watered_steel: 'sword', fletching: 'arrow', ballistics: 'arrow', tower_ammunition: 'tower', masonry: 'stone',
-    climbing_irons: 'rope', chemistry: 'flask', copper_kettle: 'flask', pull_cart: 'wheel', beast_cart: 'cart', stirrups: 'horn', war_drums: 'horn', bell_rope: 'horn', coded_bells: 'horn',
+    climbing_irons: 'rope', chemistry: 'flask', copper_kettle: 'flask', pull_cart: 'wheel', beast_cart: 'cart', beast_plough: 'plough', deep_plough: 'plough2', gravel_ways: 'gravelway', paved_ways: 'pavedway',
+    timber_scaffold: 'scaffold', site_hoist: 'hoist', cast_nets: 'castnet', ring_nets: 'ringnet', stirrups: 'horn', war_drums: 'horn', bell_rope: 'horn', coded_bells: 'horn',
     survey_chain: 'compass', triangulation: 'compass', timber_grading: 'wood', quarry_sledge: 'stone', log_tongs: 'wood', panniers: 'food',
     letters_of_credit: 'scroll', relay_schedules: 'scroll', folding_cot: 'herbs', field_medicine: 'herbs', lamellar_plates: 'shield',
     treadwheel_crane: 'lift', basket_ropeway: 'lift', cliff_gallery: 'lift', night_gondola: 'lift', log_incline: 'lift'
@@ -475,7 +476,7 @@ function subSelectUnitsByType(type) {
 
 function renderResearchActions(building, container) {
     if (!building || !container || typeof getUpgradesForBuilding !== 'function') return;
-    const upgrades = getUpgradesForBuilding(building.type);
+    const upgrades = getUpgradesForBuilding(building.type).filter(([id]) => Crafts.offered(id, building.player));
     if (upgrades.length === 0) return;
 
     upgrades.forEach(([upgradeId, upgrade]) => {
@@ -516,7 +517,9 @@ function updateResearchQueueUI() {
     const list = document.querySelector('#building-unit-list');
     const building = gameState.selectedBuilding;
     if (!list || !building || typeof getUpgradeStatus !== 'function') return;
-    list.querySelectorAll('.research-card').forEach(card => paintResearchCard(card, building));
+    const cards = [...list.querySelectorAll('.research-card')];
+    if (cards.some(card => !Crafts.offered(card.dataset.upgradeId, building.player))) { showBuildingActions(building); return; }      // its next step takes its place
+    cards.forEach(card => paintResearchCard(card, building));
 }
 
 function getUpgradeTooltipHTML(upgradeId, building = null) {

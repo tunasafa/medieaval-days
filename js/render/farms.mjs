@@ -10,9 +10,13 @@ const SOIL = { desert: 0x9a7248, canyon: 0x8a4e34, volcanic: 0x3e3632, mediterra
 const soilOf = climate => SOIL[climate] || 0x80634a;
 
 // Ploughed earth: two ridges to a tile. Fallow earth lies flat until it is sown.
-export const soilModel = (climate, ploughed) => build(`farm:soil:${climate}:${ploughed}`, f => {
+export const soilModel = (climate, ploughed, tool = 0) => build(`farm:soil:${climate}:${ploughed}:${tool}`, f => {
     f.use(soilOf(climate), 'dirt', { jitter: 0 }).box(0, -20, 0, TILE_W + 0.6, ploughed ? 20 : 21.5, TILE_D + 0.6);
-    if (ploughed) for (const z of [-7.5, 7.5]) f.box(0, -1, z, TILE_W + 0.6, 5.4, 12.5, { taper: 1, taperZ: 0.42 });
+    if (!ploughed) return;
+    // Dug by hand it lies in small heaps, a light plough leaves low ridges, and a deep one throws up steep, dark ones.
+    if (!tool) for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) f.use(soilOf(climate), 'dirt', { jitter: 0.12 }).ball(-15 + i * 10 + j * 3, 0.4, -7.5 + j * 15, 6.2, { sy: 0.62 + (i * 7 + j * 3) % 4 * 0.08, sz: 0.95, seg: 7, rings: 4, half: true, lump: 0.12 });
+    else if (tool === 1) for (const z of [-7.5, 7.5]) f.use(soilOf(climate), 'dirt', { jitter: 0 }).box(0, -1, z, TILE_W + 0.6, 5.4, 12.5, { taper: 1, taperZ: 0.42 });
+    else for (const z of [-10, 0, 10]) f.use(new THREE.Color(soilOf(climate)).multiplyScalar(0.78).getHex(), 'dirt', { jitter: 0 }).box(0, -1, z, TILE_W + 0.6, 7.6, 9.6, { taper: 1, taperZ: 0.3, dz: 1.4 });
 });
 
 // The corner of a fence, and a figure to keep the birds off, in the owner's colours
@@ -62,7 +66,7 @@ export function layoutOf(farm) {
         const nw = h(x - a, z - b), ne = h(x + a, z - b), sw = h(x - a, z + b), se = h(x + a, z + b), dx = (ne + se - nw - sw) / 2 / TILE_W, dz = (sw + se - nw - ne) / 2 / TILE_D;
         const y = Math.max((nw + ne + sw + se) / 4, h(x, z)) + 1.6, chance = (Math.sin(i * 127.1 + j * 311.7 + farm.id % 997) * 43758.5453 % 1 + 1) % 1;
         // The furrows run along x; the field is sown and reaped row by row, there and back.
-        tiles.push({ x, z, y, chance, turn: chance > 0.5, order: (j * across + (j % 2 ? across - 1 - i : i) + 0.5) / (across * deep),
+        tiles.push({ x, z, y, chance, turn: chance > 0.5, furrow: Farms.furrowTo(farm, x, z), order: (j * across + (j % 2 ? across - 1 - i : i) + 0.5) / (across * deep),
             matrix: new THREE.Matrix4().set(1, 0, 0, x, dx, 1, dz, y, 0, 0, 1, z, 0, 0, 0, 1) });
     }
     const layout = { x: farm.x, y: farm.y, ground, reshaped, tiles };
@@ -74,7 +78,7 @@ export function layoutOf(farm) {
 // What stands on a tile: which stage of the crop, and how tall. Null is bare earth.
 export function cropOnTile(crop, tile) {
     if (!crop || crop.phase === 'sow') return null;
-    if (crop.phase === 'ripe') return tile.order < 1 - crop.food / FARM.harvest ? null : { stage: 2, size: 0.94 + tile.chance * 0.12 };
+    if (crop.phase === 'ripe') return tile.order < 1 - crop.food / Farms.harvestOf(crop) ? null : { stage: 2, size: 0.94 + tile.chance * 0.12 };
     const grown = crop.growth * 1.06 - tile.chance * 0.06;
     if (grown < 0.04) return null;
     if (grown < 0.3) return { stage: 0, size: 0.55 + grown * 1.5 };

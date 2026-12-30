@@ -467,6 +467,22 @@ async function verifyStorm(host, guest) {
     await evaluate(host, `(() => { const [mine, foe] = ['player2', 'player'].map(owner => getUnitsForPlayer(owner).find(unit => unit.type === 'villager')); window.__cart = { x: foe.x, y: foe.y }; foe.x = mine.x + 60; foe.y = mine.y; })()`);
     await waitFor(guest, `getUnitsForPlayer('player').some(unit => Carts.levelOf(unit) === 2)`);
     await evaluate(host, `ensureUpgradeState('player').modifiers.cart = 0; Object.assign(getUnitsForPlayer('player').find(unit => unit.type === 'villager'), window.__cart); 0`);
+    // Crafts: the guest sends a worker fishing and sees the host's nets, a ploughed field and a paved way, all from the host's word.
+    const water = await evaluate(host, `(() => {
+        const mine = getUnitsForPlayer('player2').find(unit => unit.type === 'villager');
+        window.__fisher = { id: mine.id, x: mine.x, y: mine.y };
+        for (let r = 200; r < 9000; r += 90) for (let i = 0; i < 24; i++) {
+            const x = mine.x + Math.cos(i * 0.262) * r, y = mine.y + Math.sin(i * 0.262) * r;
+            if (Fishing.isShore(x, y) && Fishing.stands(mine, x, y, 1, []).length) return { x, y, id: mine.id };
+        }
+        return null;
+    })()`);
+    assert.ok(water, 'no water to fish in near the guest');
+    await evaluate(guest, `Fishing.order([findUnitById(${water.id})], ${water.x}, ${water.y})`);
+    await waitFor(host, `!!findUnitById(${water.id}).shore`);
+    await evaluate(host, `(() => { const unit = findUnitById(${water.id}), { x, y } = unit.shore; Object.assign(unit, { x, y }); ensureUpgradeState('player2').modifiers.net = 1; for (let i = 0; i < 80; i++) Ways.tread(x, y, 6, 255); window.__trod = Ways.at(x, y); return 0; })()`);
+    await waitFor(guest, `(() => { const unit = findUnitById(${water.id}), view = unit && Fishing.viewOf(unit); return view && view.level === 1 && Ways.at(unit.x, unit.y) > 130; })()`);
+    await evaluate(host, `(() => { const unit = findUnitById(${water.id}); ensureUpgradeState('player2').modifiers.net = 0; Object.assign(unit, { x: window.__fisher.x, y: window.__fisher.y, state: 'idle', shore: null }); return 0; })()`);
     // A guest feeds a village: the bread is paid for on the host, and the guest sees the trust.
     await evaluate(host, `(() => {
         const village = Villages.all()[0], mine = getUnitsForPlayer('player2')[0], green = Villages.greenOf(village);

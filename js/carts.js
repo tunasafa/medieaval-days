@@ -36,13 +36,13 @@ Object.assign(GAME_UPGRADES, {
 const Carts = (() => {
     const levelOf = unit => unit.type !== 'villager' ? 0 : unit.cart ?? (isHumanFaction(unit) ? getModifiersForPlayer(unit.player).cart : 0);
     // On the way to work, at work or on the way home, and on ground that wheels can take
-    const isOut = unit => !unit.leg && !unit.way && (unit.state === 'returning' || (unit.state === 'gathering' && (!!unit.targetResource || unit.farmId != null || unit.cart != null)));
+    const isOut = unit => !unit.leg && !unit.way && (unit.state === 'returning' || (unit.state === 'gathering' && (!!unit.targetResource || unit.farmId != null || !!unit.shore || unit.cart != null)));
     const inUse = unit => { const level = levelOf(unit); return level && isOut(unit) ? level : 0; };
     function paceOf(unit, config) {
         const level = inUse(unit);
         if (!level) return config;
         const { pace, road } = CARTS[level];
-        return { ...config, speed: config.speed * pace * (Terrain.active() && Terrain.roadDistance(unit.x, unit.y) < CART_ROAD ? road : 1) };
+        return { ...config, speed: config.speed * pace * ((Terrain.active() && Terrain.roadDistance(unit.x, unit.y) < CART_ROAD) || Ways.at(unit.x, unit.y) >= WAY.firm ? road : 1) };
     }
     return { levelOf, inUse, paceOf };
 })();

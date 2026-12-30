@@ -1377,17 +1377,6 @@ export function bridgeModel(length, width, people) {
     });
 }
 
-export function scaffoldModel(w, d, h) {
-    return build(`scaffold:${w}:${d}:${h}`, f => {
-        const a = w * 0.45, b = d * 0.43, n = Math.max(2, Math.round(w / 62)), m = Math.max(2, Math.round(d / 62)), levels = Math.max(1, Math.round(h / 40));
-        for (const [count, length, along, off] of [[n, a, 1, b], [m, b, 0, a]]) for (const s of [-1, 1]) {
-            for (let i = 0; i <= count; i++) { const u = -length + 2 * length * i / count, x = along ? u : s * off, z = along ? s * off : u; f.use(0x8f6d42, 'logs', { jitter: 0.14 }).cyl(x, -4, z, 2.4, h + 8, { seg: 5 }); }
-            for (let j = 1; j <= levels; j++) { const y = j * h / levels; f.use(0xb08a58, 'planks').box(along ? 0 : s * off, y - 3, along ? s * off : 0, along ? length * 2 : 13, 2.6, along ? 13 : length * 2, { bottom: true }); for (let i = 0; i < count; i++) if ((i + j) % 2) { const u = -length + 2 * length * i / count, v = u + 2 * length / count, y0 = y - h / levels; f.use(0x8f6d42, 'logs').beam(along ? [u, y0, s * off] : [s * off, y0, u], along ? [v, y, s * off] : [s * off, y, v], 1.6, 1.6, 4); } }
-        }
-        f.at(w * 0.36, 0, d * 0.56, () => { crate(f, 0, 0, 0, 14); for (let i = 0; i < 5; i++) f.use(0xa9a294, 'ashlar').box(-22 - i % 3 * 10, (i / 3 | 0) * 7, 0, 9, 7, 7); }); logPile(f, -w * 0.3, d * 0.55, Math.min(60, w * 0.3), 0, 2);
-    });
-}
-
 export function rubbleModel(w, d, people) {
     const p = peoples[people].palette, wooden = people === 'warlike-clan', wall = { kingdom: 'masonry', emirate: 'sandstone', 'iron-host': 'masonry', 'night-court': 'ashlar', 'warlike-clan': 'logs' }[people], block = wooden ? p.timber : p.stone;
     return build(`rubble:${people}:${Math.round(w)}:${Math.round(d)}`, f => {

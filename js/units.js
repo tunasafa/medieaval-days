@@ -750,6 +750,7 @@ function updateUnits(deltaTime) {
         Droughts.update(deltaTime);
         Witch.update(deltaTime);
         Villages.update(deltaTime);
+        Ways.update(deltaTime);
     }
     updateTrainingQueue(deltaTime);
 }
@@ -773,6 +774,7 @@ function updateUnit(unit, deltaTime) {
     if (onAuthoredMap()) config = slopedConfig(unit, config);
     if (unit.blessing) config = Faith.paceOf(unit, config);
     if (gameState.droughts?.length) config = Droughts.paceOf(unit, config);
+    config = Ways.paceOf(unit, config);
     if (unit.type === 'villager') config = Carts.paceOf(unit, config);
     if (unit.type === 'priest' && Faith.updatePriest(unit, deltaTime, config)) return;
     if (typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
@@ -829,7 +831,7 @@ function updateUnit(unit, deltaTime) {
             if (inWater) {
                 unit.state = 'fishing';
                 unit.gatherType = 'food';
-                unit.gatheredAmount = (unit.gatheredAmount || 0) + (config.gatherRate || 2.5) * getGatherMultiplier(unit, 'food') * (deltaTime / 1000);
+                unit.gatheredAmount = (unit.gatheredAmount || 0) + (config.gatherRate || 2.5) * getGatherMultiplier(unit, 'food') * NETS[Crafts.levelOf('net', { player: unit.player })].afloat * (deltaTime / 1000);
                 if (unit.gatheredAmount >= carryCapacity) {
                     getResourcesForPlayer(unit.player).food += unit.gatheredAmount;
                     if (typeof SFX !== 'undefined' && isLocalPlayerEntity(unit)) SFX.resourceDeposit(unit);
@@ -995,6 +997,7 @@ function updateUnit(unit, deltaTime) {
             if (gathered >= unit.targetResource.amount || gathered >= carryCapacity) {
                 takeFromResource(unit.targetResource, unit.gatheredAmount);
                 unit.farmId = null;
+                unit.shore = null;
                 unit.atWork = false;
                 unit.closedResources = null;
 
@@ -1021,6 +1024,8 @@ function updateUnit(unit, deltaTime) {
         }
     } else if (unit.state === 'gathering' && unit.farmId != null) {
         Farms.updateFarmer(unit, deltaTime, config, carryCapacity);
+    } else if (unit.state === 'gathering' && unit.shore) {
+        Fishing.updateFisher(unit, deltaTime, config, carryCapacity);
     } else if (unit.state === 'returning') {
         // Keep one stable, pathable delivery plan until the carrier arrives.
         const home = getDeliveryBuilding(unit);
@@ -1106,7 +1111,7 @@ function updateUnit(unit, deltaTime) {
             unit.returnResource = null;
             const resumeOffset = unit.returnGatherOffset;
             unit.returnGatherOffset = null;
-            if (!resumeRes && Farms.resume(unit)) return;
+            if (!resumeRes && (Farms.resume(unit) || Fishing.resume(unit))) return;
             if (resumeRes && resumeRes.amount > 0) {
                 unit.state = 'gathering';
                 unit.targetResource = resumeRes;

@@ -60,6 +60,10 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 - **The Witch under the Ship**: she sells curses for no gold, only Doom. Praying priests pay it off. At full Doom every curse you bought strikes your own people.
 - **Free villages**: no army can take one. Help when a village asks for bread, a priest or soldiers, and it becomes your friend and sends goods. Disasters called down on it cost you its trust.
 - **Carts**: workers carry goods on their backs, then with a pull cart, then with a cart drawn by their people's own riding beast. Each step carries more and goes faster, most of all on roads.
+- **Ploughs**: fields are dug by hand at first. Later one worker and a beast plough a whole field, and an iron plough makes it bear half as much food again.
+- **Ways**: paths appear where your workers walk most. Lay gravel and then paving on them, and everybody walks faster there, enemies too.
+- **Scaffolds and hoists**: buildings go up from ladders, then from a scaffold, then with a hoist that lifts the loads. Each step builds and mends faster.
+- **Fishing from the shore**: send workers to the water's edge with spears, and later with thrown nets. Fishing boats learn to close a ring of net round a whole shoal.
 - **Damage you can see**: buildings lose battlements and roofs as they are hit, and villagers can repair them.
 - **Careful aim**: catapult splash, burning pitch and warship bombs hurt your own troops and buildings too.
 - **Orderly crowds**: troops keep a little room between them and walk round each other instead of through.

@@ -93,7 +93,7 @@ const Multiplayer = (() => {
     // Compact snapshots share this field order instead of repeating keys per unit.
     const UNIT_SNAPSHOT_FIELDS = ['id', 'type', 'player', 'faction', 'x', 'y', 'health',
         'maxHealth', 'state', 'gatherType', 'gatheredAmount', 'targetX', 'targetY',
-        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading', 'blessing', 'curse', 'cart'];
+        'targetId', 'targetResourceId', 'buildTargetId', 'rallyPoint', 'isSelected', 'anim', 'cargo', 'way', 'heading', 'blessing', 'curse', 'cart', 'catch'];
     const ICE_SERVERS = [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' }
@@ -1118,7 +1118,8 @@ const Multiplayer = (() => {
                 p2Modifiers: gameState.p2Modifiers || null,
                 p2Faith: Faith.snapshot('player2'),
                 p2Witch: Witch.snapshot('player2'),
-                villages: Villages.snapshot('player2')
+                villages: Villages.snapshot('player2'),
+                ...Ways.snapshot(visible)
             },
             gameTime: gameState.gameTime,
             gameOver: gameState.gameOver,
@@ -1279,6 +1280,7 @@ const Multiplayer = (() => {
             blessing: Faith.blessingOf(unit),
             curse: Witch.marks(unit),
             cart: Carts.levelOf(unit) || null,
+            catch: Fishing.snapshot(unit),
             heading: GAME_CONFIG.units[unit.type]?.vessel ? Math.round((unit.heading ?? 0) * 50) / 50 : undefined,      // where the bow points
             gatherType: ownUnit ? unit.gatherType || null : null,
             gatheredAmount: ownUnit ? unit.gatheredAmount || 0 : 0,
@@ -1315,6 +1317,7 @@ const Multiplayer = (() => {
             wallFootprint: building.wallFootprint,
             lift: building.lift,
             crop: Farms.snapshot(building),
+            crafts: Farms.isFarm(building) ? Crafts.levelOf('plough', building) : building.underConstruction ? Crafts.levelOf('building', building) : undefined,
             curse: Witch.marks(building),
             wallRunId: ownBuilding ? building.wallRunId : undefined,
             gateLocked: building.wallFootprint ? !!building.gateLocked : undefined,
@@ -1359,6 +1362,7 @@ const Multiplayer = (() => {
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
         if (state.p2Faith) (gameState.faith ||= {}).player2 = state.p2Faith;
         if (state.villages) gameState.villages = state.villages;
+        for (const key in state) if (key.startsWith('way:')) Ways.receive(key, state[key]);
         if (state.p2Witch) Witch.receive('player2', state.p2Witch);
         gameState.miracles = state.miracles || [];
         gameState.storms = state.storms || [];
@@ -1670,6 +1674,11 @@ const Multiplayer = (() => {
             case 'FARM': {
                 const farm = getOwnedCommandBuilding(command.buildingId, owner);
                 if (Farms.ready(farm)) Farms.assign(farm, getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'villager'));
+                break;
+            }
+
+            case 'FISH': {
+                if (validPoint(command.x, command.y)) Fishing.assign(getOwnedCommandUnits(command.unitIds, owner, unit => unit.type === 'villager'), command.x, command.y);
                 break;
             }
 

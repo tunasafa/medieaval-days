@@ -437,7 +437,7 @@ function repairPrice(building, health) {
     if (typeof isHumanFaction === 'function' && !isHumanFaction(building.player)) return null;
     const cost = getBuildingConfig(building.type)?.cost || (building.wallFootprint ? getBuildingConfig('cityWall')?.cost : null);
     if (!cost) return null;
-    const share = health / (building.maxHealth || 1) * 0.5, price = {};
+    const share = health / (building.maxHealth || 1) * 0.5 * SITES[Crafts.levelOf('building', building)].mending, price = {};
     for (const [resource, amount] of Object.entries(cost)) if (amount > 0) price[resource] = amount * share;
     return Object.keys(price).length ? price : null;
 }

@@ -89,6 +89,7 @@ const UPGRADE_DEFAULT_MODIFIERS = {
     rangedAttack: 0,
     rangedRange: 0,
     cart: 0,                                    // how goods are brought home: js/carts.js
+    plough: 0, way: 0, building: 0, net: 0,     // how far each craft has come: js/crafts.js
     villagerCarry: 0,
     buildingHpMult: 0,
     projectileSpeedMult: 0,

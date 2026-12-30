@@ -134,6 +134,7 @@ function createWorldObjects() {
     gameState.droughts = [];
     Witch.reset();
     Villages.reset();
+    Ways.reset();
     Aiming.cancel('');
     Farms.keepGround();
     Terrain.settleBuildings();

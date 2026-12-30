@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/carts.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/carts.js', 'js/crafts.js', 'js/ways.js', 'js/fishing.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -882,6 +882,95 @@ test('carts come one after the other, carry more, speed up only supply trips and
     })()`, context));
     assert.deepEqual(result, { hands: [0, 25, 1], early: 'locked', order: 'Needs the Pull Cart first', pull: [1, 40, 1.15], road: 1.322, next: 'available', beast: [2, 70, 1.35],
         off: [1, 1, 1, 1], climb: 1, soldier: 1, rival: 1, guest: 2 });
+});
+
+test('crafts come step by step: ploughs, ways, building sites and nets each change the work they are meant to', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ data: [] }) }) }) }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        gameState.waterLayout = 'river-valley';
+        gameState.waterField = buildWorldWaterField({ worldWidth: 20000, worldHeight: 15360, layout: 'river-valley', seed: Terrain.recipes['river-valley'].seeds[0], towns: 2 });
+        Object.assign(gameState, { worldObjects: [], enemyUnits: [], enemyBuildings: [], units: [], buildings: [] });
+        tilemap = new Tilemap(625, 480, 32); tilemap.applyWaterField(gameState.waterField); tilemap.isLoaded = true;
+        initializePathfinding(); Ways.reset();
+        const out = {}, mods = ensureUpgradeState('player').modifiers, me = { player: 'player' };
+        Object.assign(getResourcesForPlayer('player'), { food: 9999, wood: 9999, stone: 9999, gold: 9999 }); gameState.currentAge = 'Tower Days';
+        const cards = () => ['beast_plough', 'deep_plough', 'gravel_ways', 'paved_ways', 'timber_scaffold', 'site_hoist', 'cast_nets', 'ring_nets'].filter(id => Crafts.offered(id, 'player'));
+        const worker = (id, x, y) => { const unit = { id, type: 'villager', player: 'player', x, y, health: 25, state: 'idle', gatheredAmount: 0, anim: { action: 'idle', direction: 'down', frame: 0, elapsed: 0 } }; gameState.units.push(unit); return unit; };
+        const step = ms => { gameState.gameTime += 1000 / 60; updateUnits(1000 / 60); };
+
+        // A shore: dry land with water beside it, and room for a few
+        let shore = null;
+        for (let x = 2000; x < 18000 && !shore; x += 90) for (let y = 2000; y < 13000 && !shore; y += 90) {
+            if (isPointInWater(x, y) || !validateTerrainMovement({ type: 'villager' }, x, y)) continue;
+            const spots = Fishing.stands({ type: 'villager', player: 'player', x, y }, x, y, 3, []);
+            if (spots.length === 3 && Math.hypot(spots[0].x - x, spots[0].y - y) < 60) shore = { x, y };
+        }
+        out.first = cards();
+
+        // Fishing: three workers find three places, catch more with nets, and less each when they crowd together
+        const crew = [1, 2, 3].map(id => worker(id, shore.x, shore.y));
+        out.placed = Fishing.assign(crew, shore.x, shore.y);
+        out.apart = crew.every((a, i) => crew.every((b, j) => i === j || Math.hypot(a.shore.x - b.shore.x, a.shore.y - b.shore.y) >= FISHING.apart));
+        out.dry = crew.every(({ shore: s }) => !isPointInWater(s.x, s.y) && isPointInWater(s.wx, s.wy));
+        for (let t = 0; t < 60 * 20 && !crew.every(unit => unit.atWork); t++) step();
+        out.fishing = crew.every(unit => unit.atWork && Fishing.viewOf(unit).level === 0);
+        const catchIn = seconds => { crew.forEach(unit => unit.gatheredAmount = 0); for (let t = 0; t < seconds * 60; t++) step(); return crew[0].gatheredAmount; };
+        const spear = catchIn(4); completeResearch({ id: 'cast_nets' }, 'player'); const net = catchIn(4);
+        out.nets = +(net / spear).toFixed(2); out.crowd = +Fishing.shareOf(crew[0]).toFixed(2); out.guest = Fishing.viewOf({ type: 'villager', catch: Fishing.snapshot(crew[0]) }).level;
+        // A full catch goes to the nearest house, and the fisher comes back to the same place.
+        for (let r = 260; r < 900 && !gameState.buildings.length; r += 40) for (let i = 0; i < 16 && !gameState.buildings.length; i++) {
+            const hx = shore.x + Math.cos(i * 0.393) * r, hy = shore.y + Math.sin(i * 0.393) * r;
+            if ([-120, -40, 40, 120].every(dx => [-120, -40, 40, 120].every(dy => validateTerrainMovement(crew[0], hx + dx, hy + dy)))) gameState.buildings = [{ id: 40, type: 'house', player: 'player', x: hx - 60, y: hy - 50, width: 120, height: 100, health: 300, maxHealth: 300 }];
+        }
+        const place = crew[0].shore, food = getResourcesForPlayer('player').food, seen = new Set();
+        crew[0].gatheredAmount = getUnitCarryCapacity(crew[0]);
+        for (let t = 0; t < 60 * 45 && !(seen.has('returning') && crew[0].atWork); t++) { step(); seen.add(crew[0].state); }
+        out.home = [...seen].sort(); out.fed = getResourcesForPlayer('player').food >= food + 25; out.back = crew[0].atWork && crew[0].shore === place;
+        setUnitDestination(crew[1], crew[1].x + 30, crew[1].y); crew[1].state = 'moving'; out.left = Fishing.isFisher(crew[1]);
+        gameState.units = [];
+
+        // Ploughing: the furrow is one unbroken line, one team beats one digger, and the harvest grows
+        let spot = null;
+        for (let x = 4000; x < 16000 && !spot; x += 130) for (let y = 4000; y < 11000 && !spot; y += 130) if ([0, 60, 120, 180, 240, 320].every(dx => [0, 60, 120, 180, 240].every(dy => validateTerrainMovement({ type: 'villager' }, x + dx, y + dy)))) spot = { x, y };
+        const farm = { id: 50, type: 'farm', player: 'player', x: spot.x, y: spot.y, width: 320, height: 240, health: 260, maxHealth: 260 }, { length } = Farms.furrow(farm);
+        let leap = 0, last = Farms.furrowAt(farm, 0), inside = true;
+        for (let d = 4; d <= length; d += 4) { const next = Farms.furrowAt(farm, d); leap = Math.max(leap, Math.hypot(next.x - last.x, next.y - last.y)); inside = inside && next.x > farm.x && next.x < farm.x + 320 && next.y > farm.y && next.y < farm.y + 240; last = next; }
+        out.furrow = [leap < 4.6, inside];
+        const sowing = helpers => {
+            gameState.units = []; farm.crop = null; gameState.buildings = [farm];
+            const hands = Array.from({ length: 1 + helpers }, (_, i) => worker(60 + i, farm.x + 40 + i * 30, farm.y + 40)); Farms.assign(farm, hands);
+            let t = 0; for (; t < 60 * 90 && farm.crop?.phase !== 'grow'; t++) step();
+            return Math.round(t / 60);
+        };
+        const dug = sowing(0); completeResearch({ id: 'beast_plough' }, 'player'); const light = sowing(0), helped = sowing(3); out.next = cards(); completeResearch({ id: 'deep_plough' }, 'player'); const deep = sowing(0);
+        out.faster = dug > light * 2 && helped < light && deep < light && deep > 8; out.times = [dug, light, helped, deep];
+        gameState.units = []; for (let t = 0; t < 60 * 90 && farm.crop.phase !== 'ripe'; t++) step();
+        out.harvest = farm.crop.food;
+
+        // Ways: feet wear them, only as far as the craft goes; paths heal, gravel stays; everyone is faster
+        const walk = (level, steps) => { mods.way = level; for (let i = 0; i < steps; i++) Ways.tread(8000, 7000, 6, WAY.stage * (1 + level)); return Math.round(Ways.at(8000, 7000)); };
+        const pace = unit => Ways.paceOf(unit, { speed: 1 }).speed, foe = { type: 'warrior', player: 'enemy-1', x: 8000, y: 7000 };
+        const plain = pace({ ...foe, x: 8400 });
+        out.ways = [plain, walk(0, 200), pace(foe), walk(1, 200), pace(foe), walk(2, 200), pace(foe)]; out.ship = pace({ ...foe, type: 'warship' });
+        const [w1, w2] = [[9000, WAY.stage], [9400, WAY.stage * 2]]; for (const [x, most] of [w1, w2]) for (let i = 0; i < 200; i++) Ways.tread(x, 7000, 6, most);
+        for (let i = 0; i < 900; i++) Ways.update(1000);
+        out.heals = [Math.round(Ways.at(9000, 7000)), Math.round(Ways.at(9400, 7000))];
+        gameState.gameTime += 5000; const hidden = Object.keys(Ways.snapshot(() => false)).length; gameState.gameTime += 5000; const told = { ...Ways.snapshot(() => true) };
+        Ways.reset(); for (const key in told) Ways.receive(key, told[key]); out.told = [hidden, Math.abs(Ways.at(9400, 7000) - 170) < 6, pace(foe)];
+
+        // Building sites
+        const speed = () => +getBuildMultiplier('player').toFixed(2), before = speed(); completeResearch({ id: 'timber_scaffold' }, 'player'); const scaffold = speed(), hall = { id: 70, type: 'barracks', player: 'player', maxHealth: 100 }, dear = repairPrice(hall, 50).wood;
+        completeResearch({ id: 'site_hoist' }, 'player'); out.sites = [+(scaffold - before).toFixed(2), +(speed() - before).toFixed(2), +(repairPrice(hall, 50).wood / dear).toFixed(1)];
+        out.rival = ['plough', 'way', 'net', 'building'].map(craft => Crafts.levelOf(craft, { player: 'enemy-1' }));
+        return JSON.stringify(out);
+    })()`, context));
+    const { times, ...rest } = result;
+    assert.deepEqual(rest, { first: ['beast_plough', 'gravel_ways', 'timber_scaffold', 'cast_nets'], placed: 3, apart: true, dry: true, fishing: true, nets: 1.55, crowd: 0.81, guest: 1, home: ['gathering', 'returning'], fed: true, back: true, left: false,
+        furrow: [true, true], next: ['deep_plough', 'gravel_ways', 'timber_scaffold', 'ring_nets'], faster: true, harvest: 540, ways: [1, 85, 1.1, 170, 1.2, 255, 1.3], ship: 1, heals: [0, 170], told: [0, true, 1.3],
+        sites: [0.3, 0.7, 0.5], rival: [0, 0, 0, 1] }, `sowing took ${times}`);
 });
 
 test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {

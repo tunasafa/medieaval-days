@@ -803,6 +803,15 @@ function handleRightClick(x, y, picked = null, bombard = false) {
             }
         }
     }
+    // Water near a bank: a group of villagers fishes there. With others among them, all just go.
+    if (!picked && hands.length && hands.length === gameState.selectedUnits.length && Fishing.isShore(x, y)) {
+        const placed = Fishing.order(hands, x, y);
+        if (placed) {
+            if (typeof SFX !== 'undefined') SFX.speak('food');
+            showNotification(placed < hands.length ? `There is room for only ${placed} to fish here.` : 'To the water, to fish!');
+            return;
+        }
+    }
     marchTo(x, y);
 }
 

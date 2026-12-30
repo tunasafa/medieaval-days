@@ -43,6 +43,7 @@ export const shared = {
     groundReliefs: { value: null },
     groundScale: { value: groundScale },
     dryMap: { value: null },                                 // where a drought lies (js/droughts.js), one value for each 64 units
+    wayMap: { value: null }, ways: { value: new THREE.Vector3() },     // trodden and paved ways (js/ways.js): on or off, and one over the size of the map
     dryness: { value: 0 },                                   // 0 when there is none, so that nothing is read
     occlusionMap: { value: null },
     depthMap: { value: null },

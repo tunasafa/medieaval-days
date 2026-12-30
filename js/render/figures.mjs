@@ -133,6 +133,9 @@ function foot(people, type) {
         clips.hunt = { seconds: 1.1, fps: 44, pose: t => shown(personAttack('swing', t, tool('chop')), 'toolAxe') };
         clips.butcher = { seconds: 1.6, pose: t => shown(personWork('butcher', t, tool('reap')), 'toolSickle') };
         clips.haul = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [-2.2, 0, 0.25], handR: [-1.75] }) };
+        // The first tools of a field and a shore, held but drawn apart (js/render/crafts.mjs), and both hands on a plough
+        for (const [kind, seconds] of [['dig', 1.5], ['scatter', 1.4], ['spear', 3.4], ['cast', 5.2]]) clips[kind] = { seconds, pose: t => shown(personWork(kind, t, gearOf('', o.wide))) };
+        clips.drive = { seconds: 0.95, pose: t => shown(personWalk('stilts', t, { run: 0.1, lean: 0.2, gear: gearOf('', o.wide) })) };
         // Between the shafts of a cart, both hands behind
         clips.pull = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [0.62, 0, 0.16], armL: [0.62, 0, -0.16], handR: [-0.12], handL: [-0.12] }) };
         const up = people === 'emirate' ? { armR: [-2.7, 0, 0.1], handR: [-0.5] } : people === 'warlike-clan' ? { armR: [-2.1, 0, 0.3], handR: [-1.5], armL: [-2.1, 0, 0.3], handL: [-1.5] } : {};
@@ -142,7 +145,7 @@ function foot(people, type) {
         clips.pray = { seconds: 4.6, pose: t => personWork('pray', t, gear) };
         clips.heal = { seconds: 2.4, pose: t => personWork('heal', t, gear) };
     }
-    return { f, rig, clips, height: 47 * (o.wide > 1.1 ? 1.04 : 1), radius: 15, stride: personStride(run), carryStride: personStride(0.1), scale: o.wide > 1.12 ? 1.1 : 1 };
+    return { f, rig, clips, grip: b.gripR, height: 47 * (o.wide > 1.1 ? 1.04 : 1), radius: 15, stride: personStride(run), carryStride: personStride(0.1), scale: o.wide > 1.12 ? 1.1 : 1 };
 }
 
 // ------------------------------------------------------------------- mounted
@@ -365,7 +368,7 @@ export function figureModel(type, people) {
 
 // ---------------------------------------------------------------- performance
 
-const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'pull', 'climb', 'descend', 'run', 'f.walk', 'f.run']);
+const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'pull', 'drive', 'climb', 'descend', 'run', 'f.walk', 'f.run']);
 const turnTo = (from, to, amount) => { let gap = (to - from) % TAU; if (gap > PI) gap -= TAU; if (gap < -PI) gap += TAU; return from + gap * min(1, amount); };
 
 // Turns what the simulation says about a unit into a clip, a phase and a pose.
@@ -396,9 +399,11 @@ export class Performer {
         this.jolt = max(0, this.jolt - delta * 6);
         const load = unit.gatheredAmount || 0;
         if (effects && this.load > 0 && !load && this.delivering) effects.deliver(x, Terrain.elevation(x, z), z, this.goods);
+        if (unit.type === 'villager') this.lookAround(now, x, z); else this.field = null;
+        const fishing = this.fishing = state === 'gathering' || state === 'fishing' ? Fishing.viewOf(unit) : null;
         this.delivering = state === 'returning'; this.load = load; if (unit.gatherType) this.goods = unit.gatherType;
         this.health = unit.health; this.hurt = now - this.hit < 3500;
-        const target = state === 'attacking' ? unit.target || unit.targetPoint : state === 'gathering' || state === 'fishing' ? unit.targetResource : state === 'building' && unit.buildTargetId ? findBuildingById(unit.buildTargetId) : state === 'praying' || state === 'healing' ? unit.target : null;
+        const target = state === 'attacking' ? unit.target || unit.targetPoint : state === 'gathering' || state === 'fishing' ? unit.targetResource || (fishing?.x !== undefined ? fishing : null) : state === 'building' && unit.buildTargetId ? findBuildingById(unit.buildTargetId) : state === 'praying' || state === 'healing' ? unit.target : null;
         if (!moving && target) this.aim = Math.atan2(target.x + (target.width || 0) / 2 - x, target.y + (target.height || 0) / 2 - z);
         if ((figure.wild || figure.vessel) && unit.heading !== undefined) this.aim = PI / 2 - unit.heading;          // animals and ships know where they are facing
         const faced = this.heading;
@@ -424,16 +429,16 @@ export class Performer {
             if (effects && Math.floor(this.phase * 2) !== Math.floor(last * 2)) effects.debris(x + this.outX, height + 14, z + this.outZ, { count: 1, size: 1.8, speed: 16, spread: 6, colour: 0x9a8f7e, dusty: true });       // a hold crumbles
         } else if (figure.wild) this.roam(now, delta, figure, effects, (this.speed > (this.afoot ? 2 : 4) && moved < 120) || this.turned > delta * 0.25, moved);
         else if (moving) {
-            const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); const cart = unit.type === 'villager' ? Carts.inUse(unit) : 0;
-            this.hauling = !!(laden && this.meat && !cart); this.play(cart === 1 ? 'pull' : cart ? 'walk' : this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
-            this.phase += moved / (((laden && cart !== 2 || cart === 1) && figure.carryStride || figure.stride) * (figure.scale || 1));
+            const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); const cart = unit.type === 'villager' && !this.field ? Carts.inUse(unit) : 0, driving = this.steering();
+            this.hauling = !!(laden && this.meat && !cart); this.play(driving ? 'drive' : cart === 1 ? 'pull' : cart ? 'walk' : this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
+            this.phase += moved / (((laden && cart !== 2 || cart === 1 || driving) && figure.carryStride || figure.stride) * (figure.scale || 1));
         } else if (state === 'attacking') {
             const { reloadMs } = getCivilizationModifiedUnit(unit.type, unit.player), reload = reloadMs || 1000, since = unit.lastAttack == null ? now - (this.began ??= now) : (gameState.gameTime ?? now) - unit.lastAttack;
             this.play(unit.target?.player === 'wild' && figure.rows.hunt ? 'hunt' : 'attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';
         } else {
-            const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : wood ? 'chop' : target?.species ? 'butcher' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : state === 'praying' ? 'pray' : state === 'healing' ? 'heal' : 'idle';
+            const food = (unit.gatherType || target?.resourceType) === 'food', wood = (unit.gatherType || target?.resourceType) === 'wood', name = state === 'building' ? 'hammer' : state === 'gathering' ? (figure.vessel ? 'work' : fishing ? (fishing.level ? 'cast' : 'spear') : this.field && this.field.crop?.phase !== 'ripe' ? (this.steering() ? 'drive' : this.field.crop?.phase === 'sow' && Farms.ploughOf(this.field) ? 'scatter' : 'dig') : wood ? 'chop' : target?.species ? 'butcher' : food ? 'reap' : 'mine') : state === 'fishing' ? 'work' : state === 'praying' ? 'pray' : state === 'healing' ? 'heal' : 'idle';
             if (state === 'healing' && target) effects.mend(target.x, Terrain.elevation(target.x, target.y), target.y, delta);
-            this.play(name, figure); this.phase += delta / figure.rows[this.clip][2]; if (this.phase >= 1 && STRIKES[this.clip]) impact = this.clip; if (this.clip === 'work' && last < 0.55 && this.phase >= 0.55) effects.ripple(x + cos(this.heading) * 26, z - sin(this.heading) * 26, 8, 26, 0.7);
+            this.play(name, figure); if (this.clip !== 'drive') this.phase += delta / figure.rows[this.clip][2]; if (this.phase >= 1 && STRIKES[this.clip]) impact = this.clip; if (this.clip === 'work' && last < 0.55 && this.phase >= 0.55) effects.ripple(x + cos(this.heading) * 26, z - sin(this.heading) * 26, 8, 26, 0.7);
         }
         if (state !== 'attacking') this.began = undefined;
         this.phase -= Math.floor(this.phase);
@@ -441,6 +446,16 @@ export class Performer {
         if (impact) this.strike(impact, target, now, effects);
         const cargo = unit.cargo?.length || 0; if (cargo !== this.cargo) { this.cargo = cargo; effects.ripple(x, z, 30, 50); }
     }
+
+    // Which field of one's own a worker stands in, looked up a few times a second
+    lookAround(now, x, z) {
+        if (now < this.looks) return;
+        this.looks = now + 250;
+        const farm = this.unit.state === 'gathering' && !this.unit.targetResource ? Farms.at(x, z) : null;
+        this.field = farm && farm.player === this.unit.player ? farm : null;
+    }
+    // Is this the one behind the plough?
+    steering() { const crop = this.field?.crop; return !!crop && crop.phase === 'sow' && crop.lead === this.unit.id && Farms.ploughOf(this.field) > 0; }
 
     // In a lift the height comes from the line it runs on, not from the ground below.
     board(delta) {

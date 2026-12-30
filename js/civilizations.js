@@ -253,13 +253,13 @@ function getTrainingMultiplier(type, owner) {
 }
 
 function getGatherMultiplier(unit, resource) {
-    if (!isHumanFaction(unit)) return 1;
+    if (getFactionId(unit) === 'neutral') return 1;
     const key = 'gather' + String(resource).charAt(0).toUpperCase() + String(resource).slice(1);
     return 1 + (getModifiersForPlayer(unit.player)[key] || 0);
 }
 
 function getBuildMultiplier(owner) {
-    return isHumanFaction(owner) ? 1 + getModifiersForPlayer(owner).buildSpeed : 1;
+    return 1 + getModifiersForPlayer(getFactionId(owner)).buildSpeed;
 }
 
 // ---- Combat -----------------------------------------------------------------
@@ -289,8 +289,10 @@ function wound(target, damage, attacker) {
     if (typeof Faith !== 'undefined') damage = Witch.temper(target, Faith.temper(target, damage, attacker), attacker);
     target.health -= damage;
     target.lastHurt = gameState.gameTime || 0;
+    if (typeof Wits !== 'undefined') Wits.harmed(target, attacker);
     if (damage > 0 && typeof SFX !== 'undefined') SFX.underAttack(target);
     if (target.health <= 0) {
+        if (typeof Goals !== 'undefined') Goals.felled(attacker, target);
         if (target.width && target.height) handleBuildingDestruction(target);
         else handleUnitDeath(target);
     }

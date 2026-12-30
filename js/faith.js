@@ -116,7 +116,7 @@ const Faith = (() => {
     function findWounded(unit) {
         let best = null, worst = 0;
         for (const ally of getNearbyUnits(unit, FAITH.seek)) {
-            if (ally === unit || ally.player !== unit.player || !(ally.health > 0) || !isUnitOnBattlefield(ally) || !isLiving(ally) || getDistance(unit, ally) > FAITH.seek) continue;
+            if (ally === unit || !onSameSide(ally, unit) || !(ally.health > 0) || !isUnitOnBattlefield(ally) || !isLiving(ally) || getDistance(unit, ally) > FAITH.seek) continue;
             const most = mostHealth(ally), need = (most - ally.health) / most;
             if (need > 0.04 && need > worst && (typeof Terrain === 'undefined' || !Terrain.active() || Terrain.sameLand(unit.x, unit.y, ally.x, ally.y))) { best = ally; worst = need; }
         }
@@ -128,13 +128,15 @@ const Faith = (() => {
         if (!isComputerFaction(unit)) return;
         const fighter = getUnitsForPlayer(unit.player).filter(ally => !isPriest(ally) && isLiving(ally) && ally.state === 'attacking' && ally.health > 0 && isUnitOnBattlefield(ally))
             .sort((a, b) => getDistance(unit, a) - getDistance(unit, b))[0];
-        if (fighter && getDistance(unit, fighter) > 260) goNear(unit, fighter, 150);
+        if (fighter && unit.state === 'idle' && getDistance(unit, fighter) > 260) Wits.march(unit, fighter);
     }
 
     function goNear(unit, target, gap) {
         const goal = target.width ? getCombatCenter(target) : target, dx = unit.x - goal.x, dy = unit.y - goal.y, away = Math.hypot(dx, dy) || 1;
         if (away <= gap) return false;
         const spot = clampTargetToAllowed(unit, goal.x + dx / away * gap, goal.y + dy / away * gap);
+        // A computer's priest looks for its way in turn, so that a new one never holds up the game.
+        if (isComputerFaction(unit)) { Wits.march(unit, spot); return true; }
         return setUnitDestination(unit, spot.x, spot.y);
     }
 

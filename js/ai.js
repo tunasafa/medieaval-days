@@ -315,6 +315,7 @@ function createEnemyBase() {
         { type: 'cavalry', count: 2 }
     ];
     for (const enemyTC of enemyTCs) settleVillage(enemyTC);
+    if (typeof Wits !== 'undefined') for (const enemyTC of enemyTCs) Wits.settle(enemyTC);
     for (const enemyTC of enemyTCs) {
         for (const { type, count } of composition) {
             for (let i = 0; i < count; i++) {
@@ -356,7 +357,7 @@ const Envoys = (() => {
             const place = clampTargetToAllowed(unit, spot.x + (i - (count - 1) / 2) * 34, spot.y + i % 2 * 26);
             Object.assign(unit, { envoy: { errand, x: place.x, y: place.y }, state: 'idle', target: null, targetPoint: undefined });
             resetAttackPath(unit);
-            setUnitDestination(unit, place.x, place.y);
+            Wits.march(unit, place);
         });
         return count;
     }
@@ -364,7 +365,7 @@ const Envoys = (() => {
         const target = selectWaveTarget(town);
         for (const unit of units) { unit.envoy = null; if (target) assignAttackTarget(unit, target); }
     }
-    const keep = unit => { if (unit.state === 'idle' && getDistance(unit, unit.envoy) > 70) setUnitDestination(unit, unit.envoy.x, unit.envoy.y); };
+    const keep = unit => { if (unit.state === 'idle' && getDistance(unit, unit.envoy) > 70) Wits.march(unit, unit.envoy); };
     return { of, send, release, keep };
 })();
 
@@ -407,6 +408,7 @@ const AIManager = (function() {
         if (!gameState.enemyBuildings || gameState.enemyBuildings.length === 0) return; // Enemy defeated
 
         if ((sinceFerries += deltaTime) >= 500) { sinceFerries = 0; tendFerries(); }
+        if (typeof Wits !== 'undefined') Wits.tick(deltaTime);
         timeSinceLastWave += deltaTime;
         if (timeSinceLastWave >= difficulty().waveMs) {
             timeSinceLastWave = 0;
@@ -448,15 +450,20 @@ const AIManager = (function() {
         let spawnedCount = 0;
         enemyTCs.forEach(enemyTC => {
             let remaining = units -
-                gameState.enemyUnits.filter(unit => unit.player === enemyTC.player && unit.health > 0).length;
+                gameState.enemyUnits.filter(unit => unit.player === enemyTC.player && unit.type !== 'villager' && unit.health > 0).length;
             if (remaining <= 0) return;
-            const targetBuilding = selectWaveTarget(enemyTC);
-            if (targetBuilding) bridgeTowards(enemyTC, targetBuilding);
+            const thinks = typeof Wits !== 'undefined' && typeof Terrain !== 'undefined' && Terrain.active(), fresh = [];
+            const targetBuilding = thinks ? Wits.targetFor(enemyTC.player, enemyTC) : selectWaveTarget(enemyTC);
+            const goal = thinks && !Terrain.data.apart ? Wits.hillFor(enemyTC.player, enemyTC) : null;
+            if (goal?.abroad) bridgeTowards(enemyTC, goal);
+            else if (targetBuilding) bridgeTowards(enemyTC, targetBuilding);
             const from = getCombatCenter(enemyTC), to = targetBuilding && getCombatCenter(targetBuilding);
-            const bySea = to && typeof Terrain !== 'undefined' && Terrain.active() && Terrain.data.apart && !Terrain.sameLand(from.x, from.y, to.x, to.y), crew = [];
+            hill = thinks && Terrain.data.apart ? Wits.hillFor(enemyTC.player, enemyTC) : null, crew = [];
+            // To the hill first, where it is the goal: by ship only if it lies on another land
+            const bySea = hill ? hill.abroad : to && typeof Terrain !== 'undefined' && Terrain.active() && Terrain.data.apart && !Terrain.sameLand(from.x, from.y, to.x, to.y);
             let baseSpawnedCount = 0;
             const fed = Farms.supply(enemyTC.player) * Villages.support(enemyTC.player);         // burnt fields feed fewer soldiers, friendly villages more
-            composition.forEach(group => {
+            (thinks && targetBuilding ? Wits.compose(enemyTC.player, composition, targetBuilding.player) : composition).forEach(group => {
                 if (group.type === 'priest' && !getBuildingsForPlayer(enemyTC.player).some(Faith.isShrine)) return;
                 for (let i = 0; i < Math.max(1, Math.round(group.count * fed)); i++) {
                     if (remaining <= 0) break;
@@ -491,17 +498,18 @@ const AIManager = (function() {
                     };
 
                     if (bySea) crew.push(newUnit);
-                    else gameState.enemyUnits.push(newUnit);
+                    else { gameState.enemyUnits.push(newUnit); fresh.push(newUnit); }
                     remaining--;
                     spawnedCount++;
                     baseSpawnedCount++;
                 }
             });
             if (bySea) {
-                const sent = ferryWave(enemyTC, targetBuilding, crew);
+                const all = [...crew], sent = ferryWave(enemyTC, hill || targetBuilding, crew);
+                if (hill) Wits.guardHill(all.filter(unit => unit.embarkedIn), hill);
                 spawnedCount -= baseSpawnedCount - sent;
                 baseSpawnedCount = sent;
-            }
+            } else if (thinks) Wits.dispatch(enemyTC.player, enemyTC, fresh, targetBuilding);
 
             if (baseSpawnedCount > 0 && targetBuilding && typeof SFX !== 'undefined') {
                 SFX.signal(targetBuilding.player,'wave');
@@ -516,5 +524,6 @@ const AIManager = (function() {
         }
     }
 
-    return { tick };
+    const reset = () => { timeSinceLastWave = waveCount = sinceFerries = 0; };
+    return { tick, reset };
 })();

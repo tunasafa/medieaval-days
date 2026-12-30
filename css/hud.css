@@ -53,7 +53,7 @@
 .resource + .resource { border-left: 1px solid var(--rule); }
 .resource small { font-weight: 600; }
 .resource .goods, .command-cost .goods { filter: drop-shadow(0 1px 1px #0e080950); }
-.notification, .game-tooltip, .wall-placement-hint, .battlefield-notice {
+.notification, .game-tooltip, .wall-placement-hint, .battlefield-notice, #match-panel {
     padding: 10px 17px;
     border: 1px solid var(--brass);
     background: var(--surface);

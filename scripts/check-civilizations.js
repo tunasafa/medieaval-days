@@ -7,7 +7,7 @@ const lan = require('../js/lan-rules');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const config = vm.runInNewContext(read('js/config.js') + '\nGAME_CONFIG');
-const feudal = { gameState: {}, getAgeForPlayer: () => 'Banner Days' };
+const feudal = { gameState: {}, isRealm: () => false, getAgeForPlayer: () => 'Banner Days' };
 vm.runInNewContext(read('js/upgrades.js'), feudal);
 const design = read('docs/civilizations.md');
 const fleets = read('docs/vehicles-and-fleets.md');

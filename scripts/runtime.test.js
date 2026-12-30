@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/carts.js', 'js/crafts.js', 'js/ways.js', 'js/fishing.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/carts.js', 'js/crafts.js', 'js/ways.js', 'js/fishing.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/goals.js', 'js/wits.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -111,7 +111,7 @@ test('the minimap outlines the ground on the screen, turned with the 3D camera a
     const lines = [], noop = () => {}, ctx = { clearRect: noop, beginPath: noop, closePath: noop, drawImage: noop, stroke: noop,
         moveTo: (...at) => lines.push(at), lineTo: (...at) => lines.push(at) };
     let turned = true;
-    const context = load(['js/config.js', 'js/game-state.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/minimap.js'], {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js', 'js/goals.js', 'js/minimap.js'], {
         Battlefield3D: { active: () => turned, groundView: () => [{ x: 10000, y: 3840 }, { x: 15000, y: 7680 }, { x: 10000, y: 11520 }, { x: 5000, y: 7680 }] },
         performance: { now: () => turned ? 0 : 1000 },
         document: { getElementById: () => ({ width: 160, height: 122.88, getContext: () => ctx }) },
@@ -1896,4 +1896,123 @@ test('the machine check plays on graphics cards only, and starts each at a fitti
     assert.equal(vm.runInContext('readGraphicsSetting().choice', context), 'auto');
     store['medieval-days-graphics'] = JSON.stringify({ choice: 'ultra' });
     assert.equal(vm.runInContext('readGraphicsSetting().choice', context), 'ultra');
+});
+
+const loadRealms = (globals = {}) => load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/ai.js'], {
+    tilemap: null, showNotification() {}, updateSelectionInfo() {}, showBuildingActions() {}, clearBuildingSelection() {}, endGame() {},
+    AGE_STEPS: { 'Hearth Days': { next: 'Banner Days', cost: { food: 500 } }, 'Banner Days': { next: 'Tower Days', cost: { food: 800, gold: 200 } } }, ...globals });
+const TOWN = `const town = (player, x, extra) => { const b = { id: generateId(), player, faction: player, type: 'town-center', x, y: 2000, width: 100, height: 100, health: 100, maxHealth: 100, ...extra }; getBuildingContainerForPlayer(player).push(b); return b; };
+    const soldier = (player, x, y, extra) => { const u = { id: generateId(), player, faction: player, type: 'warrior', x, y, health: 60, state: 'idle', ...extra }; getUnitContainerForPlayer(player).push(u); return u; };`;
+
+test('allies share a side: never hostile, one gate, one pair of eyes; everyone else stays an enemy', () => {
+    const context = loadRealms({ Multiplayer: { isMultiplayer: true, isClient: false } });
+    const result = JSON.parse(vm.runInContext(`${TOWN}
+        const all = () => [areHostile('player', 'player2'), areHostile('player2', 'enemy-2'), areHostile('enemy-2', 'enemy-3'), areHostile('player', 'neutral')];
+        const out = { alone: all(), nobody: [alliedSides('friends', 0), alliedSides('none', 3), alliedSides('constructor', 3)] };
+        gameState.sides = alliedSides('friends', 2); out.friends = all();
+        const gate = { player: 'player2', type: 'smallGate' };
+        out.gate = [unitMayUseGate({ type: 'warrior', player: 'player' }, gate), unitMayUseGate({ type: 'warrior', player: 'enemy-2' }, gate)];
+        out.ally = [isAlly('player2'), isAlly('player'), isAlly('enemy-2'), isPlayerVisionOpponent('player2')];
+        gameState.sides = alliedSides('versus', 2); out.versus = all();
+        JSON.stringify(out)`, context));
+    assert.deepEqual(result, { alone: [true, true, true, false], nobody: [null, null, null], friends: [false, true, true, false],
+        gate: [true, false], ally: [true, false, false, false], versus: [false, true, false, false] });
+    assert.match(fs.readFileSync(path.join(__dirname, '../js/fog-of-war.js'), 'utf8'), /onSameSide\(unit\.player, owner\)/);
+});
+
+test('every computer kingdom keeps its own stores, days and inventions, apart from the player', () => {
+    const result = JSON.parse(vm.runInContext(`gameState.resources = { food: 7, wood: 7, stone: 7, gold: 7 };
+        deductResources({ food: 50 }, 'enemy-1'); setAgeForPlayer('enemy-1', 'Banner Days');
+        completeResearch({ id: 'beast_plough' }, 'enemy-1');
+        JSON.stringify([getResourcesForPlayer('player').food, getResourcesForPlayer('enemy-1').food, getResourcesForPlayer('enemy-2').food, getAgeForPlayer('player'), getAgeForPlayer('enemy-1'),
+            ['player', 'enemy-1', 'enemy-2'].map(player => Crafts.levelOf('plough', { player })), Crafts.levelOf('building', { player: 'enemy-2' })])`, loadRealms()));
+    assert.deepEqual(result, [7, 150, 200, 'Hearth Days', 'Banner Days', [0, 1, 0], 1]);
+});
+
+test('the wits of a computer decide what it learns and which troops it picks, never how many', () => {
+    const result = JSON.parse(vm.runInContext(`${TOWN}
+        town('enemy-1', 6000); for (const type of ['blacksmith', 'university']) town('enemy-1', 8000, { type });
+        const learn = wits => { gameState.wits = wits; gameState.realms = {}; const steps = [];
+            for (let i = 0; i < 30; i++) { const next = Wits.nextStep('enemy-1'); if (!next) break; steps.push(next.step); if (next.step === 'days') { const { next: age } = AGE_STEPS[getAgeForPlayer('enemy-1')]; setAgeForPlayer('enemy-1', age); } else completeResearch({ id: next.step }, 'enemy-1'); }
+            return steps; };
+        const wave = [{ type: 'warrior', count: 4 }, { type: 'archer', count: 4 }, { type: 'cavalry', count: 2 }], size = list => list.reduce((sum, { count }) => sum + count, 0);
+        const against = (wits, seen) => { gameState.wits = wits; gameState.realms = {}; Wits.mindOf('enemy-1').seen.player = { ranged: 0, mounted: 0, melee: 0, engine: 0, ...seen }; const out = Wits.compose('enemy-1', wave, 'player'); return [size(out), out.map(({ type }) => type).at(-1)]; };
+        JSON.stringify({ steady: learn('steady'), clever: learn('clever'), riders: against('clever', { mounted: 9 }), archers: against('cunning', { ranged: 9 }), foot: against('clever', { melee: 9 }), unseen: against('clever', {}), plain: against('steady', { mounted: 9 }),
+            levels: Object.values(GAME_CONFIG.wits).map(({ workers, study }) => [workers, study]) })`, loadRealms()));
+    assert.equal(result.steady[0], 'days');
+    assert.ok(!result.steady.includes('iron_weapons') && result.clever.includes('iron_weapons'), 'only the cleverer ones forge better weapons');
+    assert.ok(result.steady.includes('beast_plough') && !result.steady.includes('cast_nets'), 'no nets without a dock');
+    assert.ok(result.clever.indexOf('beast_plough') < result.clever.indexOf('deep_plough'));
+    assert.deepEqual([result.riders, result.archers, result.foot, result.unseen, result.plain], [[10, 'axeman'], [10, 'cavalry'], [10, 'crossbowman'], [10, 'cavalry'], [10, 'cavalry']]);
+    result.levels.reduce((before, level) => { assert.ok(level[0] > before[0] && (level[1] < (before[1] ?? Infinity))); return level; });
+});
+
+test('the goals of a match: the hill needs soldiers alone on it, villages a majority, renown a leader when time is up', () => {
+    const context = loadRealms();
+    const result = JSON.parse(vm.runInContext(`${TOWN}
+        const home = town('player', 1000), foe = town('enemy-1', 9000), out = {}, pass = seconds => { for (let i = 0; i < seconds * 2; i++) { gameState.gameTime = (gameState.gameTime || 0) + 500; buildUnitSpatialIndex(); Goals.update(500); } };
+        const start = (kind, length) => { gameState.gameTime = 0; gameState.units = []; gameState.enemyUnits = []; Goals.choose(kind, length); };
+        const seconds = side => Math.round((gameState.goal.held[side] || 0) / 1000);
+        start('hill', 'short'); gameState.goal.site = { x: 5000, y: 5000 };
+        soldier('player', 5050, 5000, { type: 'villager' }); pass(20); out.workers = seconds('player');
+        const guard = soldier('player', 5050, 5000); pass(30); out.held = [gameState.goal.holder, seconds('player')];
+        const thief = soldier('enemy-1', 4950, 5000); pass(30); out.contested = seconds('player');
+        guard.health = 0; pass(3); out.flagStays = gameState.goal.holder; pass(30); out.taken = [gameState.goal.holder, seconds('player') === out.contested];
+        thief.health = 0; const kept = seconds('enemy-1'); pass(30); out.empty = seconds('enemy-1') === kept;
+        soldier('player', 5050, 5000); pass(200); out.won = gameState.outcome;
+        out.building = [Goals.covers({ x: 4900, y: 4900, width: 100, height: 100 }), Goals.covers({ x: 6000, y: 5000, width: 100, height: 100 })];
+        start('villages', 'short'); gameState.villages = [1, 2, 3].map(id => ({ id, friend: id < 2 ? 'player' : null }));
+        pass(30); out.one = seconds('player'); gameState.villages[1].friend = 'player'; pass(30); out.two = seconds('player'); gameState.villages[1].friend = 'enemy-1'; pass(30); out.lost = [seconds('player'), gameState.goal.holder];
+        gameState.villages = [];
+        start('renown', 'short'); Goals.felled({ player: 'player' }, { player: 'enemy-1', type: 'warrior' }); Goals.felled({ player: 'enemy-1' }, { player: 'player', type: 'cavalry' }); Goals.felled({ player: 'player' }, { player: 'player', type: 'cavalry' });
+        out.renown = { ...gameState.goal.renown }; Goals.earn('player', 1); pass(15 * 60 + 5); out.tie = gameState.outcome; Goals.earn('enemy-1', 1); pass(1); out.ahead = gameState.outcome;
+        out.odd = (Goals.choose('__proto__', 'constructor'), [gameState.goal.kind, gameState.goal.length]);
+        JSON.stringify(out)`, context));
+    assert.equal(result.workers, 0);
+    assert.equal(result.held[0], 'player');
+    assert.ok(result.held[1] >= 22 && result.held[1] <= 25, 'the flag goes up first, then the clock runs');
+    assert.equal(result.contested, result.held[1]);
+    assert.equal(result.flagStays, 'player');
+    assert.deepEqual(result.taken, ['enemy-1', true]);
+    assert.equal(result.empty, true);
+    assert.deepEqual(result.won, { winner: 'player', reason: 'hill' });
+    assert.deepEqual(result.building, [true, false]);
+    assert.deepEqual([result.one, result.two, result.lost], [0, 30, [30, null]]);
+    assert.deepEqual(result.renown, { player: 2, 'enemy-1': 3 });
+    assert.equal(result.tie, null);
+    assert.deepEqual(result.ahead, { winner: 'enemy-1', reason: 'renown' });
+    assert.deepEqual(result.odd, ['palaces', 'normal']);
+});
+
+test('a side lives while one of its palaces stands, and the end is the same for both friends', () => {
+    const play = (sides, fallen) => JSON.parse(vm.runInContext(`${TOWN}
+        const ends = []; endGame = (won, words) => ends.push([won, words]); gameState.sides = ${JSON.stringify(sides)}; Goals.choose('palaces');
+        for (const [i, player] of ['player', 'player2', 'enemy-2', 'enemy-3'].entries()) if (!${JSON.stringify(fallen)}.includes(player)) town(player, 1000 + i * 3000);
+        Goals.checkPalaces(); JSON.stringify([ends.map(([won]) => won), gameState.outcome])`, loadRealms({ endGame: null, Multiplayer: { isMultiplayer: true, isClient: false } })));
+    const friends = { player: 'friends', player2: 'friends' };
+    assert.deepEqual(play(friends, []), [[], null]);
+    assert.deepEqual(play(friends, ['player']), [[], null], 'my friend plays on');
+    assert.deepEqual(play(friends, ['player', 'enemy-2', 'enemy-3']), [[true], { winner: 'friends', reason: 'palaces' }]);
+    assert.deepEqual(play(friends, ['player', 'player2']), [[false], { winner: null, reason: 'palaces' }]);
+    assert.deepEqual(play(null, ['player']), [[false], { winner: null, reason: 'palaces' }]);
+    assert.deepEqual(play(null, ['player2', 'enemy-2', 'enemy-3']), [[true], { winner: 'player', reason: 'palaces' }]);
+});
+
+test('friends send each other goods, and only friends', () => {
+    const result = JSON.parse(vm.runInContext(`gameState.resources = { food: 150, wood: 0, stone: 0, gold: 0 }; gameState.p2Resources = { food: 0, wood: 0, stone: 0, gold: 0 };
+        const out = [Goals.send('player', 'food')]; gameState.sides = alliedSides('friends', 1);
+        out.push(Goals.send('player', 'food'), Goals.send('player', 'food'), Goals.send('player', 'constructor'), Goals.send('enemy-1', 'food'), gameState.resources.food, gameState.p2Resources.food); JSON.stringify(out)`, loadRealms()));
+    assert.deepEqual(result, [false, true, false, false, false, 50, 100]);
+});
+
+test('a LAN lobby takes only sensible rules, and computers lead peoples nobody took', () => {
+    const rules = require('../js/lan-rules');
+    assert.deepEqual(rules.matchRules({ computers: 2, alliance: 'friends' }), { computers: 2, alliance: 'friends' });
+    assert.deepEqual(rules.matchRules({ computers: 99, alliance: '__proto__' }), { computers: 3, alliance: 'none' });
+    assert.deepEqual(rules.matchRules({ computers: 0, alliance: 'versus' }), { computers: 0, alliance: 'none' });
+    assert.deepEqual(rules.matchRules({ computers: '2' }), { computers: 0, alliance: 'none' });
+    for (const player of Object.keys(rules.civilizations)) for (const player2 of Object.keys(rules.civilizations)) if (player !== player2) {
+        const rivals = rules.rivalsOf({ player, player2 }, 3);
+        assert.equal(new Set([player, player2, ...rivals]).size, 5);
+    }
 });

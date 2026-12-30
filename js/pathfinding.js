@@ -1724,7 +1724,8 @@ function canAdvanceWaypoint(unit, path) {
 }
 
 // Function to set unit destination with pathfinding
-function setUnitDestination(unit, targetX, targetY) {
+// `found`: a route that was looked for beforehand (PathTurns), from where the unit stands.
+function setUnitDestination(unit, targetX, targetY, found = null) {
     if (unit.state === 'garrisoned' || unit.state === 'embarked') return false;
     unit.garrisonTargetId = null;
     unit.__watch = unit.__plan = null;          // a fresh order: js/walking.js
@@ -1768,7 +1769,7 @@ function setUnitDestination(unit, targetX, targetY) {
                 return true;
     }
 
-    const path = findPath(unit.x, unit.y, targetX, targetY, unit, true);
+    const path = found || findPath(unit.x, unit.y, targetX, targetY, unit, true);
 
     if (path && path.length > 1) {
         const safeEnd = path[path.length - 1];

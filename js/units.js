@@ -750,6 +750,7 @@ function updateUnits(deltaTime) {
         Droughts.update(deltaTime);
         Witch.update(deltaTime);
         Villages.update(deltaTime);
+        Goals.update(deltaTime);
         Ways.update(deltaTime);
     }
     updateTrainingQueue(deltaTime);
@@ -859,7 +860,7 @@ function updateUnit(unit, deltaTime) {
         const post = unit.autoDefensePost;
         const outsideGuard = post && target &&
             Math.max(getCombatDistance(post, unit), getCombatDistance(post, target)) > getDefenseRadius(config) + 160;
-        const losesTarget = target && ((post || gameState.civilizations) ? !canFactionSeeEntity(unit.player, target)
+        const losesTarget = target && ((post || (gameState.civilizations && isHumanFaction(unit))) ? !canFactionSeeEntity(unit.player, target)
             : isLocalPlayerEntity(unit) && !canPlayerSeeEntity(target, true));
         if (!bombardPoint && (!isUnitOnBattlefield(target) || losesTarget || outsideGuard)) {
             finishUnitAttack(unit, config, outsideGuard);

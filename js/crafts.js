@@ -45,8 +45,8 @@ Object.assign(GAME_UPGRADES, {
 });
 
 const Crafts = (() => {
-    // Computers put up scaffolds and do everything else by hand. A guest is told how far its rival is.
-    const levelOf = (craft, entity) => entity?.crafts ?? (isHumanFaction(entity) ? getModifiersForPlayer(entity.player)[craft] : craft === 'building' ? 1 : 0);
+    // Computers put up scaffolds from the start and learn the rest (js/wits.js). A guest is told how far its rival is.
+    const levelOf = (craft, entity) => entity?.crafts ?? Math.max(getModifiersForPlayer(getFactionId(entity))[craft], craft === 'building' && isComputerFaction(entity) ? 1 : 0);
     // Of each chain of inventions, the panel shows one: the first that is still to come, or the last.
     const offered = (id, owner) => {
         const { requires } = GAME_UPGRADES[id], next = Object.keys(GAME_UPGRADES).find(other => GAME_UPGRADES[other].requires === id);

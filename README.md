@@ -58,6 +58,9 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 - **The Wandering Storm**: a storm rises from your shrine and walks across the map to where you send it. Lightning takes the highest thing near it, enemy priests can drive it back to you, and its rain makes fields grow.
 - **The Creeping Drought**: a dry spot spreads over the land, crops wither and marches slow down. Land near water stays green, workers can save a field, and the rain of a storm ends it.
 - **The Witch under the Ship**: she sells curses for no gold, only Doom. Praying priests pay it off. At full Doom every curse you bought strikes your own people.
+- **Computer rivals as smart as you like**: Simple, Steady, Clever or Cunning, set apart from how strong they are. The smarter ones farm, invent, pick troops against yours, guard their homes, raid and retreat.
+- **Four ways to win**: destroy the last palace, hold the Moot Hill, befriend most free villages, or have the most renown when time runs out. Short, normal or long.
+- **Teams**: you and a friend against the computers, with shared sight, open gates and goods sent to each other. Computers can also stand together against you both, or everyone fights alone.
 - **Free villages**: no army can take one. Help when a village asks for bread, a priest or soldiers, and it becomes your friend and sends goods. Disasters called down on it cost you its trust.
 - **Carts**: workers carry goods on their backs, then with a pull cart, then with a cart drawn by their people's own riding beast. Each step carries more and goes faster, most of all on roads.
 - **Ploughs**: fields are dug by hand at first. Later one worker and a beast plough a whole field, and an iron plough makes it bear half as much food again.
@@ -139,7 +142,7 @@ Plain JavaScript with Three.js r180 (in `vendor/three`), served as static files.
 - `npm install`, then `npm test` runs the rule, movement and multiplayer tests.
 - `npm run lan` starts the LAN server by hand (port 9000); `npm run server` runs the online signaling server.
 - `npm run bake:maps` redraws the map pictures in the New game box.
-- `CHROME_BIN=... npm run test:performance` and `npm run test:multiplayer` run browser benchmarks and a host-and-guest soak test. Add `SOAK_LAN=1` to soak the LAN mode.
+- `CHROME_BIN=... npm run test:performance` and `npm run test:multiplayer` run browser benchmarks and a host-and-guest soak test. Add `SOAK_LAN=1` to soak the LAN mode. `node scripts/teams-soak.js` plays two friends against computers.
 
 The host's browser runs the whole simulation, so keep the hosting computer awake and the game visible. Both players need the same game version.
 

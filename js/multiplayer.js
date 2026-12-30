@@ -158,7 +158,9 @@ const Multiplayer = (() => {
                 mode: optionsOrHost.mode || 'auto',
                 lan: !!optionsOrHost.lan,
                 civilization: optionsOrHost.civilization,
-                preset: optionsOrHost.preset
+                preset: optionsOrHost.preset,
+                alliance: optionsOrHost.alliance,
+                computers: optionsOrHost.computers
             };
         }
 
@@ -232,9 +234,9 @@ const Multiplayer = (() => {
     }
 
     // While no guest has joined, the host may change their civilization and the rules.
-    function updateLanSetup(civilization, preset) {
+    function updateLanSetup(setup) {
         if (!lan || _role !== 'host' || lanLobby?.started || lanLobby?.civilizations?.player2) return false;
-        return sendSignalServerMessage({ type: 'lan-setup', civilization, preset });
+        return sendSignalServerMessage({ type: 'lan-setup', ...setup });
     }
 
     function applyLanLineup(lobby) {
@@ -243,8 +245,11 @@ const Multiplayer = (() => {
         }
         gameState.matchMode = 'lan';
         gameState.civilizations = { ...lobby.civilizations };
-        GAME_CONFIG.world.enemyCount = 1;
-        GAME_CONFIG.world.numPlayers = 2;
+        const rivals = lobby.computers || 0;
+        for (const [i, id] of LAN_RULES.rivalsOf(lobby.civilizations, rivals).entries()) gameState.civilizations[GAME_CONFIG.enemyFactions[i + 1].id] = id;
+        gameState.sides = alliedSides(lobby.alliance, rivals);
+        GAME_CONFIG.world.enemyCount = 1 + rivals;
+        GAME_CONFIG.world.numPlayers = 2 + rivals;
     }
 
     function sendSignalServerMessage(message) {
@@ -407,7 +412,7 @@ const Multiplayer = (() => {
                 type: 'join-room',
                 roomId: _roomId,
                 mode: options.mode,
-                ...(lan ? { protocolVersion: LAN_RULES.protocolVersion, civilization: options.civilization, preset: options.preset } : {})
+                ...(lan ? { protocolVersion: LAN_RULES.protocolVersion, civilization: options.civilization, preset: options.preset, alliance: options.alliance, computers: options.computers } : {})
             });
         };
 
@@ -1119,6 +1124,10 @@ const Multiplayer = (() => {
                 p2Faith: Faith.snapshot('player2'),
                 p2Witch: Witch.snapshot('player2'),
                 villages: Villages.snapshot('player2'),
+                goal: Goals.snapshot(),
+                sides: gameState.sides || null,
+                gifts: gameState.gifts?.player2 ? { player2: gameState.gifts.player2 } : null,
+                outcome: gameState.outcome || null,
                 ...Ways.snapshot(visible)
             },
             gameTime: gameState.gameTime,
@@ -1362,6 +1371,11 @@ const Multiplayer = (() => {
         if (state.p2Modifiers) gameState.p2Modifiers = state.p2Modifiers;
         if (state.p2Faith) (gameState.faith ||= {}).player2 = state.p2Faith;
         if (state.villages) gameState.villages = state.villages;
+        if ('goal' in state) gameState.goal = state.goal;
+        if ('sides' in state) gameState.sides = state.sides;
+        if (state.gifts) gameState.gifts = state.gifts;
+        if ('outcome' in state) gameState.outcome = state.outcome;
+        if (state.mapTowns) gameState.mapTowns = state.mapTowns;
         for (const key in state) if (key.startsWith('way:')) Ways.receive(key, state[key]);
         if (state.p2Witch) Witch.receive('player2', state.p2Witch);
         gameState.miracles = state.miracles || [];
@@ -1417,9 +1431,8 @@ const Multiplayer = (() => {
         }
         if (typeof syncAgeUiForLocalPlayer === 'function') syncAgeUiForLocalPlayer();
         if (state.gameOver && !wasGameOver && typeof endGame === 'function') {
-            const survived = getBuildingsForPlayer('player2').some(building =>
-                building.type === 'town-center' && building.health > 0);
-            endGame(survived, survived ? 'Victory! The opposing command has fallen.' : 'Defeat! Your empire has fallen!');
+            gameState.outcome ||= { winner: null, reason: 'palaces' };
+            Goals.announce();
         }
     }
 
@@ -1695,6 +1708,11 @@ const Multiplayer = (() => {
 
             case 'GIVE': {
                 if (Number.isSafeInteger(command.villageId)) Villages.give(owner, command.villageId);
+                break;
+            }
+
+            case 'SEND_GOODS': {
+                if (typeof command.good === 'string') Goals.send(owner, command.good);
                 break;
             }
 

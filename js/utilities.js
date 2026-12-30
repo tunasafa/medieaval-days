@@ -232,7 +232,7 @@ function isRemoteHumanEntity(entityOrFaction) {
 
 function isPlayerVisionOpponent(entityOrFaction) {
     const factionId = getFactionId(entityOrFaction);
-    return factionId !== getLocalPlayerId() && factionId !== 'neutral';
+    return factionId !== 'neutral' && !onSameSide(factionId, getLocalPlayerId());
 }
 
 function getAllUnits() {
@@ -315,7 +315,7 @@ function canPlayerSeeEntity(entity, requireCurrentVisibility = true) {
 
 function canFactionSeeEntity(owner, entity, requireCurrentVisibility = true) {
     if (!entity) return false;
-    if (getFactionId(entity) === owner) return true;
+    if (onSameSide(getFactionId(entity), owner)) return true;
     const threshold = requireCurrentVisibility ? 2 : 1;
     return getEntityVisionPoints(entity).some(point => FogOfWar.getOwnerState(owner, point.x, point.y) >= threshold);
 }
@@ -332,12 +332,17 @@ function hasPlayerExploredEnemyEntity(entity) {
     return canPlayerSeeEntity(entity, false);
 }
 
+// Allies share a side: they see what the other sees, pass each other's gates and never fight.
+const sideOf = entityOrFaction => { const id = getFactionId(entityOrFaction); return gameState.sides?.[id] || id; };
+const onSameSide = (a, b) => sideOf(a) === sideOf(b);
+const isAlly = entityOrFaction => !isLocalPlayerEntity(entityOrFaction) && onSameSide(entityOrFaction, getLocalPlayerId());
+
 function areHostile(a, b) {
     const factionA = getFactionId(a);
     const factionB = getFactionId(b);
     if (!factionA || !factionB || factionA === factionB) return false;
     if (factionA === 'neutral' || factionB === 'neutral') return false;
-    return true;
+    return !gameState.sides || !onSameSide(factionA, factionB);
 }
 
 function getHostileUnits(entity) {
@@ -363,7 +368,15 @@ function cloneResourcePool(source = DEFAULT_RESOURCE_POOL) {
     };
 }
 
+// A computer kingdom keeps stores, days and inventions of its own (js/wits.js spends them).
+const isRealm = owner => typeof owner === 'string' && !HUMAN_FACTIONS.includes(owner) && owner !== 'neutral' && owner !== 'wild';
+const realmOf = owner => (gameState.realms ||= {})[owner] ||= {
+    resources: { food: 200, wood: 150, stone: 60, gold: 40 }, rates: { food: 0, wood: 0, stone: 0, gold: 0 },
+    population: { current: 0, max: 200 }, age: 'Hearth Days', upgrades: {}, modifiers: {}
+};
+
 function ensurePlayerEconomy(owner = 'player') {
+    if (isRealm(owner)) return;
     if (owner === 'player2') {
         if (!gameState.p2Resources) gameState.p2Resources = cloneResourcePool(gameState.resources || DEFAULT_RESOURCE_POOL);
         if (!gameState.p2ResourceRates) gameState.p2ResourceRates = { food: 0, wood: 0, stone: 0, gold: 0 };
@@ -378,16 +391,19 @@ function ensurePlayerEconomy(owner = 'player') {
 }
 
 function getResourcesForPlayer(owner = getLocalPlayerId()) {
+    if (isRealm(owner)) return realmOf(owner).resources;
     ensurePlayerEconomy(owner);
     return owner === 'player2' ? gameState.p2Resources : gameState.resources;
 }
 
 function getResourceRatesForPlayer(owner = getLocalPlayerId()) {
+    if (isRealm(owner)) return realmOf(owner).rates;
     ensurePlayerEconomy(owner);
     return owner === 'player2' ? gameState.p2ResourceRates : gameState.resourceRates;
 }
 
 function getPopulationForPlayer(owner = getLocalPlayerId()) {
+    if (isRealm(owner)) return realmOf(owner).population;
     ensurePlayerEconomy(owner);
     return owner === 'player2' ? gameState.p2Population : gameState.population;
 }
@@ -404,11 +420,13 @@ function addPopulationCapForPlayer(owner, amount) {
 }
 
 function getAgeForPlayer(owner = getLocalPlayerId()) {
+    if (isRealm(owner)) return realmOf(owner).age;
     ensurePlayerEconomy(owner);
     return owner === 'player2' ? gameState.p2CurrentAge : gameState.currentAge;
 }
 
 function setAgeForPlayer(owner, age) {
+    if (isRealm(owner)) { realmOf(owner).age = age; return; }
     ensurePlayerEconomy(owner);
     if (owner === 'player2') gameState.p2CurrentAge = age;
     else gameState.currentAge = age;

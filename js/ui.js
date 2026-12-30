@@ -89,6 +89,7 @@ function updateUI(force = false) {
     Droughts.watch();
     Witch.watch();
     Villages.watch();
+    Goals.watch();
     updateAgeProgress(resources);
     updateSelectionHealth();
     updateRealmSummary();
@@ -688,7 +689,9 @@ function multiplayerOptions(roomId, mode) {
     return {
         lan: true, roomId, mode,
         civilization: document.getElementById('lan-civilization').value,
-        preset: document.getElementById('lan-preset').value
+        preset: document.getElementById('lan-preset').value,
+        computers: getSelectedEnemyCount(true) - 1,
+        alliance: getMatchChoice('mp', 'alliance')
     };
 }
 
@@ -704,6 +707,8 @@ function syncLanLobby() {
     document.getElementById('btn-mp-host').disabled = locked;
     document.getElementById('btn-mp-join').disabled = locked;
     document.getElementById('btn-lan-leave').hidden = !!lobby?.started || gameState.ui.gameLoading;
+    // Once a guest is in, the kingdoms of the lineup they joined are the ones that play.
+    document.getElementById('mp-enemy-count').disabled = document.getElementById('mp-alliance').disabled = locked && !waiting;
     const share = document.getElementById('lan-share');
     share.hidden = !lobby || !Multiplayer.isHost || lobby.started;
     if (!lobby) return;
@@ -714,7 +719,8 @@ function syncLanLobby() {
     const rules = lobby.preset === 'sandbox' ? 'sandbox' : 'standard';
     const hostLabel = Multiplayer.isHost ? `${host} (you)` : host;
     const guestLabel = Multiplayer.isHost ? guest : `${guest} (you)`;
-    document.getElementById('lan-lineup').textContent = `${hostLabel} vs. ${guestLabel}, ${rules} rules`;
+    const { computers = 0, alliance } = lobby, others = computers ? `${computers} computer kingdom${computers > 1 ? 's' : ''}` : '';
+    document.getElementById('lan-lineup').textContent = `${hostLabel} ${gameState.ui.hasStarted || !others || alliance === 'none' ? 'vs.' : 'and'} ${guestLabel}${others ? ` ${alliance === 'none' ? 'vs.' : 'against'} ${others}${alliance === 'versus' && computers > 1 ? ', united' : ''}` : ''}, ${rules} rules`;
     if (!share.hidden) {
         const invite = new URL('/', location.origin);
         if (['localhost', '127.0.0.1'].includes(invite.hostname) && lobby.addresses?.length) {
@@ -748,7 +754,7 @@ function setupLanMenu() {
     document.getElementById('btn-mp-host').textContent = 'Host LAN';
     document.getElementById('btn-mp-join').textContent = 'Join LAN';
     document.getElementById('mp-advanced').hidden = true;
-    document.getElementById('mp-opponents').hidden = true;
+    document.getElementById('mp-enemy-count').value = '1';
     const selection = document.getElementById('lan-civilization');
     selection.add(new Option('Random', LAN_RULES.randomChoice));
     for (const [id, civilization] of Object.entries(LAN_RULES.civilizations)) {
@@ -760,9 +766,10 @@ function setupLanMenu() {
         Multiplayer.disconnect();
         syncLanLobby();
     });
-    for (const id of ['lan-civilization', 'lan-preset']) {
+    for (const id of ['lan-civilization', 'lan-preset', 'mp-enemy-count', 'mp-alliance']) {
         document.getElementById(id).addEventListener('change', () => {
-            Multiplayer.updateLanSetup(document.getElementById('lan-civilization').value, document.getElementById('lan-preset').value);
+            const { civilization, preset, computers, alliance } = multiplayerOptions();
+            Multiplayer.updateLanSetup({ civilization, preset, computers, alliance });
         });
     }
     const query = new URLSearchParams(location.search);
@@ -944,13 +951,7 @@ function setupSoloMenu() {
         civilizations.append(option);
     }
     setupMapPicker();
-    const difficulties = document.getElementById('solo-difficulty');
-    for (const [id, { name }] of Object.entries(GAME_CONFIG.difficulties)) {
-        const option = document.createElement('label');
-        option.innerHTML = `<input type="radio" name="solo-difficulty" value="${id}" ${id === GAME_CONFIG.defaultDifficulty ? 'checked' : ''}><span>${name}</span>`;
-        option.querySelector('input').addEventListener('change', updateSoloSetup);
-        difficulties.append(option);
-    }
+    setupMatchChoices();
     document.querySelectorAll('input[name="enemy-count"]').forEach(input => {
         input.addEventListener('change', updateSoloSetup);
     });
@@ -1034,16 +1035,49 @@ function getSelectedEnemyCount(online = false) {
     return Math.max(1, Math.min(4, Number.isFinite(value) ? value : 2));
 }
 
-function getSelectedDifficulty() {
-    const selected = document.querySelector('input[name="solo-difficulty"]:checked')?.value;
-    return Object.hasOwn(GAME_CONFIG.difficulties, selected) ? selected : GAME_CONFIG.defaultDifficulty;
+// The choices every kind of match offers: plates in the solo menu, lists when hosting.
+const MATCH_CHOICES = () => ({
+    difficulty: [GAME_CONFIG.difficulties, GAME_CONFIG.defaultDifficulty],
+    wits: [GAME_CONFIG.wits, GAME_CONFIG.defaultWits],
+    goal: [GAME_CONFIG.goals, GAME_CONFIG.defaultGoal],
+    length: [Object.fromEntries(Object.entries(GAME_CONFIG.matchLengths).map(([id, name]) => [id, { name }])), 'normal'],
+    alliance: [GAME_CONFIG.alliances, 'none']
+});
+function setupMatchChoices() {
+    for (const [name, [table, usual]] of Object.entries(MATCH_CHOICES())) {
+        const plates = document.getElementById(`solo-${name}`), list = document.getElementById(`mp-${name}`);
+        for (const [id, { name: label }] of Object.entries(table)) {
+            list.add(new Option(label, id, id === usual, id === usual));
+            if (!plates) continue;
+            const option = document.createElement('label');
+            option.innerHTML = `<input type="radio" name="solo-${name}" value="${id}" ${id === usual ? 'checked' : ''}><span>${label}</span>`;
+            option.querySelector('input').addEventListener('change', updateSoloSetup);
+            plates.append(option);
+        }
+        list.addEventListener('change', updateHostSetup);
+    }
+    document.getElementById('mp-enemy-count').addEventListener('change', updateHostSetup);
+    updateHostSetup();
+}
+function getMatchChoice(menu, name) {
+    const [table, usual] = MATCH_CHOICES()[name];
+    const selected = (menu === 'solo' ? document.querySelector(`input[name="solo-${name}"]:checked`) : document.getElementById(`mp-${name}`))?.value;
+    return Object.hasOwn(table, selected) ? selected : usual;
+}
+function updateHostSetup() {
+    const goal = getMatchChoice('mp', 'goal'), computers = getSelectedEnemyCount(true) > 1;
+    document.getElementById('mp-computers').hidden = !computers;
+    document.getElementById('mp-length-box').hidden = goal === 'palaces';
+    document.getElementById('mp-rules-note').textContent = [computers && `${GAME_CONFIG.difficulties[getMatchChoice('mp', 'difficulty')].note} ${GAME_CONFIG.wits[getMatchChoice('mp', 'wits')].note}`,
+        Goals.describe(goal, getMatchChoice('mp', 'length'))].filter(Boolean).join(' ');
 }
 
 function updateSoloSetup() {
     const count = getSelectedEnemyCount();
     const { player, ...rivals } = buildSoloCivilizations(count);
     document.getElementById('solo-rivals').textContent =
-        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}. ${GAME_CONFIG.difficulties[getSelectedDifficulty()].note}`;
+        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}. ${GAME_CONFIG.difficulties[getMatchChoice('solo', 'difficulty')].note} ${GAME_CONFIG.wits[getMatchChoice('solo', 'wits')].note} ${Goals.describe(getMatchChoice('solo', 'goal'), getMatchChoice('solo', 'length'))}`;
+    document.getElementById('solo-length-box').hidden = getMatchChoice('solo', 'goal') === 'palaces';
     document.getElementById('solo-creed').textContent = CIVILIZATIONS[player].creed;
     const map = GAME_CONFIG.maps[getSelectedMap()];
     document.getElementById('solo-map-note').textContent = `${map.note} Game: ${map.wildlife.map(type => GAME_CONFIG.wildlife[type].plural.toLowerCase()).join(' and ')}.`;
@@ -1062,9 +1096,13 @@ async function beginGameFromMenu() {
         (typeof Multiplayer !== 'undefined' && Multiplayer.isMultiplayer ? 'online' : 'singleplayer');
 
     gameState.ui.gameLoading = true;
-    const enemyCount = getSelectedEnemyCount(gameState.matchMode === 'online');
+    const enemyCount = getSelectedEnemyCount(gameState.matchMode !== 'singleplayer');
     gameState.soloCivilizations = gameState.matchMode === 'singleplayer' ? buildSoloCivilizations(enemyCount) : null;
-    gameState.difficulty = gameState.matchMode === 'singleplayer' ? getSelectedDifficulty() : GAME_CONFIG.defaultDifficulty;
+    const menu = gameState.matchMode === 'singleplayer' ? 'solo' : 'mp';
+    gameState.difficulty = getMatchChoice(menu, 'difficulty');
+    gameState.wits = getMatchChoice(menu, 'wits');
+    gameState.sides = menu === 'mp' ? alliedSides(getMatchChoice('mp', 'alliance'), enemyCount - 1) : null;
+    Goals.choose(getMatchChoice(menu, 'goal'), getMatchChoice(menu, 'length'));
     gameState.selectedMap = getSelectedMap(gameState.matchMode !== 'singleplayer');
     gameState.ui.selectedEnemyCount = enemyCount;
     GAME_CONFIG.world.enemyCount = enemyCount;
@@ -1128,7 +1166,7 @@ function toggleMainMenu(forceOpen = null) {
         const firstLaunch = !gameState.ui.hasStarted;
         gameState.ui.hasStarted = true;
         if (firstLaunch) {
-            showNotification('Your reign begins. Gather, build, and bring down every rival palace.');
+            showNotification(`Your reign begins. ${Goals.describe(gameState.goal?.kind || GAME_CONFIG.defaultGoal, gameState.goal?.length)}`);
         }
     }
     syncMainMenuButtons();
@@ -1406,6 +1444,7 @@ function advanceAgeForPlayer(owner = getLocalPlayerId()) {
     }
     for (const [good, amount] of Object.entries(step.cost)) resources[good] -= amount;
     setAgeForPlayer(owner, step.next);
+    Goals.earn(owner, RENOWN.days);
     if (owner === getLocalPlayerId()) showNotification(`The ${step.next} begin! ${step.unlocks}`.trim());
 
     if (typeof SFX !== 'undefined') SFX.signal(owner,'age');
@@ -1435,26 +1474,9 @@ function updateAgeProgress(resources) {
     if (fill.style.width !== width) fill.style.width = width;
 }
 
+// Who has won: the last side with a palace, or whoever reached the goal of the match (js/goals.js).
 function checkWinConditions() {
-    const owner = typeof getLocalPlayerId === 'function' ? getLocalPlayerId() : 'player';
-    const allBuildings = typeof getAllBuildings === 'function'
-        ? getAllBuildings()
-        : [...gameState.buildings, ...gameState.enemyBuildings];
-    const enemyTownCenters = allBuildings.filter(b =>
-        b.type === 'town-center' &&
-        b.health > 0 &&
-        (typeof areHostile !== 'function' || areHostile(owner, b))
-    );
-    if (enemyTownCenters.length === 0) {
-        endGame(true, 'Every rival kingdom has fallen.');
-        return;
-    }
-    const playerTownCenters = (typeof getBuildingsForPlayer === 'function' ? getBuildingsForPlayer(owner) : gameState.buildings).filter(b =>
-        b.type === 'town-center' && b.health > 0
-    );
-    if (playerTownCenters.length === 0) {
-        endGame(false, 'Your last palace has fallen.');
-    }
+    if (!gameState.gameOver) Goals.checkPalaces();
 }
 
 const END_ART = { victory: ['beacon', 'banner'], defeat: ['crown', 'burning'] };

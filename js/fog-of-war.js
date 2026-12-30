@@ -178,7 +178,7 @@ const FogOfWar = (function () {
         const buildings = typeof getAllBuildings === 'function' ? getAllBuildings() : (gameState.buildings || []);
 
         for (const unit of units) {
-            if (unit.player !== owner) continue;
+            if (!onSameSide(unit.player, owner)) continue;
             if (unit.health <= 0 || unit.state === 'embarked' || unit.state === 'garrisoned') continue;
             sources.push({
                 id: unit.id,
@@ -189,7 +189,7 @@ const FogOfWar = (function () {
             });
         }
         for (const building of buildings) {
-            if (building.player !== owner || building.health <= 0 || building.underConstruction) continue;
+            if (!onSameSide(building.player, owner) || building.health <= 0 || building.underConstruction) continue;
             const x = building.x + building.width / 2;
             const y = building.y + building.height / 2;
             sources.push({
@@ -213,7 +213,7 @@ const FogOfWar = (function () {
     function isLandmarkKnown(object) {
         const x = object.x + object.width / 2, y = object.y + object.height / 2;
         if (getState(x, y) >= STATE_EXPLORED) return true;
-        return mapped && !object.species && !(object.type === 'bridge' && object.player !== 'neutral' && object.player !== getLocalPlayerId());
+        return mapped && !object.species && !(object.type === 'bridge' && object.player !== 'neutral' && !onSameSide(object.player, getLocalPlayerId()));
     }
 
     // Authoritative visibility stays independent of the local fog display toggle.

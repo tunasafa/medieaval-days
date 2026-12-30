@@ -117,7 +117,7 @@ const Storms = (() => {
 
     // When a computer calls one: over an army at its door, or over a town it has found.
     function targetFor(owner) {
-        if (gameState.difficulty === 'easy') return null;
+        if (gameState.difficulty === 'easy' || !Wits.level().schemes) return null;
         const seen = entity => entity.health > 0 && areHostile(owner, entity) && getFactionId(entity) !== 'neutral' && entity.player !== 'wild' && canFactionSeeEntity(owner, entity.width ? getCombatCenter(entity) : entity, !entity.width);
         const troops = getAllUnits().filter(unit => unit.type !== 'villager' && isUnitOnBattlefield(unit) && seen(unit));
         const crowd = troops.find(unit => getNearbyUnits(unit, STORM.reach).filter(other => other.player === unit.player && getDistance(unit, other) < STORM.reach).length >= 7 &&

@@ -145,6 +145,12 @@ function normalizeUpgradeModifiers(modifiers) {
 }
 
 function ensureUpgradeState(owner = 'player') {
+    if (isRealm(owner)) {
+        const realm = realmOf(owner);
+        realm.upgrades = normalizeUpgradeState(realm.upgrades);
+        realm.modifiers = normalizeUpgradeModifiers(realm.modifiers);
+        return { upgrades: realm.upgrades, modifiers: realm.modifiers, owner };
+    }
     const resolvedOwner = owner === 'player2' ? 'player2' : 'player';
     if (resolvedOwner === 'player2') {
         gameState.p2Upgrades = normalizeUpgradeState(gameState.p2Upgrades);
@@ -383,7 +389,8 @@ function getEffectiveUnitConfig(unitOrType) {
     const owner = typeof unitOrType === 'string' ? getLocalPlayerId() : unitOrType?.player;
     const base = typeof getCivilizationModifiedUnit === 'function' ? getCivilizationModifiedUnit(type, owner) : GAME_CONFIG.units[type];
     if (!base) return {};
-    if (owner && typeof isHumanFaction === 'function' && !isHumanFaction(owner)) return base;
+    // Computers that have forged nothing better, and everything nobody leads
+    if (owner && !isHumanFaction(owner) && !gameState.realms?.[owner]?.armed) return base;
     const state = ensureUpgradeState(owner);
     const config = { ...base };
     if (UPGRADE_MELEE_TYPES.has(type)) {

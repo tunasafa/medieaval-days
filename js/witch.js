@@ -40,7 +40,7 @@ const Witch = (() => {
                 const x = 700 + Math.random() * (width - 1400), y = 700 + Math.random() * (height - 1400), ways = towns.map(town => Math.hypot(town.x - x, town.y - y)), near = Math.min(...ways);
                 // Alone on its land a town has her at a fixed distance; between several she is as far from one as from another.
                 const worth = towns.length === 1 ? -Math.abs(near - usual) : near - 1.5 * (Math.max(...ways) - near);
-                if (worth <= most || near < 1900 || !Terrain.sameLand(towns[0].x, towns[0].y, x, y) || !isRectOnLand(x - 130, y - 130, 260, 260) || !clear(x, y)) continue;
+                if (worth <= most || near < 1900 || !Terrain.sameLand(towns[0].x, towns[0].y, x, y) || !isRectOnLand(x - 130, y - 130, 260, 260) || !clear(x, y) || Goals.covers({ x: x - 700, y: y - 700, width: 1400, height: 1400 })) continue;
                 most = worth; best = { x: Math.round(x), y: Math.round(y) };
             }
             if (!best) continue;
@@ -124,7 +124,7 @@ const Witch = (() => {
     function update(deltaTime) {
         if ((since += deltaTime) < 4000) return;
         since = 0;
-        if (gameState.difficulty === 'easy' || !huts().length) return;
+        if (gameState.difficulty === 'easy' || !Wits.level().schemes || !huts().length) return;
         for (const owner of new Set(getAllBuildings().filter(Faith.isShrine).map(shrine => shrine.player))) if (isComputerFaction(owner)) decide(owner);
     }
     function decide(owner) {

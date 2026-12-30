@@ -819,6 +819,7 @@ function canPlaceBuilding(type, x, y) {
 }
 
 function canPlaceGroundPlan(parts, type) {
+    if (typeof Goals !== 'undefined' && parts.some(Goals.covers)) return false;
     const buildings = getAllBuildings();
     let shore = false;
     for (const part of parts) {

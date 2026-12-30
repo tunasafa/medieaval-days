@@ -187,7 +187,7 @@ const Farms = (() => {
         return true;
     }
 
-    // Growth, trampling, and the computer's fields, which its people work unseen.
+    // Growth, trampling, and the computer's fields: those nobody is sent to are worked unseen.
     let since = 0, warnedAt = -Infinity;
     function update(deltaTime) {
         if ((since += deltaTime) < 500) return;
@@ -195,10 +195,10 @@ const Farms = (() => {
         since = 0;
         for (const farm of getAllBuildings()) {
             if (!ready(farm)) continue;
-            const crop = farm.crop ||= newCrop(), middle = getCombatCenter(farm), computer = isComputerFaction(farm);
+            const crop = farm.crop ||= newCrop(), middle = getCombatCenter(farm), hands = farmersOf(farm).length, computer = isComputerFaction(farm) && !hands;
             const near = getNearbyUnits(middle, Math.hypot(farm.width, farm.height) / 2).filter(unit => unit.health > 0 && isUnitOnBattlefield(unit) && holds(farm, unit.x, unit.y));
             const tenders = near.filter(unit => unit.farmId === farm.id && unit.state === 'gathering' && isFarmer(unit)).length;
-            crop.hands = computer ? 0 : farmersOf(farm).length;
+            crop.hands = hands;
             crop.tenders = tenders;
             if (computer && crop.phase === 'sow' && (crop.sown += ms / FARM.unseenMs) >= 1) Object.assign(crop, { phase: 'grow', sown: 1, growth: 0 });
             else if (computer && crop.phase === 'ripe' && (crop.food -= ms / 1000 * 6) <= 0) Object.assign(crop, newCrop());

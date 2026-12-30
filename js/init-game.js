@@ -67,7 +67,7 @@ async function initGame() {
         clampCameraToBounds();
     }
     gameLoop();
-    showNotification('Welcome to Medieval Days! Gather goods, raise an army, and bring down every rival palace.');
+    showNotification('Welcome to Medieval Days! Gather goods and raise an army. ' + Goals.describe(gameState.goal?.kind || GAME_CONFIG.defaultGoal, gameState.goal?.length));
 }
 
 let iconRequest = 0;
@@ -132,6 +132,9 @@ function createWorldObjects() {
     gameState.storms = [];
     gameState.bolts = [];
     gameState.droughts = [];
+    Wits.reset();
+    AIManager.reset();
+    Goals.reset();
     Witch.reset();
     Villages.reset();
     Ways.reset();
@@ -143,6 +146,7 @@ function createWorldObjects() {
     const counts = Terrain.counts();
     scatterResourcesAcrossWorld(counts.wood ? { woodCount: counts.wood } : {});
     scatterDecorationsAcrossWorld({ count: counts.decorations || 630, positionFor: Terrain.decorationPosition });
+    Goals.settle();
     Witch.settle();
     Villages.settle();
 }

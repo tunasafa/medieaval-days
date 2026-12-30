@@ -69,7 +69,7 @@ function getWallGroundParts(building) {
 
 function unitMayUseGate(unit, gate) {
     const config = GAME_CONFIG.units[unit?.type];
-    if (!config || config.vessel || gate.gateLocked || getFactionId(unit) !== gate.player) return false;
+    if (!config || config.vessel || gate.gateLocked || !onSameSide(unit, gate.player)) return false;
     return gate.type === 'largeGate' || !config.requiresLargeGate;
 }
 
@@ -142,6 +142,7 @@ function wallPlacementPlan(start, end, owner) {
             for (const side of [-WALL_DEPTH / 2, 0, WALL_DEPTH / 2]) {
                 const x = part.cx + ux * along - uy * side;
                 const y = part.cy + uy * along + ux * side;
+                if (typeof Goals !== 'undefined' && Goals.covers({ x, y })) return 'No walls on the Moot Hill.';
                 if (edgeDistance(x, y) <= 0) {
                     return 'Keep the whole wall inside the battlefield.';
                 }

@@ -14,7 +14,7 @@ import { TOOL_OF, GRIP, toolModel, seedBag, spreadNet, NET_TOP, ringRope, RING, 
     siteModel, HOIST, hoistTower, hoistWheel, hoistArm, hoistRope, hoistLoad } from './render/crafts.mjs';
 import { cartBody, cartWheels, cartLoad, WHEEL, BED, SHAFT } from './render/carts.mjs';
 import { witchHouse } from './render/witch.mjs';
-import { villageModel } from './render/village.mjs';
+import { villageModel, mootModel, mootStone } from './render/village.mjs';
 import { buildingModel, wallModel, wallFooting, wallCorner, gateModel, bridgeModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { soilModel, cornerModel, scarecrowModel, farmPortrait, cropModel, layoutOf, cropOnTile, CROP_OF } from './render/farms.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
@@ -607,8 +607,10 @@ function drawGuests(building, people, x, y, z, tone, wear, now, guests = buildin
         } else if (kind === 'statue') {
             const light = zoom < 1.4, shape = statueOf(name, people, light); if (shape) put(batchFor(`statue:${people}:${name}${light ? ':far' : ''}`, () => shape, solidMaterial, 16), place(), tone, wear);
         } else {
-            const figure = figureModel(name, people); if (!figure.geometry || (wear > 0.55 && name !== 'engine' && name !== 'dummy')) return;       // the animals bolt when it burns
-            const far = lightFigures(), batch = batchFor(`figure:${people}:${name}${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
+            // The only flock there is belongs to one people.
+            const breed = name === 'sheep' ? 'warlike-clan' : people, figure = figureModel(name, breed);
+            if (!figure.geometry || (wear > 0.55 && name !== 'engine' && name !== 'dummy')) return;       // the animals bolt when it burns
+            const far = lightFigures(), batch = batchFor(`figure:${breed}:${name}${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64);
             const [start, frames, seconds] = figure.rows.idle, phase = (now / 1000 / seconds + i * 0.37 + building.id * 0.13) % 1; dummy.position.set(x + guest.x, y + guest.y, z + guest.z); dummy.rotation.set(0, guest.ry, 0); dummy.scale.setScalar(guest.s * (figure.scale || 1)); dummy.updateMatrix();
             put(batch, dummy.matrix, tone, 0, start + phase * frames, start + phase * frames, 1, 0);
         }
@@ -1217,6 +1219,23 @@ function drawHearths(model, x, y, z, scale, seed, delta) {
         else if (effects.often(rate * 0.65, delta)) effects.smoke(px, py, pz, { size: 10, speed: 17, dark: 0.7, alpha: 0.23, life: 3.8 });
     }
 }
+// The Moot Hill (js/goals.js): the pole in the holder's colours, and while a flag goes up, a ring that shows whose.
+function drawMoot() {
+    const goal = gameState.goal, site = goal?.site;
+    if (!site || !onScreen(site.x, site.y, 480)) return;
+    const { x, y: z } = site, y = Terrain.elevation(x, z), object = gameState.worldObjects.find(({ moot }) => moot);
+    if (object && !FogOfWar.isLandmarkKnown(object)) return;
+    const flag = side => teamTone({ player: Goals.membersOf(side)[0] || side });
+    put(batchFor('moot:pole', mootModel, solidMaterial, 2), setPlace(x, y, z, 0), goal.holder ? flag(goal.holder) : UNCLAIMED);
+    const stones = batchFor('moot:stone', mootStone, solidMaterial, 24);
+    for (let i = 0; i < 18; i++) {
+        const a = i * Math.PI / 9 + 0.1, r = 196 + (i * 7 % 5) * 3, sx = x + Math.cos(a) * r, sz = z + Math.sin(a) * r, size = 0.75 + (i * 5 % 7) * 0.07;
+        put(stones, setPlace(sx, Terrain.elevation(sx, sz), sz, -a + Math.PI / 2, size, size), UNCLAIMED);
+    }
+    if (goal.taker) { const reach = 860 * Math.min(1, 0.25 + goal.taking / 8000); ring(x, z, reach, reach, new THREE.Color(Goals.colourOf(goal.taker)).getHex()); }
+    const spot = hoverPoint && !hoveredUnit && !gameState.isSelecting && project(x, z, y + 60);
+    if (spot && Math.hypot(spot.x - hoverPoint.x, spot.y - hoverPoint.y) < 90 * gameState.zoomLevel) hoveredUnit = { text: goal.holder ? `The Moot Hill · held by ${goal.holder === 'friends' ? 'you and your friend' : goal.holder === 'rivals' ? 'the computers' : getFactionName(goal.holder)}` : 'The Moot Hill · nobody holds it', x, z, height: y + 290 };
+}
 function drawWitch(now, delta) {
     for (const hut of Witch.huts()) {
         const x = hut.x + hut.width / 2, z = hut.y + hut.height / 2;
@@ -1237,6 +1256,7 @@ function drawWitch(now, delta) {
         const spot = hoverPoint && !hoveredUnit && !gameState.isSelecting && project(x, z, y + 40);
         if (spot && Math.hypot(spot.x - hoverPoint.x, spot.y - hoverPoint.y) < 150 * gameState.zoomLevel) hoveredUnit = { text: friend ? `${name} · friend of ${getFactionName(friend)}` : `${name} · free village`, x, z, height: y + 150 };
     }
+    drawMoot();
     for (const entity of [...getAllUnits(), ...getAllBuildings()]) {
         if (!entity.curse || !(entity.health > 0) || (!entity.width && !isUnitOnBattlefield(entity)) || !canPlayerSeeEntity(entity)) continue;
         const x = entity.width ? entity.x + entity.width / 2 : entity.__renderX ?? entity.x, z = entity.width ? entity.y + entity.height / 2 : entity.__renderY ?? entity.y;

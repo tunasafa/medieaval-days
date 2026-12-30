@@ -62,13 +62,46 @@ const GAME_CONFIG = {
     },
     // How hard computer kingdoms press in a solo game: the time between their waves, the size of each
     // group in one, how fast the waves grow into stronger troops, and the most soldiers a kingdom keeps.
-    // Their soldiers are as strong as anybody's. Medium is also what every other kind of match uses.
+    // Their soldiers are as strong as anybody's. How cleverly they play is set apart from this: `wits` below.
     difficulties: {
         easy: { name: 'Easy', waveMs: 90000, size: 0.6, growth: 0.6, units: 60, note: 'Small attacks, every minute and a half.' },
         medium: { name: 'Medium', waveMs: 60000, size: 1, growth: 1, units: 120, note: 'An attack every minute.' },
         hard: { name: 'Hard', waveMs: 45000, size: 1.5, growth: 1.25, units: 120, note: 'Large attacks, every 45 seconds.' }
     },
     defaultDifficulty: 'medium',
+    // How cleverly computer kingdoms play (js/wits.js), whatever their strength.
+    //   workers   the most they keep; workers gather real goods, and everything below is paid with those
+    //   study     the shortest time between two inventions, new days or new buildings
+    //   rebuild   put up again what was torn down; `extras` more than they began with; arms: better weapons too
+    //   schemes   storms, droughts, the witch and the free villages
+    //   goal      go for the goal of the match, with this many soldiers
+    //   aim       march on the nearest rival, or on the one that is easiest to beat
+    //   counter   choose troops against those they have seen; muster: gather before the attack; guard: come home to defend
+    //   raid      send riders against fields and workers; retreat: break off a lost fight
+    wits: {
+        simple: { name: 'Simple', workers: 0, study: Infinity, note: 'They only march straight at you.' },
+        steady: { name: 'Steady', workers: 5, study: 150000, rebuild: true, schemes: true, goal: 8, aim: 'near', note: 'They farm, build and invent at an easy pace.' },
+        clever: { name: 'Clever', workers: 8, study: 95000, rebuild: true, extras: ['defenseTower', 'farm', 'house'], schemes: true, goal: 12, arms: true, aim: 'weak', counter: true, muster: true, guard: true,
+            note: 'They pick troops against yours, strike together and guard their homes.' },
+        cunning: { name: 'Cunning', workers: 11, study: 60000, rebuild: true, extras: ['defenseTower', 'farm', 'house', 'defenseTower', 'farm', 'house', 'defenseTower'], schemes: true, goal: 18, arms: true, aim: 'weak', counter: true, muster: true, guard: true, raid: true, retreat: true,
+            note: 'They also raid your fields, slip away from lost fights and develop fast.' }
+    },
+    defaultWits: 'steady',
+    // What wins the match (js/goals.js). The last palace standing always wins too. `need` is in minutes, by length.
+    goals: {
+        palaces: { name: 'Last palace', note: 'Bring down every rival palace.' },
+        hill: { name: 'Hold the hill', need: { short: 3, normal: 5, long: 8 }, note: 'Keep soldiers on the Moot Hill, alone, for {n} minutes in all.' },
+        villages: { name: 'Village friend', need: { short: 4, normal: 7, long: 12 }, note: 'Be the friend of more than half the free villages for {n} minutes in all.' },
+        renown: { name: 'Most renown', need: { short: 15, normal: 30, long: 50 }, note: 'Have the most renown after {n} minutes. Won fights, new days and village friends earn it.' }
+    },
+    defaultGoal: 'palaces',
+    matchLengths: { short: 'Short', normal: 'Normal', long: 'Long' },
+    // Who stands with whom when a friend plays along (js/goals.js).
+    alliances: {
+        none: { name: 'Everyone for themselves' },
+        friends: { name: 'You and your friend together' },
+        versus: { name: 'You two against all computers united' }
+    },
     // Battlefields. js/terrain.js holds the recipe for each id. Colours are the
     // ones used on the minimap and the map picker.
     maps: {

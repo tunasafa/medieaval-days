@@ -294,9 +294,23 @@
                         <legend>Difficulty</legend>
                         <div class="enemy-options difficulty-options" id="solo-difficulty"></div>
                     </fieldset>
+                    <fieldset>
+                        <legend>How smart they are</legend>
+                        <div class="enemy-options difficulty-options" id="solo-wits"></div>
+                    </fieldset>
+                    <fieldset>
+                        <legend>What wins</legend>
+                        <div class="enemy-options difficulty-options" id="solo-goal"></div>
+                    </fieldset>
+                    <fieldset id="solo-length-box">
+                        <legend>Length</legend>
+                        <div class="enemy-options difficulty-options" id="solo-length"></div>
+                    </fieldset>
+                </div>
+                <div class="solo-start">
+                    <p id="solo-rivals" aria-live="polite"></p>
                     <button id="btn-solo-start" class="plank go" type="submit">Start game</button>
                 </div>
-                <p id="solo-rivals" aria-live="polite"></p>
             </form>
         </div>
     </div>
@@ -363,6 +377,19 @@
                         <option value="3">Your friend and 2 computer kingdoms</option>
                         <option value="4">Your friend and 3 computer kingdoms</option>
                     </select>
+                    <div id="mp-computers">
+                        <label class="mp-label" for="mp-alliance">Who stands together</label>
+                        <select class="mp-input" id="mp-alliance"></select>
+                        <div class="mp-pair">
+                            <label class="mp-label">Computer strength<select class="mp-input" id="mp-difficulty"></select></label>
+                            <label class="mp-label">How smart they are<select class="mp-input" id="mp-wits"></select></label>
+                        </div>
+                    </div>
+                    <div class="mp-pair">
+                        <label class="mp-label">What wins<select class="mp-input" id="mp-goal"></select></label>
+                        <label class="mp-label" id="mp-length-box">Length<select class="mp-input" id="mp-length"></select></label>
+                    </div>
+                    <small id="mp-rules-note" aria-live="polite"></small>
                 </div>
                 <div class="mp-section">
                     <button id="btn-mp-host" class="plank">Host room</button>
@@ -405,7 +432,7 @@
             'menu', 'config', 'lan-rules', 'game-state', 'upgrades', 'civilizations', 'hotkeys', 'water-shape', 'terrain', 'solids',
             'tilemap', 'machine', 'felling', 'utilities',
             'audio', 'pathfinding', 'sfx', 'particles', 'projectiles', 'defense-towers',
-            'fog-of-war', 'climbing', 'walking', 'sailing', 'units', 'buildings', 'lifts', 'walls', 'farms', 'carts', 'crafts', 'ways', 'fishing', 'faith', 'storms', 'droughts', 'witch', 'villages', 'resources', 'ai', 'wildlife',
+            'fog-of-war', 'climbing', 'walking', 'sailing', 'units', 'buildings', 'lifts', 'walls', 'farms', 'carts', 'crafts', 'ways', 'fishing', 'faith', 'storms', 'droughts', 'witch', 'villages', 'goals', 'resources', 'ai', 'wits', 'wildlife',
             'minimap', 'multiplayer', 'event-listeners', 'init-game', 'game-loop', 'ui'
         ]) document.write(`<script src="js/${name}.js${assetVersion}"><\/script>`);
     </script>

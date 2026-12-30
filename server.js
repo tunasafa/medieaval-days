@@ -194,6 +194,7 @@ function joinRoom(ws, message) {
             room.hostChoice = message.civilization;
             room.lineup = null;
             room.preset = message.preset === 'sandbox' ? 'sandbox' : 'standard';
+            room.rules = lanRules.matchRules(message);
             room.started = false;
         }
         send(ws, { type: 'role-assigned', role: 'host', playerId: info.id, roomId });
@@ -244,7 +245,7 @@ function sendLanLobby(room) {
     if (!room.host) return;
     const guest = room.clients.values().next().value;
     const message = {
-        type: 'lan-lobby', preset: room.preset, started: room.started,
+        type: 'lan-lobby', preset: room.preset, ...room.rules, started: room.started,
         civilizations: guest ? room.lineup : { player: room.lineup?.player ?? room.hostChoice, player2: null }
     };
     send(room.host, { ...message, addresses: lanAddresses });
@@ -259,6 +260,7 @@ function changeLanSetup(ws, message) {
     if (message.civilization !== lanRules.randomChoice && !lanRules.isCivilization(message.civilization)) return;
     room.hostChoice = message.civilization;
     room.preset = message.preset === 'sandbox' ? 'sandbox' : 'standard';
+    room.rules = lanRules.matchRules(message);
     sendLanLobby(room);
 }
 

@@ -29,3 +29,21 @@ export const villageModel = () => build('village:free', f => {
     garden(f, -30, 112, 76, 38, [0x5d8236, 0x7a9a3e, 0xc8a040]); tree(f, 168, -92, 'round', 1); tree(f, -176, 6, 'round', 0.9);
     beast(f, 42, 84, 'sheep', 0.6); beast(f, 66, 98, 'sheep', 2.2); beast(f, 8, 66, 'hen', 1); beast(f, 0, 78, 'hen', 3);
 });
+
+// The Moot Hill (js/goals.js): a stepped stone where a great pole stands. Whoever holds the hill flies
+// their colours from it. The stones about it are set one by one, so that they follow the ground.
+export const mootModel = () => build('moot:pole', f => {
+    f.use(0x857f70, 'masonry').cyl(0, -14, 0, 62, 22, { r2: 58, seg: 12 }).use(0x989180, 'masonry').cyl(0, 8, 0, 44, 11, { r2: 41, seg: 12 }).use(0xa79f8c, 'masonry').cyl(0, 19, 0, 27, 12, { r2: 24, seg: 10 });
+    f.use(0x54402c, 'logs').cyl(0, 28, 0, 6.5, 226, { r2: 4, seg: 10 });
+    for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2; f.beam([cos(a) * 25, 27, sin(a) * 25], [cos(a) * 4, 74, sin(a) * 4], 4.5, 4.5, 6); }
+    f.use(0xb08a42, 'bronze').cyl(0, 74, 0, 8, 5, { seg: 10 }).cyl(0, 196, 0, 6.6, 4, { seg: 10 }).lathe(0, 252, 0, [[4, 0], [10, 7], [10, 12], [3, 20], [0, 30]], { seg: 12 });
+    // A long two-tailed banner hangs from the yard, a short one streams above it
+    f.use(0x54402c, 'logs').beam([-44, 214, 0], [44, 214, 0], 4, 4, 7);
+    f.use(0xffffff, 'cloth', { team: 1 }).box(-22, 122, 5, 32, 90, 1.8).box(22, 122, 5, 32, 90, 1.8).box(-30, 104, 5, 15, 19, 1.8).box(30, 104, 5, 15, 19, 1.8).box(22, 232, 0, 38, 15, 1.6);
+    f.use(0xe9dcb8, 'cloth').box(-22, 158, 6.6, 32, 5, 1).box(22, 158, 6.6, 32, 5, 1).box(-22, 140, 6.6, 32, 3, 1).box(22, 140, 6.6, 32, 3, 1);
+    // A horn on a rest, to call the people
+    f.use(0x54402c, 'logs').cyl(34, 16, 30, 2.4, 26, { seg: 6 }).use(0xd8c39a, 'adobe').beam([24, 44, 24], [44, 39, 36], 4, 4, 6).use(0xb08a42, 'bronze').beam([44, 39, 36], [50, 38, 40], 6, 6, 8);
+});
+export const mootStone = () => build('moot:stone', f => {
+    f.use(0x8b8474, 'masonry').box(0, -16, 0, 40, 30, 26, { taper: 0.82 }).use(0x77805c, 'thatch').box(-4, 13, -2, 24, 2.4, 15, { taper: 0.7 });
+});

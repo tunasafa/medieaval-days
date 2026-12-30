@@ -37,7 +37,7 @@ const Villages = (() => {
             for (let i = 0; i < 2600; i++) {
                 const x = 700 + Math.random() * (width - 1400), y = 700 + Math.random() * (height - 1400), way = Math.hypot(x - town.x, y - town.y), off = Math.abs(way - 3200);
                 if (off >= least || way < 1900 || towns.some(other => other !== town && Math.hypot(x - other.x, y - other.y) < way) || !Terrain.sameLand(town.x, town.y, x, y) || !isRectOnLand(x - 220, y - 180, 440, 360)) continue;
-                if (Witch.huts().some(hut => Math.hypot(hut.x - x, hut.y - y) < 1100) || gameState.villages.some(other => getDistance(other, { x, y }) < 1800)) continue;
+                if (Witch.huts().some(hut => Math.hypot(hut.x - x, hut.y - y) < 1100) || Goals.covers({ x: x - 400, y: y - 400, width: 800, height: 800 }) || gameState.villages.some(other => getDistance(other, { x, y }) < 1800)) continue;
                 if (![0, 1, 2, 3, 4, 5, 6, 7, 8].every(k => { const a = k * Math.PI / 4, r = k === 8 ? 0 : 270; return isOpenGround(x + Math.cos(a) * r, y + Math.sin(a) * r); })) continue;
                 least = off; best = { x: Math.round(x), y: Math.round(y) };
             }
@@ -112,17 +112,20 @@ const Villages = (() => {
         }
         if ((thought += step) < 4000) return;
         thought = 0;
-        if (gameState.difficulty !== 'easy') for (const owner of owners) if (isComputerFaction(owner)) decide(owner);
+        if (gameState.goal?.kind === 'villages' ? Wits.level().goal : gameState.difficulty !== 'easy' && Wits.level().schemes) for (const owner of owners) if (isComputerFaction(owner)) decide(owner);
     }
 
-    // A computer keeps watch at the village nearest its town; bread it has none to give.
+    // A computer cares for the village nearest its town; where villages win the match, for as many as it needs.
     function decide(owner) {
         const town = getBuildingsForPlayer(owner).find(building => building.type === 'town-center'), centre = getCombatCenter(town);
-        const village = all().filter(other => Terrain.sameLand(centre.x, centre.y, other.x, other.y + DEEP / 2 + 60)).sort((a, b) => getDistance(a, centre) - getDistance(b, centre))[0];
-        const sent = Envoys.of(owner, 'village');
-        if (!village) return;
-        if (village.wish?.kind === 'watch') { if (sent.length < WISHES.watch.crew) Envoys.send(owner, 'village', greenOf(village), WISHES.watch.crew + 1 - sent.length); }
-        else if (sent.length) Envoys.release(sent, town);
+        const wanted = gameState.goal?.kind === 'villages' ? Math.floor(all().length / 2) + 1 : 1;
+        const near = all().filter(other => Terrain.sameLand(centre.x, centre.y, other.x, other.y + DEEP / 2 + 60)).sort((a, b) => getDistance(a, centre) - getDistance(b, centre)).slice(0, wanted);
+        near.forEach((village, i) => {
+            const errand = i ? `village-${village.id}` : 'village', sent = Envoys.of(owner, errand);
+            Wits.befriend(owner, village);
+            if (village.wish?.kind === 'watch') { if (sent.length < WISHES.watch.crew) Envoys.send(owner, errand, greenOf(village), WISHES.watch.crew + 1 - sent.length); }
+            else if (sent.length) Envoys.release(sent, town);
+        });
     }
     // Friends feed a computer's waves (js/ai.js).
     const support = owner => 1 + 0.15 * all().filter(village => village.friend === owner).length;

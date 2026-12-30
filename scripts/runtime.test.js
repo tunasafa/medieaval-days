@@ -6,7 +6,7 @@ const path = require('node:path');
 const { EventEmitter } = require('node:events');
 
 // Units need the shared rules wherever they are simulated.
-const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js'];
+const UNIT_RULES = ['js/lan-rules.js', 'js/upgrades.js', 'js/civilizations.js', 'js/water-shape.js', 'js/terrain.js', 'js/solids.js', 'js/climbing.js', 'js/lifts.js', 'js/walking.js', 'js/sailing.js', 'js/farms.js', 'js/carts.js', 'js/faith.js', 'js/storms.js', 'js/droughts.js', 'js/witch.js', 'js/villages.js'];
 
 function load(files, globals = {}) {
     const context = vm.createContext({ console, ...globals });
@@ -859,6 +859,29 @@ test('free villages trust whoever helps them, send friends goods, remember harm,
     })()`, context));
     assert.deepEqual(result, { count: 2, land: true, asks: true, alone: false, bread: true, food: 50, poor: false, trust: 30, early: null, nearly: 30, cared: 60, friend: 'player', sent: [45, 30], few: 60, many: 90,
         harm: 65, hungry: 'bread', lost: [40, null], envoys: 5, stays: 'idle', won: 30, support: [1, 1.15], back: 0 });
+});
+
+test('carts come one after the other, carry more, speed up only supply trips and roads, and stay below a climb', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/ai.js'], {
+        showNotification() {}, displayName: type => type, buildingName: type => type, checkWinConditions() {}, updateSelectionInfo() {}, canPlayerSeeEntity: () => true, performance: { now: () => Date.now() },
+        document: { getElementById: () => null, querySelector: () => null, querySelectorAll: () => [] }
+    });
+    const result = JSON.parse(vm.runInContext(`(() => {
+        let road = false; Terrain.active = () => true; Terrain.roadDistance = () => road ? 20 : 900;
+        const out = {}, hall = { id: 1, type: 'town-center', player: 'player', x: 0, y: 0, width: 1260, height: 1020, health: 5000, maxHealth: 5000, trainingQueue: [] };
+        gameState.buildings = [hall]; gameState.enemyBuildings = []; Object.assign(getResourcesForPlayer('player'), { food: 9999, wood: 9999, stone: 9999, gold: 9999 });
+        const worker = { id: 2, type: 'villager', player: 'player', x: 0, y: 0, health: 25, state: 'returning', gatheredAmount: 5 }, rival = { ...worker, id: 3, player: 'enemy-1' };
+        const pace = (unit = worker) => +Carts.paceOf(unit, { speed: 1 }).speed.toFixed(3), look = () => [Carts.inUse(worker), getUnitCarryCapacity(worker), pace()];
+        out.hands = look(); gameState.currentAge = 'Hearth Days'; out.early = getUpgradeStatus('pull_cart', hall).state;
+        gameState.currentAge = 'Tower Days'; out.order = getUpgradeStatus('beast_cart', hall).label;
+        completeResearch({ id: 'pull_cart' }, 'player'); out.pull = look(); road = true; out.road = pace(); road = false;
+        out.next = getUpgradeStatus('beast_cart', hall).state; completeResearch({ id: 'beast_cart' }, 'player'); out.beast = look();
+        out.off = ['idle', 'moving', 'building', 'attacking'].map(state => pace({ ...worker, state })); out.climb = pace({ ...worker, leg: { kind: 'climb' } });
+        out.soldier = pace({ ...worker, type: 'warrior' }); out.rival = pace(rival); out.guest = Carts.inUse({ ...rival, state: 'gathering', cart: 2 });
+        return JSON.stringify(out);
+    })()`, context));
+    assert.deepEqual(result, { hands: [0, 25, 1], early: 'locked', order: 'Needs the Pull Cart first', pull: [1, 40, 1.15], road: 1.322, next: 'available', beast: [2, 70, 1.35],
+        off: [1, 1, 1, 1], climb: 1, soldier: 1, rival: 1, guest: 2 });
 });
 
 test('ships sail bow first, pass each other and gather without their hulls ever touching, backing only out of a crowd', () => {

@@ -133,6 +133,8 @@ function foot(people, type) {
         clips.hunt = { seconds: 1.1, fps: 44, pose: t => shown(personAttack('swing', t, tool('chop')), 'toolAxe') };
         clips.butcher = { seconds: 1.6, pose: t => shown(personWork('butcher', t, tool('reap')), 'toolSickle') };
         clips.haul = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [-2.2, 0, 0.25], handR: [-1.75] }) };
+        // Between the shafts of a cart, both hands behind
+        clips.pull = { seconds: 0.95, pose: t => shown({ ...personWalk('arms', t, { run: 0.1, lean: 0.2 }), armR: [0.62, 0, 0.16], armL: [0.62, 0, -0.16], handR: [-0.12], handL: [-0.12] }) };
         const up = people === 'emirate' ? { armR: [-2.7, 0, 0.1], handR: [-0.5] } : people === 'warlike-clan' ? { armR: [-2.1, 0, 0.3], handR: [-1.5], armL: [-2.1, 0, 0.3], handL: [-1.5] } : {};
         clips.carry = { seconds: 0.95, pose: t => { const p = personWalk('arms', t, { run: 0.1, lean: people === 'emirate' ? 0.02 : 0.24 }); return shown({ ...p, ...up }, 'toolSack'); } };
     }
@@ -302,7 +304,7 @@ function grazing(kind, look, s = 1) {
     const rig = new Rig(), f = workshop.form(kind.length * 17 + 5); beastBones(rig, kind); beast(f, { ...rig.index }, kind, look); const low = { horse: 1.05, camel: 0.9, bear: 0.5, boar: 0.35, wolf: 0.3, elephant: 0.2 }[kind];
     // Head down to the ground, a look round, down again
     const dip = t => ramp(0.08, 0.2, t) - ramp(0.46, 0.58, t);
-    return { f, rig, scale: s, height: BEASTS[kind].h + 14, radius: BEASTS[kind].l, stride: 60, clips: { idle: { seconds: 9, pose: t => { const p = beastIdle(kind, t * 3 % 1), d = dip(t), [a = 0, b = 0, c = 0] = p.neck || [], [x = 0, y = 0, z = 0] = p.skull || []; return { ...p, neck: [a + low * d, b * (1 - d) + sin(t * TAU) * 0.22 * (1 - d), c], skull: [x - low * 0.28 * d + (d > 0.9 ? sin(t * TAU * 12) * 0.04 : 0), y, z] }; } } } };
+    return { f, rig, scale: s, height: BEASTS[kind].h + 14, radius: BEASTS[kind].l, stride: beastStride(kind, 0.3), clips: { walk: { seconds: 0.9, pose: t => beastGait(kind, t, 0.3) }, idle: { seconds: 9, pose: t => { const p = beastIdle(kind, t * 3 % 1), d = dip(t), [a = 0, b = 0, c = 0] = p.neck || [], [x = 0, y = 0, z = 0] = p.skull || []; return { ...p, neck: [a + low * d, b * (1 - d) + sin(t * TAU) * 0.22 * (1 - d), c], skull: [x - low * 0.28 * d + (d > 0.9 ? sin(t * TAU * 12) * 0.04 : 0), y, z] }; } } } };
 }
 function yardThing(name, people) {
     if (name === 'tusker') return grazing('elephant', { cloth: 24, plates: 0xcaa45a, tusks: true }, 1);
@@ -363,7 +365,7 @@ export function figureModel(type, people) {
 
 // ---------------------------------------------------------------- performance
 
-const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'climb', 'descend', 'run', 'f.walk', 'f.run']);
+const STRIKES = { chop: 'wood', mine: 'stone', hammer: 'build', reap: 'food', butcher: 'food' }, STRIDES = new Set(['walk', 'carry', 'haul', 'pull', 'climb', 'descend', 'run', 'f.walk', 'f.run']);
 const turnTo = (from, to, amount) => { let gap = (to - from) % TAU; if (gap > PI) gap -= TAU; if (gap < -PI) gap += TAU; return from + gap * min(1, amount); };
 
 // Turns what the simulation says about a unit into a clip, a phase and a pose.
@@ -422,8 +424,9 @@ export class Performer {
             if (effects && Math.floor(this.phase * 2) !== Math.floor(last * 2)) effects.debris(x + this.outX, height + 14, z + this.outZ, { count: 1, size: 1.8, speed: 16, spread: 6, colour: 0x9a8f7e, dusty: true });       // a hold crumbles
         } else if (figure.wild) this.roam(now, delta, figure, effects, (this.speed > (this.afoot ? 2 : 4) && moved < 120) || this.turned > delta * 0.25, moved);
         else if (moving) {
-            const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); this.hauling = !!(laden && this.meat); this.play(this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
-            this.phase += moved / ((laden && figure.carryStride || figure.stride) * (figure.scale || 1));
+            const laden = figure.rows.carry && (unit.gatheredAmount > 0 || state === 'returning'); const cart = unit.type === 'villager' ? Carts.inUse(unit) : 0;
+            this.hauling = !!(laden && this.meat && !cart); this.play(cart === 1 ? 'pull' : cart ? 'walk' : this.hauling ? 'haul' : laden ? 'carry' : 'walk', figure);
+            this.phase += moved / (((laden && cart !== 2 || cart === 1) && figure.carryStride || figure.stride) * (figure.scale || 1));
         } else if (state === 'attacking') {
             const { reloadMs } = getCivilizationModifiedUnit(unit.type, unit.player), reload = reloadMs || 1000, since = unit.lastAttack == null ? now - (this.began ??= now) : (gameState.gameTime ?? now) - unit.lastAttack;
             this.play(unit.target?.player === 'wild' && figure.rows.hunt ? 'hunt' : 'attack', figure); this.phase = since > reload * 1.6 ? 0.55 : (max(0, since) % reload) / reload; if (this.phase < last - 0.5) impact = figure.stomp ? 'stomp' : figure.vessel || figure.wheeled || (getEffectiveUnitConfig(unit).attackRange || 0) > 110 ? null : 'swing';

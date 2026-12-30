@@ -462,6 +462,11 @@ async function verifyStorm(host, guest) {
     await waitFor(guest, `gameState.doom?.player2?.points === CURSES.sleep.doom && getUnitsForPlayer('player').some(Witch.isAsleep)`);
     assert.equal(await evaluate(host, `gameState.doom.player2.points`), 40);
     await evaluate(host, `[getUnitsForPlayer('player2')[0], getUnitsForPlayer('player')[0]].forEach((unit, i) => { Object.assign(unit, window.__places[i]); unit.curse = null; }); gameState.doom = {}; 0`);
+    // The host's cart shows on the guest's screen, though its inventions stay secret.
+    await evaluate(host, `ensureUpgradeState('player').modifiers.cart = 2; 0`);
+    await evaluate(host, `(() => { const [mine, foe] = ['player2', 'player'].map(owner => getUnitsForPlayer(owner).find(unit => unit.type === 'villager')); window.__cart = { x: foe.x, y: foe.y }; foe.x = mine.x + 60; foe.y = mine.y; })()`);
+    await waitFor(guest, `getUnitsForPlayer('player').some(unit => Carts.levelOf(unit) === 2)`);
+    await evaluate(host, `ensureUpgradeState('player').modifiers.cart = 0; Object.assign(getUnitsForPlayer('player').find(unit => unit.type === 'villager'), window.__cart); 0`);
     // A guest feeds a village: the bread is paid for on the host, and the guest sees the trust.
     await evaluate(host, `(() => {
         const village = Villages.all()[0], mine = getUnitsForPlayer('player2')[0], green = Villages.greenOf(village);

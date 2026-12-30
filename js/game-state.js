@@ -31,7 +31,7 @@ const gameState = {
         meleeAttack: 0,
         rangedAttack: 0,
         rangedRange: 0,
-        villagerSpeed: 0,
+        cart: 0,
         villagerCarry: 0,
         buildingHpMult: 0,
         projectileSpeedMult: 0,

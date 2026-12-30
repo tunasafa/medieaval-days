@@ -135,7 +135,7 @@ const CIVILIZATION_UPGRADES = {
     stirrups: ['kingdom', 'invention', 'Daybreak Stirrups', 'Daybreak Riders deal +5 damage.', { food: 160, gold: 160 }, { mountAttack: 5 }],
     treadwheel_crane: ['kingdom', 'invention', 'Crane', 'Workers can build a crane on a cliff. It hoists troops, riders and even engines straight up.', { wood: 180, gold: 120 }, {}],
 
-    panniers: ['emirate', 'tool', 'Camel Panniers', 'Workers carry 15 more.', { food: 100, wood: 80 }, { villagerCarry: 15 }],
+    panniers: ['emirate', 'tool', 'Deep Baskets', 'Workers carry 15 more.', { food: 100, wood: 80 }, { villagerCarry: 15 }],
     letters_of_credit: ['emirate', 'tool', 'Promise Scrolls', 'Workers mine gold 30% faster.', { food: 120, wood: 80 }, { gatherGold: 0.3 }],
     relay_schedules: ['emirate', 'invention', 'Way-Well Relays', 'All troops move 12% faster.', { food: 200, gold: 120 }, { troopSpeed: 0.12 }],
     watered_steel: ['emirate', 'invention', 'Rippled Steel', 'Foot and mounted melee troops deal +3 damage.', { wood: 120, gold: 200 }, { meleeAttack: 3, mountAttack: 3 }],

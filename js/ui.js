@@ -3,7 +3,7 @@
 // Carved icons of the technologies, by upgrade. Files are in assets/ui.
 const UPGRADE_ICONS = {
     iron_weapons: 'sword', watered_steel: 'sword', fletching: 'arrow', ballistics: 'arrow', tower_ammunition: 'tower', masonry: 'stone',
-    climbing_irons: 'rope', chemistry: 'flask', copper_kettle: 'flask', wheelbarrow: 'wheel', stirrups: 'horn', war_drums: 'horn', bell_rope: 'horn', coded_bells: 'horn',
+    climbing_irons: 'rope', chemistry: 'flask', copper_kettle: 'flask', pull_cart: 'wheel', beast_cart: 'cart', stirrups: 'horn', war_drums: 'horn', bell_rope: 'horn', coded_bells: 'horn',
     survey_chain: 'compass', triangulation: 'compass', timber_grading: 'wood', quarry_sledge: 'stone', log_tongs: 'wood', panniers: 'food',
     letters_of_credit: 'scroll', relay_schedules: 'scroll', folding_cot: 'herbs', field_medicine: 'herbs', lamellar_plates: 'shield',
     treadwheel_crane: 'lift', basket_ropeway: 'lift', cliff_gallery: 'lift', night_gondola: 'lift', log_incline: 'lift'

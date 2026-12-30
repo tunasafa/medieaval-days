@@ -9,6 +9,7 @@ import { natureModel, castingLightly, shadeLightly, haunchModel, plantFor, plant
 import { Effects, reloadFilms } from './render/effects.mjs';
 import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
+import { cartBody, cartWheels, cartLoad, WHEEL, BED } from './render/carts.mjs';
 import { witchHouse } from './render/witch.mjs';
 import { villageModel } from './render/village.mjs';
 import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, scaffoldModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
@@ -782,6 +783,48 @@ function shoulder({ x, y, z, heading, phase }) {
     return dummy.matrix;
 }
 
+// A worker's cart (js/carts.js) trails behind like anything on wheels, and stands where it was left
+// while its owner works. At a field it waits outside the crop.
+const carts = new Map();
+const turned = new THREE.Quaternion(), rolled = new THREE.Quaternion(), upright = new THREE.Vector3(0, 1, 0), across = new THREE.Vector3(1, 0, 0);
+function trail(part, ax, az, rope, most) {
+    const dx = ax - part.x, dz = az - part.z, away = Math.hypot(dx, dz) || 1, step = Math.max(0, Math.min(away - rope, most));
+    part.x += dx / away * step; part.z += dz / away * step;
+    if (step > 0.01) part.heading += Math.atan2(Math.sin(Math.atan2(dx, dz) - part.heading), Math.cos(Math.atan2(dx, dz) - part.heading)) * Math.min(1, step / 14 + 0.06);
+    return step;
+}
+function drawCart(performer, unit, delta, now) {
+    const { x, z, heading, people } = performer, level = Carts.inUse(unit), behind = away => ({ x: x - Math.sin(heading) * away, z: z - Math.cos(heading) * away, heading });
+    let cart = carts.get(unit.id);
+    if (!cart || cart.level !== level || Math.hypot(cart.bed.x - x, cart.bed.z - z) > 700) carts.set(unit.id, cart = { level, bed: behind(level === 2 ? 122 : 33), beast: behind(44), roll: 0, phase: 0, speed: 0 });
+    cart.seen = now;
+    const field = unit.state === 'gathering' && !unit.targetResource && Farms.at(x, z), most = Math.max(60, performer.speed * 2.4) * delta;
+    let gone = 0, beastGone = 0;
+    if (!field) {
+        if (level === 2) { beastGone = trail(cart.beast, x, z, 42, most); gone = trail(cart.bed, cart.beast.x, cart.beast.z, 74, most * 1.5); }
+        else gone = trail(cart.bed, x, z, 31, most);
+    }
+    cart.roll += gone / WHEEL[level];
+    const { bed } = cart, s = Math.sin(bed.heading), c = Math.cos(bed.heading), reach = 26, y = Terrain.elevation(bed.x, bed.z);
+    const pitch = Math.atan2(Terrain.elevation(bed.x - s * reach, bed.z - c * reach) - Terrain.elevation(bed.x + s * reach, bed.z + c * reach), reach * 2);
+    turned.setFromAxisAngle(upright, bed.heading).multiply(rolled.setFromAxisAngle(across, pitch));
+    const place = (up, roll = 0, rise = 1) => { dummy.position.set(0, up, 0).applyQuaternion(turned); dummy.position.x += bed.x; dummy.position.y += y; dummy.position.z += bed.z; dummy.quaternion.copy(turned); if (roll) dummy.quaternion.multiply(rolled.setFromAxisAngle(across, roll)); dummy.scale.set(1, rise, 1); dummy.updateMatrix(); return dummy.matrix; };
+    put(batchFor(`cart:${people}:${level}`, () => cartBody(people, level), solidMaterial, 16), place(0), teamTone(unit));
+    put(batchFor(`cart:wheels:${people}:${level}`, () => cartWheels(people, level), solidMaterial, 16), place(WHEEL[level], cart.roll % (Math.PI * 2)));
+    const share = unit.gatheredAmount > 0 ? Math.min(1, unit.gatheredAmount / getUnitCarryCapacity(unit)) : unit.state === 'returning' ? 1 : 0;
+    const kind = performer.meat ? 'food' : unit.gatherType || performer.goods || 'food';
+    if (share > 0.04) put(batchFor(`cart:load:${kind}:${level}`, () => cartLoad(kind, level), solidMaterial, 16), place(BED[level], 0, 0.3 + share * 0.7));
+    if (level !== 2) return;
+    const figure = figureModel('mount', people);
+    if (!figure.geometry) return;
+    const walking = beastGone > delta * 4, clip = walking ? 'walk' : 'idle', [start, frames, seconds] = figure.rows[clip], far = lightFigures();
+    if (cart.clip !== clip) { cart.clip = clip; if (!walking) cart.phase = 0; }
+    cart.phase = (cart.phase + (walking ? beastGone / (figure.stride * (figure.scale || 1)) : delta / seconds)) % 1;
+    const { beast } = cart, row = start + cart.phase * frames;
+    dummy.position.set(beast.x, Terrain.elevation(beast.x, beast.z), beast.z); dummy.rotation.set(0, beast.heading, 0); dummy.scale.setScalar((figure.scale || 1) * 0.86); dummy.updateMatrix();
+    put(batchFor(`figure:${people}:mount${far ? ':far' : ''}`, () => far ? figure.aliveDistant : figure.alive, figure.material ||= modelMaterial({ clips: figure.clips }), 64), dummy.matrix, teamTone(unit), 0, row, row, 1, 0);
+}
+
 // Fallen game: it goes down, is cut up as the meat is carried off, and the bones stay.
 const carcasses = new Map();
 function drawCarcasses(now, delta, draw, hoverDistance) {
@@ -987,6 +1030,7 @@ function drawUnits(now, delta) {
         if (!shown) continue;
         const vessel = figureModel(unit.type, performer.people);
         if (vessel.vessel) wakes.sail(unit.id, x, z, performer.heading, performer.speed, vessel.length * vessel.scale, vessel.beam * vessel.scale, effects, delta);
+        if (unit.type === 'villager' && Carts.inUse(unit)) drawCart(performer, unit, delta, now);
         const height = draw(performer, unit, 0), { y } = performer;
         const radius = Math.max(19, (vessel.radius || 19) * (vessel.vessel ? vessel.scale : 1));
         if (unit.isSelected) ring(x, z, radius * 2.5, radius * 2.5, 0xe2f7a0);
@@ -1023,6 +1067,7 @@ function drawEntities(now, delta) {
         if (onScreen(building.x + building.width / 2, building.y + building.height / 2, Math.max(building.width, building.height))) drawBuilding(building, now, delta);
     }
     drawUnits(now, delta);
+    for (const [id, cart] of carts) if (cart.seen !== now) carts.delete(id);
     drawWitch(now, delta);
     settleLosses(now);
     drawRemains(now, delta);

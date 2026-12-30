@@ -24,18 +24,6 @@ const GAME_UPGRADES = {
             state.modifiers.rangedRange += 1;
         }
     },
-    wheelbarrow: {
-        name: 'Shoulder Yokes',
-        desc: 'Workers move 15% faster and carry +5 resources.',
-        cost: { food: 140, wood: 90 },
-        time: 40,
-        researchedAt: 'town_center',
-        requiredAge: 'banner',
-        effect: (state) => {
-            state.modifiers.villagerSpeed += 0.15;
-            state.modifiers.villagerCarry += 5;
-        }
-    },
     masonry: {
         name: 'Twice-Set Stone',
         desc: 'All buildings have +20% HP.',
@@ -100,7 +88,7 @@ const UPGRADE_DEFAULT_MODIFIERS = {
     meleeAttack: 0,
     rangedAttack: 0,
     rangedRange: 0,
-    villagerSpeed: 0,
+    cart: 0,                                    // how goods are brought home: js/carts.js
     villagerCarry: 0,
     buildingHpMult: 0,
     projectileSpeedMult: 0,
@@ -249,6 +237,7 @@ function getUpgradeStatus(upgradeId, building = null) {
     if (!isAgeAtLeast(getAgeForPlayer(owner), upgrade.requiredAge)) {
         return { state: 'locked', label: `Needs the ${formatEntityName(upgrade.requiredAge)} Days` };
     }
+    if (upgrade.requires && !isUpgradeResearched(upgrade.requires, owner)) return { state: 'locked', label: `Needs the ${GAME_UPGRADES[upgrade.requires].name} first` };
     if (building) {
         if (building.underConstruction) {
             return { state: 'locked', label: 'Under Construction' };
@@ -404,7 +393,6 @@ function getEffectiveUnitConfig(unitOrType) {
         config.attackRange = (config.attackRange || 0) + state.modifiers.rangedRange * UPGRADE_RANGED_RANGE_STEP;
     }
     if (type === 'villager') {
-        config.speed = (config.speed || 0) * (1 + state.modifiers.villagerSpeed);
         config.carryCapacity = DEFAULT_CARRY_CAPACITY + state.modifiers.villagerCarry;
     }
     if (typeof applyCivilizationModifiers === 'function') applyCivilizationModifiers(config, type, state.modifiers);

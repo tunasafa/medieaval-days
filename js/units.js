@@ -773,6 +773,7 @@ function updateUnit(unit, deltaTime) {
     if (onAuthoredMap()) config = slopedConfig(unit, config);
     if (unit.blessing) config = Faith.paceOf(unit, config);
     if (gameState.droughts?.length) config = Droughts.paceOf(unit, config);
+    if (unit.type === 'villager') config = Carts.paceOf(unit, config);
     if (unit.type === 'priest' && Faith.updatePriest(unit, deltaTime, config)) return;
     if (typeof updateIdleDefense === 'function') updateIdleDefense(unit, config);
 

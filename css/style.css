@@ -56,6 +56,7 @@ a { color: var(--gold); }
 .rope { background-image: url("../assets/ui/rope.webp"); }
 .hammer { background-image: url("../assets/ui/hammer.webp"); }
 .wheel { background-image: url("../assets/ui/wheel.webp"); }
+.cart { background-image: url("../assets/ui/cart.webp"); }
 .flask { background-image: url("../assets/ui/flask.webp"); }
 .scroll { background-image: url("../assets/ui/scroll.webp"); }
 .lift { background-image: url("../assets/ui/lift.webp"); }

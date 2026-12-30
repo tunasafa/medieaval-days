@@ -1185,6 +1185,33 @@ test('single-player wall runs validate all sections and preserve independent hea
         large: true, sameRun: true, sections: [['smallGate', 456], ['largeGate', 460]] });
 });
 
+test('walls run at any angle, take hold of the ends of own walls and close a ring', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js'],
+        { showNotification: () => {}, checkWinConditions: () => {} });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        Terrain.elevation = () => 0; gameState.waterLayout = 'river-valley'; gameState.resources = { wood: 9999, stone: 9999 };
+        const worker = { id: 1, type: 'villager', player: 'player', x: 1600, y: 1000, health: 25, state: 'idle' }; gameState.units.push(worker);
+        // Every single degree is kept, and the wall ends just where it was asked to.
+        let off = 0, miss = 0, shortest = Infinity;
+        for (let degree = 0; degree < 360; degree++) {
+            const a = degree * Math.PI / 180, end = { x: 1600 + Math.cos(a) * 500, y: 1700 + Math.sin(a) * 500 }, { sections } = wallPlacementPlan({ x: 1600, y: 1700 }, end, 'player'), { ux, uy, length } = sections[0].footprint, last = wallEnds(sections.at(-1).footprint)[1];
+            off = Math.max(off, Math.abs(Math.atan2(Math.sin(Math.atan2(uy, ux) - a), Math.cos(Math.atan2(uy, ux) - a))) * 180 / Math.PI); miss = Math.max(miss, Math.hypot(last.x - end.x, last.y - end.y)); shortest = Math.min(shortest, length);
+        }
+        // A ring of seven corners, each clicked a little wide of the mark
+        const at = i => ({ x: 1600 + Math.cos(i * Math.PI * 2 / 7) * 420, y: 1700 + Math.sin(i * Math.PI * 2 / 7) * 420 });
+        const ring = Array.from({ length: 7 }, (_, i) => placeWallRun({ x: at(i).x + (i ? 13 : 0), y: at(i).y - (i ? 9 : 0) }, { x: at(i + 1).x + (i === 6 ? 20 : 0), y: at(i + 1).y }, [1], 'player')).every(Boolean);
+        for (const wall of gameState.buildings) wall.underConstruction = false;
+        markPathfindingDirty();
+        const leaves = unit => { const end = findPath(1600, 1700, 2500, 1700, unit)?.at(-1); return !!end && Math.hypot(end.x - 2500, end.y - 1700) < 60; }, own = { type: 'villager', player: 'player' }, foe = { type: 'warrior', player: 'enemy-1' };
+        const closed = !leaves(own) && !leaves(foe), gate = configureWallGate(gameState.buildings[0], 'player', { upgrade: 'largeGate' });
+        const first = wallEnds(gameState.buildings[3].wallFootprint)[1];
+        const stub = wallPlacementPlan({ x: 700, y: 700 }, { x: 720, y: 710 }, 'player').reason, foreign = snapWallPoint(first.x + 9, first.y, 'enemy-1').x === Math.round(first.x + 9);
+        return { straight: off < 0.12, exact: miss < 0.8, long: shortest >= 156, ring, closed, gate, through: [leaves(own), leaves(foe)], again: snapWallPoint(first.x, first.y, 'player').x === first.x, stub, foreign };
+    })())`, context));
+    assert.deepEqual(result, { straight: true, exact: true, long: true, ring: true, closed: true, gate: true, through: [true, false], again: true, stub: 'Choose a point further away to end the wall.', foreign: true });
+});
+
 test('villagers mend a damaged building for half its price, stop when the stores run dry and stand down when it is whole', () => {
     const notes = [];
     const context = load([

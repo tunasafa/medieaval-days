@@ -1,9 +1,12 @@
+// A wall runs at any angle, from one point to another. It is cut into sections of about WALL_SPACING.
 const WALL_SPACING = 160;
+const WALL_SHORTEST = 60;
+const WALL_REACH = 60;                // an end this near to the end of an own wall takes hold of it
+const WALL_SHARPEST = Math.cos(25 * Math.PI / 180);   // the tightest corner two sections may make
 const WALL_DEPTH = 40;
 const WALL_LIMIT = 20;
 const WALL_GRADE = 0.75;              // how steeply a section may climb from one end to the other
 const WALL_DIP = 64, WALL_BULGE = 40;   // how far the ground may drop below that slope, or rise above it
-const WALL_DIRECTIONS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
 const WALL_GATE_COSTS = { smallGate: { wood: 30, stone: 8 }, largeGate: { wood: 45, stone: 18 } };
 const wallPartsCache = new WeakMap();
 const wallGroundCache = new WeakMap();
@@ -84,8 +87,21 @@ function wallFootprintsOverlap(a, b) {
         .every(([x, y]) => Math.abs(x * dx + y * dy) < extent(first, x, y) + extent(second, x, y) - 0.001);
 }
 
-function snapWallPoint(x, y) {
-    return { x: Math.round(x / WALL_SPACING) * WALL_SPACING, y: Math.round(y / WALL_SPACING) * WALL_SPACING };
+const wallEnds = part => [-1, 1].map(side => ({ x: part.cx + side * part.ux * part.length / 2, y: part.cy + side * part.uy * part.length / 2 }));
+
+// Where an end of a new wall goes: right where it was put, or onto the end of an own wall that is near,
+// so that corners close without a gap. Pointing at a wall itself means its nearest end.
+function snapWallPoint(x, y, owner = getLocalPlayerId()) {
+    let best = null, nearest = Infinity;
+    for (const { wallFootprint: part, health } of getBuildingsForPlayer(owner)) {
+        if (!part || health <= 0 || Math.hypot(part.cx - x, part.cy - y) > part.length / 2 + WALL_REACH) continue;
+        const on = distanceSquaredToGroundPart(x, y, part) < 12 ** 2;
+        for (const end of wallEnds(part)) {
+            const away = Math.hypot(end.x - x, end.y - y);
+            if (away < nearest && (on || away <= WALL_REACH)) { nearest = away; best = end; }
+        }
+    }
+    return best || { x: Math.round(x), y: Math.round(y) };
 }
 
 function wallPlacementPlan(start, end, owner) {
@@ -95,27 +111,26 @@ function wallPlacementPlan(start, end, owner) {
         [start, end].some(point => point.x < 0 || point.x > world.width || point.y < 0 || point.y > world.height)) {
         return invalid('Choose two points on the battlefield.');
     }
-    const a = snapWallPoint(start.x, start.y);
-    const b = snapWallPoint(end.x, end.y);
+    const a = snapWallPoint(start.x, start.y, owner);
+    const b = snapWallPoint(end.x, end.y, owner);
     const dx = b.x - a.x, dy = b.y - a.y;
-    if (dx === 0 && dy === 0) return invalid('Choose a different point to end the wall.');
-    const heading = (Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) + 8) % 8;
-    const [sx, sy] = WALL_DIRECTIONS[heading];
-    const magnitude = Math.hypot(sx, sy);
-    const ux = sx / magnitude, uy = sy / magnitude;
-    const length = WALL_SPACING * magnitude;
-    const count = Math.max(1, Math.round((dx * ux + dy * uy) / length));
-    const sections = Array.from({ length: Math.min(count, WALL_LIMIT) }, (_, index) => {
-        const x = a.x + sx * WALL_SPACING * index;
-        const y = a.y + sy * WALL_SPACING * index;
-        return { footprint: wallBox(x + sx * WALL_SPACING / 2, y + sy * WALL_SPACING / 2, length, WALL_DEPTH, ux, uy) };
-    });
+    const distance = Math.hypot(dx, dy);
+    if (distance < WALL_SHORTEST) return invalid('Choose a point further away to end the wall.');
+    const ux = dx / distance, uy = dy / distance;
+    // All of one length, and long enough for a large gate unless the whole run is shorter than that.
+    const count = Math.max(1, Math.floor(distance / (WALL_SPACING - 4)));
+    const length = distance / count;
+    const sections = Array.from({ length: Math.min(count, WALL_LIMIT) }, (_, index) => ({
+        footprint: wallBox(a.x + ux * length * (index + 0.5), a.y + uy * length * (index + 0.5), length, WALL_DEPTH, ux, uy)
+    }));
 
     const buildings = getAllBuildings();
     const units = getAllUnits().filter(isUnitOnBattlefield);
     const obstacles = gameState.worldObjects.filter(object =>
         ['resource', 'obstacle', 'no-go', 'noZone', 'bridge'].includes(object.type) &&
-        (object.type !== 'resource' || object.amount > 0));
+        (object.type !== 'resource' || object.amount > 0) &&
+        object.x < Math.max(a.x, b.x) + WALL_DEPTH && object.x + object.width > Math.min(a.x, b.x) - WALL_DEPTH &&
+        object.y < Math.max(a.y, b.y) + WALL_DEPTH && object.y + object.height > Math.min(a.y, b.y) - WALL_DEPTH);
     const terrain = typeof Terrain !== 'undefined' && Terrain.active() ? Terrain : null;
     const steps = Math.ceil(length / 16);
     const builder = { type: 'villager', player: owner };
@@ -144,7 +159,9 @@ function wallPlacementPlan(start, end, owner) {
         if (wallTouchesWaterTile(part)) return 'Walls require dry ground.';
         if (obstacles.some(object => wallFootprintsOverlap(part, object))) return 'An obstacle is in the way.';
         for (const building of buildings) {
-            if (building.wallFootprint && mayJoinWall(section, building, owner)) continue;
+            const joint = building.wallFootprint ? wallJoint(section, building, owner) : null;
+            if (joint === 'sharp') return 'That corner is too sharp.';
+            if (joint) continue;
             const occupied = building.wallFootprint ? [building.wallFootprint] : getBuildingGroundParts(building) || [building];
             if (occupied.some(other => wallFootprintsOverlap(part, other))) return 'A building is in the way.';
         }
@@ -167,7 +184,7 @@ function wallPlacementPlan(start, end, owner) {
         break;
     }
     const cost = Object.fromEntries(Object.entries(GAME_CONFIG.buildings.cityWall.cost)
-        .map(([resource, amount]) => [resource, amount * sections.length]));
+        .map(([resource, amount]) => [resource, amount * Math.max(sections.length, Math.round(sections.length * length / WALL_SPACING))]));
     if (!canAfford(cost, owner)) return invalid('Gather more wood and stone for this wall.', sections);
     return { sections, cost, blocked, stopped };
 }
@@ -186,17 +203,16 @@ function wallTouchesWaterTile(part) {
     return false;
 }
 
-function mayJoinWall(section, building, owner) {
-    if (building.player !== owner) return false;
-    const { footprint: a } = section;
+// Do two sections share an end? They overlap a little there, so a ring of walls has no gaps at its corners.
+function wallJoint({ footprint: a }, building, owner) {
+    if (building.player !== owner) return null;
     const { wallFootprint: b } = building;
-    const endpoints = part => [-1, 1].map(side =>
-        [part.cx + side * part.ux * part.length / 2, part.cy + side * part.uy * part.length / 2]);
-    // Collinear pieces touch at the same endpoint. Angled joints overlap
-    // slightly so an enclosed perimeter has no gaps at the corners.
-    if (Math.hypot(a.cx - b.cx, a.cy - b.cy) < 1) return false;
-    return endpoints(a).some(([x, y]) =>
-        endpoints(b).some(([bx, by]) => Math.hypot(x - bx, y - by) < 0.01));
+    for (const end of wallEnds(a)) for (const other of wallEnds(b)) {
+        if (Math.hypot(end.x - other.x, end.y - other.y) >= 0.01) continue;
+        const cosine = ((a.cx - end.x) * (b.cx - end.x) + (a.cy - end.y) * (b.cy - end.y)) / (a.length * b.length / 4);
+        return cosine > WALL_SHARPEST ? 'sharp' : 'joined';
+    }
+    return null;
 }
 
 function placeWallRun(start, end, workerIds, owner = getLocalPlayerId()) {
@@ -264,6 +280,10 @@ function configureWallGate(building, owner, { upgrade, locked } = {}) {
     if (upgrade !== undefined) {
         if (!Object.hasOwn(WALL_GATE_COSTS, upgrade) ||
             !(building.type === 'cityWall' || (building.type === 'smallGate' && upgrade === 'largeGate'))) return false;
+        if (building.wallFootprint.length < getWallOpening({ type: upgrade }) + 34) {
+            if (owner === getLocalPlayerId()) showNotification('This piece of wall is too short for that gate.');
+            return false;
+        }
         if (gateIsBarred(building.wallFootprint)) {
             if (owner === getLocalPlayerId()) showNotification('The ground is too steep for a gate here.');
             return false;

@@ -623,9 +623,9 @@ async function verifyWalls(host, guest) {
         const spots = [];
         for (let i = -4; i <= 4; i++) for (let j = -4; j <= 4; j++) spots.push([i, j]);
         spots.sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
-        for (const [i, j] of spots) for (const [dx, dy] of [[1,0],[0,1],[1,1]]) {
+        for (const [i, j] of spots) for (const [dx, dy] of [[1,0],[0,1],[-1,0]]) {
             const start = snapWallPoint(worker.x + i * WALL_SPACING, worker.y + j * WALL_SPACING);
-            const end = { x: start.x + dx * WALL_SPACING * 2, y: start.y + dy * WALL_SPACING * 2 };
+            const end = { x: start.x + dx * WALL_SPACING * 2 + dy * 57, y: start.y + dy * WALL_SPACING * 2 + dx * 57 };      // aslant
             const plan = wallPlacementPlan(start, end, 'player2');
             if (!plan.reason && !plan.stopped) return { start, end, ids: workers.map(unit => unit.id), cost: plan.cost,
                 stock: { ...getResourcesForPlayer('player2') } };

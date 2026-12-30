@@ -15,7 +15,7 @@ import { TOOL_OF, GRIP, toolModel, seedBag, spreadNet, NET_TOP, ringRope, RING, 
 import { cartBody, cartWheels, cartLoad, WHEEL, BED, SHAFT } from './render/carts.mjs';
 import { witchHouse } from './render/witch.mjs';
 import { villageModel } from './render/village.mjs';
-import { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
+import { buildingModel, wallModel, wallFooting, wallCorner, gateModel, bridgeModel, rubbleModel, buildingVents, buildingGuests, WALL_HEIGHT, GATE_CLEARANCE } from './render/architecture.mjs';
 import { soilModel, cornerModel, scarecrowModel, farmPortrait, cropModel, layoutOf, cropOnTile, CROP_OF } from './render/farms.mjs';
 import { figureModel, Performer } from './render/figures.mjs';
 
@@ -413,7 +413,30 @@ function put(batch, matrix, tint = white, wear = 0, a = 0, b = 0, c = 1, d = 0) 
 }
 
 // Lean a wall along the slope it stands on.
-const lean = grade => shear.set(1, 0, 0, 0, grade, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+const lean = (grade, stretch = 1) => shear.set(stretch, 0, 0, 0, grade * stretch, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+// Sections have any length, but plain ones share a few models, drawn a touch longer or shorter to fit.
+const wallLong = (wall, opening) => opening ? Math.round(wall.length) : Math.max(60, Math.round(wall.length / 20) * 20);
+const wallKey = (people, type, wall, opening) => `wall:${people}:${type}:${wallLong(wall, opening)}:${wall.depth}:${opening}`;
+// Where walls meet at an angle: one of them carries the post. Worked out anew only when walls come or go.
+const corners = { stamp: '', of: new Map() };
+function findCorners() {
+    let stamp = '';
+    const walls = getAllBuildings().filter(building => building.wallFootprint), ends = new Map();
+    for (const wall of walls) stamp += wall.id + ',';
+    if (stamp === corners.stamp) return;
+    corners.stamp = stamp; corners.of.clear();
+    for (const building of walls) for (const end of wallEnds(building.wallFootprint)) {
+        const key = `${building.player}:${end.x.toFixed(1)}:${end.y.toFixed(1)}`, { cx, cy } = building.wallFootprint, away = Math.hypot(cx - end.x, cy - end.y);
+        if (!ends.has(key)) ends.set(key, []);
+        ends.get(key).push({ building, x: end.x, y: end.y, dx: (cx - end.x) / away, dy: (cy - end.y) / away });
+    }
+    for (const [first, ...others] of ends.values()) {
+        if (!others.some(other => first.dx * other.dx + first.dy * other.dy > -0.998)) continue;
+        if (!corners.of.has(first.building)) corners.of.set(first.building, []);
+        corners.of.get(first.building).push(first);
+    }
+}
+const wallLean = (wall, opening) => lean(wallGround(wall).grade, wall.length / wallLong(wall, opening));
 
 function setPlace(x, y, z, angle = 0, scale = 1, rise = scale) {
     dummy.position.set(x, y, z);
@@ -527,7 +550,7 @@ function atWork(building) {
 
 // Pieces that just broke off fall in a spray of stones and dust; mended ones go back up in a puff.
 function breakPieces(building, people, x, y, z, was, wear) {
-    const wall = building.wallFootprint, model = wall ? wallModel(wall.length, wall.depth, getWallOpening(building), people) : buildingModel(building, people);
+    const wall = building.wallFootprint, model = wall ? wallModel(wallLong(wall, getWallOpening(building)), wall.depth, getWallOpening(building), people) : buildingModel(building, people);
     const angle = wall ? -Math.atan2(wall.uy, wall.ux) : 0, c = Math.cos(angle), s = Math.sin(angle);
     for (const piece of model.userData.pieces) {
         const broke = was < piece.at && wear >= piece.at, mended = was >= piece.at && wear < piece.at;
@@ -638,12 +661,13 @@ function drawBuilding(building, now, delta) {
     let height;
     if (wall) {
         const angle = -Math.atan2(wall.uy, wall.ux);
-        const key = `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${opening}`;
-        const place = setPlace(x, y - 2, z, angle).clone().multiply(lean(ground.grade));
-        const batch = batchFor((done < 1 ? 'site:' : '') + key, () => wallModel(wall.length, wall.depth, opening, people), done < 1 ? siteMaterial : solidMaterial, 32);
+        const key = wallKey(people, building.type, wall, opening), long = wallLong(wall, opening);
+        const place = setPlace(x, y - 2, z, angle).clone().multiply(wallLean(wall, opening));
+        const batch = batchFor((done < 1 ? 'site:' : '') + key, () => wallModel(long, wall.depth, opening, people), done < 1 ? siteMaterial : solidMaterial, 32);
         height = batch.geometry.boundingBox.max.y;
         put(batch, place, tone, wear, height * (0.12 + done * 0.9));
-        if (ground.dip + y - ground.level > 24) put(batchFor(`footing:${people}:${Math.round(wall.length)}:${wall.depth}:${opening}`, () => wallFooting(wall.length, wall.depth, opening, people), solidMaterial, 16), place, tone);
+        for (const post of corners.of.get(building) || []) put(batchFor((done < 1 ? 'site:' : '') + 'wallcorner:' + people, () => wallCorner(people), done < 1 ? siteMaterial : solidMaterial, 16), setPlace(post.x, Terrain.elevation(post.x, post.y) - 2, post.y, angle), tone, wear * 0.4, height * (0.12 + done * 1.3));
+        if (ground.dip + y - ground.level > 24) put(batchFor(`footing:${people}:${long}:${wall.depth}:${opening}`, () => wallFooting(long, wall.depth, opening, people), solidMaterial, 16), place, tone);
         if (opening && done === 1) {
             const open = !building.gateLocked && getNearbyUnits({ x, y: z }, 80).some(unit => isUnitOnBattlefield(unit) && unitMayUseGate(unit, building) && (unit.x - x) ** 2 + (unit.y - z) ** 2 <= 6400);
             const gate = gates.get(building) || { lift: 0 };
@@ -750,7 +774,7 @@ function drawRemains(now, delta) {
             if (age < 12) for (const [i, tile] of layoutOf(r.building).tiles.entries()) if (i % 9 === 4) effects.blaze(tile.x, tile.y + 5, tile.z, 15 * Math.min(1, (12 - age) / 6), i * 3.1, delta);
             continue;
         }
-        const key = wall ? `wall:${r.people}:${r.building.type}:${Math.round(wall.length)}:${wall.depth}:${getWallOpening(r.building)}` : `building:${r.people}:${r.building.type}:${r.building.width}:${r.building.height}`;
+        const key = wall ? wallKey(r.people, r.building.type, wall, getWallOpening(r.building)) : `building:${r.people}:${r.building.type}:${r.building.width}:${r.building.height}`;
         const angle = wall ? -Math.atan2(wall.uy, wall.ux) : 0;
         if (age < r.fall) effects.crumble(r.x, r.y, r.z, wall ? wall.length * 0.8 : r.building.width * 0.85, wall ? 40 : r.building.height * 0.8, r.height * (1 - (age / r.fall) ** 2), delta, 0x9c9282, 0x6d4b30);
         else if (!r.down) { r.down = true; if (!wall) effects.billow(r.x, r.z, r.building.width * 0.34, { count: 26, size: 20 + r.building.width * 0.03, speed: 150, alpha: 0.7, life: 2 }); }
@@ -760,10 +784,10 @@ function drawRemains(now, delta) {
             dummy.rotation.set(drop * 0.13 * r.spin, angle, drop * 0.2 * r.spin);
             dummy.scale.setScalar(1);
             dummy.updateMatrix();
-            if (wall) dummy.matrix.multiply(lean(wallGround(wall).grade));
+            if (wall) dummy.matrix.multiply(wallLean(wall, getWallOpening(r.building)));
             put(batchFor(key, null, solidMaterial), dummy.matrix, r.tone, 1);
         }
-        const w = wall ? wall.length : r.building.width * 0.72, d = wall ? wall.depth * 1.7 : r.building.height * 0.66, fade = Math.min(1, age / 1.2) - Math.max(0, (age - 24) / 6);
+        const w = wall ? wallLong(wall, 0) : r.building.width * 0.72, d = wall ? wall.depth * 1.7 : r.building.height * 0.66, fade = Math.min(1, age / 1.2) - Math.max(0, (age - 24) / 6);
         put(batchFor(`rubble:${r.people}:${Math.round(w)}:${Math.round(d)}`, () => rubbleModel(w, d, r.people), solidMaterial, 8), setPlace(r.x, r.y - (1 - fade) * 22, r.z, angle), r.tone, 0.7);
         if (age > 1 && age < 13) for (let k = 0; k < (wall ? 1 : r.fall > 2 ? 8 : 4); k++) { const a = k * 2.4 + r.spin * 9, burn = Math.min(1, (age - 1) * 2, (13 - age) / 5) * (1 - k * 0.14); effects.blaze(r.x + Math.cos(a) * w * 0.26, r.y + 9, r.z + Math.sin(a) * d * 0.26, (wall ? 12 : 22) * burn, r.building.id + k * 3.1, delta, { glow: 0.8 }); }
         else if (age < 22) for (let n = effects.often(1.4, delta); n--;) effects.smoke(r.x + (Math.random() - 0.5) * w * 0.6, r.y + 12, r.z + (Math.random() - 0.5) * d * 0.6, { size: 17, dark: 0.16, life: 4.5, alpha: 0.32 });
@@ -1316,6 +1340,7 @@ function drawEntities(now, delta) {
     for (const batch of batches.values()) batch.count = 0;
     drawScenery(now);
     if (fieldFrame) fieldFrame.visible = false;
+    findCorners();
     for (const building of getAllBuildings()) {
         if (building.health <= 0 || !canPlayerSeeEntity(building, false)) continue;
         if (onScreen(building.x + building.width / 2, building.y + building.height / 2, Math.max(building.width, building.height))) drawBuilding(building, now, delta);
@@ -1662,12 +1687,12 @@ function entityAt(x, y) {
     }
     for (const { building, x: bx, y: by, z: bz } of standing.values()) {
         const wall = building.wallFootprint, people = getCivilizationId(building.player);
-        const batch = batches.get(wall ? `wall:${people}:${building.type}:${Math.round(wall.length)}:${wall.depth}:${getWallOpening(building)}` : `building:${people}:${building.type}:${building.width}:${building.height}`)
+        const batch = batches.get(wall ? wallKey(people, building.type, wall, getWallOpening(building)) : `building:${people}:${building.type}:${building.width}:${building.height}`)
             || batches.get(`site:building:${people}:${building.type}:${building.width}:${building.height}`);
         if (!batch) continue;
         probe.geometry = batch.geometry;
         probe.matrixWorld.copy(setPlace(bx, by, bz, wall ? -Math.atan2(wall.uy, wall.ux) : 0));
-        if (wall) probe.matrixWorld.multiply(lean(wallGround(wall).grade));
+        if (wall) probe.matrixWorld.multiply(wallLean(wall, getWallOpening(building)));
         const hits = raycaster.intersectObject(probe, false);
         if (hits.length) offer(building, hits[0].distance);
     }

@@ -1353,6 +1353,21 @@ export const wallFooting = (length, depth, opening, people) => build(`${people}:
     f.use(stone, people === 'emirate' ? 'sandstone' : people === 'warlike-clan' ? 'rock' : 'masonry');
     for (const s of opening ? [-1, 1] : [0]) f.box(s * (opening + pier) / 2, -82, 0, opening ? pier : length + 1, 58, depth + 6);
 });
+// Stands where two sections meet at an angle and closes the corner.
+export const wallCorner = people => build(`${people}:wallcorner`, f => {
+    const p = peoples[people].palette, H = WALL_HEIGHT, ring = (n, r, draw) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; draw(Math.cos(a) * r, Math.sin(a) * r, a); } };
+    if (people === 'warlike-clan') {
+        ring(9, 17, (x, z, a) => { const h = H + 4 + Math.sin(a * 3) * 4; f.use(p.timber, 'logs', { jitter: 0.14 }).cyl(x, -30, z, 6.6, h + 30, { seg: 7 }).cone(x, h, z, 6.6, 13, { seg: 7 }); });
+        f.use(p.timber, 'logs').cyl(0, -30, 0, 15, H + 26, { seg: 8 }).use(0xb79a62, 'cloth'); for (const y of [26, 74]) f.cyl(0, y, 0, 24.4, 5, { seg: 14 });
+        return;
+    }
+    const surface = p.stoneSurface || (people === 'night-court' ? 'ashlar' : 'masonry'), seg = people === 'emirate' ? 16 : 8;
+    f.use(p.stone, surface).cyl(0, -30, 0, 27, 46, { seg }).cyl(0, 14, 0, 24.5, H - 18, { seg }).use(p.trim, p.trimSurface || 'ashlar').cyl(0, 14, 0, 26.6, 4, { seg }).cyl(0, H - 8, 0, 27.4, 5, { seg });
+    if (people === 'kingdom') { f.use(p.stone, surface).cyl(0, H - 3, 0, 26, 4, { seg }); ring(8, 21.5, (x, z, a) => f.at(x, H + 1, z, () => f.box(0, 0, 0, 7, 12, 10, { taper: 0.88 }), { ry: -a })); }
+    else if (people === 'emirate') f.use(0x2f8f5b, 'glaze').cyl(0, H - 3, 0, 24, 3, { seg }).use(p.stone, surface).lathe(0, H, 0, [[23, 0], [22, 7], [16, 15], [7, 20], [0, 22]], { seg });
+    else if (people === 'iron-host') f.use(p.trim, 'planks').cone(0, H - 3, 0, 33, 20, { seg: 8 }).cyl(0, H + 14, 0, 2.4, 9, { seg: 6 });
+    else f.use(p.stone, surface).cyl(0, H - 3, 0, 22, 5, { seg }).use(0x23232c, 'slate').cone(0, H + 2, 0, 24, 40, { seg: 8 });
+});
 export const gateModel = (people, opening) => build(`${people}:gate:${opening}`, f => peoples[people].gate(f, opening));
 
 // The deck top sits at 13. Abutments reach down to the banks.

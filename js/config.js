@@ -60,16 +60,10 @@ const GAME_CONFIG = {
         bridgeBankApron: 64,   // land overlap on each bank so paths connect cleanly
         bridgeMaxSpan: 960     // maximum river width one bridge placement can cross
     },
-    // How hard computer kingdoms press in a solo game: the time between their waves, the size of each
-    // group in one, how fast the waves grow into stronger troops, and the most soldiers a kingdom keeps.
-    // Their soldiers are as strong as anybody's. How cleverly they play is set apart from this: `wits` below.
-    difficulties: {
-        easy: { name: 'Easy', waveMs: 90000, size: 0.6, growth: 0.6, units: 60, note: 'Small attacks, every minute and a half.' },
-        medium: { name: 'Medium', waveMs: 60000, size: 1, growth: 1, units: 120, note: 'An attack every minute.' },
-        hard: { name: 'Hard', waveMs: 45000, size: 1.5, growth: 1.25, units: 120, note: 'Large attacks, every 45 seconds.' }
-    },
-    defaultDifficulty: 'medium',
-    // How cleverly computer kingdoms play (js/wits.js), whatever their strength.
+    // Computer kingdoms, in one choice: how hard they press (AIManager, js/ai.js) and how cleverly they play (js/wits.js).
+    // Their soldiers are as strong as anybody's.
+    //   waveMs    the time between their waves; size: of each group in one; growth: how fast waves turn to stronger troops
+    //   units     the most soldiers a kingdom keeps
     //   workers   the most they keep; workers gather real goods, and everything below is paid with those
     //   study     the shortest time between two inventions, new days or new buildings
     //   rebuild   put up again what was torn down; `extras` more than they began with; arms: better weapons too
@@ -78,15 +72,16 @@ const GAME_CONFIG = {
     //   aim       march on the nearest rival, or on the one that is easiest to beat
     //   counter   choose troops against those they have seen; muster: gather before the attack; guard: come home to defend
     //   raid      send riders against fields and workers; retreat: break off a lost fight
-    wits: {
-        simple: { name: 'Simple', workers: 0, study: Infinity, note: 'They only march straight at you.' },
-        steady: { name: 'Steady', workers: 5, study: 150000, rebuild: true, schemes: true, goal: 8, aim: 'near', note: 'They farm, build and invent at an easy pace.' },
-        clever: { name: 'Clever', workers: 8, study: 95000, rebuild: true, extras: ['defenseTower', 'farm', 'house'], schemes: true, goal: 12, arms: true, aim: 'weak', counter: true, muster: true, guard: true,
-            note: 'They pick troops against yours, strike together and guard their homes.' },
-        cunning: { name: 'Cunning', workers: 11, study: 60000, rebuild: true, extras: ['defenseTower', 'farm', 'house', 'defenseTower', 'farm', 'house', 'defenseTower'], schemes: true, goal: 18, arms: true, aim: 'weak', counter: true, muster: true, guard: true, raid: true, retreat: true,
-            note: 'They also raid your fields, slip away from lost fights and develop fast.' }
+    difficulties: {
+        easy: { name: 'Easy', waveMs: 90000, size: 0.6, growth: 0.6, units: 60, workers: 0, study: Infinity,
+            note: 'Small attacks, every minute and a half. They only march straight at you.' },
+        medium: { name: 'Medium', waveMs: 60000, size: 1, growth: 1, units: 120, workers: 5, study: 150000, rebuild: true, schemes: true, goal: 8, aim: 'near',
+            note: 'An attack every minute. They farm, build and invent at an easy pace.' },
+        hard: { name: 'Hard', waveMs: 45000, size: 1.5, growth: 1.25, units: 120, workers: 11, study: 60000, rebuild: true, extras: ['defenseTower', 'farm', 'house', 'defenseTower', 'farm', 'house', 'defenseTower'],
+            schemes: true, goal: 18, arms: true, aim: 'weak', counter: true, muster: true, guard: true, raid: true, retreat: true,
+            note: 'Large attacks, every 45 seconds. They counter your troops, raid your fields and develop fast.' }
     },
-    defaultWits: 'steady',
+    defaultDifficulty: 'medium',
     // What wins the match (js/goals.js). The last palace standing always wins too. `need` is in minutes, by length.
     goals: {
         palaces: { name: 'Last palace', note: 'Bring down every rival palace.' },

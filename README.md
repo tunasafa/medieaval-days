@@ -58,7 +58,7 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 - **The Wandering Storm**: a storm rises from your shrine and walks across the map to where you send it. Lightning takes the highest thing near it, enemy priests can drive it back to you, and its rain makes fields grow.
 - **The Creeping Drought**: a dry spot spreads over the land, crops wither and marches slow down. Land near water stays green, workers can save a field, and the rain of a storm ends it.
 - **The Witch under the Ship**: she sells curses for no gold, only Doom. Praying priests pay it off. At full Doom every curse you bought strikes your own people.
-- **Computer rivals as smart as you like**: Simple, Steady, Clever or Cunning, set apart from how strong they are. The smarter ones farm, invent, pick troops against yours, guard their homes, raid and retreat.
+- **Computer rivals as tough as you like**: on Easy they send small attacks straight at you; on Medium they also farm, build and invent; on Hard they attack in strength, pick troops against yours, guard their homes, raid and retreat.
 - **Four ways to win**: destroy the last palace, hold the Moot Hill, befriend most free villages, or have the most renown when time runs out. Short, normal or long.
 - **Teams**: you and a friend against the computers, with shared sight, open gates and goods sent to each other. Computers can also stand together against you both, or everyone fights alone.
 - **Free villages**: no army can take one. Help when a village asks for bread, a priest or soldiers, and it becomes your friend and sends goods. Disasters called down on it cost you its trust.

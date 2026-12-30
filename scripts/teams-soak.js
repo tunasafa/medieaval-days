@@ -50,7 +50,7 @@ async function main() {
             const set = (id, value) => { const list = document.getElementById(id); list.value = value; list.dispatchEvent(new Event('change')); };
             document.getElementById('btn-menu-lan').click();
             document.getElementById('mp-room-input').value = 'TEAM';
-            for (const [id, value] of Object.entries({ 'lan-civilization': 'night-court', 'mp-enemy-count': '2', 'mp-wits': 'cunning', 'mp-goal': '${goal}', 'mp-length': 'short', 'mp-map': 'river-valley' })) set(id, value);
+            for (const [id, value] of Object.entries({ 'lan-civilization': 'night-court', 'mp-enemy-count': '2', 'mp-difficulty': 'hard', 'mp-goal': '${goal}', 'mp-length': 'short', 'mp-map': 'river-valley' })) set(id, value);
             document.getElementById('btn-mp-host').click();
         })()`);
         await waitFor(host, '!!Multiplayer.lanLobby');

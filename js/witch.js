@@ -124,7 +124,7 @@ const Witch = (() => {
     function update(deltaTime) {
         if ((since += deltaTime) < 4000) return;
         since = 0;
-        if (gameState.difficulty === 'easy' || !Wits.level().schemes || !huts().length) return;
+        if (!Wits.level().schemes || !huts().length) return;
         for (const owner of new Set(getAllBuildings().filter(Faith.isShrine).map(shrine => shrine.player))) if (isComputerFaction(owner)) decide(owner);
     }
     function decide(owner) {

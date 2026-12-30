@@ -1038,7 +1038,6 @@ function getSelectedEnemyCount(online = false) {
 // The choices every kind of match offers: plates in the solo menu, lists when hosting.
 const MATCH_CHOICES = () => ({
     difficulty: [GAME_CONFIG.difficulties, GAME_CONFIG.defaultDifficulty],
-    wits: [GAME_CONFIG.wits, GAME_CONFIG.defaultWits],
     goal: [GAME_CONFIG.goals, GAME_CONFIG.defaultGoal],
     length: [Object.fromEntries(Object.entries(GAME_CONFIG.matchLengths).map(([id, name]) => [id, { name }])), 'normal'],
     alliance: [GAME_CONFIG.alliances, 'none']
@@ -1068,7 +1067,7 @@ function updateHostSetup() {
     const goal = getMatchChoice('mp', 'goal'), computers = getSelectedEnemyCount(true) > 1;
     document.getElementById('mp-computers').hidden = !computers;
     document.getElementById('mp-length-box').hidden = goal === 'palaces';
-    document.getElementById('mp-rules-note').textContent = [computers && `${GAME_CONFIG.difficulties[getMatchChoice('mp', 'difficulty')].note} ${GAME_CONFIG.wits[getMatchChoice('mp', 'wits')].note}`,
+    document.getElementById('mp-rules-note').textContent = [computers && GAME_CONFIG.difficulties[getMatchChoice('mp', 'difficulty')].note,
         Goals.describe(goal, getMatchChoice('mp', 'length'))].filter(Boolean).join(' ');
 }
 
@@ -1076,7 +1075,7 @@ function updateSoloSetup() {
     const count = getSelectedEnemyCount();
     const { player, ...rivals } = buildSoloCivilizations(count);
     document.getElementById('solo-rivals').textContent =
-        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}. ${GAME_CONFIG.difficulties[getMatchChoice('solo', 'difficulty')].note} ${GAME_CONFIG.wits[getMatchChoice('solo', 'wits')].note} ${Goals.describe(getMatchChoice('solo', 'goal'), getMatchChoice('solo', 'length'))}`;
+        `You will face ${Object.values(rivals).map(id => LAN_RULES.civilizations[id].name).join(', ')}. ${GAME_CONFIG.difficulties[getMatchChoice('solo', 'difficulty')].note} ${Goals.describe(getMatchChoice('solo', 'goal'), getMatchChoice('solo', 'length'))}`;
     document.getElementById('solo-length-box').hidden = getMatchChoice('solo', 'goal') === 'palaces';
     document.getElementById('solo-creed').textContent = CIVILIZATIONS[player].creed;
     const map = GAME_CONFIG.maps[getSelectedMap()];
@@ -1100,7 +1099,6 @@ async function beginGameFromMenu() {
     gameState.soloCivilizations = gameState.matchMode === 'singleplayer' ? buildSoloCivilizations(enemyCount) : null;
     const menu = gameState.matchMode === 'singleplayer' ? 'solo' : 'mp';
     gameState.difficulty = getMatchChoice(menu, 'difficulty');
-    gameState.wits = getMatchChoice(menu, 'wits');
     gameState.sides = menu === 'mp' ? alliedSides(getMatchChoice('mp', 'alliance'), enemyCount - 1) : null;
     Goals.choose(getMatchChoice(menu, 'goal'), getMatchChoice(menu, 'length'));
     gameState.selectedMap = getSelectedMap(gameState.matchMode !== 'singleplayer');

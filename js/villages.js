@@ -112,7 +112,7 @@ const Villages = (() => {
         }
         if ((thought += step) < 4000) return;
         thought = 0;
-        if (gameState.goal?.kind === 'villages' ? Wits.level().goal : gameState.difficulty !== 'easy' && Wits.level().schemes) for (const owner of owners) if (isComputerFaction(owner)) decide(owner);
+        if (gameState.goal?.kind === 'villages' ? Wits.level().goal : Wits.level().schemes) for (const owner of owners) if (isComputerFaction(owner)) decide(owner);
     }
 
     // A computer cares for the village nearest its town; where villages win the match, for as many as it needs.

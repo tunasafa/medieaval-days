@@ -59,7 +59,7 @@ const Droughts = (() => {
 
     // Where a computer sends one: to the dry fields of a foe.
     function targetFor(owner) {
-        if (gameState.difficulty === 'easy' || !Wits.level().schemes || gameState.droughts?.some(drought => drought.owner === owner)) return null;
+        if (!Wits.level().schemes || gameState.droughts?.some(drought => drought.owner === owner)) return null;
         const fields = getAllBuildings().filter(building => Farms.ready(building) && areHostile(owner, building) && canFactionSeeEntity(owner, getCombatCenter(building), false)).map(getCombatCenter).filter(({ x, y }) => !isMoist(x, y));
         const near = field => fields.filter(other => getDistance(field, other) < DROUGHT.most * 0.7).length;
         return fields.length < 2 ? null : fields.reduce((best, field) => near(field) > near(best) ? field : best);

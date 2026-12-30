@@ -1929,20 +1929,20 @@ test('every computer kingdom keeps its own stores, days and inventions, apart fr
     assert.deepEqual(result, [7, 150, 200, 'Hearth Days', 'Banner Days', [0, 1, 0], 1]);
 });
 
-test('the wits of a computer decide what it learns and which troops it picks, never how many', () => {
+test('the difficulty decides how a computer thinks: what it learns and which troops it picks, never how many', () => {
     const result = JSON.parse(vm.runInContext(`${TOWN}
         town('enemy-1', 6000); for (const type of ['blacksmith', 'university']) town('enemy-1', 8000, { type });
-        const learn = wits => { gameState.wits = wits; gameState.realms = {}; const steps = [];
+        const learn = wits => { gameState.difficulty = wits; gameState.realms = {}; const steps = [];
             for (let i = 0; i < 30; i++) { const next = Wits.nextStep('enemy-1'); if (!next) break; steps.push(next.step); if (next.step === 'days') { const { next: age } = AGE_STEPS[getAgeForPlayer('enemy-1')]; setAgeForPlayer('enemy-1', age); } else completeResearch({ id: next.step }, 'enemy-1'); }
             return steps; };
         const wave = [{ type: 'warrior', count: 4 }, { type: 'archer', count: 4 }, { type: 'cavalry', count: 2 }], size = list => list.reduce((sum, { count }) => sum + count, 0);
-        const against = (wits, seen) => { gameState.wits = wits; gameState.realms = {}; Wits.mindOf('enemy-1').seen.player = { ranged: 0, mounted: 0, melee: 0, engine: 0, ...seen }; const out = Wits.compose('enemy-1', wave, 'player'); return [size(out), out.map(({ type }) => type).at(-1)]; };
-        JSON.stringify({ steady: learn('steady'), clever: learn('clever'), riders: against('clever', { mounted: 9 }), archers: against('cunning', { ranged: 9 }), foot: against('clever', { melee: 9 }), unseen: against('clever', {}), plain: against('steady', { mounted: 9 }),
-            levels: Object.values(GAME_CONFIG.wits).map(({ workers, study }) => [workers, study]) })`, loadRealms()));
-    assert.equal(result.steady[0], 'days');
-    assert.ok(!result.steady.includes('iron_weapons') && result.clever.includes('iron_weapons'), 'only the cleverer ones forge better weapons');
-    assert.ok(result.steady.includes('beast_plough') && !result.steady.includes('cast_nets'), 'no nets without a dock');
-    assert.ok(result.clever.indexOf('beast_plough') < result.clever.indexOf('deep_plough'));
+        const against = (wits, seen) => { gameState.difficulty = wits; gameState.realms = {}; Wits.mindOf('enemy-1').seen.player = { ranged: 0, mounted: 0, melee: 0, engine: 0, ...seen }; const out = Wits.compose('enemy-1', wave, 'player'); return [size(out), out.map(({ type }) => type).at(-1)]; };
+        JSON.stringify({ medium: learn('medium'), hard: learn('hard'), easy: learn('easy'), riders: against('hard', { mounted: 9 }), archers: against('hard', { ranged: 9 }), foot: against('hard', { melee: 9 }), unseen: against('hard', {}), plain: against('medium', { mounted: 9 }),
+            levels: Object.values(GAME_CONFIG.difficulties).map(({ workers, study }) => [workers, study]) })`, loadRealms()));
+    assert.equal(result.medium[0], 'days');
+    assert.ok(!result.medium.includes('iron_weapons') && result.hard.includes('iron_weapons'), 'only the hard ones forge better weapons');
+    assert.ok(result.medium.includes('beast_plough') && !result.medium.includes('cast_nets'), 'no nets without a dock');
+    assert.ok(result.hard.indexOf('beast_plough') < result.hard.indexOf('deep_plough'));
     assert.deepEqual([result.riders, result.archers, result.foot, result.unseen, result.plain], [[10, 'axeman'], [10, 'cavalry'], [10, 'crossbowman'], [10, 'cavalry'], [10, 'cavalry']]);
     result.levels.reduce((before, level) => { assert.ok(level[0] > before[0] && (level[1] < (before[1] ?? Infinity))); return level; });
 });

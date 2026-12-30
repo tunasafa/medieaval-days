@@ -1,14 +1,14 @@
-// How a computer kingdom thinks. How strong its attacks are is another matter (`difficulties`, js/config.js, AIManager in js/ai.js).
+// How a computer kingdom thinks. Its waves come from AIManager in js/ai.js.
 //   - Its workers farm, fell, dig and fish like anybody's, and what they bring home pays for everything here:
 //     new workers, inventions, new days, and buildings that were torn down. Kill the workers and it stands still.
 //   - The cleverer ones choose whom to attack and with what, gather before they strike, come home when
 //     their town is attacked, raid fields, and break off a fight they are losing.
 //   - They only know what their own people have seen.
-// Settings: `wits` in js/config.js. One kingdom thinks at a time, so this stays cheap.
+// Settings: `difficulties` in js/config.js. One kingdom thinks at a time, so this stays cheap.
 
 const Wits = (() => {
     const clock = () => gameState.gameTime || 0;
-    const level = () => GAME_CONFIG.wits[gameState.wits] || GAME_CONFIG.wits[GAME_CONFIG.defaultWits];
+    const level = () => GAME_CONFIG.difficulties[gameState.difficulty] || GAME_CONFIG.difficulties[GAME_CONFIG.defaultDifficulty];
     const active = () => typeof Terrain !== 'undefined' && Terrain.active();
     const townOf = owner => getBuildingsForPlayer(owner).find(building => building.type === 'town-center' && building.health > 0);
     const isFighter = unit => !['villager', 'priest'].includes(unit.type) && !GAME_CONFIG.units[unit.type]?.vessel;
@@ -221,7 +221,7 @@ const Wits = (() => {
         mind.prey = best?.player;
         return best || selectWaveTarget(town);
     }
-    // Troops against what the target was seen to have. The number stays the same: strength is the difficulty's matter.
+    // Troops against what the target was seen to have. The number stays the same: that is settled by the wave.
     function compose(owner, composition, foe) {
         if (!level().counter) return composition;
         const seen = mindOf(owner).seen[foe] || {}, all = (seen.ranged || 0) + (seen.mounted || 0) + (seen.melee || 0) + (seen.engine || 0);

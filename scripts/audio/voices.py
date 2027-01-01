@@ -25,12 +25,15 @@ from mlx_audio.stt.models.whisper import decoding
 from mlx_audio.stt.models.whisper.audio import N_SAMPLES, log_mel_spectrogram, pad_or_trim
 from mlx_audio.stt.utils import load as load_listener
 from mlx_audio.tts.utils import load
-from cast import CAST, TONGUE, lines
+from cast import CAST, SPELT, TONGUE, lines
 from pack import RATE, pack, room
 
 QWEN = 'mlx-community/Qwen3-TTS-12Hz-1.7B-'
 CODES = {'English': 'en', 'Arabic': 'ar', 'German': 'de', 'Russian': 'ru', 'Norwegian': 'no'}
 TRIAL = 'We wake when the village sleeps. Walk softly, my brother, for the water is very cold, and three wolves are waiting there.'
+# An accent wears off in short lines. Reading English by the rules of the speaker's first language
+# keeps it: Qwen does that for Russian, Chatterbox for Arabic, Norwegian and German (see SPELT).
+READ = {'night-court': 'Russian'}
 CRY = 'Forward! Forward, all of you! They are at the gate! Strike now, strike hard, and do not let them through!'
 CRIED = ('.attack', '.base', '.wave', '.victory')
 # Halls: a bare field for most, a vault for the Night Court.
@@ -132,7 +135,7 @@ def audition(takes, names):
                 pcm, _ = soundfile.read(path)
                 said, odds = hear(pcm)
                 tries.append((path.name, round(likeness(said, TRIAL), 3), round(float(odds.get('en', 0)), 3), round(len(pcm) / RATE, 1)))
-            clear = [t for t in tries if t[1] >= .97 and 5 < t[3] < 14] or sorted(tries, key=lambda t: -t[1])[:2]
+            clear = [t for t in tries if t[1] >= .95 and 5 < t[3] < 14] or sorted(tries, key=lambda t: -t[1])[:2]
             best = min(clear, key=lambda t: t[2]) if TONGUE[name][0] != 'English' else max(clear, key=lambda t: t[1])
             (folder(name, role) / 'choice.json').write_text(json.dumps({'take': best[0], 'tries': tries}))
             print(name.ljust(13), role.ljust(9), *best, '|', ' '.join(f'{t[0][4:-4]}:{t[1]}/{t[2]}' for t in tries), flush=True)
@@ -185,8 +188,12 @@ def tidy(pcm):
 
 
 def record(takes, names):
-    model = load(QWEN + 'Base-8bit')
     for name in names:
+        tongue, native = TONGUE[name]
+        own = tongue in ('Arabic', 'Norwegian', 'German')
+        model = load('mlx-community/chatterbox-multilingual-v3' if own else QWEN + 'Base-8bit')
+        # A strong accent may cost the listener a letter or two.
+        good = .93 if tongue == 'English' else .85
         report = {}
         for key, role, text in lines(CAST[name]):
             here = takes / name / role
@@ -198,19 +205,31 @@ def record(takes, names):
             words, best = len(plain(text)), None
             for attempt in range(6):
                 seed(name, key, text, attempt)
-                pcm = tidy(sound(model.generate(text=text, ref_audio=str(chosen), ref_text=heard, lang_code='English', temperature=.85, max_tokens=90, verbose=False)))
+                if own:
+                    # The last try falls back on plain spelling, in case nobody understood the other.
+                    written = SPELT[text] if tongue == 'German' and attempt < 5 else text
+                    made = model.generate(text=written, ref_audio=str(chosen if cried and tongue != 'German' else here / 'native.wav'), lang_code=CODES[tongue], exaggeration=.7 if cried else .5, verbose=False)
+                else:
+                    made = model.generate(text=text, ref_audio=str(chosen), ref_text=heard, lang_code=READ.get(name, 'English'), temperature=.85, max_tokens=90, verbose=False)
+                pcm = tidy(sound(made))
                 said, odds = hear(pcm)
                 long = len(pcm) / RATE
                 close = likeness(said, text) - (.4 if not .22 * words < long < min(4.3, .75 * words + 1.3) else 0)
-                if best is None or close > best[0]:
-                    best = (close, pcm, said, long, float(odds.get('en', 0)), attempt + 1)
-                if close >= .93:
+                # A second is too short to tell an accent by: let the listener hear it four times over.
+                native_odds = float(hear(np.tile(np.pad(pcm, (0, 4000)), 4))[1].get('en', 0)) if tongue != 'English' else 0.0
+                # Understood first, then the strongest accent.
+                rank = (min(close, good), -native_odds)
+                if best is None or rank > best[0]:
+                    best = (rank, pcm, said, long, native_odds, attempt + 1, close)
+                if close >= good and native_odds < .4:
                     break
             save(path, best[1])
-            report[key] = [text, best[2], round(best[0], 2), round(best[3], 2), round(best[4], 2), best[5]]
+            report[key] = [text, best[2], round(best[6], 2), round(best[3], 2), round(best[4], 2), best[5]]
             print(name, key, *report[key], sep=' | ', flush=True)
         if report:
             (takes / name / 'report.json').write_text(json.dumps(report, indent=1))
+        del model
+        mx.clear_cache()
 
 
 def bundle(takes, names):

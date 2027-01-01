@@ -87,7 +87,7 @@ test('moving craft parts fit their axles, lines and loads for every civilization
 });
 
 test('every civilization has its own model for every building, inside the triangle budget and the plot',async()=>{
-    const { buildingModel, wallModel, wallFooting, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
+    const { buildingModel, wallModel, wallCorner, wallFooting, gateModel, bridgeModel, rubbleModel, GATE_CLEARANCE } = await import('../js/render/architecture.mjs');
     await import('../js/render/lifts.mjs');
     const { plans, building } = world();
     const check=(geometry,limit,label)=>{
@@ -112,6 +112,7 @@ test('every civilization has its own model for every building, inside the triang
         assert.equal(shapes.size,peoples.length,type+' differs between all peoples');
     }
     for(const people of peoples) {
+        check(wallCorner(people),1500,people+' wall corner');
         for(const length of [160,160*Math.SQRT2]) for(const opening of [0,84,120]) {
             const wall=wallModel(length,40,opening,people);
             check(wall,3000,people+' wall '+opening);
@@ -124,6 +125,35 @@ test('every civilization has its own model for every building, inside the triang
         }
         check(rubbleModel(200,150,people),5500,people+' rubble');
         check(bridgeModel(400,96,people),4000,people+' bridge');
+    }
+});
+
+test('landmarks and farm props retain their moving cloth and suspended fittings',async()=>{
+    const { villageModel, mootModel, mootStone } = await import('../js/render/village.mjs');
+    const { witchHouse } = await import('../js/render/witch.mjs');
+    const { cornerModel, scarecrowModel, farmPortrait } = await import('../js/render/farms.mjs');
+    const { DETAIL } = await import('../js/render/surfaces.mjs');
+    function check(model,limit,...effects) {
+        const { position,make,rim }=model.attributes;
+        assert.ok(position.count>0 && position.count<=limit*3);
+        for(const attr of [position,model.attributes.normal,model.attributes.uv]) assert.ok(attr.array.every(Number.isFinite));
+        for(const effect of effects) {
+            const detail=DETAIL[effect], weights=new Set();
+            for(let i=0;i<make.count;i++) if(make.getW(i)===detail) {
+                assert.ok(rim.getW(i)>0,effect+' has no length');
+                weights.add(effect==='banner'?rim.getY(i):rim.getX(i));
+            }
+            assert.ok(weights.size>1,effect+' has no variation');
+        }
+    }
+    check(villageModel(),13000,'banner');
+    check(mootModel(),5000,'pennant','banner');
+    check(mootStone(),300);
+    check(witchHouse(),13000,'banner','pendant');
+    for (const people of peoples) {
+        check(cornerModel(people),500,'pennant');
+        check(scarecrowModel(people),1500,'pennant');
+        check(farmPortrait(people),8000,'pennant');
     }
 });
 
@@ -200,7 +230,8 @@ test('all buildings have fitted panes and workshops also face the rear yard',asy
         let lit=false, rear=false;
         for (let i=0;i<make.count;i++) {
             const detail=make.getW(i);
-            if (detail===DETAIL.lantern || detail===DETAIL.turntable) continue;
+            // A hanging lamp stores the swing of its cord in rim instead of a window frame.
+            if (detail===DETAIL.lantern || detail===DETAIL.pendant || detail===DETAIL.turntable) continue;
             if (detail!==DETAIL.screen && !glass.has(make.getX(i))) continue;
             assert.ok(rim.getZ(i)>0 && rim.getW(i)>0,label+' pane has no frame');
             assert.ok(rim.getX(i)<=rim.getZ(i) && rim.getY(i)<=rim.getW(i),label+' pane outside frame');
@@ -210,6 +241,10 @@ test('all buildings have fitted panes and workshops also face the rear yard',asy
         assert.ok(lit,label+' has no lit panes');
         if (checkRear) assert.ok(rear,label+' has a blank rear wall');
     }
+    const { villageModel } = await import('../js/render/village.mjs');
+    const { witchHouse } = await import('../js/render/witch.mjs');
+    checkPanes(villageModel(),'village');
+    checkPanes(witchHouse(),'witch house',true);
     for (const people of peoples) for (const type of Object.keys(plans)) {
         if (type==='lift') {
             for (const end of ['low','high']) checkPanes(stationModel(people,end),people+' '+end+' station');
@@ -288,6 +323,7 @@ test('every civilization has its own animated figure for every unit',async()=>{
     const online=globalThis.fetch;
     globalThis.fetch=async url=>String(url).startsWith('file:') ? new Response(fs.readFileSync(new URL(url))) : online(url);
     const { figureModel } = await import('../js/render/figures.mjs');
+    const { LAYER } = await import('../js/render/surfaces.mjs');
     const { cfg } = world();
     for(const type of Object.keys(cfg.units)) {
         const shapes=new Set();
@@ -298,6 +334,14 @@ test('every civilization has its own animated figure for every unit',async()=>{
             assert.ok(triangles>=300 && triangles<=(large?56000:16000),label+' has '+triangles);
             assert.ok(light>=300 && light<=(large?13000:3500),label+' has a light shape of '+light);
             for(const clip of ['idle','walk','attack','die']) assert.ok(rows[clip],label+' '+clip);
+            if(type==='priest') {
+                for(const clip of ['pray','heal']) assert.ok(rows[clip],label+' '+clip);
+                for(const {attributes:{make}} of [geometry,distant]) {
+                    const layers=new Set();
+                    for(let i=0;i<make.count;i++) layers.add(make.getX(i));
+                    assert.ok(layers.has(LAYER.damask) && layers.has(LAYER.metal),label+' vestments');
+                }
+            }
             assert.ok(clips.image.data.every(Number.isFinite),label);
             const bones=clips.image.width/3, {skin}=geometry.attributes;
             for(let i=0;i<skin.count;i++) assert.ok(skin.getX(i)<bones && skin.getY(i)<bones,label+' bone');

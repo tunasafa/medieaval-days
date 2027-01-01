@@ -45,9 +45,23 @@ export function person(f, b, o = {}) {
     // Skirts hang in folds and swing with the thighs.
     const hang = (v, x) => { const w = 0.92 * soft(-0.12, 0.5, v) * soft(0.2, 2.6, abs(x)); return [[b.hips, 1 - w], [b[x < 0 ? 'legR' : 'legL'], w]]; };
     const drape = (from, length, rx, rz, flare, ripple, colour, s, team, trim = null, thick = 0.35) => { const n = 9, place = (u, v) => { const a = u * TAU, r = 1 + v * flare + cos(a * n + sin(a * 2) * 1.4) * ripple * v, q = 1 + (cos(a * 4 + 1) * 0.5 + sin(a * 3)) * 0.018 * v; return [sin(a) * rx * W * r, from - length * v * q, cos(a) * rz * r - 0.2]; };
-        f.sheet({ colour, surface: s, team, nu: 36, nv: max(3, Math.round(length / 2.4)), thick, loop: true, paint: (p, u, v, c, side) => { const fold = cos(u * TAU * n + sin(u * TAU * 2) * 1.4); scaled(c, (1.04 - v * 0.22 + fold * 0.14 * v) * (side ? 0.6 : 1)); if (trim !== null && v > 0.86 && !side) { c.team = trim.team || 0; c.rgb = trim.rgb; } } }, place, (u, v) => hang(v, place(u, v)[0])); };
+        f.sheet({ colour, surface: s, team, nu: 36, nv: max(3, Math.round(length / 2.4)), thick, loop: true, paint: (p, u, v, c, side) => { const fold = cos(u * TAU * n + sin(u * TAU * 2) * 1.4); scaled(c, (1.04 - v * 0.22 + fold * 0.14 * v) * (side ? 0.6 : 1)); if (trim !== null && v > 0.86 && !side) { c.team = trim.team || 0; c.rgb = trim.rgb; } } }, place, (u, v) => hang(v, place(u, v)[0]));
+        if (o.vestments) {
+            // Weave a front panel into the skirt using the same leg weights as the folds.
+            const stitch = (u, v) => {
+                const [x, y, z] = place((u - 0.5) * 0.148, v);
+                return [x, y, z + 0.42];
+            };
+            f.sheet({ colour: o.cape, surface: 'damask', team: 0.16, nu: 8, nv: 10, thick: 0.18,
+                paint(p, u, v, c) {
+                    if (u === 0 || u === 1 || v > 0.89 || abs(u - 0.5) * 0.42 + abs(v - 0.61) < 0.105) {
+                        c.rgb = [0.98, 0.62, 0.18]; c.team = 0;
+                    }
+                } }, stitch, (u, v) => hang(v, stitch(u, v)[0]));
+        }
+    };
     const gold = { rgb: [0.74, 0.42, 0.075] };
-    if (skirt) drape(22.9, skirt + 1.4, robe ? 5.1 : 5.4, robe ? 4.3 : 4.6, robe ? 0.26 : 0.36, robe ? 0.05 : 0.07, skirtColour, armour === 'mail' && !skirtTeam ? 'mail' : skirtColour === armourColour && armour === 'lamellar' ? 'plates' : 'cloth', skirtTeam, skirtTeam > 0.6 ? gold : null);
+    if (skirt) drape(22.9, skirt + 1.4, robe ? 5.1 : 5.4, robe ? 4.3 : 4.6, robe ? 0.26 : 0.36, robe ? 0.05 : 0.07, skirtColour, armour === 'mail' && !skirtTeam ? 'mail' : skirtColour === armourColour && armour === 'lamellar' ? 'plates' : 'cloth', skirtTeam, o.vestments || skirtTeam > 0.6 ? gold : null);
     if (armour === 'leather') for (let i = 0; i < 12; i++) { const a = i / 12 * TAU + 0.13, x = sin(a) * 5.75 * W, z = cos(a) * 4.7 - 0.2; f.bone(b.hips).use(armourColour, 'leather', { jitter: 0.12 }).at(x, 22.2, z, () => f.loft([[[-1.15, 0, -0.1], [1.15, 0, -0.1], [1.15, 0, 0.35], [-1.15, 0, 0.35]], [[-1.25, -4.6, 0.5], [1.25, -4.6, 0.5], [1.25, -4.6, 0.95], [-1.25, -4.6, 0.95]], [[-0.5, -5.8, 0.7], [0.5, -5.8, 0.7], [0.5, -5.8, 1.05], [-0.5, -5.8, 1.05]]].map(r => r.reverse())), { ry: atan2(x, z) }); }
     if (armour === 'lamellar') for (const m of [-1, 1]) panel(f, b, m, W, armourColour, 23.2, 8.6);
     if (iron) { for (let i = 0; i < 3; i++) f.bone(b.hips).use(armourColour, 'metal', { jitter: 0.1 }).spin(0, 21.6 - i * 1.75, -0.2, [[5.9 + i * 0.42, -1.35], [6.15 + i * 0.42, -1.25, 1], [5.5 + i * 0.42, 0.9, 1], [4.9, 1.1]], { seg: 20, sx: W, sz: 0.82 }); for (const m of [-1, 1]) f.clay({ colour: armourColour, surface: 'metal', cell: 0.4, tris: 90, paint: wash() }, c => c.orb(b['leg' + (m < 0 ? 'R' : 'L')], [m * 3.4 * W, 16.2, 1.5], [2.7 * W, 3, 2.3])); }
@@ -84,9 +98,19 @@ export function person(f, b, o = {}) {
         if (naked || armour === 'leather' || armour === 'fur' || o.quiver) f.bone(fore).use(o.quiver ? 0x6a4328 : LEATHER, 'leather').spin((ex + wx * 2) / 3, 22.1, 0.05, [[1.5, -1.9], [1.85, -1.8], [2.05, 1.5], [1.6, 1.7]], { seg: 10 }).use(0x2d1f16, 'leather').spin((ex + wx * 2) / 3, 22.1, 0.05, [[1.9, -1], [2.12, -0.8], [1.9, -0.6]], { seg: 10 }).spin((ex + wx * 2) / 3, 22.1, 0.05, [[1.95, 0.5], [2.16, 0.7], [1.95, 0.9]], { seg: 10 });
         if (armour === 'lamellar') f.clay({ colour: armourColour, surface: 'plates', cell: 0.4, tris: 110, paint: wash() }, c => c.orb(fore, [(ex + wx) / 2 + m * 0.35, 22.6, 0], [1.9, 2.9, 2]));
         if (o.pauldron) pauldron(f, b, side, m, sx, o, W);
+        if (o.vestments) {
+            f.bone(fore).use(0x513627, 'leather').spin(wx, 20.6, 0, [[2.24, 0], [2.28, 2.4]], { seg: 9 });
+            f.use(o.people === 'night-court' ? 0xddd4ec : GOLD, 'metal').spin(wx, 20.5, 0, [[2.34, 0], [2.35, 0.8]], { seg: 9 });
+        }
         fist(f, fore, wx, m, iron ? armourColour : gloves ?? skin, iron || gloves ? (iron ? 'metal' : 'leather') : 'plain', iron);
     }
     if (o.sash) sash(f, b, W);
+    if (o.vestments) {
+        // A jewelled clasp on the baldric.
+        const trim = o.people === 'night-court' ? 0xe7defd : GOLD;
+        f.bone(b.chest).use(trim, 'metal').ball(-1.4, 29.6, 4.8, 1.85, { seg: 8, rings: 4, sz: 0.5 });
+        f.use(0xffffff, 'glaze', { team: 0.88 }).ball(-1.4, 29.6, 5.6, 1, { seg: 7, rings: 4, sz: 0.52 });
+    }
     if (o.collar) f.clay({ colour: o.collar, surface: 'fur', cell: 0.5, tris: 420, detail: shag(1.5), paint: wash(1.3, 28, 38) }, c => { for (let i = 0; i < 14; i++) { const a = i / 14 * TAU; c.orb(b.chest, [sin(a) * 5.6 * W, 33.6 + cos(a * 2) * 0.5 - (cos(a) > 0.7 ? 1.4 : 0), cos(a) * 3.5 - 0.4], [2.2, 1.7, 1.7], { k: 0.8 }); } });
     if (armour === 'fur') for (const m of [-1, 1]) f.bone(b.chest).use(0x3a2819, 'leather').rod([[m * 4.6 * W, 33.8, 2.6], [m * 1.6 * W, 29.4, 4.8], [-m * 2.4 * W, 25, 4.3]], 0.5, 5);
 
@@ -135,10 +159,55 @@ function sash(f, b, W) {
     f.sheet({ colour: 0xffffff, team: 1, nu: 4, nv: 8, thick: 0.4, paint: (p, u, v, c) => { scaled(c, 1 - v * 0.2 + cos(u * 9) * 0.1); if (v > 0.9) { c.team = 0; c.rgb = [0.74, 0.42, 0.075]; } } }, (u, v) => [4.9 * W + (u - 0.5) * (2 + v) * 0.7, 23 - v * 9, 2.9 - (u - 0.5) * (2 + v) + v * 0.6], (u, v) => [[b.hips, 1 - v * 0.6], [b.legL, v * 0.6]]);
 }
 
+// Trace the sign carried on the staff in gilt or silver thread on the moving cape.
+function embroidery(f, people, at, ties, length) {
+    const strokes = [], ring = (rx, ry, from = 0, arc = TAU, width = 0.045) => strokes.push({
+        path: t => [0.5 + rx * sin(from + t * arc), 0.5 - ry * cos(from + t * arc)], width, n: 24
+    });
+    const seam = (x, y, u, v, width = 0.042, n = 8) => strokes.push({ path: t => [mix(x, u, t), mix(y, v, t)], width, n });
+    const clan = people === 'warlike-clan', moon = people === 'night-court';
+    const options = { colour: clan ? 0xf2db9e : moon ? 0xe7dfff : 0xffd57a, surface: 'cloth', lift: clan ? 0.94 : 0.66, wide: 16 / length };
+    // Dye the ground under the stitching, following the folds and bone weights of the cape.
+    const patch = (u, v) => [0.5 + (u - 0.5) * 0.74, 0.5 + (v - 0.5) * (0.53 - abs(u - 0.5) * 0.42)];
+    f.sheet({ colour: clan ? 0x59322b : 0x41273a, surface: 'cloth', nu: 16, nv: 8, thick: 0.12 }, (u, v) => {
+        const [x, y, z] = at(...patch(u, v));
+        return [x, y, z - (clan ? 0.67 : 0.36)];
+    }, (u, v) => ties(...patch(u, v)));
+    for (const x of [0.06, 0.94]) seam(x, 0.15, x, 0.93, 0.026, 14);
+    seam(0.06, 0.93, 0.94, 0.93, 0.036, 24);
+    if (clan) {
+        for (const s of [-1, 1]) {
+            seam(0.5, 0.67, 0.5 + s * 0.23, 0.49);
+            seam(0.5 + s * 0.23, 0.5, 0.5 + s * 0.26, 0.38);
+            seam(0.5 + s * 0.12, 0.57, 0.5 + s * 0.08, 0.39);
+        }
+    } else if (moon) {
+        ring(0.23, 0.15, 0.76, TAU - 1.52, t => 0.014 + 0.06 * sin(PI * t));
+        seam(0.5, 0.32, 0.5, 0.49); seam(0.4, 0.41, 0.6, 0.41, 0.028);
+    } else if (people === 'emirate') {
+        for (const s of [-1, 1]) {
+            seam(0.5, 0.32, 0.5 + s * 0.2, 0.43); seam(0.5 + s * 0.2, 0.43, 0.5 + s * 0.13, 0.6);
+        }
+        seam(0.32, 0.62, 0.68, 0.62); seam(0.5, 0.46, 0.5, 0.56, 0.06);
+    } else if (people === 'iron-host') {
+        ring(0.24, 0.16); seam(0.5, 0.34, 0.5, 0.68);
+        for (const s of [-1, 1]) seam(0.5 + s * 0.13, 0.41, 0.5 + s * 0.1, 0.58);
+    } else {
+        ring(0.14, 0.085);
+        for (let i = 0; i < 8; i++) {
+            const x = cos(i * PI / 4), y = sin(i * PI / 4);
+            seam(0.5 + x * 0.17, 0.5 + y * 0.11, 0.5 + x * 0.28, 0.5 + y * 0.18, 0.032, 4);
+        }
+    }
+    f.trace(options, at, strokes, ties);
+}
+
 function cape(f, b, o, W) {
     const own = o.cape === true, colour = own ? 0xffffff : o.cape, length = o.capeLength || 26, fur = o.capeSurface === 'fur', folds = 5;
     const at = (u, v) => { const s = u * 2 - 1, wideness = mix(5.9, 9.2, Math.pow(v, 0.8)) * W, fold = cos(s * PI * folds * 0.5 + 0.4) * (0.25 + v * 1.15), wrap = (1 - v * 0.85) * s * s * 4.4, rag = v > 0.95 ? (noise(u * 14, 3, length) - 0.5) * 1.6 : 0; return [s * wideness, 34.7 - v * length + rag + (1 - abs(s)) * 0.6 * (1 - v), -3.9 - v * 2.6 - (1 - s * s) * 1.1 + wrap - fold * 0.75]; };
-    f.sheet({ colour, surface: fur ? 'fur' : 'cloth', team: own ? 1 : o.capeTeam || 0, nu: 22, nv: 14, thick: fur ? 1 : 0.4, lining: own ? 0x5a4632 : null, paint: (p, u, v, c, side) => { const fold = cos((u * 2 - 1) * PI * folds * 0.5 + 0.4); scaled(c, (1.1 - v * 0.3 + fold * 0.17) * (side ? 0.85 : 1)); if (!fur && !side && (v > 0.93 || min(u, 1 - u) < 0.04)) { c.team = 0; c.rgb = own ? [0.74, 0.42, 0.075] : c.rgb.map(x => x * 1.8); } } }, at, (u, v) => [[b.chest, 1 - soft(0.02, 0.22, v)], [b.cape, soft(0.02, 0.22, v)]]);
+    const ties = (u, v) => [[b.chest, 1 - soft(0.02, 0.22, v)], [b.cape, soft(0.02, 0.22, v)]];
+    f.sheet({ colour, surface: fur ? 'fur' : 'cloth', team: own ? 1 : o.capeTeam || 0, nu: 22, nv: 14, thick: fur ? 1 : 0.4, lining: own ? 0x5a4632 : null, paint: (p, u, v, c, side) => { const fold = cos((u * 2 - 1) * PI * folds * 0.5 + 0.4); scaled(c, (1.1 - v * 0.3 + fold * 0.17) * (side ? 0.85 : 1)); if (!fur && !side && (v > 0.93 || min(u, 1 - u) < 0.04)) { c.team = 0; c.rgb = own ? [0.74, 0.42, 0.075] : c.rgb.map(x => x * 1.8); } } }, at, ties);
+    if (o.vestments) embroidery(f, o.people, at, ties, length);
     const ruff = fur ? colour : own ? null : colour;
     if (fur) f.clay({ colour, surface: 'fur', cell: 0.5, tris: 360, detail: shag(1.7), paint: wash(1.3, 28, 38) }, c => { for (let i = 0; i < 11; i++) { const a = PI * 0.28 + i / 10 * PI * 1.44; c.orb(b.chest, [sin(a) * 6.6 * W, 34, cos(a) * 3.9 - 0.5], [2.4, 1.9, 1.9], { k: 0.8 }); } });
     else { f.clay({ colour: ruff ?? 0xffffff, team: own ? 1 : o.capeTeam || 0, surface: 'cloth', cell: 0.45, tris: 260, detail: creases(0.9), paint: wash(1, 28, 38) }, c => { for (let i = 0; i < 9; i++) { const a = PI * 0.2 + i / 8 * PI * 1.6; c.orb(b.chest, [sin(a) * 5.6 * W, 34.6, cos(a) * 3.4 - 0.4], [1.9, 1.15, 1.5], { k: 1 }); } }); f.bone(b.chest).use(GOLD, 'metal'); for (const m of [-1, 1]) f.ball(m * 3.9 * W, 34.2, 3, 1.05, { seg: 8, sz: 0.6 }); f.rod([[-3.9 * W, 34.2, 3.3], [0, 33.1, 4.6], [3.9 * W, 34.2, 3.3]], 0.28, 5); }
@@ -317,7 +386,15 @@ export function weapon(f, b, kind, { side = 'R', colour = METAL, hilt = GOLD, wi
             case 'scythe': shaft(18, 26, 0.76, 0x3a3038); wrap(-4, 4, 0.9, 0x1d1a22); f.use(colour, 'metal').loft([[1, 26.4, 1.5], [-5, 28.6, 1.8], [-11, 28, 1.7], [-16.6, 25, 1.3], [-20.6, 20.4, 0.7], [-22.4, 16.4, 0.05]].map(([q, z, w]) => [[0.34, q, z + w * 0.5], [0.02, q - w * 0.2, z - w], [-0.34, q, z + w * 0.5], [0, q + w * 0.3, z + w * 0.8]].reverse())); f.use(0xc79bff, 'plain', { glow: 0.9 }).ball(0, 0.4, 26.6, 0.9, { seg: 8 }); break;
             case 'staff': {
                 // One staff for each faith: a flame in a ring, a lamp, a ringed bell-staff, a crescent, antlers
-                const team = (z, r) => f.use(0xffffff, 'cloth', { team: 1 }).rod([[0, -0.3, z], [0, -2.8, z - 0.8], [0.4, -5.4, z - 2]], [r, r * 1.2, 0.15], 6);
+                // The tassel hangs on the outer side, clear of the face when healing.
+                const team = (z, r) => {
+                    f.use(0xffffff, 'cloth', { team: 1 }).rod([[0, 0, z], [0, 2.4, z - 1], [0.4, 3.2, z - 5.6]], [r, r * 0.7, r * 1.7], 7);
+                    f.use(trim, 'metal').ball(0, 2.4, z - 1, r * 1.28, { seg: 6, rings: 4 });
+                };
+                const trim = people === 'night-court' ? 0xe7defd : hilt;
+                f.use(trim, 'metal');
+                for (const z of [-19, -5, 4, 17, 22]) f.rod([[0, 0, z], [0, 0, z + 1.5]], [1.06, 0.94], 8);
+                f.use(0x3c271c, 'leather').rod([[0, 0, -4], [0, 0, 4]], 0.9, 8);
                 const gold = hilt, loop = (z, r, thick, from = 0, to = TAU, n = 18) => f.rod(Array.from({ length: n + 1 }, (_, i) => { const a = from + (to - from) * i / n; return [0, sin(a) * r, z - Math.cos(a) * r]; }), thick, 6);
                 if (people === 'emirate') { shaft(19, 24, 0.6, 0x6a4630); team(20, 0.7); f.use(gold, 'metal').rod([[0, 0, 24], [0, 1.4, 28], [0, 4.6, 29.4], [0, 6.4, 27]], 0.5, 6).ball(0, 6.4, 25.6, 1.9, { seg: 8, sz: 0.5 }).ball(0, 6.4, 20.6, 1.7, { seg: 8, sz: 0.5 }); f.use(0xffc45e, 'plain', { glow: 1 }).ball(0, 6.4, 23, 1.75, { seg: 9, sz: 1.25 }); }
                 else if (people === 'iron-host') { shaft(19, 24, 0.62, 0x5a2a20); team(20, 0.7); f.use(gold, 'metal').ball(0, 0, 24.6, 1.3, { seg: 8 }); loop(29.4, 4.4, 0.5); for (const m of [-1, 1]) for (const z of [27.4, 30.6]) f.rod(Array.from({ length: 9 }, (_, i) => { const a = i / 8 * TAU; return [sin(a) * 1.5, m * 4.4 + (Math.cos(a) - 1) * 1.1 * m * -0.4, z - 1.4 + Math.cos(a) * 1.5]; }), 0.24, 4); f.ball(0, 0, 34.4, 1.1, { seg: 7 }); }
@@ -339,7 +416,7 @@ export function weapon(f, b, kind, { side = 'R', colour = METAL, hilt = GOLD, wi
                 nocked(11.4, 0.34, 0xa83c34); break;
             }
         }
-    });
+    }, { rz: kind === 'staff' ? 1.18 : 0 });
 }
 function pennon(f, z) { for (const [from, to, colour, team] of [[0, 0.5, 0xffffff, 1], [0.5, 1, 0xf2e8d0, 0]]) f.sheet({ colour, team, nu: 4, nv: 8, thick: 0.16, rim: false, paint: (p, u, v, c) => scaled(c, 1 + sin(v * 9) * 0.16) }, (u, v) => { const t = from + (to - from) * u, long = 14 * (1 - abs(t - 0.5) * (0.4 + v * 1.1) * 0.6); return [sin(v * 7.5 + t) * 0.75 * v, -0.5 - v * long, z + t * 7.4 * (1 - v * 0.42) + v * 1.2]; }, () => [[f.state.bone, 1]]); }
 

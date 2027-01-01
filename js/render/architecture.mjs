@@ -160,6 +160,10 @@ const kingdom = {
             f.at(0, 103, -24, () => f.ringOf(8, 26, () => f.use(KINGDOM.trim, 'limestone').lathe(0, 0, 0, [[3.6, 0], [2.6, 4], [2.3, 25], [3.8, 29]], { seg: 8 }), Math.PI / 8));
             f.use(0x54412c, 'bronze').lathe(0, 103, -24, [[8, 0], [4, 3], [4, 8], [13, 14], [14, 17], [0, 15]], { seg: 14 }).vent(0, 121, -24, 'brazier', 15);
             f.use(KINGDOM.trim, 'ashlar').cyl(0, 132, -24, 31, 5, eight).use(0xc79a3f, 'bronze', { team: 0.12 }).cyl(0, 137, -24, 33, 34, { ...eight, r2: 0 });
+            f.at(0, 137, -24, () => f.ringOf(8, 0, () => {
+                f.use(0xf1c361, 'bronze').beam([33, 0, 0], [0, 34, 0], 1.6, 1, 5);
+                f.use(0x986127, 'bronze').ball(33, 0, 0, 2.8, { seg: 6, rings: 4 });
+            }, Math.PI / 8));
             f.use(0xe0b04a, 'metal').ball(0, 172, -24, 4.4, { seg: 10 }).at(0, 184, -24, () => { for (let i = 0; i < 8; i++) f.at(0, 0, 0, () => f.box(0, 4.5, 0, 1.7, i % 2 ? 6 : 10, 1.7), { rz: i * Math.PI / 4 }); f.ball(0, 0, 0, 4.6, { sz: 0.5, seg: 12 }); });
         });
         // The porch, and the sunrise in glass above its gable
@@ -470,6 +474,14 @@ const emirate = {
         for (const x of [-1, 1]) { tree(f, x * 86, 34, 'cypress', 1.1); tree(f, x * 86, 78, 'cypress', 0.9); garden(f, x * 74, 56, 16, 60, [0x5d8236, 0xc95a6a, 0xe8d9a0]); }
         e.jar(f, -70, 0, 14, 1); e.jar(f, 70, 0, 14, 1);
         yard(f, -112, -20, 112, 106, EMIRATE, { gap: 78 });
+        // Carry the tilework of the lamp columns around the reflecting garden.
+        for (const s of [-1, 1]) {
+            f.use(0xdcd6c8, 'mosaic').box(s * 75, 11, 106, 73, 8, 8.9).box(s * 112, 11, 43, 8.9, 8, 126);
+            for (const x of [39, 112]) {
+                f.use(EMIRATE.trim, 'sandstone').box(s * x, -4, 106, 11, 30, 11).box(s * x, 26, 106, 13, 3, 13);
+                f.use(EMIRATE.dome, 'glaze').lathe(s * x, 29, 106, [[5, 0], [4, 3], [0, 7]], { seg: 8 });
+            }
+        }
     },
     house(f) {
         e.block(f, -18, -4, 78, 86, 46, { frontBeams: false });
@@ -639,7 +651,8 @@ const r = {
     // Two slabs of rock leaning together under one bar of iron
     archway(f, x, z, w, h) {
         for (const s of [-1, 1]) f.use(IRON.stone, 'rock').box(x + s * (w / 2 + 2), -6, z, 17, h + 8, 19, { taper: 0.66, dx: -s * 5 }).use(0x33373b, 'metal').box(x + s * (w / 2 - 1), h * 0.45, z, 15.4, 4, 17);
-        f.use(0x33373b, 'metal').box(x, h - 14, z, w + 12, 9, 10).use(IRON.gold, 'metal').box(x, h - 11, z + 5.4, w, 2.4, 1).use(IRON.cloth, 'cloth', { team: 1 }).box(x, h - 27, z + 4, w * 0.4, 14, 1.6);
+        f.use(0x33373b, 'metal').box(x, h - 14, z, w + 12, 9, 10).use(IRON.gold, 'metal').box(x, h - 11, z + 5.4, w, 2.4, 1);
+        wallBanner(f, x, h - 14, z + 5.4, IRON, w * 0.4, 18, 4);
     }
 };
 
@@ -819,7 +832,25 @@ const night = {
         const cy = 40, R = 34, points = Array.from({ length: 33 }, (_, i) => { const a = -Math.PI / 2 + 0.55 + i / 32 * (Math.PI * 2 - 1.1); return [Math.cos(a) * R, cy + Math.sin(a) * R, 70]; });
         f.use(NIGHT.trim, 'limestone').curve(points, 5.4, 5.4, 8).use(0xb9a8d8, 'metal').curve(points.map(([x, y, z]) => [x * 0.88, cy + (y - cy) * 0.88, z]), 1.1, 1.1, 6);
         for (const x of [-1, 1]) f.use(NIGHT.stone, 'ashlar').box(x * 22, -6, 70, 17, 19, 19).use(NIGHT.trim, 'ashlar').box(x * 22, 12, 70, 20, 4, 22);
-        f.use(0xcfc6e2, 'cloth', { team: 0.22 }); for (const x of [-1, 1]) f.quad([x * 27, 24, 70], [x * 15, 20, 71], [x * 3, 67, 70], [x * 20, 61, 69], true);
+        // Pin the heads to the inner arc. Gather each pleated veil to the side
+        // at the waist of the gate and let its silver hem hang loose.
+        for (const s of [-1, 1]) {
+            const veil = (i, j) => {
+                const u = i / 10, t = j / 12, x = 3 + u * 17;
+                const top = cy + Math.sqrt((R - 4.5) ** 2 - x * x);
+                const gather = Math.sin(Math.PI * t);
+                return [s * (x + (12 - 5 * u) * t + (8 - 7 * u) * gather),
+                    top + (18 + 5 * u - top) * t, 70 + 3 * t + Math.sin(u * Math.PI * 5 + t) * (1.1 + t)];
+            };
+            f.drape(DETAIL.banner, s > 0 ? 3 : -27, cy + R - 5, 24, 51, () => {
+                for (let j = 0; j < 12; j++) for (let i = 0; i < 10; i++) {
+                    if (i === 0 || j === 10) f.use(0xece3ff, 'cloth');
+                    else if (i === 9 || j === 11 || j === 7) f.use(0x684684, 'damask');
+                    else f.use(0xcfc6e2, 'damask', { team: 0.22 });
+                    f.quad(veil(i, j), veil(i + 1, j), veil(i + 1, j + 1), veil(i, j + 1), true);
+                }
+            });
+        }
         f.at(0, cy + R + 4, 70, () => f.use(0xe6def5, 'metal').curve(Array.from({ length: 13 }, (_, i) => { const a = -2.4 + i / 12 * 4.8 - Math.PI / 2; return [Math.cos(a) * 7, 8 + Math.sin(a) * 7, 0]; }), 1.8, 0.4, 6));
         for (const [x, z, t] of [[-88, 18, 0.08], [-70, 30, -0.1], [-92, 48, -0.05], [-72, 64, 0.12], [-90, 82, 0.04]]) n.grave(f, x, z, t);
         n.statue(f, 74, 38, 1); n.lamp(f, 54, 86, 42); n.lamp(f, -62, 90, 42); tree(f, 92, 80, 'dead', 0.9);
@@ -1053,9 +1084,19 @@ const clan = {
     // Standing stones round a fire, before a turf hall crowned with the Elk.
     shrine(f) {
         c.longhouse(f, 0, -52, 122, 60, 26, 52, { roof: CLAN.turf, surface: 'turf', team: 0.12, shields: false });
-        door(f, 0, -21, 22, 26, CLAN, { arch: 0.15 });
+        // The long turf eaves would hide the door without a projecting porch.
+        c.porch(f, 0, -20, 22, 26);
+        const hall = bow(122, 60, 26, 52);
+        for (const x of [-55, -32, 32, 55]) {
+            const ribs = [0, 0.35, 0.7, 1].map(t => {
+                const [, y, z] = hall.skin(x, t);
+                return [x, y + 9, z - 50];
+            });
+            f.use(CLAN.timber, 'cedar').curve(ribs, 2.4, 1.8, 6);
+            f.use(0xc59344, 'bronze').ball(...ribs[0], 3, { seg: 7, rings: 4 });
+        }
         // The Elk itself, carved whole from one oak, with gilded antlers, over the door
-        f.at(0, 58, -14, () => f.assembly(() => {
+        f.at(0, 71, -5, () => f.assembly(() => {
             f.use(CLAN.timber, 'logs').beam([0, -16, -6], [0, 14, -6], 4, 3.4, 8);
             f.use(0x8a5a32, 'planks').ball(0, 4, 0, 8.6, { sy: 0.95, sz: 0.9, seg: 12 }).beam([0, 3, 3], [0, -14, 12], 6.6, 4.2, 10).ball(0, -14.6, 12, 4.6, { sx: 1.1, seg: 9 });
             f.use(0x4a2e1b, 'planks'); for (const a of [-1, 1]) f.bar([a * 1.4, 6, 7.4], [a * 8, 8.4, 3.4], 2.2, 2.4).ball(a * 1.9, -14, 16, 1.2, { seg: 6 }); for (const a of [-1, 1]) f.beam([a * 7, 5, -1], [a * 15, 6.5, -2], 2.8, 0.9, 6);
@@ -1355,19 +1396,68 @@ export const wallFooting = (length, depth, opening, people) => build(`${people}:
 });
 // Stands where two sections meet at an angle and closes the corner.
 export const wallCorner = people => build(`${people}:wallcorner`, f => {
-    const p = peoples[people].palette, H = WALL_HEIGHT, ring = (n, r, draw) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; draw(Math.cos(a) * r, Math.sin(a) * r, a); } };
+    const p = peoples[people].palette, H = WALL_HEIGHT, iron = 0x484248, gold = 0xe6b457;
     if (people === 'warlike-clan') {
-        ring(9, 17, (x, z, a) => { const h = H + 4 + Math.sin(a * 3) * 4; f.use(p.timber, 'logs', { jitter: 0.14 }).cyl(x, -30, z, 6.6, h + 30, { seg: 7 }).cone(x, h, z, 6.6, 13, { seg: 7 }); });
-        f.use(p.timber, 'logs').cyl(0, -30, 0, 15, H + 26, { seg: 8 }).use(0xb79a62, 'cloth'); for (const y of [26, 74]) f.cyl(0, y, 0, 24.4, 5, { seg: 14 });
+        f.ringOf(9, 17, i => {
+            const h = H + 4 + Math.sin(i * Math.PI * 2 / 3) * 4;
+            f.use(p.timber, 'logs', { jitter: 0.14 }).cyl(0, -30, 0, 6.6, h + 30, { seg: 7 });
+            f.use(i % 2 ? 0xb98b5a : 0x976842, 'cedar').cone(0, h, 0, 6.6, 14, { seg: 7, smooth: false });
+            f.use(iron, 'iron').cyl(0, h - 5, 0, 7, 4, { seg: 7 });
+        });
+        f.use(p.timber, 'logs').cyl(0, -30, 0, 15, H + 26, { seg: 8 });
+        for (const y of [26, 78]) {
+            f.use(0x563925, 'leather').cyl(0, y - 2, 0, 24.2, 9, { seg: 16 });
+            for (const dy of [0, 4]) f.use(0xc69e67, 'cloth').cyl(0, y + dy, 0, 24.9, 2.5, { seg: 16, cap: false });
+        }
+        f.ringOf(4, 23, () => {
+            f.use(iron, 'iron').beam([0, 56, 0], [3, 56, 0], 10.5, 10.5, 10);
+            f.use(0xffffff, 'boards', { team: 0.72 }).beam([3, 56, 0], [4, 56, 0], 8.6, 8.6, 10);
+            f.use(gold, 'bronze').beam([4, 56, 0], [6.8, 56, 0], 4, 1.6);
+        });
         return;
     }
-    const surface = p.stoneSurface || (people === 'night-court' ? 'ashlar' : 'masonry'), seg = people === 'emirate' ? 16 : 8;
-    f.use(p.stone, surface).cyl(0, -30, 0, 27, 46, { seg }).cyl(0, 14, 0, 24.5, H - 18, { seg }).use(p.trim, p.trimSurface || 'ashlar').cyl(0, 14, 0, 26.6, 4, { seg }).cyl(0, H - 8, 0, 27.4, 5, { seg });
-    if (people === 'kingdom') { f.use(p.stone, surface).cyl(0, H - 3, 0, 26, 4, { seg }); ring(8, 21.5, (x, z, a) => f.at(x, H + 1, z, () => f.box(0, 0, 0, 7, 12, 10, { taper: 0.88 }), { ry: -a })); }
-    else if (people === 'emirate') f.use(0x2f8f5b, 'glaze').cyl(0, H - 3, 0, 24, 3, { seg }).use(p.stone, surface).lathe(0, H, 0, [[23, 0], [22, 7], [16, 15], [7, 20], [0, 22]], { seg });
-    else if (people === 'iron-host') f.use(p.trim, 'planks').cone(0, H - 3, 0, 33, 20, { seg: 8 }).cyl(0, H + 14, 0, 2.4, 9, { seg: 6 });
-    else f.use(p.stone, surface).cyl(0, H - 3, 0, 22, 5, { seg }).use(0x23232c, 'slate').cone(0, H + 2, 0, 24, 40, { seg: 8 });
+    const east = people === 'iron-host', desert = people === 'emirate', night = people === 'night-court';
+    const surface = p.stoneSurface || (night ? 'ashlar' : 'masonry'), seg = desert ? 16 : 8;
+    const trim = east ? 'cedar' : p.trimSurface || 'ashlar';
+    f.use(p.stone, surface).cyl(0, -30, 0, 27, 46, { seg }).cyl(0, 14, 0, 24.5, H - 18, { seg });
+    f.use(p.trim, trim).cyl(0, 14, 0, 26.6, 4, { seg }).cyl(0, H - 9, 0, 27.4, 5, { seg });
+    // The jambs sit on the flats of the drum, clear of the vertical stone joints.
+    f.ringOf(8, 24.5 * Math.cos(Math.PI / seg), () => {
+        f.use(0x211c22, 'iron').box(0.35, 63, 0, 1.1, 21, 4.6, { taperZ: 0.62 });
+        f.use(p.trim, trim).box(0.8, 60, 0, 3.8, 3, 10).box(0.6, 84, 0, 3.4, 4, 9, { taperZ: 0.73 });
+        f.use(east ? p.timber : p.stone, east ? 'logs' : surface).box(1.6, 91, 0, 7.6, 10, 6, { taper: 1.28 });
+    }, Math.PI / seg);
+    if (people === 'kingdom') {
+        f.use(p.stone, surface).cyl(0, H - 4, 0, 27, 5, { seg });
+        f.use(0x79695b, 'flagstone').cyl(0, H, 0, 19, 1.5, { seg });
+        f.ringOf(8, 22, () => {
+            f.use(p.stone, surface).box(0, H + 1, 0, 8, 11, 11);
+            f.use(p.trim, 'limestone').box(0, H + 12, 0, 10, 3, 13, { taper: 0.78 });
+        });
+        f.use(p.timber, 'boards').box(0, H + 1.5, 0, 17, 1.2, 17);
+        for (const z of [-5, 5]) f.use(iron, 'iron').box(0, H + 2.7, z, 17, 1, 2);
+    } else if (desert) {
+        f.use(0x287a61, 'glaze').cyl(0, H - 5, 0, 26, 7, { seg });
+        f.use(p.gold, 'bronze').cyl(0, H + 1, 0, 26.5, 2, { seg });
+        f.use(0x43836d, 'scales', { team: 0.21 }).lathe(0, H + 3, 0, [[24, 0], [23, 7], [18, 14], [9, 20], [0, 23]], { seg });
+        f.use(gold, 'metal').lathe(0, H + 23, 0, [[8, 0], [2, 4], [4, 7], [0, 14]], { seg: 8 });
+    } else if (east) {
+        f.use(iron, 'iron').cyl(0, H - 5, 0, 32, 3, { seg });
+        f.use(0x535862, 'tile').lathe(0, H - 3, 0, [[33, 0], [33, 3], [21, 7], [10, 14], [3, 21]], { seg, sharp: true });
+        f.ringOf(8, 0, () => f.use(p.trim, 'cedar').curve([[2, H + 18, 0], [21, H + 4.7, 0], [34, H + 1, 0]], 1.6, 1.8, 4));
+        f.use(p.gold, 'bronze').lathe(0, H + 16, 0, [[5, 0], [2, 5], [4, 8], [0, 14]], { seg });
+    } else {
+        f.use(p.stone, surface).cyl(0, H - 4, 0, 25, 6, { seg });
+        f.use(0x292639, 'slate').lathe(0, H + 2, 0, [[27, 0], [26, 4], [16, 13], [3, 39], [0, 42]], { seg, sharp: true });
+        f.use(0xa6a3b6, 'metal').cyl(0, H + 39, 0, 2, 12, { seg, r2: 0.1 });
+        f.use(p.glow, 'glass', { glow: 0.85, detail: DETAIL.lantern }).ball(0, H + 42, 0, 3.6, { seg: 8, rings: 4 });
+        f.ringOf(4, 22, () => {
+            f.use(p.trim, 'ashlar').box(0, H - 5, 0, 6, 14, 6);
+            f.use(0x272638, 'slate').cone(0, H + 9, 0, 5, 13, { seg: 4 });
+        });
+    }
 });
+
 export const gateModel = (people, opening) => build(`${people}:gate:${opening}`, f => peoples[people].gate(f, opening));
 
 // The deck top sits at 13. Abutments reach down to the banks.

@@ -80,7 +80,7 @@ const PRIESTS = {
     'night-court': { shirt: 0xc9c3d8, robe: true, skirt: 16, skirtColour: 0xc9c3d8, legs: 0xc9c3d8, sleeves: 0x5a5070, sash: true, hat: 'veil', hatColour: 0xe4dff0, cape: 0x463c60, capeTeam: 0.4, capeLength: 27, hair: 0xe4dff0, boots: 0x1f1d24, wide: 0.95 },
     'warlike-clan': { shirt: 0x7d6a4c, robe: true, skirt: 15, skirtColour: 0x6f5a3c, legs: 0x6f5a3c, collar: 0xb09a78, hat: 'antlers', cape: 0x5c4a38, capeSurface: 'fur', capeLength: 26, sash: true, hair: 0xcfc6b4, beard: 1.4 }
 };
-for (const people in PRIESTS) WARDROBE[people].priest = { ...PRIESTS[people], arms: ['staff'], hold: 'spear' };
+for (const people in PRIESTS) WARDROBE[people].priest = { ...PRIESTS[people], vestments: true, run: 0.06, arms: ['staff'], hold: 'spear' };
 const ROLE_FALLBACK = { ballista: 'crew', catapult: 'crew' };
 
 function dress(f, b, people, role, only = null) {

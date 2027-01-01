@@ -1,6 +1,9 @@
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { build, peoples } from './architecture.mjs';
 import { farmCrop } from './nature.mjs';
+import { pennant } from './props.mjs';
+import { raven } from './ornament.mjs';
+import { DETAIL } from './surfaces.mjs';
 
 // How a field looks (its rules are in js/farms.js). It is laid out in tiles, each tilted to the
 // ground under it, so a field runs over a slope instead of cutting a step into it.
@@ -21,34 +24,82 @@ export const soilModel = (climate, ploughed, tool = 0) => build(`farm:soil:${cli
 
 // The corner of a fence, and a figure to keep the birds off, in the owner's colours
 export const cornerModel = people => build(`farm:corner:${people}`, f => {
-    const { timber = 0x6e5236 } = peoples[people].palette;
-    f.use(timber, 'logs', { jitter: 0.12 }).cyl(0, -14, 0, 3.2, 42, { seg: 7 });
-    for (const [x, z] of [[34, 0], [0, 34]]) {
-        f.cyl(x, -16, z, 2.4, 36, { seg: 6 });
-        for (const y of [8, 18]) f.beam([0, y, 0], [x * 1.16, y - 1.5, z * 1.16], 1.7, 1.3, 5);
+    const p = peoples[people].palette;
+    for (const [x, z] of [[0, 0], [34, 0], [0, 34]]) {
+        const r = x || z ? 2.5 : 3.4, h = x || z ? 20 : 28;
+        f.use(p.timber, 'logs', { jitter: 0.12 }).cyl(x, -14, z, r, h + 14, { seg: 7 });
+        f.use(0xb78d59, 'planks').cyl(x, h, z, r, 3.6, { r2: r * 0.38, seg: 7 });
+        for (const y of [8, 18]) {
+            if (x || z) f.use(p.timber, 'logs').beam([0, y, 0], [x * 1.16, y - 1.5, z * 1.16], 1.7, 1.3, 5);
+            f.use(0xba9357, 'cloth').cyl(x, y - (x || z ? 2.7 : 1.6), z, r + 0.4, 2.8, { seg: 7 });
+        }
     }
-    f.use(0xffffff, 'cloth', { team: 1 }).box(5.5, 17, 5.5, 9, 9, 0.8, { bottom: true });
-});
-export const scarecrowModel = people => build(`farm:scarecrow:${people}`, f => {
-    const { timber = 0x6e5236 } = peoples[people].palette;
-    f.use(timber, 'logs').cyl(0, -14, 0, 1.9, 62, { seg: 6 }).beam([-19, 37, 0], [19, 38, 0], 1.6, 1.3, 5);
-    // A ragged smock stuffed with straw, with a scarf in the owner's colour
-    f.use(0x8c7a5e, 'cloth').cyl(0, 17, 0, 6.6, 21, { r2: 4.4, seg: 9 }).beam([-15, 36, 0], [0, 37.5, 0], 2.6, 3.4, 7).beam([15, 37, 0], [0, 37.5, 0], 2.6, 3.4, 7);
-    f.use(0xb59a62, 'thatch').cone(0, 11, 0, 5.4, 9, { seg: 8 }).cyl(-18, 34.6, 0, 1.4, 3, { r2: 2.6, seg: 6 }).cyl(18, 35.6, 0, 1.4, 3, { r2: 2.6, seg: 6 });
-    f.use(0xffffff, 'cloth', { team: 1 }).cyl(0, 38, 0, 4.9, 3.4, { r2: 3.8, seg: 9 }).box(2.4, 27, 4.6, 3.6, 12, 1.2, { bottom: true });
-    f.use(0xc2a878, 'cloth').ball(0, 45, 0, 4.8, { seg: 9 });
-    f.use(0xb59a62, 'thatch').cyl(0, 47, 0, 8.6, 1.6, { r2: 7.8, seg: 11 }).cone(0, 48, 0, 5, 7.5, { seg: 9 });
+    pennant(f, 0, 26, 0, p, 16, 0.79);
+    f.use(0xc6913d, 'bronze').cyl(0, 41, 0, 1.6, 3.3, { r2: 0.4, seg: 6 });
 });
 
-// For the build button: a small field in relief, all in the building material
-export const farmPortrait = (people, climate = 'temperate') => build(`farm:portrait:${people}`, f => {
+function scarecrow(f, people) {
+    const p = peoples[people].palette, straw = 0xd8b364, coat = 0x97633e;
+    f.use(p.timber, 'logs').cyl(0, -14, 0, 1.9, 62, { seg: 6 }).beam([-21, 34, 0], [22, 40, 0], 1.6, 1.3, 5);
+    f.use(coat, 'cloth').lathe(0, 17, 0, [[7.6, 0], [5.1, 10], [6.2, 19], [4, 22]], { seg: 11 });
+    // Tufts of straw poke out of a frayed hem and the tied sleeves.
+    for (let i = 0; i < 13; i++) {
+        const a = i * 2 * Math.PI / 13, x = Math.cos(a), z = Math.sin(a);
+        f.use(straw, 'thatch').beam([6.1 * x, 12 + i % 4, 6.1 * z], [4.6 * x, 20, 4.6 * z], 1.2, 1.6, 5);
+    }
+    for (const s of [-1, 1]) {
+        const y = 37 + 2.1 * s;
+        f.use(coat, 'cloth').beam([15 * s, y, 0], [0, 36.5, 0], 2.8, 3.9, 8);
+        f.use(0x563325, 'leather').beam([13 * s, y, 0], [14.5 * s, y, 0], 3.1, 3, 8);
+        for (let i = -1; i <= 1; i++) f.use(straw, 'thatch').beam([14.5 * s, y, i], [(19 - i) * s, y - 1.8 + i, 2 * i], 1.3, 0.7, 5);
+    }
+    f.use(0x543324, 'leather').cyl(0, 25.6, 0, 5.7, 2.8, { seg: 11 });
+    f.use(0xe4b15a, 'bronze').box(0, 26, 5.6, 2.9, 2.3, 0.8);
+    f.at(-3, 21, 6.2, () => {
+        f.use(0x495961, 'cloth').box(0, -2, 0, 3.7, 4, 0.5);
+        for (const s of [-1, 1]) f.use(straw, 'cloth').bar([s, -1.6, 0.35], [s, -0.75, 0.35], 0.35);
+    }, { ry: -0.5, rx: -0.25, rz: 0.28 });
+    // A long scarf blows out to one side, clear of the smock.
+    f.use(0xffffff, 'damask', { team: 1 }).cyl(0, 38, 0, 5.5, 3.6, { r2: 4, seg: 10 });
+    const tail = (u, v) => [1 + 12 * u + 3.8 * v, 40 - 14 * u + 2 * v - Math.sin(Math.PI * u) * 2, 4 + Math.sin(5 * u) + 1.8 * u];
+    f.drape(DETAIL.pennant, 1, 42, 16, 16, () => {
+        for (let i = 0; i < 9; i++) {
+            if (i === 7) f.use(0xf6d589, 'cloth');
+            if (i === 8) f.use(0xffffff, 'damask', { team: 1 });
+            const a = i / 9, b = (i + 1) / 9;
+            f.quad(tail(a, 0), tail(b, 0), tail(b, 1), tail(a, 1), true);
+        }
+    });
+    f.use(0xd1ae75, 'cloth').ball(0, 45, 0, 5.4, { seg: 10, rings: 6 });
+    for (const s of [-1, 1]) {
+        f.use(0x33231f, 'leather').ball(s * 2, 45, 4.9, 0.84, { seg: 6, rings: 4 });
+        f.bar([0, 42.2, 4.6], [s * 2.5, 43, 4.1], 0.42);
+    }
+    f.use(0xce6a27, 'dirt').beam([0, 44, 4.7], [0.5, 44, 8.5], 1, 0.1, 5);
+    f.at(0, 48, 0, () => {
+        f.use(straw, 'thatch').lathe(0, 0, 0, [[9, 0.4], [8.8, 1.3], [5.6, 1.7], [4.1, 5.6], [0, 6.4]], { seg: 13 });
+        f.use(0x64412a, 'leather').cyl(0, 1.6, 0, 5.8, 1.8, { r2: 5.15, seg: 13 });
+    }, { rz: -0.14, rx: -0.13 });
+    raven(f, 18, 40.3, 0, -1.1, 0.86);
+}
+
+export const scarecrowModel = people => build(`farm:scarecrow:${people}`, f => scarecrow(f, people));
+
+// The build button uses the same scarecrow amid ears of grain and green shoots.
+export const farmPortrait = (people, climate = 'temperate') => build(`farm:portrait:${people}:${climate}`, f => {
     f.use(soilOf(climate), 'dirt').box(0, -6, 0, 150, 7, 110);
     for (let row = 0; row < 7; row++) {
         const z = (row - 3) * 15;
         f.use(soilOf(climate), 'dirt').box(0, 0, z, 146, 5, 11, { taper: 1, taperZ: 0.5 });
-        for (let i = 0; i < 17; i++) { const x = (i - 8) * 8.4 + (row % 2) * 3; f.use(row < 4 ? [0xd8b050, 0xc89c3c][i % 2] : [0x7f9a44, 0x6d8a3a][i % 2], 'plain', { jitter: 0.1 }).cyl(x, 3, z, 1.5, 13, { r2: 2.4, seg: 5 }).cone(x, 16, z, 3.1, 9, { seg: 5 }); }
+        for (let i = 0; i < 17; i++) {
+            const x = (i - 8) * 8.4 + (row % 2) * 3, h = (row < 4 ? 21 : 12) + f.random() * 6;
+            if (Math.abs(x) < 10 && Math.abs(z) < 10) continue;
+            f.use(row < 4 ? 0xada244 : 0x739336, 'plain').beam([x, 3, z], [x + 2, h, z], 1, 0.6, 4);
+            for (const s of [-1, 1]) f.beam([x, 4, z], [x + s * 5, h * 0.8, z + s * 3], 2, 0.1, 4);
+            if (row < 4) f.use(i % 2 ? 0xd8b050 : 0xe7be61, 'thatch').beam([x + 1, h - 4, z], [x + 4, h + 5, z], 2.9, 1.1, 5);
+        }
     }
-    f.at(0, 4, 0, () => { f.use(0x6e5236, 'logs').cyl(0, 0, 0, 2.4, 60, { seg: 6 }).beam([-21, 42, 0], [21, 43, 0], 2, 1.7, 5); f.use(0xffffff, 'cloth', { team: 0.85 }).box(0, 22, 0, 16, 23, 8, { taper: 0.8 }); f.use(0xd8bd84, 'thatch').ball(0, 52, 0, 7, { seg: 9 }).cone(0, 56, 0, 13, 11, { seg: 10 }); });
+    f.at(0, 4, 0, () => scarecrow(f, people), { s: 1.35 });
 });
 
 export const CROP_OF = { kingdom: 'wheat', emirate: 'melon', 'iron-host': 'rice', 'night-court': 'mushroom', 'warlike-clan': 'cabbage' };

@@ -4,6 +4,8 @@ const WALL_SHORTEST = 60;
 const WALL_REACH = 60;                // an end this near to the end of an own wall takes hold of it
 const WALL_SHARPEST = Math.cos(25 * Math.PI / 180);   // the tightest corner two sections may make
 const WALL_DEPTH = 40;
+const TOWER_REACH = 62;               // pointing this near to the middle of an own tower means the tower
+const TOWER_HOLD = 26;                // a wall begins this far from a tower's middle: well inside its stones, yet clear of any gate
 const WALL_LIMIT = 20;
 const WALL_GRADE = 0.75;              // how steeply a section may climb from one end to the other
 const WALL_DIP = 64, WALL_BULGE = 40;   // how far the ground may drop below that slope, or rise above it
@@ -87,12 +89,23 @@ function wallFootprintsOverlap(a, b) {
         .every(([x, y]) => Math.abs(x * dx + y * dy) < extent(first, x, y) + extent(second, x, y) - 0.001);
 }
 
+const isWallTower = building => building.type === 'defenseTower' && building.health > 0;
+const towerMiddle = tower => ({ x: tower.x + tower.width / 2, y: tower.y + tower.height / 2 });
+const holdsWallEnd = (middle, end) => Math.hypot(middle.x - end.x, middle.y - end.y) <= TOWER_HOLD + 0.5;
 const wallEnds = part => [-1, 1].map(side => ({ x: part.cx + side * part.ux * part.length / 2, y: part.cy + side * part.uy * part.length / 2 }));
 
 // Where an end of a new wall goes: right where it was put, or onto the end of an own wall that is near,
 // so that corners close without a gap. Pointing at a wall itself means its nearest end.
+// An own tower under the pointer comes first: the wall grows out of it, whatever its direction.
 function snapWallPoint(x, y, owner = getLocalPlayerId()) {
     let best = null, nearest = Infinity;
+    for (const tower of getBuildingsForPlayer(owner)) {
+        if (!isWallTower(tower)) continue;
+        const middle = towerMiddle(tower), away = Math.hypot(middle.x - x, middle.y - y);
+        if (away <= TOWER_REACH && away < nearest) { nearest = away; best = { ...middle, tower }; }
+    }
+    // Nearer to the end of a wall than to the tower's own stones: that end is meant.
+    nearest = best ? Math.max(0, nearest - 42) : Infinity;
     for (const { wallFootprint: part, health } of getBuildingsForPlayer(owner)) {
         if (!part || health <= 0 || Math.hypot(part.cx - x, part.cy - y) > part.length / 2 + WALL_REACH) continue;
         const on = distanceSquaredToGroundPart(x, y, part) < 12 ** 2;
@@ -114,14 +127,16 @@ function wallPlacementPlan(start, end, owner) {
     const a = snapWallPoint(start.x, start.y, owner);
     const b = snapWallPoint(end.x, end.y, owner);
     const dx = b.x - a.x, dy = b.y - a.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance < WALL_SHORTEST) return invalid('Choose a point further away to end the wall.');
-    const ux = dx / distance, uy = dy / distance;
+    const reach = Math.hypot(dx, dy), ux = dx / reach, uy = dy / reach;
+    const from = a.tower ? TOWER_HOLD : 0, distance = reach - from - (b.tower ? TOWER_HOLD : 0);
+    // Between two towers even a short piece closes the gap.
+    if (!(distance >= (a.tower && b.tower ? WALL_SHORTEST / 2 : WALL_SHORTEST))) return invalid('Choose a point further away to end the wall.');
     // All of one length, and long enough for a large gate unless the whole run is shorter than that.
     const count = Math.max(1, Math.floor(distance / (WALL_SPACING - 4)));
     const length = distance / count;
     const sections = Array.from({ length: Math.min(count, WALL_LIMIT) }, (_, index) => ({
-        footprint: wallBox(a.x + ux * length * (index + 0.5), a.y + uy * length * (index + 0.5), length, WALL_DEPTH, ux, uy)
+        towers: [index === 0 && a.tower, index === count - 1 && b.tower].filter(Boolean),
+        footprint: wallBox(a.x + ux * (from + length * (index + 0.5)), a.y + uy * (from + length * (index + 0.5)), length, WALL_DEPTH, ux, uy)
     }));
 
     const buildings = getAllBuildings();
@@ -162,7 +177,7 @@ function wallPlacementPlan(start, end, owner) {
         for (const building of buildings) {
             const joint = building.wallFootprint ? wallJoint(section, building, owner) : null;
             if (joint === 'sharp') return 'That corner is too sharp.';
-            if (joint) continue;
+            if (joint || section.towers.includes(building)) continue;
             const occupied = building.wallFootprint ? [building.wallFootprint] : getBuildingGroundParts(building) || [building];
             if (occupied.some(other => wallFootprintsOverlap(part, other))) return 'A building is in the way.';
         }
@@ -205,7 +220,8 @@ function wallTouchesWaterTile(part) {
 }
 
 // Do two sections share an end? They overlap a little there, so a ring of walls has no gaps at its corners.
-function wallJoint({ footprint: a }, building, owner) {
+// Two that grow out of one tower are joined by it.
+function wallJoint({ footprint: a, towers }, building, owner) {
     if (building.player !== owner) return null;
     const { wallFootprint: b } = building;
     for (const end of wallEnds(a)) for (const other of wallEnds(b)) {
@@ -213,8 +229,33 @@ function wallJoint({ footprint: a }, building, owner) {
         const cosine = ((a.cx - end.x) * (b.cx - end.x) + (a.cy - end.y) * (b.cy - end.y)) / (a.length * b.length / 4);
         return cosine > WALL_SHARPEST ? 'sharp' : 'joined';
     }
+    for (const middle of towers.map(towerMiddle)) {
+        if (!wallEnds(b).some(end => holdsWallEnd(middle, end))) continue;
+        const ax = a.cx - middle.x, ay = a.cy - middle.y, bx = b.cx - middle.x, by = b.cy - middle.y;
+        return (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by)) > WALL_SHARPEST ? 'sharp' : 'joined';
+    }
     return null;
 }
+
+// Where a new tower goes: onto the end of an own wall that is near, or onto the joint of two sections.
+function snapTower(x, y, owner = getLocalPlayerId()) {
+    const walls = getBuildingsForPlayer(owner).filter(({ wallFootprint: part, health }) => part && health > 0 && Math.hypot(part.cx - x, part.cy - y) < part.length / 2 + TOWER_HOLD + TOWER_REACH);
+    const ends = walls.flatMap(({ wallFootprint: part }) => wallEnds(part).map(end => ({ ...end, part })));
+    let best = null, nearest = TOWER_REACH;
+    for (const end of ends) {
+        const joined = ends.some(other => other !== end && Math.hypot(other.x - end.x, other.y - end.y) < 0.5), out = joined ? 0 : TOWER_HOLD * 2 / end.part.length;
+        const spot = { x: end.x + (end.x - end.part.cx) * out, y: end.y + (end.y - end.part.cy) * out }, away = Math.hypot(spot.x - x, spot.y - y);
+        if (away < nearest) { nearest = away; best = spot; }
+    }
+    return best || { x, y };
+}
+// May a tower of `owner` with its middle here stand over this wall? At an end of an own one, if no gate is blocked.
+function towerMayHold(wall, part, middle, owner) {
+    if (wall.player !== owner || !wallEnds(wall.wallFootprint).some(end => holdsWallEnd(middle, end))) return false;
+    const opening = getWallOpening(wall), { cx, cy, depth, ux, uy } = wall.wallFootprint;
+    return !opening || !wallFootprintsOverlap(part, wallBox(cx, cy, opening, depth, ux, uy));
+}
+const towerHasWall = tower => getBuildingsForPlayer(tower.player).some(({ wallFootprint: part, health }) => part && health > 0 && wallEnds(part).some(end => holdsWallEnd(towerMiddle(tower), end)));
 
 function placeWallRun(start, end, workerIds, owner = getLocalPlayerId()) {
     if (!hasFortifications() || gameState.gameOver) return false;
@@ -287,6 +328,11 @@ function configureWallGate(building, owner, { upgrade, locked } = {}) {
         }
         if (gateIsBarred(building.wallFootprint)) {
             if (owner === getLocalPlayerId()) showNotification('The ground is too steep for a gate here.');
+            return false;
+        }
+        const { cx, cy, depth, ux, uy } = building.wallFootprint, passage = wallBox(cx, cy, getWallOpening({ type: upgrade }), depth, ux, uy);
+        if (getBuildingsForPlayer(owner).some(tower => isWallTower(tower) && (getBuildingGroundParts(tower) || [tower]).some(part => wallFootprintsOverlap(part, passage)))) {
+            if (owner === getLocalPlayerId()) showNotification('A tower stands too close for that gate.');
             return false;
         }
         const cost = WALL_GATE_COSTS[upgrade];

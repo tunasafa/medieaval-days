@@ -32,7 +32,10 @@ function boardDefenseTower(unit) {
     const front = buildingInteractionBounds(tower);
     const doorX = front.x + front.width / 2;
     const doorY = front.y + front.height;
-    const nearDoor = unit.y >= doorY && Math.hypot(unit.x - doorX, unit.y - doorY) <= getSpawnClearance(unit.type) + 35;
+    const reach = getSpawnClearance(unit.type) + 35;
+    // In a wall, a tower is entered from whichever side its crew can get to.
+    const nearDoor = unit.y >= doorY && Math.hypot(unit.x - doorX, unit.y - doorY) <= reach ||
+        towerHasWall(tower) && Math.hypot(Math.max(front.x - unit.x, 0, unit.x - front.x - front.width), Math.max(front.y - unit.y, 0, unit.y - doorY)) <= reach;
     if (!nearDoor && unit.state === 'moving') return false;
     unit.garrisonTargetId = null;
     tower.crew ||= [];

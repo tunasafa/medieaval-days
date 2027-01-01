@@ -172,7 +172,6 @@ const kingdom = {
         for (const x of [-1, 1]) {
             f.use(KINGDOM.stone, 'masonry').box(x * 46, -4, 78, 15, 20, 15).use(KINGDOM.trim, 'ashlar').box(x * 46, 16, 78, 19, 4, 19).use(0x54412c, 'bronze').cyl(x * 46, 20, 78, 5, 6, { r2: 8, seg: 12 }).vent(x * 46, 28, 78, 'brazier', 6);
             garden(f, x * 82, 54, 30, 44, [0x5d8236, 0xe0b23c, 0xe8d9a0]); tree(f, x * 96, 8, 'cypress', 1);
-            banner(f, x * 34, 0, 56, KINGDOM, { h: 60, w: 15 });
         }
         yard(f, -112, -40, 112, 104, KINGDOM, { gap: 74 });
     },
@@ -205,7 +204,6 @@ const kingdom = {
         f.at(106, 0, 4, () => {
             for (const u of [-13, 13]) arch(f, u, 23, 0.5, 9, 21, KINGDOM.trim, GLOW, { glow: 0.38 });
         }, { ry: Math.PI / 2 });
-        banner(f, -50, 0, 58, KINGDOM, { h: 62, w: 20 }); banner(f, 20, 0, 58, KINGDOM, { h: 62, w: 20 });
         dummy(f, -96, 92, KINGDOM, 0.3); dummy(f, -62, 100, KINGDOM, -0.1); dummy(f, 100, 88, KINGDOM, -0.5);
         rack(f, 64, 62, KINGDOM); rack(f, -104, 58, KINGDOM, { ry: 0.5, kind: 'axe' });
         yard(f, -130, 52, 130, 116, KINGDOM, { gap: 74, at: 0.47 }); stack(f, -70, -44, 92, 50, KINGDOM.stone);
@@ -336,7 +334,6 @@ const kingdom = {
         const pier = (length - opening) / 2;
         for (const s of [-1, 1]) { f.use(KINGDOM.stone, 'masonry').box(s * (opening + pier) / 2, -30, 0, pier, 156, depth + 8); f.battlement(s * (opening + pier) / 2, 126, 0, pier + 4, depth + 12, { size: 10, h: 12, gap: 8, thick: 6 }); torch(f, s * (opening / 2 + 7), 50, depth / 2 + 8, 14); }
         f.use(KINGDOM.stone, 'masonry').box(0, GATE_CLEARANCE, 0, opening + 2, 24, depth + 2, { bottom: true }).battlement(0, 112, 0, opening, depth + 4, { size: 11, h: 12, gap: 9, thick: 6 });
-        wallBanner(f, 0, 109, depth / 2 + 3, KINGDOM, 26, 37, 6);
     },
     gate(f, opening) { const a = opening / 2; f.use(0x4a4038, 'metal'); for (let x = -a + 6; x < a; x += 12) f.box(x, 0, 0, 3.4, GATE_CLEARANCE - 4, 3.4).cone(x, -1, 0, 2.4, 1, { seg: 4 }); for (let y = 12; y < GATE_CLEARANCE - 6; y += 14) f.box(0, y, 0, opening - 3, 3, 4); }
 };
@@ -517,7 +514,7 @@ const emirate = {
         for (const [x, z] of [[-104, -74], [-104, 42], [72, 42]]) f.use(EMIRATE.plaster, 'brick').cyl(x, -8, z, 19, 84, { r2: 15, seg: 12 }).use(EMIRATE.trim, 'adobe').cyl(x, 70, z, 18, 5, { seg: 12 }).at(x, 75, z, () => { f.use(EMIRATE.plaster, 'adobe').cyl(0, 0, 0, 17, 2, { seg: 12 }); f.ringOf(9, 15.4, () => f.use(EMIRATE.plaster, 'adobe').box(0, 2, 0, 4, 8, 6.4, { taperZ: 0.6 })); });
         e.block(f, 85, -66, 46, 54, 108, { windows: 24 }); e.dome(f, 85, 108, -66, 20); e.dome(f, -14, 62, -62, 15);
         rack(f, -84, 66, EMIRATE); rack(f, 64, 70, EMIRATE, { ry: -0.3 }); dummy(f, -104, 100, EMIRATE, 0.4); dummy(f, 102, 92, EMIRATE, -0.4); dummy(f, 76, 106, EMIRATE, -0.2);
-        banner(f, 24, 0, 66, EMIRATE, { h: 60, w: 19 }); banner(f, -52, 0, 66, EMIRATE, { h: 60, w: 19, ry: Math.PI }); e.awning(f, -78, 40, 49, 40, 20, 8);
+        e.awning(f, -78, 40, 49, 40, 20, 8);
     },
     archeryRange(f) {
         f.use(0xdcc08c, 'dirt').box(0, -5, 34, 306, 6.6, 190);
@@ -695,7 +692,7 @@ const iron = {
         r.stairs(f, -33, 64, 44, 20); door(f, -33, 25, 32, 36, IRON, { arch: 0.05, y: 20 });
         for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) if (i !== 1) dummy(f, -106 + i * 104, 80 + j * 24, IRON, 0); rack(f, 70, 40, IRON); rack(f, -92, 62, IRON, { kind: 'axe' });
         f.use(0xb5302a, 'cloth', { team: 0.6 }).at(40, 18, 96, () => f.cyl(0, -9, 0, 14, 18, { seg: 14, bottom: true }), { rx: Math.PI / 2 }); f.use(0xe8dcc0, 'leather').at(40, 18, 105.6, () => f.cyl(0, 0, 0, 12.6, 0.6, { seg: 14 }), { rx: Math.PI / 2 }); f.use(IRON.timber, 'planks').bar([28, -2, 96], [30, 18, 96], 3).bar([52, -2, 96], [50, 18, 96], 3); // war drum
-        for (const s of [-1, 1]) banner(f, -33 + s * 44, 0, 60, IRON, { h: 74, w: 18, ry: s > 0 ? 0 : Math.PI }); yard(f, -136, -40, 136, 116, IRON, { gap: 78, at: 0.38 });
+        yard(f, -136, -40, 136, 116, IRON, { gap: 78, at: 0.38 });
     },
     archeryRange(f) {
         f.use(0xcabd9c, 'gravel').box(-6, -5, 24, 220, 6.6, 92);
@@ -1258,7 +1255,6 @@ const clan = {
         f.use(CLAN.stone, 'rock').box(0, -9, 0, 94, 30, 94, { taper: 0.88 });
         c.palisade(f, 0, 0, 39, 46);
         c.watch(f, 0, 0, 58, 130);
-        banner(f, 34, 136, 39, CLAN, { h: 67, w: 18 });
         // Carry the signal light beyond the thatch. Leave the lookout open.
         f.at(-32, 145, 52, () => f.assembly(() => {
             f.use(CLAN.trim, 'cedar').box(0, -8, -10, 6, 5, 32, { bottom: true })

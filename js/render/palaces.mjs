@@ -1,4 +1,4 @@
-import { door, rack, stall, paving, banner, wallBanner, spill, torch, garden, tree, beast, campfire, emblem, tent, logPile, barrel, boatHull, pennant } from './props.mjs';
+import { door, rack, stall, paving, banner, spill, torch, garden, tree, beast, campfire, emblem, tent, logPile, barrel, boatHull, pennant } from './props.mjs';
 import { slopes, slates, rose, sash, lancet, corbels, crockets, gargoyle, raven, hipCourses, courses, knotwork } from './ornament.mjs';
 import { DETAIL } from './surfaces.mjs';
 
@@ -98,7 +98,7 @@ export function kingdomPalace(f, { k, KINGDOM, arch, stack, GLOW }) {
         k.roof(f, 0, 136, 0, 112, 58, 48, { team: 0.4, size: 22 });
         // The raised portcullis shows its teeth under the vault
         f.use(0x3d3833, 'metal'); for (let i = -4; i <= 4; i++) f.box(i * 9, 86, 0, 2.6, 12, 2.6, { bottom: true }).cone(i * 9, 86, 0, 1.6, -7, { seg: 4 }); f.box(0, 90, 0, 80, 2.4, 2);
-        for (const s of SIDES) { torch(f, s * 58, 30, 44, 24); f.vent(s * 58, 60, 44, 'torch', 2); wallBanner(f, s * 94, 86, 42.6, KINGDOM, 20, 52, 5); banner(f, s * 150, 0, 40, KINGDOM, { h: 92, w: 27, ry: s > 0 ? 0 : PI }); }
+        for (const s of SIDES) { torch(f, s * 58, 30, 44, 24); f.vent(s * 58, 60, 44, 'torch', 2); banner(f, s * 150, 0, 40, KINGDOM, { h: 92, w: 27, ry: s > 0 ? 0 : PI }); }
     });
 
     // ---- The great hall: a row of tall traceried windows over an arcade, under one steep roof
@@ -136,7 +136,7 @@ export function kingdomPalace(f, { k, KINGDOM, arch, stack, GLOW }) {
         k.roof(f, s * 294, H, -300, 116, 240, 138, { turn: true, gable: stone, team: 0.4, size: 30 });
         for (const ry of [0, PI]) f.at(s * 294, 0, -300, () => f.at(0, 0, 120, () => {
             for (const q of SIDES) { arch(f, q * 21, 14, 0.5, 22, 40, trim, GLOW, { glow: 0.5, rim: 3 }); arch(f, q * 21, 74, 0.5, 22, 46, trim, GLOW, { glow: 0.6, rim: 3 }); arch(f, q * 17, H + 12, 0.8, 11, 28, trim, GLOW, { glow: 0.5 }); f.use(stone, 'masonry').box(q * 46, -8, 6, 14, 84, 16, { taper: 1, taperZ: 0.6, dz: -3 }); }
-            rose(f, 0, H + 60, 1, 16, trim, 0xfff0d2); arch(f, 0, H + 86, 0.8, 9, 22, trim, GLOW, { glow: 0.5 }); wallBanner(f, 0, 118, 3, KINGDOM, 15, 60, 4);
+            rose(f, 0, H + 60, 1, 16, trim, 0xfff0d2); arch(f, 0, H + 86, 0.8, 9, 22, trim, GLOW, { glow: 0.5 });
             for (const q of SIDES) f.at(q * 58, 0, 0, () => { f.use(cream, 'limestone').lathe(0, 74, 0, [[1, 0], [7, 12], [14, 28], [14, 94], [16, 98]], { seg: 8, sharp: true }); steeple(f, 0, 171, 0, 18, 62); f.ringOf(8, 13.2, () => f.at(0, 122, 0, () => arch(f, 0, 0, 0, 5, 22, trim, GLOW, { rim: 1.4, glow: 0.5 }), { ry: PI / 2 }), PI / 8); });
         }), { ry });
         f.at(s * 352, 0, -300, () => { for (let i = 0; i < 4; i++) { const u = (i - 1.5) * 54; for (const [y, h] of [[16, 36], [76, 40]]) arch(f, u, y, 0.5, 18, h, trim, GLOW, { glow: 0.5 }); } }, { ry: s * PI / 2 });
@@ -382,7 +382,6 @@ export function ironPalace(f, { r, IRON, arch }) {
         for (const z of [-430, 430]) {
             block(s * 552, -8, z, 138, 138, 128, { taper: 0.86, slits: 60 }); f.use(dark, 'metal').box(s * 552, 88, z, 128, 5, 128);
             r.pavilion(f, s * 552, 122, z, 100, 100, 44, 36, { over: 22, team: 0.55, ridge: false, royal: true }); f.use(gold, 'metal').lathe(s * 552, 200, z, [[7, 0], [3, 5], [6, 11], [2, 16], [0, 30]], { seg: 8 });
-            wallBanner(f, s * 552, 108, z + 70, IRON, 22, 60, 4); f.at(s * 552, 0, z, () => f.at(0, 0, 70, () => wallBanner(f, 0, 108, 0, IRON, 22, 60, 4), {}), { ry: PI });
         }
         // Back range and front wall
         block(s * 404, -8, -430, 170, 96, 58, { taper: 0.93, sides: [0, 2] }); r.pavilion(f, s * 404, 52, -430, 162, 76, 42, 32, { over: 16, team: 0.14 });
@@ -396,7 +395,7 @@ export function ironPalace(f, { r, IRON, arch }) {
         for (const s of SIDES) block(s * 104, -8, 0, 92, 104, 116, { taper: 0.9, slits: 60 });
         f.use(dark, 'metal').box(0, 96, 0, 132, 14, 82, { bottom: true }).use(gold, 'metal'); for (const q of SIDES) f.box(0, 99, q * 41.6, 126, 2.6, 1).box(0, 105, q * 41.6, 126, 2.6, 1);
         r.pavilion(f, 0, 110, 0, 290, 88, 40, 32, { over: 22, team: 0.55, royal: true, bays: 9, ridge: false }); r.pavilion(f, 0, 160, 0, 132, 50, 30, 28, { over: 16, team: 0.5, bays: 5 });
-        for (const ry of [0, PI]) f.at(0, 0, 0, () => f.at(0, 0, 50, () => { emblem(f, { ...IRON, sign: gold }, 0, 112, 4, 9); for (const s of SIDES) { r.hung(f, s * 38, 92, -4, 20); wallBanner(f, s * 104, 90, 3, IRON, 22, 56, 4); } }), { ry });
+        for (const ry of [0, PI]) f.at(0, 0, 0, () => f.at(0, 0, 50, () => { emblem(f, { ...IRON, sign: gold }, 0, 112, 4, 9); for (const s of SIDES) { r.hung(f, s * 38, 92, -4, 20); } }), { ry });
         for (const s of SIDES) banner(f, s * 176, 0, 38, IRON, { h: 104, w: 28, ry: s > 0 ? 0 : PI });
     });
 
@@ -501,12 +500,11 @@ export function nightPalace(f, { n, NIGHT, arch, GLOW }) {
         for (const q of SIDES) for (let i = 0; i < 6; i++) f.at(s * 394 + q * 33, 101, -232 + i * 70, () => { f.use(stone, 'ashlar').box(0, -4, 0, 17, 26, 17).gableWall(0, 22, 0, 17, 17, 17, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.5 }).gable(0, 22, -4, 17, 17, 26, { turn: true, over: 3, thick: 2 }); lancet(f, 0, 1, 8.6, 7, 23, trim, GLOW, { hood: false }); f.use(trim, 'ashlar').cone(0, 41, 8, 1.6, 8, { seg: 4 }); }, { ry: q * PI / 2 });
         for (let i = 0; i < 10; i++) { const z = -264 + i * 45.6; f.at(s * 341, 0, z + 22, () => { if (i < 9) { arch(f, 0, 3, 0, 30, 62, trim, 0x211f2a, { glow: 0, point: 0.5, rim: 5 }); f.use(trim, 'ashlar').cyl(0, 3, 3, 1.7, 36, { seg: 6 }).box(0, 38, 3, 5, 3, 5).beam([0, 41, 3], [-11, 53, 3], 1.4, 1.2, 4).beam([0, 41, 3], [11, 53, 3], 1.4, 1.2, 4).ball(0, 53, 3, 3, { sz: 0.5, seg: 8 }); } }, { ry: -s * PI / 2 }); f.at(s * 447, 0, z + 22, () => { if (i < 9) lancet(f, 0, 22, 0, 14, 48, trim, i % 3 === 1 ? NIGHT.glow : GLOW); }, { ry: s * PI / 2 }); f.use(stone, 'ashlar').box(s * 449, -8, z, 16, 68, 9).use(trim, 'ashlar').box(s * 450, 30, z, 17, 2.6, 10.6).box(s * 450, 57, z, 17, 2.6, 10.6); n.pinnacle(f, s * 450, 58, z, 1); n.pinnacle(f, s * 344, 80, z, 0.85); }
         for (const q of SIDES) f.at(s * 394 + q * 52, 0, -58, () => corbels(f, 436, 72, trim, { pitch: 11 }), { ry: q * PI / 2 });
-        // Front wall: blind arches, colours of the house between them, a pierced parapet
+        // Front wall: blind arches, a pierced parapet
         f.use(stone, 'ashlar').box(s * 214, -8, 250, 226, 66, 28).use(dark, 'rubble').box(s * 214, -8, 250, 228, 17, 33).use(trim, 'ashlar').box(s * 214, 54, 250, 230, 5, 33); for (const z of [236, 264]) parapet(s * 214, 59, z, 214); for (let i = 0; i < 6; i++) n.pinnacle(f, s * (124 + i * 38), 58, 250, 1.1);
         for (let i = 0; i < 5; i++) {
             const u = s * (144 + i * 38);
             arch(f, u, 10, 264.6, 18, 38, trim, 0x2a2834, { glow: 0, point: 0.45 });
-            if (i % 2) wallBanner(f, u, 43, 268, { ...NIGHT, sign: silver }, 14, 35, 6);
         }
         f.at(s * 214, 0, 264, () => corbels(f, 224, 48, trim, { pitch: 10 }));
         spire(s * 116, 250, 38, 122, 74); raven(f, s * 162, 74, 264, 0.6 * s, 1.5); raven(f, s * 208, 74, 236, 2 * s, 1.4); raven(f, s * 98, 64, 92, -s, 1.4);

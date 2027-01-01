@@ -711,7 +711,8 @@ function pushOffSite(footprint) {
     }
 }
 
-function canPlaceBuilding(type, x, y) {
+// `owner`: whose walls a tower may take hold of (js/walls.js)
+function canPlaceBuilding(type, x, y, owner = null) {
     if (type === 'cityWall' || type === 'smallGate' || type === 'largeGate') return false;
     if (type === 'farm') return Farms.canPlace(x, y);
     if (type === 'lift') return !Lifts.plan(getLocalPlayerId(), x, y).reason;
@@ -721,7 +722,7 @@ function canPlaceBuilding(type, x, y) {
     const footprint = { type, x: proposedX, y: proposedY, width: config.width, height: config.height };
     const parts = getBuildingGroundParts(footprint);
     if (parts) {
-        return canPlaceGroundPlan(parts, type);
+        return canPlaceGroundPlan(parts, type, owner && type === 'defenseTower' ? { x, y, owner } : null);
     }
 
     if (edgeDistance(proposedX, proposedY) < 0 || edgeDistance(proposedX + config.width, proposedY + config.height) < 0) {
@@ -818,7 +819,7 @@ function canPlaceBuilding(type, x, y) {
     return true;
 }
 
-function canPlaceGroundPlan(parts, type) {
+function canPlaceGroundPlan(parts, type, tower = null) {
     if (typeof Goals !== 'undefined' && parts.some(Goals.covers)) return false;
     const buildings = getAllBuildings();
     let shore = false;
@@ -829,7 +830,7 @@ function canPlaceGroundPlan(parts, type) {
         if (type === 'farm' ? !Farms.tillable(part) : type !== 'navy' && typeof Terrain !== 'undefined' && !Terrain.flatGround(part)) return false;
         for (const building of buildings) {
             if (building.wallFootprint) {
-                if (wallFootprintsOverlap(part, building.wallFootprint)) return false;
+                if (wallFootprintsOverlap(part, building.wallFootprint) && !(tower && towerMayHold(building, part, tower, tower.owner))) return false;
                 continue;
             }
             if ((getBuildingGroundParts(building) || [building]).some(other => placementRectsOverlap(part, other))) return false;

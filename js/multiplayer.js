@@ -1673,7 +1673,7 @@ const Multiplayer = (() => {
                 if (
                     typeof canPlaceBuilding === 'function' &&
                     typeof placeBuilding === 'function' &&
-                    canPlaceBuilding(command.buildingType, command.x, command.y)
+                    canPlaceBuilding(command.buildingType, command.x, command.y, owner)
                 ) {
                     placeBuilding(command.buildingType, command.x, command.y, {
                         owner,

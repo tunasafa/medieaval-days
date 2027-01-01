@@ -1481,7 +1481,7 @@ function drawGhost() {
     }
     const last = ghost.userData;
     if (last.x !== x || last.y !== y || last.version !== pathfindingGrid?.version || gameState.gameTime - last.at > 400) {
-        Object.assign(last, { x, y, version: pathfindingGrid?.version, at: gameState.gameTime, valid: canPlaceBuilding(type, x, y) });
+        Object.assign(last, { x, y, version: pathfindingGrid?.version, at: gameState.gameTime, valid: canPlaceBuilding(type, x, y, getLocalPlayerId()) });
     }
     ghostMaterial.userData.ghost.value.setHex(last.valid ? 0x9fe070 : 0xf25a44);
     ghost.visible = true;

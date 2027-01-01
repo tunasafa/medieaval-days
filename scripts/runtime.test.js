@@ -1212,6 +1212,47 @@ test('walls run at any angle, take hold of the ends of own walls and close a rin
     assert.deepEqual(result, { straight: true, exact: true, long: true, ring: true, closed: true, gate: true, through: [true, false], again: true, stub: 'Choose a point further away to end the wall.', foreign: true });
 });
 
+test('walls take hold of own towers at any angle, towers of wall ends and joints, without a gap and without blocking a gate', () => {
+    const context = load(['js/config.js', 'js/game-state.js', 'js/tilemap.js', 'js/utilities.js', 'js/upgrades.js', 'js/pathfinding.js', 'js/units.js', 'js/buildings.js', 'js/walls.js', 'js/resources.js', 'js/defense-towers.js'],
+        { showNotification: () => {}, checkWinConditions: () => {} });
+    const result = JSON.parse(vm.runInContext(`JSON.stringify((() => {
+        Object.assign(GAME_CONFIG.world, { width: 3200, height: 3200, radius: 1600 });
+        Terrain.elevation = () => 0; gameState.waterLayout = 'river-valley'; gameState.resources = { wood: 99999, stone: 99999 };
+        gameState.units.push({ id: 1, type: 'villager', player: 'player', x: 1600, y: 800, health: 25, state: 'idle' });
+        let id = 100; const tower = (x, y, player = 'player') => { const made = { id: ++id, type: 'defenseTower', player, x: x - 55, y: y - 55, width: 110, height: 110, health: 500, maxHealth: 500 }; getBuildingContainerForPlayer(player).push(made); return made; };
+        const wall = (a, b) => placeWallRun(a, b, [1], 'player'), out = {}, clear = () => { gameState.buildings = []; gameState.enemyBuildings = []; };
+        const open = () => { for (const building of gameState.buildings) building.underConstruction = false; markPathfindingDirty(); }, leaves = unit => { const end = findPath(1600, 1600, 2600, 1600, unit)?.at(-1); return !!end && Math.hypot(end.x - 2600, end.y - 1600) < 60; };
+        const own = { type: 'villager', player: 'player' }, foe = { type: 'warrior', player: 'enemy-1' };
+        // Every direction out of a tower
+        tower(1600, 1600); let bad = 0;
+        for (let degree = 0; degree < 360; degree++) { const a = degree * Math.PI / 180, { reason, sections } = wallPlacementPlan({ x: 1625, y: 1580 }, { x: 1600 + Math.cos(a) * 500, y: 1600 + Math.sin(a) * 500 }, 'player'); if (reason || sections.length !== 3 || Math.abs(Math.hypot(wallEnds(sections[0].footprint)[0].x - 1600, wallEnds(sections[0].footprint)[0].y - 1600) - 26) > 0.5) bad++; }
+        out.bad = bad; out.foreign = [snapWallPoint(1610, 1600, 'enemy-1').x, wallPlacementPlan({ x: 1610, y: 1600 }, { x: 2000, y: 1600 }, 'enemy-1').reason];
+        out.two = [wall({ x: 1600, y: 1600 }, { x: 2000, y: 1600 }), wall({ x: 1600, y: 1600 }, { x: 1900, y: 1850 }), wallPlacementPlan({ x: 1600, y: 1600 }, { x: 2000, y: 1660 }, 'player').reason];
+        // A ring: four towers, four walls
+        clear(); const spots = [[1300, 1300], [1900, 1320], [1880, 1900], [1310, 1890]], towers = spots.map(spot => tower(...spot));
+        out.ring = spots.map(([x, y], i) => wall({ x: x + 20, y: y - 14 }, { x: spots[(i + 1) % 4][0] - 18, y: spots[(i + 1) % 4][1] + 9 })); open();
+        out.closed = [leaves(own), leaves(foe)];
+        out.gate = gameState.buildings.filter(({ type }) => type === 'cityWall').slice(3, 4).map(section => configureWallGate(section, 'player', { upgrade: 'largeGate' })); out.through = [leaves(own), leaves(foe)];
+        // The tower falls. Built anew it finds the same place.
+        const fallen = towers[3]; gameState.buildings = gameState.buildings.filter(other => other !== fallen); markPathfindingDirty();
+        const again = snapTower(1322, 1870, 'player'); out.again = Math.hypot(again.x - 1310, again.y - 1890) < 1;
+        out.place = [canPlaceBuilding('defenseTower', again.x, again.y, 'player'), canPlaceBuilding('defenseTower', again.x, again.y), canPlaceBuilding('defenseTower', again.x, again.y, 'enemy-1'), canPlaceBuilding('house', again.x, again.y, 'player')];
+        tower(again.x, again.y); markPathfindingDirty(); out.mended = leaves(foe);
+        // Onto the free end and the joints of a wall, but not into the middle of a section or a gate
+        clear(); wall({ x: 1000, y: 1000 }, { x: 1480, y: 1000 }); open();
+        const end = snapTower(1500, 1020, 'player'), joint = snapTower(1170, 990, 'player'); out.end = [Math.round(end.x), Math.round(end.y)]; out.joint = [Math.round(joint.x), Math.round(joint.y)];
+        out.onto = [end, joint, { x: 1080, y: 1000 }].map(({ x, y }) => canPlaceBuilding('defenseTower', x, y, 'player'));
+        out.beside = configureWallGate(gameState.buildings[1], 'player', { upgrade: 'largeGate' }); out.blocked = canPlaceBuilding('defenseTower', joint.x, joint.y, 'player');
+        gameState.buildings[1].type = 'cityWall'; tower(joint.x, joint.y); out.tooClose = configureWallGate(gameState.buildings[1], 'player', { upgrade: 'largeGate' }); out.far = snapTower(700, 700, 'player');
+        // Towers side by side are joined by a short piece; archers climb a walled tower from behind as well.
+        clear(); const left = tower(1500, 1500); tower(1640, 1500); out.short = wall({ x: 1500, y: 1500 }, { x: 1640, y: 1500 });
+        const archer = { id: 7, type: 'archer', player: 'player', x: 1500, y: 1440, health: 40, state: 'idle', garrisonTargetId: left.id }; out.behind = boardDefenseTower(archer);
+        return out;
+    })())`, context));
+    assert.deepEqual(result, { bad: 0, foreign: [1610, 'A building is in the way.'], two: [true, true, 'That corner is too sharp.'], ring: [true, true, true, true], closed: [false, false], gate: [true], through: [true, false],
+        again: true, place: [true, false, false, false], mended: false, end: [1506, 1000], joint: [1160, 1000], onto: [true, true, false], beside: true, blocked: false, tooClose: false, far: { x: 700, y: 700 }, short: true, behind: true });
+});
+
 test('villagers mend a damaged building for half its price, stop when the stores run dry and stand down when it is whole', () => {
     const notes = [];
     const context = load([

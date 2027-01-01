@@ -65,14 +65,14 @@ function setupEventListeners() {
                     handleWallPlacementClick(worldX, worldY, canvas);
                     return;
                 }
+                const spot = gameState.placingBuilding === 'defenseTower' ? snapTower(worldX, worldY) : { x: worldX, y: worldY };
                 // Multiplayer client: send BUILD command to host
                 if (typeof Multiplayer !== 'undefined' && Multiplayer.isClient) {
                     Multiplayer.sendCommand({
                         action: 'BUILD',
                         buildingType: gameState.placingBuilding,
                         workerIds: gameState.placingWorkerIds || [],
-                        x: worldX,
-                        y: worldY
+                        ...spot
                     });
                     if (gameState.placingWorkerIds?.length && typeof SFX !== 'undefined') {
                         SFX.speak('build',getBuilderUnitsFromIds(gameState.placingWorkerIds,getLocalPlayerId()));
@@ -81,11 +81,11 @@ function setupEventListeners() {
                     return;
                 }
                 // A bad spot keeps the order, so that the next click can try elsewhere.
-                if (!canPlaceBuilding(gameState.placingBuilding, worldX, worldY)) {
+                if (!canPlaceBuilding(gameState.placingBuilding, spot.x, spot.y, getLocalPlayerId())) {
                     showNotification('Cannot place building here. Try another spot, or right-click to cancel.');
                     return;
                 }
-                placeBuilding(gameState.placingBuilding, worldX, worldY);
+                placeBuilding(gameState.placingBuilding, spot.x, spot.y);
                 cancelBuildingPlacement('');
                 return;
             }
@@ -174,10 +174,10 @@ function setupEventListeners() {
                 canvas.classList.toggle('invalid-placement', !!updateWallPreview(worldX, worldY).reason);
                 return;
             }
-            gameState.placingBuildingPosition.x = worldX;
-            gameState.placingBuildingPosition.y = worldY;
+            const spot = gameState.placingBuilding === 'defenseTower' ? snapTower(worldX, worldY) : { x: worldX, y: worldY };
+            Object.assign(gameState.placingBuildingPosition, spot);
             if (gameState.placingBuilding === 'lift') Lifts.hint(worldX, worldY);
-            if (canPlaceBuilding(gameState.placingBuilding, worldX, worldY)) {
+            if (canPlaceBuilding(gameState.placingBuilding, spot.x, spot.y, getLocalPlayerId())) {
                 canvas.classList.remove('invalid-placement');
             } else {
                 canvas.classList.add('invalid-placement');

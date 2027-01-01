@@ -187,49 +187,60 @@ const ladder = (f, x, z, ry, h, lean) => f.at(x, 0, z, () => {
     for (const s of SIDES) f.beam([s * 7, -3, foot], [s * 5.6, h, 0], 1.7, 1.3, 5);
     for (let i = 1; i < h / 9; i++) { const t = i * 9 / h; f.beam([-6.6 + t, i * 9, foot * (1 - t)], [6.6 - t, i * 9, foot * (1 - t)], 0.95, 0.95, 4); }
 }, { ry });
+// A scaffold of poles and decks stands round every site. With the invention it also gets guard rails, crossed braces and cloths.
+const decksOf = h => max(1, round(h / (h > 120 ? 40 : 34)));
+// How high it stands: always up to a finished deck, so that every ladder leans on something. The next deck goes up in one swift lift.
+export function scaffoldRise(h, done) {
+    const decks = decksOf(h), part = min(1, done * 1.8) * (decks - 1), whole = Math.floor(part), t = max(0, (part - whole - 0.75) * 4);
+    return part >= decks - 1 ? h + 40 : (1 + whole + t * t * (3 - 2 * t)) * h / decks + 6;
+}
+// One side of a scaffold: poles, and decks from end to end. `foot`: how far the poles go into the ground.
+function scaffoldSide(f, { count, length, along, off, s }, h, level, foot = 4) {
+    const levels = decksOf(h);
+    const at = (u, y, out = 0) => along ? [u, y, s * (off + out)] : [s * (off + out), y, u];
+    for (let i = 0; i <= count; i++) {
+        const u = -length + 2 * length * i / count; f.use(0x8f6d42, 'logs', { jitter: 0.14 });
+        f.beam(at(u, -foot, 7), at(u, h + 16, 7), 2.3, 2, 5);
+        for (let j = 1; j <= levels; j++) {
+            const y = j * h / levels - 4;
+            f.use(0x744c32, 'logs').beam(at(u, y, -7), at(u, y, 11), 1.7, 1.7, 4);
+            f.use(ROPE, 'cloth').cyl(...at(u, y - 2, 7), 2.9, 4, { seg: 5, cap: false });
+        }
+    }
+    for (let j = 1; j <= levels; j++) {
+        const y = j * h / levels; f.use(0xb08a58, 'planks', { jitter: 0.12 }); const [px, , pz] = at(0, 0);
+        for (const strip of [-4, 2.4]) f.box(px + (along ? 0 : s * strip), y - 2.6, pz + (along ? s * strip : 0), along ? length * 2 : 6, 2.4, along ? 6 : length * 2, { bottom: true });
+        if (level) f.use(0x9a7748, 'logs').beam(at(-length, y + 13, 7), at(length, y + 13, 7), 1.2, 1.2, 4);
+        for (let i = 0; i < count; i++) if ((i + j) % 2) {
+            const u = -length + 2 * length * i / count, v = u + 2 * length / count;
+            f.use(0x784c2d, 'logs').bar(at(u, y - h / levels, 8.4), at(v, y - 3, 8.4), 2.3);
+            if (level) f.use(ASH, 'planks').bar(at(v, y - h / levels, 6), at(u, y - 3, 6), 2.3);
+        }
+    }
+    if (!level) return;
+    // Striped, wind-blown cloths over the outer rails, clear of the stairway.
+    const span = min(30, length * 1.3 / count);
+    f.at(...at(length - length / count, h + 13, 7), () => {
+        drying(f, 0, 0, 0, span, 23, 0xffffff, 0.8);
+        for (const end of SIDES) drying(f, end * span * 0.55, 0, 0, span * 0.11, 23, 0xf3da9f);
+    }, { ry: along ? (s < 0 ? PI : 0) : s * PI / 2 });
+}
+// Along a section of wall, on both sides of it. Its ends stay open, for the next section or a tower.
+export const wallScaffold = (long, depth, h, level) => build(`craft:wallsite:${long}:${depth}:${h}:${level}`, f => {
+    const off = depth / 2 + 9, decks = decksOf(h), rise = h / decks;
+    for (const s of SIDES) {
+        scaffoldSide(f, { count: max(1, round(long / 54)), length: long / 2 - 7, along: 1, off, s }, h, level, 28);
+        for (let j = 0; j < decks; j++) f.at((j % 2 ? 1 : -1) * s * long * 0.16, j * rise, s * (off + 1), () => ladder(f, 0, 0, 0, rise + 5, 0.16), { ry: s > 0 ? 0 : PI });
+    }
+});
 export function siteModel(w, d, h, level) {
     return build(`craft:site:${w}:${d}:${h}:${level}`, f => {
-        const a = w * 0.45, b = d * 0.43, tall = min(h, 110);
+        const a = w * 0.45, b = d * 0.43;
         // Stone, timber, a mortar trough
         f.at(w * 0.34, 0, d * 0.56, () => { crate(f, 0, 0, 0, 14); for (let i = 0; i < 6; i++) f.use(0xa9a294, 'ashlar').box(-22 - i % 3 * 10, (i / 3 | 0) * 7, 0, 9, 7, 7); f.use(0x8a6a44, 'planks').box(26, 0, 3, 22, 6, 12, { taper: 1.15 }).use(0xcfc6b2, 'plaster').box(26, 4, 3, 21, 1.8, 11); });
         logPile(f, -w * 0.3, d * 0.56, min(60, w * 0.3), 0, 2);
-        if (!level) {
-            // Nothing but ladders, and trestles to stand on
-            const n = max(1, min(4, round(w / 190)));
-            for (let i = 0; i < n; i++) { const x = -a * 0.72 + (n > 1 ? i / (n - 1) : 0.3) * a * 1.44; ladder(f, x, b, 0, tall, 0.3); if (n > 1 || w > 120) ladder(f, x * 0.8, -b, PI, tall * 0.9, 0.3); }
-            for (const s of SIDES) ladder(f, s * a, -b * 0.25 * s, s * PI / 2, tall * 0.86, 0.3);
-            for (const x of [-a * 0.2, a * 0.42]) { f.use(0x8f6d42, 'logs'); for (const s of SIDES) f.beam([x + s * 14, -2, b + 22], [x + s * 11, 18, b + 16], 1.6, 1.4, 5).beam([x + s * 14, -2, b + 8], [x + s * 11, 18, b + 15], 1.6, 1.4, 5); f.use(0xb08a58, 'planks').box(x, 18, b + 15.5, 36, 2.4, 11, { bottom: true }); }
-            return;
-        }
-        const n = max(2, round(w / 62)), m = max(2, round(d / 62)), levels = max(1, round(h / 40));
-        for (const [count, length, along, off] of [[n, a, 1, b], [m, b, 0, a]]) for (const s of SIDES) {
-            const at = (u, y, out = 0) => along ? [u, y, s * (off + out)] : [s * (off + out), y, u];
-            for (let i = 0; i <= count; i++) {
-                const u = -length + 2 * length * i / count; f.use(0x8f6d42, 'logs', { jitter: 0.14 });
-                f.beam(at(u, -4, 7), at(u, h + 16, 7), 2.3, 2, 5);
-                for (let j = 1; j <= levels; j++) {
-                    const y = j * h / levels - 4;
-                    f.use(0x744c32, 'logs').beam(at(u, y, -7), at(u, y, 11), 1.7, 1.7, 4);
-                    f.use(ROPE, 'cloth').cyl(...at(u, y - 2, 7), 2.9, 4, { seg: 5, cap: false });
-                }
-            }
-            for (let j = 1; j <= levels; j++) {
-                const y = j * h / levels; f.use(0xb08a58, 'planks', { jitter: 0.12 }); const [px, , pz] = at(0, 0);
-                for (const strip of [-4, 2.4]) f.box(px + (along ? 0 : s * strip), y - 2.6, pz + (along ? s * strip : 0), along ? length * 2 : 6, 2.4, along ? 6 : length * 2, { bottom: true });
-                f.use(0x9a7748, 'logs').beam(at(-length, y + 13, 7), at(length, y + 13, 7), 1.2, 1.2, 4);
-                for (let i = 0; i < count; i++) if ((i + j) % 2) {
-                    const u = -length + 2 * length * i / count, v = u + 2 * length / count;
-                    f.use(0x784c2d, 'logs').bar(at(u, y - h / levels, 8.4), at(v, y - 3, 8.4), 2.3);
-                    f.use(ASH, 'planks').bar(at(v, y - h / levels, 6), at(u, y - 3, 6), 2.3);
-                }
-            }
-            // Striped, wind-blown cloths over the outer rails, clear of the stairway.
-            const span = min(30, length * 1.3 / count);
-            f.at(...at(length - length / count, h + 13, 7), () => {
-                drying(f, 0, 0, 0, span, 23, 0xffffff, 0.8);
-                for (const end of SIDES) drying(f, end * span * 0.55, 0, 0, span * 0.11, 23, 0xf3da9f);
-            }, { ry: along ? (s < 0 ? PI : 0) : s * PI / 2 });
-        }
+        const n = max(2, round(w / 62)), m = max(2, round(d / 62)), levels = decksOf(h);
+        for (const s of SIDES) { scaffoldSide(f, { count: n, length: a, along: 1, off: b, s }, h, level); scaffoldSide(f, { count: m, length: b, along: 0, off: a, s }, h, level); }
         // Ladders from deck to deck
         const rise = h / levels; for (let j = 0; j < levels; j++) f.at(-a * 0.5 + (j % 2) * a * 0.5, j * rise, b + 1, () => ladder(f, 0, 0, 0, rise + 5, 0.16));
     });

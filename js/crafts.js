@@ -1,7 +1,7 @@
 // Work that grows better in steps. Every craft starts with bare hands, and each step is one invention:
 //   plough    digging sticks, a plough drawn by the people's own beast, then an iron one that turns the soil over (js/farms.js)
 //   way       trodden paths, gravel, then paving, all of it where the workers walk anyway (js/ways.js)
-//   building  ladders, a scaffold, then a hoist (below)
+//   building  a plain scaffold, a braced one with guard rails, then a hoist (below)
 //   net       fishing spears, thrown nets, then a ring of net round a whole shoal (js/fishing.js)
 // Only the next step of a craft is offered; js/upgrades.js does the research.
 
@@ -34,7 +34,7 @@ Object.assign(GAME_UPGRADES, {
         { wood: 60, stone: 120 }, 'town_center'),
     paved_ways: { ...craftStep('way', 2, 'Paved Ways', 'Workers pave the paths they use most. Everyone walks 30% faster on them. Beware: so do your enemies.',
         { stone: 240, gold: 60 }, 'town_center'), requires: 'gravel_ways' },
-    timber_scaffold: craftStep('building', 1, 'Timber Scaffold', 'Scaffolds stand round every site. Workers build and mend 30% faster.',
+    timber_scaffold: craftStep('building', 1, 'Timber Scaffold', 'Braced scaffolds with guard rails stand round every site. Workers build and mend 30% faster.',
         { food: 80, wood: 160 }, 'blacksmith', state => { state.modifiers.buildSpeed += SITES[1].speed; }),
     site_hoist: { ...craftStep('building', 2, 'Site Hoist', 'A turning hoist lifts beams and stone. Workers build and mend another 40% faster, and mending costs half as much.',
         { wood: 220, stone: 120, gold: 60 }, 'blacksmith', state => { state.modifiers.buildSpeed += SITES[2].speed; }), requires: 'timber_scaffold' },

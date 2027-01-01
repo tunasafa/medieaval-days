@@ -11,7 +11,7 @@ import { Wakes } from './render/wakes.mjs';
 import { stationModel, lineModel, carModel, ropeModel, hangsFrom } from './render/lifts.mjs';
 import { TOOL_OF, GRIP, toolModel, seedBag, spreadNet, NET_TOP, ringRope, RING, FLOATS, netFloat, fishModel,
     TEAM, harness, HARNESS_RING, trace, ploughModel, ploughWheels, PLOUGH_AXLE, SWINGLETREE,
-    siteModel, HOIST, hoistTower, hoistWheel, hoistArm, hoistRope, hoistLoad } from './render/crafts.mjs';
+    siteModel, wallScaffold, scaffoldRise, HOIST, hoistTower, hoistWheel, hoistArm, hoistRope, hoistLoad } from './render/crafts.mjs';
 import { cartBody, cartWheels, cartLoad, WHEEL, BED, SHAFT } from './render/carts.mjs';
 import { witchHouse } from './render/witch.mjs';
 import { villageModel, mootModel, mootStone } from './render/village.mjs';
@@ -669,6 +669,11 @@ function drawBuilding(building, now, delta) {
         height = batch.geometry.boundingBox.max.y;
         put(batch, place, tone, wear, height * (0.12 + done * 0.9));
         for (const post of corners.of.get(building) || []) put(batchFor((done < 1 ? 'site:' : '') + 'wallcorner:' + people, () => wallCorner(people), done < 1 ? siteMaterial : solidMaterial, 16), setPlace(post.x, Terrain.elevation(post.x, post.y) - 2, post.y, angle), tone, wear * 0.4, height * (0.12 + done * 1.3));
+        // Only where work has begun: a long run waits its turn without scaffolds.
+        if (done > 0 && done < 1) {
+            const level = Crafts.levelOf('building', building) ? 1 : 0;
+            put(batchFor(`site:wall:${long}:${wall.depth}:${level}`, () => wallScaffold(long, wall.depth, WALL_HEIGHT, level), siteMaterial, 16), place, tone, 0, scaffoldRise(WALL_HEIGHT, done));
+        }
         if (ground.dip + y - ground.level > 24) put(batchFor(`footing:${people}:${long}:${wall.depth}:${opening}`, () => wallFooting(long, wall.depth, opening, people), solidMaterial, 16), place, tone);
         if (opening && done === 1) {
             const open = !building.gateLocked && getNearbyUnits({ x, y: z }, 80).some(unit => isUnitOnBattlefield(unit) && unitMayUseGate(unit, building) && (unit.x - x) ** 2 + (unit.y - z) ** 2 <= 6400);
@@ -688,7 +693,7 @@ function drawBuilding(building, now, delta) {
         if (done < 1) {
             const tall = Math.min(height, building.type === 'town-center' ? 260 : 96);
             const craft = Crafts.levelOf('building', building);
-            put(batchFor(`site:${building.width}:${building.height}:${Math.round(tall)}:${craft ? 1 : 0}`, () => siteModel(building.width, building.height, tall, craft ? 1 : 0), siteMaterial, 8), setPlace(x, y, z), tone, 0, craft ? 30 + tall * Math.min(1, done * 1.35) : tall + 20);
+            put(batchFor(`site:${building.width}:${building.height}:${Math.round(tall)}:${craft ? 1 : 0}`, () => siteModel(building.width, building.height, tall, craft ? 1 : 0), siteMaterial, 8), setPlace(x, y, z), tone, 0, scaffoldRise(Math.round(tall), done));
             if (craft === 2) drawHoist(building, people, x, z, tall, tone, delta);
         }
         if (!settledWear.has(building.id)) {

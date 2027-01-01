@@ -571,7 +571,7 @@ async function verifyAudio(host,guest,lineup) {
         SFX.unitTrained({player:'player2',type:'warship'});
         SFX.unitTrained({player:'player',type:'catapult'});`);
     await waitFor(guest,"heard.includes('warship')",50);
-    assert.deepEqual(await evaluate(guest,'heard'),['worker.select.0','call','warship']);
+    assert.deepEqual(await evaluate(guest,'heard'),['worker.select.0','call','herald.attack.0','warship']);
     assert.deepEqual(await evaluate(host,'heard'),['worker.select.0','catapult']);
     for (const client of [host,guest]) {
         await evaluate(client,'AudioBufferSourceNode.prototype.start=originalStart; true');

@@ -28,7 +28,8 @@ def read(name):
         end = start+length
         part = pcm[round(start*RATE):round(end*RATE)]
         assert abs(part).max() < .99, (name,cue,'clipped')
-        assert np.sqrt(np.mean(part**2)) > .03, (name,cue,'quiet')
+        # A crack or a bite is loud for a moment only
+        assert np.sqrt(np.mean(part**2)) > .03 or abs(part).max() > .6, (name,cue,'quiet')
         assert abs(part[:100]).max() < .015 and abs(part[-100:]).max() < .015, (name,cue,'edge')
         clips[cue] = part
     assert abs(end-len(pcm)/RATE)<.01

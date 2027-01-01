@@ -151,7 +151,7 @@ test('guest notices survive skipped snapshots and respect guest mute settings in
     host.audio.unitTrained(unit('catapult','player2'));
     guest.audio.receive(host.audio.guestSounds());
     await flush();
-    assert.equal(guest.heard.length,2);
+    assert.deepEqual(guest.heard.map(({key})=>key),['attack','herald.attack.0','warship']);     // nothing of the catapult
     host.tick(2000);
     assert.equal(host.audio.guestSounds(),undefined);
 });

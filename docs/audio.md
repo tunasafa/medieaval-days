@@ -52,7 +52,7 @@ A match loads the common banks, the recorded effects and the local player's civi
 
 ## Sources
 
-- **Voices.** 470 lines are synthesized offline; no real person's voice was copied. Each speaker is designed from a written description with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0), talks first in the language they grew up with, where needed through [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT), and carries the accent over into English. [Whisper](https://github.com/openai/whisper) (MIT) checks that every line is understood. The [cast and dialogue](../scripts/audio/cast.py) give each civilization seven speakers.
+- **Voices.** 470 lines are synthesized offline; no real person's voice was copied. Each speaker is designed from a written description with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0), talks first in the language they grew up with, where needed through [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT), and carries the accent over into English. Short lines lose an accent easily, so Chatterbox reads the English of Shamsar, Skarnvik and Ferrgard by the rules of their own languages, Ferrgard's from a German spelling (`SPELT` in cast.py), and Qwen reads Noctharn's by Russian ones. `mend` tries again what came out unclear or without its accent. [Whisper](https://github.com/openai/whisper) (MIT) checks that every line is understood. The [cast and dialogue](../scripts/audio/cast.py) give each civilization seven speakers.
 - **Calls.** The tunes are written in [calls.py](../scripts/audio/calls.py) and played on recordings of real instruments from two CC0 libraries, [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE).
 - **Shared cues.** The 20 sounds are generated from waveforms and filtered noise by [cues.py](../scripts/audio/cues.py).
 - **Disasters.** [omens.py](../scripts/audio/omens.py) cuts them from the folders marked * below.
@@ -101,6 +101,7 @@ python -m pip install mlx-audio soundfile scipy
 python scripts/audio/voices.py audition /path/to/takes
 python scripts/audio/voices.py rouse /path/to/takes
 python scripts/audio/voices.py record /path/to/takes
+python scripts/audio/voices.py mend /path/to/takes
 python scripts/audio/voices.py bundle /path/to/takes
 python scripts/audio/calls.py /path/to/instruments
 python scripts/audio/cues.py

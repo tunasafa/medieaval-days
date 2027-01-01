@@ -1,228 +1,223 @@
-"""Offline voice direction and dialogue. See docs/audio.md for the build steps."""
-from pathlib import Path
+"""Records the lines in cast.py with speech models that run on this computer. See docs/audio.md.
+
+    python scripts/audio/voices.py audition /path/to/takes [people ...]
+    python scripts/audio/voices.py rouse /path/to/takes [people ...]
+    python scripts/audio/voices.py record /path/to/takes [people ...]
+
+Audition designs every speaker from the description in cast.py, has them talk in the language
+they learned first, and carries that voice over to English in several ways. A listener model
+says how foreign each attempt sounds and writes down what it understood; the attempt with the
+strongest accent that is still understood word for word becomes the speaker's voice.
+Rouse has the speaker raise that voice, for battle cries and alarms.
+Record speaks every line in that voice, again and again until the listener has heard it right.
+"""
+import difflib
+import json
+import re
 import sys
+import zlib
+from pathlib import Path
+import mlx.core as mx
 import numpy as np
+import soundfile
 from scipy import signal
-from kokoro_onnx import Kokoro
+from mlx_audio.stt.models.whisper import decoding
+from mlx_audio.stt.models.whisper.audio import N_SAMPLES, log_mel_spectrogram, pad_or_trim
+from mlx_audio.stt.utils import load as load_listener
+from mlx_audio.tts.utils import load
+from cast import CAST, TONGUE, lines
 from pack import RATE, pack, room
 
-# Every land role answers selection, movement and attack orders in several ways,
-# grumbles when clicked too often and announces itself when trained. Workers name
-# the job they are given. Siege crews share the infantry speaker, riders have their
-# own. `chat` holds short exchanges between a worker (a) and a soldier (b), heard
-# now and then while the army is at peace.
-CAST = {
-    'kingdom': {
-        'worker': ('bf_emma', 1.03, {
-            'select': ["Ready to work.", "What needs doing?", "Yes, my lord?", "At your service, sire."],
-            'move': ["On my way.", "Right away.", "Off I go, then."],
-            'attack': ["For our homes!", "Stand together!", "I'll give it a go!"],
-            'annoyed': ["I do have work, you know.", "Still here. Still waiting.", "My hands aren't getting any younger."],
-            'trained': ["A new pair of hands for the realm."],
-            'wood': ["Timber it is.", "I'll fell a few oaks."],
-            'stone': ["To the quarry.", "Good stone for the walls."],
-            'gold': ["I'll find the gold.", "There's gold in them rocks."],
-            'food': ["I'll fill the larder.", "Bread for the village."],
-            'build': ["Foundations first.", "Hand me the plans."],
-            'hunt': ["Venison tonight!"], 'done': ["It's finished, my lord!"]}),
-        'infantry': ('bm_george', .95, {
-            'select': ["At your service.", "The Crown commands.", "By your leave.", "Sword and shield ready."],
-            'move': ["We march.", "Form up, lads!", "Onward."],
-            'attack': ["For the Crown!", "Raise the banner!", "Have at them!"],
-            'annoyed': ["Yes, I'm still here.", "Sir, my patience has a limit.", "Shall I polish my boots while I wait?"],
-            'trained': ["Reporting for duty."]}),
-        'crew': ('bm_george', .95, {'select': ["Royal engineers."], 'move': ["Roll out."], 'attack': ["By royal decree!"]}),
-        'ranged': ('bf_alice', 1.0, {
-            'select': ["Crown watch.", "Your orders?", "Bow strung.", "Eyes sharp."],
-            'move': ["Taking position.", "We move as one.", "Moving to cover."],
-            'attack': ["Mark the moment!", "For the realm!", "Loose!"],
-            'annoyed': ["My string is quite taut, thank you.", "Pick a target, please.", "I could hit you from here."],
-            'trained': ["Archer ready."]}),
-        'rider': ('bm_lewis', 1.0, {
-            'select': ["Sir knight, ready.", "My steed awaits."], 'move': ["Spurs in!", "Ride on!"],
-            'attack': ["Charge!", "For king and Crown!"], 'trained': ["A knight of the realm."]}),
-        'chat': [("Fine weather for the harvest.", "Fine weather for a war, too."),
-                 ("Heard the king's got a new hat.", "He'll want a new tax to pay for it."),
-                 ("I'd rather watch the oven than the road.", "Then who'll watch the road?"),
-                 ("When do we rest?", "When the walls are finished.")]
-    },
-    'emirate': {
-        'worker': ('am_liam', 1.02, {
-            'select': ["Peace to you.", "Another commission?", "How may I serve?", "Speak, and it is done."],
-            'move': ["The road is clear.", "With pleasure.", "Quick as a caravan."],
-            'attack': ["Guard the market!", "Stand with me!", "Sand in their eyes!"],
-            'annoyed': ["The sun is hot, and so is my temper.", "I am counting grains of sand.", "Even the camels are bored."],
-            'trained': ["Ready to serve the city."],
-            'wood': ["To the palms.", "Cedar for the bazaar."],
-            'stone': ["Stone for the city.", "Sandstone, fine and golden."],
-            'gold': ["Gold for the bazaar.", "The mine is rich today."],
-            'food': ["To the gardens.", "Dates and figs, coming up."],
-            'build': ["The guild will build it.", "Brick by brick."],
-            'hunt': ["A gazelle for the feast."], 'done': ["The work is complete."]}),
-        'infantry': ('am_onyx', .97, {
-            'select': ["Sun guard.", "I hear you.", "Command me.", "Steel and sunlight."],
-            'move': ["With the dawn.", "The sands guide us.", "Across the dunes."],
-            'attack': ["For the Emir!", "Like the rising sun!", "Strike true!"],
-            'annoyed': ["I have heard you, honoured one.", "Patience is a virtue. Mine is gone.", "Must you shine that light on me?"],
-            'trained': ["The Sun Guard is ready."]}),
-        'crew': ('am_onyx', .97, {'select': ["Guild engineers."], 'move': ["Wheels in motion."], 'attack': ["For the golden city!"]}),
-        'ranged': ('af_kore', 1.01, {
-            'select': ["Eyes on the horizon.", "Sun scouts ready.", "Arrow on the string.", "I see far."],
-            'move': ["Swift as the wind.", "Over the sand.", "Following the stars."],
-            'attack': ["Blaze bright!", "For the oasis!", "Let fly!"],
-            'annoyed': ["The horizon is more interesting.", "Yes, still here.", "Shall I count the dunes for you?"],
-            'trained': ["Scout ready."]}),
-        'rider': ('am_adam', .96, {
-            'select': ["My camel is restless.", "Lance ready."], 'move': ["Hut, hut!", "Ride with the wind!"],
-            'attack': ["Charge the line!", "For the Emir!"], 'trained': ["Camel rider ready."]}),
-        'chat': [("The well is low again.", "Then pray for rain, and sharpen your sword."),
-                 ("Have you seen the new market?", "Seen it? I guard it."),
-                 ("These dunes move every night.", "So do the thieves."),
-                 ("One more tower, and then tea.", "There is always one more tower.")]
-    },
-    'iron-host': {
-        'worker': ('bm_lewis', .95, {
-            'select': ["Tools ready.", "Name the job.", "Foreman?", "What's the quota?"],
-            'move': ["Aye, foreman.", "Boots on stone.", "Moving."],
-            'attack': ["Defend the forge!", "Hold fast!", "Hammers up!"],
-            'annoyed': ["Quota won't meet itself.", "Clock's ticking, foreman.", "I've got soot to scrub."],
-            'trained': ["Another pair of hands for the forge."],
-            'wood': ["Wood for the fires.", "Fuel for the furnace."],
-            'stone': ["To the stone pit.", "Rock for the walls."],
-            'gold': ["Down to the seams.", "Ore, heavy and bright."],
-            'food': ["Rations coming.", "Stew for the line."],
-            'build': ["Make it solid.", "I'll lay the stone."],
-            'hunt': ["Meat for the mess hall."], 'done': ["Built to last."]}),
-        'infantry': ('am_fenrir', .87, {
-            'select': ["Shields locked.", "Awaiting orders.", "Ready for the line.", "Awaiting orders."],
-            'move': ["In step.", "On the double.", "March."],
-            'attack': ["Iron endures!", "No retreat!", "Crush them!"],
-            'annoyed': ["Orders, not pokes.", "This armour is heavy, you know.", "Stop tapping my helmet."],
-            'trained': ["Shield wall, reporting."]}),
-        'crew': ('am_fenrir', .87, {'select': ["Heavy crew ready."], 'move': ["Keep it rolling."], 'attack': ["Hear the iron sing!"]}),
-        'ranged': ('am_eric', .91, {
-            'select': ["Watch detail.", "All accounted for.", "Crossbow loaded.", "Bolts ready."],
-            'move': ["Moving out.", "As ordered.", "Relocating."],
-            'attack': ["For the Host!", "Stand firm!", "Fire!"],
-            'annoyed': ["Cranking this thing takes time.", "Yes. Still loaded.", "Point me at something."],
-            'trained': ["Crossbow, reporting."]}),
-        'rider': ('am_michael', .9, {
-            'select': ["The boar is fed.", "Tusks sharp."], 'move': ["Through the mud!", "Forward, pig!"],
-            'attack': ["Gore them!", "Ride them down!"], 'trained': ["Boar rider ready."]}),
-        'chat': [("Shift ends at sundown?", "Shift ends when the war ends."),
-                 ("I forged that blade, you know.", "It's blunt."),
-                 ("The furnace never sleeps.", "Neither do we, apparently."),
-                 ("Count off!", "One. Just me, sir.")]
-    },
-    'night-court': {
-        'worker': ('af_nicole', .98, {
-            'select': ["Still awake.", "You called?", "In the dark, as ever.", "Whisper, and I'll hear."],
-            'move': ["Without a sound.", "Through the mist.", "Softly, softly."],
-            'attack': ["Save the court!", "No more hiding!", "Teeth and claws!"],
-            'annoyed': ["The night is long, and so is this.", "I'd rather be asleep in my coffin.", "Must you stare?"],
-            'trained': ["Another servant of the night."],
-            'wood': ["Into the grove.", "Blackwood, cut by moonlight."],
-            'stone': ["Pale stone.", "Stone for the crypts."],
-            'gold': ["A glint in the dark.", "Gold for the pale throne."],
-            'food': ["A midnight harvest.", "Bread for the living."],
-            'build': ["Before sunrise.", "The work begins."],
-            'hunt': ["The hunt is on."], 'done': ["Finished, before the dawn."]}),
-        'infantry': ('bm_daniel', .93, {
-            'select': ["The court listens.", "At dusk, we rise.", "Speak softly.", "I serve the night."],
-            'move': ["Through the veil.", "Quietly now.", "Into the dark."],
-            'attack': ["Night falls!", "For the pale throne!", "Let them bleed!"],
-            'annoyed': ["You are very persistent.", "Darkness is patient. I am not.", "The sun isn't up. Neither is my mood."],
-            'trained': ["Risen and ready."]}),
-        'crew': ('bm_daniel', .93, {'select': ["The bell awaits."], 'move': ["Under cover of night."], 'attack': ["Let it toll!"]}),
-        'ranged': ('bf_isabella', .94, {
-            'select': ["Moon watch.", "I see them.", "Silent as frost.", "The moon is bright tonight."],
-            'move': ["On silent feet.", "Into shadow.", "Following the moon."],
-            'attack': ["By moonlight!", "The veil lifts!", "Pierce them!"],
-            'annoyed': ["Even ghosts need rest.", "Yes, yes, I'm watching.", "You'll scare the bats."],
-            'trained': ["Moon watch, ready."]}),
-        'rider': ('am_echo', .92, {
-            'select': ["The wolves are hungry.", "Ready to howl."], 'move': ["Run with the pack!", "Swift and silent."],
-            'attack': ["Let the wolves loose!", "Tear them down!"], 'trained': ["Wolf rider, ready."]}),
-        'chat': [("Did you hear that?", "Only the wolves. Probably."),
-                 ("The moon is full tonight.", "Then lock the larder."),
-                 ("Why do we never work by day?", "Because the day is rude."),
-                 ("Who left the bell tower open?", "Not me. I fear heights.")]
-    },
-    'warlike-clan': {
-        'worker': ('af_bella', .96, {
-            'select': ["What do we need?", "Hands are free.", "Aye?", "Here, chief."],
-            'move': ["Off I go.", "Lead the way.", "Over the stones."],
-            'attack': ["For our kin!", "Together now!", "Get them!"],
-            'annoyed': ["I'm not a drum, stop beating on me.", "The bears are smarter than this.", "Ask me nicely."],
-            'trained': ["Another hand for the clan."],
-            'wood': ["Into the pines.", "Logs for the long hall."],
-            'stone': ["Up the ridge.", "Stones for the cairn."],
-            'gold': ["I'll bring back gold.", "Shiny rocks, coming up."],
-            'food': ["Food for the hall.", "Berries and roots."],
-            'build': ["Raise the beams.", "Let's build it!"],
-            'hunt': ["Spear the beast!"], 'done': ["Done! Feast tonight."]}),
-        'infantry': ('bm_fable', .86, {
-            'select': ["Clan stands ready.", "Speak, chief.", "Axe in hand.", "Who needs a fight?"],
-            'move': ["Follow my lead.", "Over the hills.", "Move it!"],
-            'attack': ["For the clan!", "Let them hear us!", "Blood and thunder!"],
-            'annoyed': ["Poke me again and I'll bite.", "I'm saving my rage for them.", "Chief, I'm getting bored."],
-            'trained': ["Clan warrior, here!"]}),
-        'crew': ('bm_fable', .86, {'select': ["The crew is here."], 'move': ["Heave together!"], 'attack': ["Shake the hills!"]}),
-        'ranged': ('af_river', .95, {
-            'select': ["Ridge runners.", "I know these woods.", "Javelin ready.", "Quiet in the trees."],
-            'move': ["Through the trees.", "Quick feet.", "Up the ridge."],
-            'attack': ["For the wilds!", "Hear us roar!", "Throw!"],
-            'annoyed': ["The trees talk more than you.", "Yes, chief. Still here.", "Find me something to hunt."],
-            'trained': ["Ridge runner, ready."]}),
-        'rider': ('am_puck', .9, {
-            'select': ["The bear is grumpy.", "Ready to ride."], 'move': ["Lumber on!", "Hold on tight!"],
-            'attack': ["Maul them!", "Bear charge!"], 'trained': ["Bear rider ready."]}),
-        'chat': [("Who ate the honey?", "Ask the bear."),
-                 ("My axe is thirsty.", "Then dip it in the river."),
-                 ("The chief snores like thunder.", "That was thunder."),
-                 ("Sing the war song!", "Not before breakfast.")]
-    }
-}
+QWEN = 'mlx-community/Qwen3-TTS-12Hz-1.7B-'
+CODES = {'English': 'en', 'Arabic': 'ar', 'German': 'de', 'Russian': 'ru', 'Norwegian': 'no'}
+TRIAL = 'We wake when the village sleeps. Walk softly, my brother, for the water is very cold, and three wolves are waiting there.'
+CRY = 'Forward! Forward, all of you! They are at the gate! Strike now, strike hard, and do not let them through!'
+CRIED = ('.attack', '.base', '.wave', '.victory')
+# Halls: a bare field for most, a vault for the Night Court.
+ROOMS = {'night-court': (.5, .2)}
+listener = None
 
 
-def lines(cast):
-    """Clip keys and their text. A role's only line of a kind has no number."""
-    for role, entry in cast.items():
-        if role == 'chat':
-            for i, (a, b) in enumerate(entry):
-                yield f'chat.{i}.a', 'worker', a
-                yield f'chat.{i}.b', 'infantry', b
+def sound(results):
+    return np.concatenate([np.array(r.audio).flatten() for r in results]).astype(np.float64)
+
+
+def hear(pcm):
+    """What a listener understands, and how sure it is that the speaker grew up with English."""
+    global listener
+    listener = listener or load_listener('mlx-community/whisper-small-mlx')
+    pcm = signal.resample_poly(pcm, 2, 3).astype('f4')
+    mel = pad_or_trim(log_mel_spectrogram(pcm, n_mels=listener.dims.n_mels, padding=N_SAMPLES), 3000, axis=-2).astype(mx.float16)
+    _, odds = decoding.detect_language(listener, mel)
+    odds = odds[0] if isinstance(odds, list) else odds
+    return listener.generate(np.pad(pcm, (4000, 8000)), language='en', temperature=0.0).text.strip(), odds
+
+
+def plain(text):
+    return re.sub(r'[^a-z0-9 ]', '', text.lower().replace('-', ' ')).split()
+
+
+def likeness(said, wanted):
+    a, b = ''.join(plain(said)), ''.join(plain(wanted))
+    return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+
+
+def speakers(name):
+    return {role: entry[0] for role, entry in CAST[name].items() if role != 'chat' and entry[0]}
+
+
+def seed(*parts):
+    mx.random.seed(zlib.crc32('/'.join(map(str, parts)).encode()))
+
+
+def save(path, pcm):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    soundfile.write(path, pcm, RATE)
+
+
+def audition(takes, names):
+    folder = lambda name, role: takes / name / role
+    model = load(QWEN + 'VoiceDesign-8bit')
+    for name in names:
+        tongue, native = TONGUE[name]
+        for role, voice in speakers(name).items():
+            here = folder(name, role)
+            if tongue in ('English', 'German', 'Russian') and not (here / 'native.wav').exists():
+                seed(name, role)
+                save(here / 'native.wav', sound(model.generate_voice_design(text=native, instruct=voice, language=tongue)))
+            if tongue != 'English' and not (here / 'timbre.wav').exists():
+                seed(name, role, 't')
+                save(here / 'timbre.wav', sound(model.generate_voice_design(text=TRIAL, instruct=voice, language='English')))
+            if tongue == 'English':
+                for i in range(3):
+                    if (here / f'try-design{i}.wav').exists():
+                        continue
+                    seed(name, role, i)
+                    save(here / f'try-design{i}.wav', sound(model.generate_voice_design(text=TRIAL, instruct=voice, language='English')))
+        print('designed', name, flush=True)
+    del model
+    mx.clear_cache()
+    foreign = [name for name in names if TONGUE[name][0] != 'English']
+    if foreign:
+        model = load('mlx-community/chatterbox-multilingual-v3')
+        for name in foreign:
+            tongue, native = TONGUE[name]
+            for role in speakers(name):
+                here, code = folder(name, role), CODES[tongue]
+                if not (here / 'native.wav').exists():
+                    seed(name, role)
+                    save(here / 'native.wav', sound(model.generate(text=native, ref_audio=str(here / 'timbre.wav'), lang_code=code, verbose=False)))
+                for i in range(2):
+                    if not (here / f'try-direct{i}.wav').exists():
+                        seed(name, role, i)
+                        save(here / f'try-direct{i}.wav', sound(model.generate(text=TRIAL, ref_audio=str(here / 'native.wav'), lang_code=code, verbose=False)))
+            print('spoken', name, flush=True)
+        del model
+        mx.clear_cache()
+        model = load(QWEN + 'Base-8bit')
+        for name in foreign:
+            for role in speakers(name):
+                here = folder(name, role)
+                for i in range(3):
+                    if not (here / f'try-carried{i}.wav').exists():
+                        seed(name, role, i, 'c')
+                        save(here / f'try-carried{i}.wav', sound(model.generate(text=TRIAL, ref_audio=str(here / 'native.wav'), ref_text=TONGUE[name][1], lang_code='English', verbose=False)))
+            print('carried', name, flush=True)
+        del model
+        mx.clear_cache()
+    for name in names:
+        for role in speakers(name):
+            tries = []
+            for path in sorted(folder(name, role).glob('try-*.wav')):
+                pcm, _ = soundfile.read(path)
+                said, odds = hear(pcm)
+                tries.append((path.name, round(likeness(said, TRIAL), 3), round(float(odds.get('en', 0)), 3), round(len(pcm) / RATE, 1)))
+            clear = [t for t in tries if t[1] >= .97 and 5 < t[3] < 14] or sorted(tries, key=lambda t: -t[1])[:2]
+            best = min(clear, key=lambda t: t[2]) if TONGUE[name][0] != 'English' else max(clear, key=lambda t: t[1])
+            (folder(name, role) / 'choice.json').write_text(json.dumps({'take': best[0], 'tries': tries}))
+            print(name.ljust(13), role.ljust(9), *best, '|', ' '.join(f'{t[0][4:-4]}:{t[1]}/{t[2]}' for t in tries), flush=True)
+
+
+def height(pcm):
+    """The middle pitch of a voice, in hertz: it climbs when somebody shouts."""
+    found = []
+    for at in range(0, len(pcm) - 1200, 600):
+        part = pcm[at:at + 1200] * np.hanning(1200)
+        if np.sqrt(np.mean(part ** 2)) < .02:
             continue
-        for action, texts in entry[2].items():
-            for i, text in enumerate(texts):
-                yield (f'{role}.{action}.{i}' if len(texts) > 1 else f'{role}.{action}'), role, text
+        echo = signal.correlate(part, part, method='fft')[1199:]
+        lag = 48 + int(np.argmax(echo[48:360]))
+        if echo[lag] > .45 * echo[0]:
+            found.append(RATE / lag)
+    return float(np.median(found)) if found else 0.0
 
 
-def speak(model, voice, pitch, text, court):
-    accent = 'en-gb' if voice.startswith('b') else 'en-us'
-    phones = model.tokenizer.phonemize(text, accent)
-    tokens = model.tokenizer.tokenize(phones)
-    # This ONNX export expects floating-point speed even for the input_ids interface.
-    samples = model.sess.run(None, {
-        'input_ids': [[0, *tokens, 0]],
-        'style': model.get_voice_style(voice)[len(tokens)],
-        'speed': np.array([(1.04 if court else 1.115) / pitch], dtype=np.float32)
-    })[0].flatten()
-    samples = signal.resample_poly(samples, 100, round(100 * pitch))
-    samples = signal.sosfilt(signal.butter(2, 85, 'highpass', fs=RATE, output='sos'), samples)
-    active = np.flatnonzero(abs(samples) > .006 * np.max(abs(samples)))
-    samples = samples[max(0, active[0]-720):active[-1]+1080]
-    samples *= .12 / np.sqrt(np.mean(samples**2))
-    samples = np.tanh(2.4 * samples)
-    return room(samples, .36 if court else .17, .24 if court else .10)
+def rouse(takes, names):
+    model = load('mlx-community/chatterbox-multilingual-v3')
+    for name in names:
+        for role in speakers(name):
+            here, tries = takes / name / role, []
+            choice = json.loads((here / 'choice.json').read_text())
+            calm = height(soundfile.read(here / choice['take'])[0])
+            for i, force in enumerate((.7, .9, 1.1)):
+                path = here / f'cry{i}.wav'
+                if not path.exists():
+                    seed(name, role, i, 'cry')
+                    save(path, sound(model.generate(text=CRY, ref_audio=str(here / choice['take']), lang_code=CODES[TONGUE[name][0]], exaggeration=force, cfg_weight=.35, verbose=False)))
+                pcm = soundfile.read(path)[0]
+                said, odds = hear(pcm)
+                tries.append((path.name, round(likeness(said, CRY), 3), round(height(pcm) / max(calm, 1), 2), round(float(odds.get('en', 0)), 2), round(len(pcm) / RATE, 1)))
+            clear = [t for t in tries if t[1] > .93 and 1 < t[2] < 1.9 and 4 < t[4] < 13]
+            choice['cry'] = max(clear, key=lambda t: t[2])[0] if clear and role != 'priest' else None
+            (here / 'choice.json').write_text(json.dumps(choice))
+            print(name.ljust(13), role.ljust(9), round(calm), choice['cry'], tries, flush=True)
+
+
+def tidy(pcm):
+    """Cut the silence round a line and give it an even, close loudness."""
+    pcm = signal.sosfilt(signal.butter(2, 75, 'highpass', fs=RATE, output='sos'), pcm)
+    env = signal.sosfiltfilt(signal.butter(2, 25, fs=RATE, output='sos'), abs(pcm))
+    loud = np.flatnonzero(env > .035 * env.max())
+    pcm = pcm[max(0, loud[0] - 900):loud[-1] + 1900].copy()
+    pcm[:240] *= np.linspace(0, 1, 240)
+    pcm[-1200:] *= np.linspace(1, 0, 1200)
+    return np.tanh(2.2 * pcm * .12 / np.sqrt(np.mean(pcm ** 2)))
+
+
+def record(takes, names):
+    model = load(QWEN + 'Base-8bit')
+    for name in names:
+        report = {}
+        for key, role, text in lines(CAST[name]):
+            here = takes / name / role
+            path, choice = takes / name / 'lines' / (key + '.wav'), json.loads((here / 'choice.json').read_text())
+            cried = choice.get('cry') if any(kind in key for kind in CRIED) else None
+            chosen, heard = (here / cried, CRY) if cried else (here / choice['take'], TRIAL)
+            if path.exists():
+                continue
+            words, best = len(plain(text)), None
+            for attempt in range(6):
+                seed(name, key, text, attempt)
+                pcm = tidy(sound(model.generate(text=text, ref_audio=str(chosen), ref_text=heard, lang_code='English', temperature=.85, max_tokens=90, verbose=False)))
+                said, odds = hear(pcm)
+                long = len(pcm) / RATE
+                close = likeness(said, text) - (.4 if not .22 * words < long < min(4.3, .75 * words + 1.3) else 0)
+                if best is None or close > best[0]:
+                    best = (close, pcm, said, long, float(odds.get('en', 0)), attempt + 1)
+                if close >= .93:
+                    break
+            save(path, best[1])
+            report[key] = [text, best[2], round(best[0], 2), round(best[3], 2), round(best[4], 2), best[5]]
+            print(name, key, *report[key], sep=' | ', flush=True)
+        if report:
+            (takes / name / 'report.json').write_text(json.dumps(report, indent=1))
+
+
+def bundle(takes, names):
+    for name in names:
+        pack(name, {key: room(soundfile.read(takes / name / 'lines' / (key + '.wav'))[0], *ROOMS.get(name, (.16, .08))) for key, _, _ in lines(CAST[name])})
 
 
 if __name__ == '__main__':
-    source = Path(sys.argv[1])
-    model = Kokoro(str(source/'kokoro-v1.0.onnx'), str(source/'voices-v1.0.bin'))
-    for name, cast in CAST.items():
-        clips = {}
-        for key, role, text in lines(cast):
-            voice, pitch, _ = cast[role]
-            clips[key] = speak(model, voice, pitch, text, name == 'night-court')
-        pack(name, clips)
+    step, takes, names = sys.argv[1], Path(sys.argv[2]), sys.argv[3:] or list(CAST)
+    {'audition': audition, 'rouse': rouse, 'record': record, 'bundle': bundle}[step](takes, names)

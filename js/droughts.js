@@ -75,6 +75,7 @@ const Droughts = (() => {
             if (!getBuildingsForPlayer(me).some(building => getDistance(getCombatCenter(building), drought) < DROUGHT.most + 150)) continue;
             told.add(drought.id);
             showNotification('A drought creeps over your land! Keep workers in the fields. Rain from a storm ends it.', true);
+            if (typeof SFX !== 'undefined') SFX.signal(me, 'drought');
         }
     }
 

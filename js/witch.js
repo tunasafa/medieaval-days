@@ -153,6 +153,7 @@ const Witch = (() => {
         const last = own?.reckoned || 0, now = [...laid].join(' ');
         if (last > reckoned) showNotification('The Reckoning! Every curse you bought has come home.', true);
         else for (const id of laid) if (!told.split(' ').includes(id)) showNotification(`A witch's curse: ${CURSES[id].name} lies on your ${id === 'worm' ? 'walls' : 'troops'}!`, true);
+        if (typeof SFX !== 'undefined' && (last > reckoned || [...laid].some(id => !told.split(' ').includes(id)))) SFX.signal(me, 'curse');
         reckoned = last;
         told = now;
     }

@@ -1157,7 +1157,7 @@ function drawMiracles() {
         if (time <= lastMiracle - 1e4) lastMiracle = -1e9;                       // a new match starts its clock again
     }
     const fresh = (gameState.miracles || []).filter(sign => sign.time > lastMiracle);
-    for (const { x, y, blessing } of fresh) if (onScreen(x, y, 300)) effects.miracle(x, Terrain.elevation(x, y), y, HOLY[blessing]);
+    for (const { x, y, blessing } of fresh) if (onScreen(x, y, 300)) { effects.miracle(x, Terrain.elevation(x, y), y, HOLY[blessing]); SFX.omen(blessing, x, y); }
     if (fresh.length) lastMiracle = Math.max(...fresh.map(sign => sign.time));
 }
 

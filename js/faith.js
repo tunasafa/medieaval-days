@@ -234,6 +234,7 @@ const Faith = (() => {
         own.rest[id] = now + (blessing.rests || FAITH.rest);
         const signs = gameState.miracles ||= [];
         for (const { x, y } of spots.slice(0, 12)) signs.push({ id: generateId(), blessing: id, x: Math.round(x), y: Math.round(y), time: now });
+        if (typeof SFX !== 'undefined') SFX.signal(owner, 'blessing');
         if (owner === getLocalPlayerId()) showNotification(`${blessing.name}!`);
         return true;
     }

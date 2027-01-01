@@ -45,7 +45,7 @@ async function player(army='kingdom',owner='player') {
     vm.runInContext(fs.readFileSync('js/sfx.js','utf8'),sandbox);
     const audio = sandbox.window.SFX;
     await audio.prepare();
-    return { audio, heard, notices, requests, game,
+    return { audio, heard, notices, requests, game, context:sandbox,
         tick:ms=>{now+=ms;},
         end:async()=>{heard.at(-1).source.onended();await flush();} };
 }
@@ -67,10 +67,10 @@ test('all five armies load only their local speech and common cues and answer as
         audio.unitSelected();
         await flush();
         assert.equal(heard.at(-1).key,'ranged.select.1');
-        // Signals, this army's voices and the three banks of recorded sounds.
-        assert.equal(requests.length,10);
+        // Shared cues, this army's voices and calls, and the four banks of recorded sounds.
+        assert.equal(requests.length,14);
         assert.ok(requests.every(path=>fs.existsSync(path)));
-        assert.ok(!requests.some(path=>Object.keys(rules.civilizations).some(other=>other!==army && path.includes('/'+other+'.'))));
+        assert.ok(!requests.some(path=>Object.keys(rules.civilizations).some(other=>other!==army && (path.includes('/'+other+'.') || path.includes('/'+other+'-calls')))));
     }
 });
 
@@ -86,7 +86,7 @@ test('voice previews cycle through the cast without changing the player’s civi
     audio.speak('move',[unit('archer')]);
     await flush();
     assert.equal(heard.at(-1).name,'iron-host');
-    assert.equal(requests.length,12);
+    assert.equal(requests.length,16);
 });
 
 test('each land role responds to orders, ships use a bell, and dead or foreign units stay silent',async()=>{
@@ -95,7 +95,7 @@ test('each land role responds to orders, ships use a bell, and dead or foreign u
         ['villager','food','worker.food.0'],['villager','stone','worker.stone.0'],['villager','gold','worker.gold.0'],
         ['villager','build','worker.build.0'],['villager','hunt','worker.hunt'],['warrior','attack','infantry.attack.0'],
         ['crossbowman','move','ranged.move.0'],['catapult','move','crew.move'],['cavalry','attack','rider.attack.0'],
-        ['archer','hunt','ranged.attack.0'],['ballista','select','crew.select'],['warship','move','ship']
+        ['archer','hunt','ranged.attack.0'],['ballista','select','crew.select'],['priest','select','priest.select.0'],['priest','pray','priest.pray'],['priest','attack','priest.attack'],['priest','wood','priest.move.0'],['warship','move','ship']
     ];
     for (const [type,action,expected] of cases) {
         tick(1000);
@@ -160,7 +160,7 @@ test('trained soldiers and workers introduce themselves; ships and siege engines
     const {audio,heard,tick,end} = await player();
     for (const [type,cue] of Object.entries({warship:'warship',fishingBoat:'fishing',transportSmall:'transport',
         transportLarge:'transport',catapult:'catapult',ballista:'ballista',archer:'ranged.trained',militia:'infantry.trained',
-        villager:'worker.trained',cavalry:'rider.trained'})) {
+        villager:'worker.trained',cavalry:'rider.trained',priest:'priest.trained'})) {
         tick(1300);
         audio.unitTrained(unit(type));
         await flush();
@@ -182,11 +182,16 @@ test('every line the game asks for exists in every army\'s recording',()=>{
         'worker.wood.1','worker.stone.1','worker.gold.1','worker.food.1','worker.build.1','worker.hunt','worker.done',
         'infantry.select.3','infantry.annoyed.2','infantry.trained','ranged.select.3','ranged.annoyed.2','ranged.trained',
         'crew.select','crew.move','crew.attack','rider.select.1','rider.move.1','rider.attack.1','rider.trained',
+        'priest.select.2','priest.move.1','priest.attack','priest.pray','priest.trained',
         'chat.0.a','chat.0.b','chat.3.a','chat.3.b'];
+    const told = ['attack','base','wave','loss','complete','research','age','victory','defeat','storm','drought','curse','blessing'];
+    for (const name of told) if (!['complete','blessing'].includes(name)) needed.push('herald.'+name+(['attack','base','wave'].includes(name) ? '.1' : ''));
     for (const army in rules.civilizations) {
         const cues = JSON.parse(fs.readFileSync('assets/audio/'+army+'.json'));
         for (const key of needed) assert.ok(cues[key],army+' is missing '+key);
-        for (const [key,[,length]] of Object.entries(cues)) assert.ok(length<4.2,army+' '+key+' runs too long');
+        for (const [key,[,length]] of Object.entries(cues)) assert.ok(length<5.2,army+' '+key+' runs too long');
+        const calls = JSON.parse(fs.readFileSync('assets/audio/'+army+'-calls.json'));
+        assert.deepEqual(Object.keys(calls).sort(),[...told].sort(),army+' has a call for everything');
     }
 });
 
@@ -227,7 +232,8 @@ test('sounds of the world are heard in view, fade past its edges and keep to a f
     for (const name of ['clash','swing','flesh','bow','crossbow','arrowHit','launch','smash','death','hurt','sink','splash',
         'chop','treeFall','mine','gold','hammer','reap','butcher','deposit.wood','deposit.stone','deposit.gold','deposit.food',
         'foundation','collapse','bear','bison','bugle','stag','moose','reindeer','boar','goat','sheep','peafowl','junglefowl',
-        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull','thunder','horse','pheasant','donkey']) {
+        'capercaillie','ostrich','tortoise','gazelle','wolf','coyote','raven','loon','woodpecker','rattle','geese','crane','fox','gull','thunder','horse','pheasant','donkey',
+        'gather','tremor','panic','cough','snore','parch','gnaw','blunt','sleep']) {
         tick(1000);
         quiet();
         assert.ok(audio.at(name,1000,500,.4,{voices:9}),name+' has a recording');
@@ -247,7 +253,7 @@ test('every map has music, battle music and ambience, and the files are there',(
     for (const [,file] of music.matchAll(/track\('([a-z-]+)'/g)) assert.ok(fs.existsSync('assets/music/'+file+'.mp3'),file);
     const loops = JSON.parse(fs.readFileSync('assets/audio/ambience/index.json'));
     for (const name of Object.keys(loops)) assert.ok(fs.existsSync('assets/audio/ambience/'+name+'.mp3'),name);
-    const scenes = sfx.slice(sfx.indexOf('const scenes = {'),sfx.indexOf('const calls'));
+    const scenes = sfx.slice(sfx.indexOf('const scenes = {'),sfx.indexOf('const wilds'));
     const layers = [...scenes.matchAll(/[{,]\s+([a-z]+):(?:\.\d|\{ base)/g)].map(m=>m[1]).filter(name=>!['base','top'].includes(name));
     assert.ok(layers.length>=25);
     for (const name of layers) assert.ok(loops[name],'ambience '+name);
@@ -262,7 +268,7 @@ test('every map has music, battle music and ambience, and the files are there',(
 
 test('every animal of every map has its own recorded voice',()=>{
     const config = fs.readFileSync('js/config.js','utf8'), sfx = fs.readFileSync('js/sfx.js','utf8');
-    const wild = JSON.parse(fs.readFileSync('assets/audio/wild.json'));
+    const wild = { ...JSON.parse(fs.readFileSync('assets/audio/wild.json')), ...JSON.parse(fs.readFileSync('assets/audio/omens.json')) };
     const families = new Set(Object.keys(wild).map(key=>key.replace(/\.\d+$/,'')));
     const species = new Set([...config.matchAll(/wildlife: \[([^\]]+)\]/g)].flatMap(m=>m[1].match(/[A-Za-z]+/g)));
     assert.ok(species.size>=22);
@@ -272,6 +278,63 @@ test('every animal of every map has its own recorded voice',()=>{
         assert.ok(match,kind+' has a voice');
         assert.ok(families.has(match[1]),kind+' sounds like '+match[1]+', which is recorded');
     }
-    const calls = sfx.slice(sfx.indexOf('const calls = {'),sfx.indexOf('let bed'));
+    const calls = sfx.slice(sfx.indexOf('const wilds = {'),sfx.indexOf('let bed'));
     for (const [,name] of calls.matchAll(/'([a-z]+)'(?=[,\]])/g)) assert.ok(families.has(name),'call '+name);
+});
+
+test('each people hears its own call, and then its herald, unless voices are off',async()=>{
+    for (const army in rules.civilizations) {
+        const {audio,heard,end,tick} = await player(army);
+        audio.underAttack({player:'player',width:80});
+        await flush();
+        assert.deepEqual([heard.at(-1).name,heard.at(-1).key],[army+'-calls','base']);
+        await end();
+        assert.deepEqual([heard.at(-1).name,heard.at(-1).key],[army,'herald.base.0']);
+        await end();
+        tick(20000);
+        audio.signal('player','complete');
+        await flush();
+        await end();
+        assert.equal(heard.at(-1).key,'complete');                    // the worker who built it speaks instead
+        audio.setLevel('voices',0);
+        tick(20000);
+        audio.underAttack({player:'player',width:80});
+        await flush();
+        await end();
+        assert.equal(heard.at(-1).key,'base');
+    }
+});
+
+test('disasters are heard in those who suffer them',async()=>{
+    const {audio,heard,tick,context} = await player();
+    await flush(); await flush();
+    const body = (player,more)=>({type:'militia',player,health:20,x:1000,y:500,...more});
+    context.getNearbyUnits = ()=>[body('player')];
+    context.gameState.wildlife = [{type:'boar',health:9,x:1100,y:500}];
+    audio.thunder(1000,500);
+    const keys = heard.map(sound=>sound.key.replace(/\.\d+$/,''));
+    for (const name of ['thunder','panic','boar']) assert.ok(keys.includes(name),name);
+    context.getNearbyUnits = ()=>[];
+    context.gameState.wildlife = [];
+    heard.length = 0;
+    tick(5000);
+    audio.thunder(1000,500);
+    assert.ok(!heard.some(sound=>sound.key.startsWith('panic')));
+    // Dry land makes everyone cough but the Shamsar; sleepers snore; worms gnaw in cursed walls.
+    context.Droughts = { at:()=>1 };
+    context.Witch = { isAsleep:unit=>unit.curse==='sleep', marks:building=>building.curse };
+    context.getCivilizationId = owner=>owner==='player' ? 'kingdom' : 'emirate';
+    context.gameState.droughts = [{}];
+    const during = (units,buildings=[])=>{
+        context.getAllUnits = ()=>units; context.getAllBuildings = ()=>buildings;
+        heard.length = 0;
+        for (let i=0;i<20;i++) { tick(1000); audio.suffer(i*1000+1e6*++during.turn); for (const sound of heard) sound.source.onended?.(); }
+        return new Set(heard.map(sound=>sound.key.replace(/\.\d+$/,'')));
+    };
+    during.turn = 0;
+    assert.ok(during([body('player')]).has('cough'));
+    assert.ok(!during([body('enemy-1')]).has('cough'));
+    context.gameState.droughts = [];
+    assert.deepEqual([...during([body('player',{curse:'sleep'})],[{curse:'worm',health:9,x:900,y:450,width:90,height:90}])].sort(),['gnaw','snore']);
+    assert.equal(during([body('player')]).size,0);
 });

@@ -710,7 +710,7 @@ function handleRightClick(x, y, picked = null, bombard = false) {
     const shrine = getBuildingsForPlayer(getLocalPlayerId()).find(building => Faith.isShrine(building) && (picked === building || pointOnBuildingGround(x, y, building)));
     if (shrine && gameState.selectedUnits.some(Faith.isPriest)) {
         const sent = Faith.orderPrayer(shrine, gameState.selectedUnits);
-        if (sent && typeof SFX !== 'undefined') SFX.unitCommanded();
+        if (sent && typeof SFX !== 'undefined') SFX.speak('pray');
         showNotification(sent ? 'To prayer.' : `Only ${FAITH.crew} priests can pray at one shrine.`);
         return;
     }

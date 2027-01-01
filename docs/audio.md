@@ -1,6 +1,6 @@
 # Game audio
 
-[Listen to the 74-second preview](audio-preview.mp3). It has each civilization's worker, archer and soldier, a few riders and grumbles, and some short conversations. Then come six alerts, a run of work sounds (axe, falling tree, pick, gold, hammer, collapse), battle sounds (clash, wound, bow, arrow, catapult, wall hit, death cry) and six animals: a grizzly, a bison, a goat, a peacock, a wolf and a loon.
+[Listen to the preview](audio-preview.mp3). Each people raises its alarm and its herald explains it, then a worker, a soldier, an archer, a rider and a priest speak, and two of them chat. After that come three engine and ship cues, work, battle, the sounds of disasters and six animals.
 
 ## In the game
 
@@ -26,32 +26,36 @@ Open **Options** on the main menu or **Settings** during play. Each browser reme
 
   The animals you can see call out from time to time. Press **Play** beside **Ambience** to start or stop the current map's ambience.
 - **Effects** are the sounds of the world, recorded rather than synthesized: axes on wood and a falling tree, picks on stone, a ring on gold, hammers, sickles, butchering, deliveries, blades meeting, wounds, bows and crossbows, arrows striking, catapults, siege hits, death cries, sinking ships, collapsing buildings and the calls of the animals. Every animal is a real recording of its own kind or a close one: grizzlies, bison, wapiti, red deer, moose and reindeer, boar, goats and wild sheep, peafowl, junglefowl, capercaillie, ostrich, tortoise, gazelle, wild horse and pheasant. A wounded or dying animal cries out in its own voice. A sound is placed where it happens. It plays at full volume in the middle of the view, fades past the edges and pans left or right. Busy scenes keep to a few copies of each sound at once. Interface clicks and command clicks use this slider too.
-- **Alerts** include an approaching computer-controlled wave, two damage alarms, building loss and completion, research, age advancement and game results. Under sustained damage the troop alarm can repeat every 12 seconds and the settlement alarm every 10 seconds. An alarm interrupts speech and displays a warning even if you are looking elsewhere. Muting alerts keeps the text visible. Ships and siege engines sound a cue when they are ready.
-- **Unit voices** answer selection, movement and attack orders. Each line has three or four takes, used in turn. Workers name the job: wood, stone, gold, food, building or a hunt. They also say when a building they worked on is finished. A soldier, archer or worker introduces themselves when trained. Riders on horse, camel, boar, wolf or bear have their own speaker. Click the same unit five times quickly and it grumbles. While no fighting is near, two of your people on screen sometimes trade a line or two. One unit answers for the group, and ships answer with a bell. Under **Preview voices from**, choose a civilization and press **Play** beside **Unit voices** to hear its lines. A preview leaves your match assignment unchanged.
+- **Alerts** tell what happens to your people: an approaching army, two damage alarms, a building lost or finished, research, a new age, storms, droughts, curses, blessings and the end of the game. Each people sounds them on instruments of its own, and then its herald says what happened. Under sustained damage the troop alarm can repeat every 12 seconds and the settlement alarm every 10 seconds. An alarm interrupts speech and displays a warning even if you are looking elsewhere. Muting alerts keeps the text visible; muting voices keeps the calls and silences the herald. Ships and siege engines sound a cue when they are ready.
+- **Unit voices** answer selection, movement and attack orders. Each line has three or four takes, used in turn. Workers name the job: wood, stone, gold, food, building or a hunt. They also say when a building they worked on is finished. A soldier, archer, rider, priest or worker introduces themselves when trained. Riders and priests have speakers of their own. Click the same unit five times quickly and it grumbles. While no fighting is near, two of your people on screen sometimes trade a line or two. One unit answers for the group, and ships answer with a bell. Under **Preview voices from**, choose a civilization and press **Play** beside **Unit voices** or **Alerts** to hear it. A preview leaves your match assignment unchanged.
 
-| Civilization | Worker | Archer | Soldier | Rider |
-| --- | --- | --- | --- | --- |
-| Valmere | Ready to work. | Bow strung. | For the Crown! | Sir knight, ready. |
-| Shamsar | Gold for the bazaar. | Swift as the wind. | For the Emir! | My camel is restless. |
-| Ferrgard | Make it solid. | Crossbow loaded. | Iron endures! | The boar is fed. |
-| Noctharn | Still awake. | On silent feet. | Night falls! | The wolves are hungry. |
-| Skarnvik | Into the pines. | Through the trees. | For the clan! | The bear is grumpy. |
+| Civilization | How they talk | Accent | Instruments |
+| --- | --- | --- | --- |
+| Valmere | Plain country talk at work, courtly in armour. "I'll be there before the kettle." | English | trumpets, hunting horn, church bells, field drum |
+| Shamsar | Courteous and full of pictures. "Like water down the channel." | Arabic | reed pipe, plucked psaltery, hand drums, finger cymbals |
+| Ferrgard | As few words as will do. "Stone. Finally." | German | anvil, low brass, great drum |
+| Noctharn | Quiet, slow and dry. "It will have a good cellar." | Slavic | organ, a slow bell, singing glasses, low strings |
+| Skarnvik | Loud, merry and boastful. "Out of the way, goat!" | Norwegian | rough war horn, bowed psaltery, hide drums |
+
+- **Disasters** are part of Effects. A storm gathers with a growl, then brings rain and a gale that swell as it comes into view, thunder at each bolt, and cries from the people and animals close to it. A drought brings cicadas and hot air; the ground cracks, and everyone in it but the Shamsar coughs. Under the Leaden Sleep people snore, in cursed timber woodworm gnaws, and a blunted edge rings false. Battered buildings crackle as they burn. The volcano's ground groans from time to time.
 
 ## Files
 
 The game serves finished files from `assets/audio/` and `assets/music/`. Each sound bank is one MP3 with a JSON index of start times and durations in seconds.
 
-- `signals`: the 28 alerts and interface cues.
-- `battle`, `work`, `wild`: recorded effects.
-- One bank per civilization: its 72 lines.
+- `signals`: the 20 cues every people shares, for units made ready, clicks and orders.
+- `battle`, `work`, `wild`, `omens`: recorded effects; `omens` holds disasters and curses.
+- One bank per civilization with its 94 lines, and one ending in `-calls` with its 13 calls.
 - `ambience/`: one seamless loop per kind of place, with `index.json` giving each loop's start and length.
 
-A match loads the common banks, the recorded effects and the local player's civilization. Other voice sets load only for a preview. Sound plays in a 24 kHz audio context, which halves the memory decoded sound needs. Music streams through two audio elements, so a track is never held in memory whole. LAN guests receive event IDs for alerts in game snapshots. Tool strikes, blows, wounds, animal calls, falling trees and collapses are placed by each browser from what it draws, so each player hears their own view.
+A match loads the common banks, the recorded effects and the local player's civilization. Other voice sets load only for a preview, and the beds of a storm, a drought or a fire the first time one is in sight. Sound plays in a 24 kHz audio context, which halves the memory decoded sound needs. Music streams through two audio elements, so a track is never held in memory whole. LAN guests receive event IDs for alerts in game snapshots. Tool strikes, blows, wounds, animal calls, falling trees and collapses are placed by each browser from what it draws, so each player hears their own view.
 
 ## Sources
 
-- **Voices.** 360 lines are synthesized offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0). The [cast and dialogue](../scripts/audio/voices.py) give each civilization five speakers.
-- **Alerts and interface cues.** The 28 sounds are generated from waveforms and filtered noise by [cues.py](../scripts/audio/cues.py).
+- **Voices.** 470 lines are synthesized offline; no real person's voice was copied. Each speaker is designed from a written description with [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0), talks first in the language they grew up with, where needed through [Chatterbox Multilingual](https://github.com/resemble-ai/chatterbox) (MIT), and carries the accent over into English. [Whisper](https://github.com/openai/whisper) (MIT) checks that every line is understood. The [cast and dialogue](../scripts/audio/cast.py) give each civilization seven speakers.
+- **Calls.** The tunes are written in [calls.py](../scripts/audio/calls.py) and played on recordings of real instruments from two CC0 libraries, [VCSL](https://github.com/sgossner/VCSL) and [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE).
+- **Shared cues.** The 20 sounds are generated from waveforms and filtered noise by [cues.py](../scripts/audio/cues.py).
+- **Disasters.** [omens.py](../scripts/audio/omens.py) cuts them from the folders marked * below.
 - **Effects and ambience.** [foley.py](../scripts/audio/foley.py) cuts, filters, levels and packs them from the recordings below. Each source goes in the folder named in the first column. All are CC0 or public domain except the Commons files marked otherwise. Two of those are CC BY-SA, so `assets/audio/wild.mp3` as a whole is shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 | Folder | Source |
@@ -73,7 +77,14 @@ A match loads the common banks, the recorded effects and the local player's civi
 | `workshop` | [68 workshop sounds](https://opengameart.org/content/68-workshop-sounds), bart (the `workshop` folder) |
 | `steps` | [Different steps on wood, stone, leaves, gravel and mud](https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud), TinyWorlds |
 | `gold-sack` | [Sack of gold](https://opengameart.org/content/sack-of-gold), Amarikah |
-| `earthquake` | [Earthquake and open sesame](https://opengameart.org/content/earthquake-and-open-sesame), mieki256 |
+| `earthquake` * | [Earthquake and open sesame](https://opengameart.org/content/earthquake-and-open-sesame), mieki256 |
+| `rumble` * | [Rumble fx](https://opengameart.org/content/rumble-fx), CC0 |
+| `crowd` * | [Crowd shouting and speaking ambience](https://opengameart.org/content/crowd-shoutingspeaking-ambience), CC0 |
+| `cough` * | [Old man cough](https://opengameart.org/content/old-man-cough), CC0 |
+| `creature` *, `creature2` * | [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) and [part 2](https://opengameart.org/content/80-cc0-creture-sfx-2), rubberduck: only the human coughs and snores |
+| `breaking` * | [75 CC0 breaking, falling and hit SFX](https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx), rubberduck |
+| `creak` * | [Tree creaking](https://opengameart.org/content/tree-creaking), CC0 |
+| `cicada` * | [Cicada 20200619](https://commons.wikimedia.org/wiki/File:Cicada_20200619.wav), Shyamal, CC0, saved as `cicada.wav` |
 | `seagulls` | [Solo seagull sound effects](https://opengameart.org/content/solo-seagull-sound-effects): `Seagull Ambient 1` and `4`, Rango Mango |
 | `park` | [Park ambiences](https://opengameart.org/content/park-ambiences): wind, shaped differently for the canyon, the peaks, the fjords, the dunes, the isles, the volcano and the Mediterranean shore, Thimras |
 | `australwaves` | [CC0 nature, rain and water ambiences](https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min), yorgen |
@@ -83,15 +94,22 @@ A match loads the common banks, the recorded effects and the local player's civi
 
 ## Rebuilding
 
-Use Python 3.10 in a virtual environment, with FFmpeg and `libmp3lame` on your path. For speech, download `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the [kokoro-onnx model release](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.1) into a folder outside the project. The earlier `model-files-v1.0` release expects different inputs and will not work. Run the following from the project root:
+Use Python 3.12 in a virtual environment, with FFmpeg and `libmp3lame` on your path. The voices need a Mac with Apple silicon and about 10 GB of free space for the models, which download by themselves into `HF_HOME`. Run the following from the project root:
 
 ```sh
-python -m pip install kokoro-onnx==0.4.9 scipy
-python scripts/audio/voices.py /path/to/weights
+python -m pip install mlx-audio soundfile scipy
+python scripts/audio/voices.py audition /path/to/takes
+python scripts/audio/voices.py rouse /path/to/takes
+python scripts/audio/voices.py record /path/to/takes
+python scripts/audio/voices.py bundle /path/to/takes
+python scripts/audio/calls.py /path/to/instruments
 python scripts/audio/cues.py
 python scripts/audio/foley.py /path/to/sound-packs
+python scripts/audio/omens.py /path/to/sound-packs /path/to/instruments
 python scripts/audio/music.py /path/to/music-downloads
 python scripts/audio/preview.py
 ```
+
+`/path/to/instruments` holds the two instrument libraries in folders named `VCSL` and `VSCO-2-CE`. To change a few lines, edit `cast.py`, delete their recordings from the `lines` folder of the takes, and run `record` and `bundle` again.
 
 The last command checks every clip for clipping, near-silence and clean edges, and checks that every civilization has the same lines. Then it writes the preview. Run `npm test` for the playback rules: which line answers, placed sounds, the limit on copies, and that every map has music and ambience whose files exist. Run `SOAK_LAN=1 npm run test:multiplayer` with Chrome available to check alerts across two browsers.

@@ -25,7 +25,7 @@ def pack(name, clips):
     data, times = [], {}
     offset = 0
     for key, pcm in clips.items():
-        assert np.all(np.isfinite(pcm)) and .05 < len(pcm)/RATE < 4, key
+        assert np.all(np.isfinite(pcm)) and .05 < len(pcm)/RATE < 5, key
         pcm = pcm / max(np.max(abs(pcm)) / .89, np.sqrt(np.mean(pcm**2)) / .14)
         pcm[:96] *= np.linspace(0, 1, 96)
         pcm[-480:] *= np.linspace(1, 0, 480)

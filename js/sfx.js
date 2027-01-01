@@ -21,20 +21,25 @@ const SFX = (() => {
     const turns = new Map();
     const active = { voices:null, alerts:null };
     const pending = { voices:null, alerts:null };
-    const foley = ['battle','work','wild'];
+    const foley = ['battle','work','wild','omens'];
     const ready = {
-        villager:'worker', priest:'worker', militia:'infantry', warrior:'infantry', axeman:'infantry',
+        villager:'worker', priest:'priest', militia:'infantry', warrior:'infantry', axeman:'infantry',
         archer:'ranged', crossbowman:'ranged', catapult:'catapult', ballista:'ballista',
         cavalry:'rider', elite:'infantry', vehicle:'ballista', warship:'warship', transportSmall:'transport', transportLarge:'transport', fishingBoat:'fishing'
     };
     const priorities = {
         victory:5, defeat:5, base:4, attack:3, wave:2, loss:2, age:2, research:2, warship:2,
-        catapult:2, ballista:2, transport:1, fishing:1, worker:1, infantry:1, ranged:1, rider:1, complete:1
+        storm:3, curse:3, drought:2, blessing:1,
+        catapult:2, ballista:2, transport:1, fishing:1, worker:1, infantry:1, ranged:1, rider:1, priest:1, complete:1
     };
+    // Calls each people sounds on instruments of its own (scripts/audio/calls.py), and how many
+    // ways its herald has of saying what happened. The rest of the cues are shared.
+    const calls = { attack:2, base:2, wave:2, loss:1, research:1, age:1, victory:1, defeat:1, storm:1, drought:1, curse:1, complete:0, blessing:0 };
     const notices = { attack:'Your forces are under attack!', base:'Your settlement is under attack!' };
     // How many takes each line has; a line with one take has no number.
     const takes = { select:4, move:3, attack:3, annoyed:3, wood:2, stone:2, gold:2, food:2, build:2 };
     const riderTakes = { select:2, move:2, attack:2 };
+    const priestTakes = { select:3, move:2, attack:1, pray:1 };
     let nextEvent = 0, lastReceived = 0;
     const guestEvents = [];
     let blockedUntil = 0, lastFight = -1e9;
@@ -115,7 +120,7 @@ const SFX = (() => {
         clicks = { id:null, at:0, count:0 };
         for (const bus of Object.keys(active)) stop(bus);
         for (const name of foley) load(name);
-        return Promise.all([load('signals'),load(localArmy())]);
+        return Promise.all([load('signals'),load(localArmy()),load(localArmy()+'-calls')]);
     }
 
     function allow(key, ms) {
@@ -139,6 +144,7 @@ const SFX = (() => {
         const bus = request.bus;
         if (active[bus] !== request) return;
         active[bus] = null;
+        if (request.then && performance.now()<request.expires+4000) submit({ ...request.then, urgent:true, expires:performance.now()+900 });
         const next = pending[bus];
         pending[bus] = null;
         if (!next || performance.now()>=next.expires) return;
@@ -176,7 +182,7 @@ const SFX = (() => {
     function submit(request) {
         const { bus, priority } = request;
         if (!enabled || !levels[bus] || !ensureContext() || ctx.state!=='running') return;
-        if (bus==='voices' && performance.now()<blockedUntil) return;
+        if (bus==='voices' && !request.urgent && performance.now()<blockedUntil) return;
         if (bus!=='effects') {
             if (active[bus]) {
                 if (priority>=3 && priority>active[bus].priority) stop(bus);
@@ -270,8 +276,17 @@ const SFX = (() => {
             stop('voices');
             blockedUntil = performance.now()+(priority===5 ? 2800 : 1350);
         }
-        submit({bus:'alerts',bank:'signals',name,priority,volume:priority>=3 ? .95 : .72,
-            expires:performance.now()+2600});
+        call(name,localArmy(),priority);
+    }
+
+    // The call itself, and then the herald's word on it in the people's own way of speaking.
+    function call(name, army, priority=priorities[name]) {
+        const own = Object.hasOwn(calls,name), ways = own ? calls[name] : 0;
+        const turn = turns.get('herald.'+name) ?? 0;
+        if (ways) turns.set('herald.'+name,(turn+1)%ways);
+        const herald = 'herald.'+name+(ways>1 ? '.'+turn : '');
+        submit({bus:'alerts',bank:own ? army+'-calls' : 'signals',name,priority,volume:priority>=3 ? .95 : .72,
+            expires:performance.now()+2600, then:ways ? {bus:'voices',bank:army,name:herald,priority:Math.max(2,priority),volume:.96} : null});
     }
 
     // Player two receives only short cue IDs about their own events. A small
@@ -280,7 +295,7 @@ const SFX = (() => {
         if (!Object.hasOwn(priorities,name)) return;
         const local = owner===getLocalPlayerId();
         if (!local && !(owner==='player2' && typeof Multiplayer!=='undefined' && Multiplayer.isHost)) return;
-        const delay = name==='base' ? 10000 : name==='attack' ? 12000 : name==='loss' ? 2500 : 950;
+        const delay = name==='base' ? 10000 : name==='attack' ? 12000 : name==='storm' || name==='curse' || name==='drought' ? 4000 : name==='loss' ? 2500 : 950;
         if (!allow(owner+'/'+name,delay)) return;
         if (name==='base') {
             const key = owner+'/attack';
@@ -313,8 +328,8 @@ const SFX = (() => {
 
     // Lines are taken in turn, so the same reply never comes twice running.
     function line(role, action) {
-        const count = (role==='rider' ? riderTakes : takes)[action];
-        if (role==='crew' || !count || (role!=='worker' && ['wood','stone','gold','food','build'].includes(action))) return role+'.'+action;
+        const count = (role==='rider' ? riderTakes : role==='priest' ? priestTakes : takes)[action];
+        if (role==='crew' || !(count>1) || (role!=='worker' && ['wood','stone','gold','food','build'].includes(action))) return role+'.'+action;
         const key = role+'.'+action, turn = turns.get(key) ?? 0;
         turns.set(key,(turn+1)%count);
         return key+'.'+turn;
@@ -331,7 +346,8 @@ const SFX = (() => {
         const worker = owned.find(unit=>unit.type==='villager');
         const work = ['wood','stone','gold','food','build','hunt'].includes(action);
         const soldier = owned.find(unit=>['infantry','ranged','catapult','ballista','rider'].includes(ready[unit.type]));
-        const unit = work && worker ? worker : soldier || worker;
+        const priest = owned.find(unit=>unit.type==='priest');
+        const unit = work && worker ? worker : action==='pray' ? priest : soldier || worker || priest;
         if (!unit) {
             if (owned.length) effect('ship',.53,400);
             return;
@@ -339,12 +355,12 @@ const SFX = (() => {
         if (work && !worker) action = action==='hunt' ? 'attack' : 'move';
         const role = roleOf(unit);
         if (role==='crew' && !['select','move','attack'].includes(action)) action='move';
-        if (role==='rider' && !riderTakes[action]) action='move';
+        if (role==='rider' && !riderTakes[action] || role==='priest' && !priestTakes[action]) action='move';
         if (action==='select') {
             // Clicking the same unit over and over wears its patience.
             const now = performance.now();
             clicks = clicks.id===unit.id && now-clicks.at<1600 ? { id:unit.id, at:now, count:clicks.count+1 } : { id:unit.id, at:now, count:1 };
-            if (clicks.count>=5 && takes.annoyed && role!=='crew' && role!=='rider') {
+            if (clicks.count>=5 && takes.annoyed && !['crew','rider','priest'].includes(role)) {
                 clicks.count = 0;
                 action = 'annoyed';
             }
@@ -358,7 +374,7 @@ const SFX = (() => {
     function remark(unit, action) {
         if (!unit || unit.player!==getLocalPlayerId() || !levels.voices) return false;
         const role = roleOf(unit);
-        if (!role || !['worker','infantry','ranged','rider'].includes(role)) return false;
+        if (!role || !['worker','infantry','ranged','rider','priest'].includes(role)) return false;
         if (!allow('remark/'+role+'/'+action,action==='trained' ? 2500 : 4000)) return true;
         submit({bus:'voices',bank:localArmy(),name:role+'.'+action,priority:1,volume:.86,expires:performance.now()+2500});
         return true;
@@ -409,10 +425,10 @@ const SFX = (() => {
         mediterranean: { shore:{ base:.16, near:'water', top:.62 }, trees:{ base:0, near:'trees', top:.18 } }
     };
     // Wild voices and weather heard now and then from somewhere in the view.
-    const calls = {
+    const wilds = {
         'river-valley': ['geese','crane'], 'red-canyon': ['coyote','raven','rattle'], 'frost-peaks': ['wolf','raven'],
         'emerald-isles': ['gull','gull','geese'], 'dune-sea': ['rattle'], 'blackwood-moor': ['raven','wolf','fox','thunder'],
-        'great-waterfall': ['crane','raven'], volcano: ['thunder','raven'], 'sunken-ruins': ['crane'],
+        'great-waterfall': ['crane','raven'], volcano: ['thunder','raven','tremor','tremor'], 'sunken-ruins': ['crane'],
         'autumn-forest': ['woodpecker','raven','geese'], fjords: ['loon','gull','raven'], mediterranean: ['gull','donkey','gull']
     };
     let bed = [], sceneName = null, beat = null, nextCall = 0, nextAnimal = 0, loopIndex = null;
@@ -425,8 +441,38 @@ const SFX = (() => {
             } catch { /* already stopped */ }
         }
         bed = [];
+        for (const spec of Object.values(passing)) spec.asked = null;
         if (beat) clearInterval(beat);
         beat = null;
+    }
+
+    async function fetchLayer(name, spec, index) {
+        const buffer = await fetchAudio('assets/audio/ambience/'+name+'.mp3');
+        return { name, spec: typeof spec==='number' ? { base:spec } : spec, buffer, loop:index[name] };
+    }
+
+    function lay(layer, bus) {
+        const node = ctx.createBufferSource(), gain = ctx.createGain();
+        node.buffer = layer.buffer;
+        node.loop = true;
+        node.loopStart = layer.loop[0];
+        node.loopEnd = layer.loop[0]+layer.loop[1];
+        gain.gain.value = 0;
+        node.connect(gain);
+        gain.connect(mixers[bus]);
+        node.start(ctx.currentTime,layer.loop[0]+Math.random()*layer.loop[1]*.9);
+        bed.push({ ...layer, node, gain });
+    }
+
+    // Beds that come and go with a disaster, fetched the first time one is in sight.
+    const passing = { rain:{ near:'storm', top:.75 }, gale:{ near:'storm', top:.6 }, parched:{ near:'drought', top:.5 }, fire:{ near:'blaze', top:.6 } };
+    async function pass(name, map) {
+        const spec = passing[name];
+        spec.asked = map;
+        try {
+            const index = await loopIndex, layer = await fetchLayer(name,{ base:0, near:spec.near, top:spec.top },index);
+            if (sceneName===map && spec.asked===map) lay({ ...layer, passing:true },'effects');
+        } catch (error) { console.warn('Could not load a sound',name,error); }
     }
 
     async function scene(map) {
@@ -439,23 +485,9 @@ const SFX = (() => {
         try {
             loopIndex ??= fetch('assets/audio/ambience/index.json').then(response=>response.json());
             const index = await loopIndex;
-            const layers = await Promise.all(Object.entries(plan).map(async ([name,spec])=>{
-                const buffer = await fetchAudio('assets/audio/ambience/'+name+'.mp3');
-                return { name, spec: typeof spec==='number' ? { base:spec } : spec, buffer, loop:index[name] };
-            }));
+            const layers = await Promise.all(Object.entries(plan).map(([name,spec])=>fetchLayer(name,spec,index)));
             if (sceneName!==map) return;
-            for (const layer of layers) {
-                const node = ctx.createBufferSource(), gain = ctx.createGain();
-                node.buffer = layer.buffer;
-                node.loop = true;
-                node.loopStart = layer.loop[0];
-                node.loopEnd = layer.loop[0]+layer.loop[1];
-                gain.gain.value = 0;
-                node.connect(gain);
-                gain.connect(mixers.ambience);
-                node.start(ctx.currentTime,layer.loop[0]+Math.random()*layer.loop[1]*.9);
-                bed.push({ ...layer, node, gain });
-            }
+            for (const layer of layers) lay(layer,'ambience');
             mix(true);
             beat = setInterval(mix,300);
         } catch (error) {
@@ -481,7 +513,77 @@ const SFX = (() => {
         return Math.min(1,trees/14);
     }
 
+    // The disasters in view, from 0 to 1.
+    const people = () => typeof getAllUnits==='function' ? getAllUnits() : [];
+    const isFlesh = unit => unit.health>0 && ready[unit.type] && !['catapult','ballista','warship','transport','fishing'].includes(ready[unit.type]) &&
+        (typeof isUnitOnBattlefield==='undefined' || isUnitOnBattlefield(unit)) && (typeof canPlayerSeeEntity==='undefined' || canPlayerSeeEntity(unit));
+    const disasters = {
+        storm: ()=>Math.max(0,...(gameState.storms || []).map(storm=>hearing(storm.x,storm.y).gain*(storm.broke==null ? .5 : Storms.isBreaking(storm) ? 1 : .25))),
+        drought: ()=>{
+            const view = gameState.camera;
+            if (!gameState.droughts?.length || !view) return 0;
+            const width = GAME_CONFIG.canvas.width/(gameState.zoomLevel || 1), height = GAME_CONFIG.canvas.height/(gameState.zoomLevel || 1);
+            let dry = 0;
+            for (let i = 0; i<4; i++) for (let j = 0; j<3; j++) dry += Droughts.at(view.x+width*(i+.5)/4,view.y+height*(j+.5)/3);
+            return Math.min(1,dry/12*1.5);
+        },
+        // Buildings so battered that they burn.
+        blaze: ()=>{
+            if (typeof getAllBuildings==='undefined') return 0;
+            let heat = 0;
+            for (const building of getAllBuildings()) {
+                if (!(building.health>0) || building.underConstruction || building.type==='farm') continue;
+                const wear = 1-building.health/(building.maxHealth || building.health);
+                if (wear<.35) continue;
+                const near = hearing(...centre(building)).gain;
+                if (near && (typeof canPlayerSeeEntity==='undefined' || canPlayerSeeEntity(building,false))) heat += near*wear;
+            }
+            return Math.min(1,heat*.7);
+        }
+    };
+
+    // What a disaster does to the living: people cry out round a bolt, cough on dry land,
+    // snore under the Leaden Sleep; worms gnaw in cursed timber and the parched ground splits.
+    const pick = list => list[Math.floor(Math.random()*list.length)];
+    let nextCough = 0, nextSnore = 0, nextGnaw = 0, nextSplit = 0;
+    function suffer(time) {
+        if (typeof GAME_CONFIG==='undefined') return;
+        const near = thing => hearing(...(thing.width ? centre(thing) : [thing.x,thing.y])).gain>.5;
+        if (gameState.droughts?.length && time>nextCough) {
+            nextCough = time+1800+Math.random()*3200;
+            const dry = people().filter(unit=>isFlesh(unit) && near(unit) && getCivilizationId(unit.player)!=='emirate' && Droughts.at(unit.x,unit.y)>.3);
+            if (dry.length) { const one = pick(dry); at('cough',one.x,one.y,.3,{ gap:900, voices:2 }); }
+        }
+        if (gameState.droughts?.length && time>nextSplit) {
+            nextSplit = time+3500+Math.random()*5000;
+            const view = gameState.camera, zoom = gameState.zoomLevel || 1;
+            const x = view.x+GAME_CONFIG.canvas.width/zoom*Math.random(), y = view.y+GAME_CONFIG.canvas.height/zoom*Math.random();
+            if (Droughts.at(x,y)>.3) at('parch',x,y,.26,{ gap:1500, voices:1 });
+        }
+        if (typeof Witch==='undefined') return;
+        if (time>nextSnore) {
+            nextSnore = time+900;
+            const asleep = people().filter(unit=>unit.curse && isFlesh(unit) && Witch.isAsleep(unit) && near(unit));
+            if (asleep.length) { const one = pick(asleep); at('snore',one.x,one.y,.34,{ gap:900, voices:3, spread:.3 }); }
+        }
+        if (time>nextGnaw) {
+            nextGnaw = time+2600;
+            const eaten = (typeof getAllBuildings==='function' ? getAllBuildings() : []).filter(building=>building.curse && building.health>0 && Witch.marks(building).includes('worm') && near(building));
+            if (eaten.length) at('gnaw',...centre(pick(eaten)),.36,{ gap:2000, voices:2 });
+        }
+    }
+
+    // Everyone close to a bolt cries out, a moment after the flash; so do beasts.
+    function startle(x, y) {
+        if (typeof getNearbyUnits!=='function') return;
+        const crowd = getNearbyUnits({x,y},300).filter(isFlesh).length;
+        if (crowd) setTimeout(()=>at('panic',x,y,Math.min(.5,.2+crowd*.04),{ gap:1500, voices:2 }),260);
+        const beast = (gameState.wildlife || []).find(animal=>animal.health>0 && Math.hypot(animal.x-x,animal.y-y)<420);
+        if (beast) setTimeout(()=>cry(beast.type,beast.x,beast.y,.45,{ gap:1200, voices:2 }),340);
+    }
+
     function nearness(kind) {
+        if (disasters[kind]) return disasters[kind]();
         if (kind==='water' || kind==='trees') return cover(kind);
         const points = typeof Terrain!=='undefined' && Terrain.active?.() ? Terrain.data?.[kind] : null;
         let best = 0;
@@ -499,10 +601,12 @@ const SFX = (() => {
             layer.gain.gain.setTargetAtTime(level*.9,ctx.currentTime,now===true ? 1.5 : .5);
         }
         const time = performance.now();
+        for (const [name,spec] of Object.entries(passing)) if (spec.asked!==sceneName && (near[spec.near] ??= nearness(spec.near))>.02) pass(name,sceneName);
+        suffer(time);
         const view = gameState.camera, zoom = gameState.zoomLevel || 1;
-        if (calls[sceneName] && time>nextCall && view && typeof GAME_CONFIG!=='undefined') {
+        if (wilds[sceneName] && time>nextCall && view && typeof GAME_CONFIG!=='undefined') {
             nextCall = time+14000+Math.random()*24000;
-            const list = calls[sceneName], name = list[Math.floor(Math.random()*list.length)];
+            const list = wilds[sceneName], name = list[Math.floor(Math.random()*list.length)];
             const x = view.x+GAME_CONFIG.canvas.width/(2*zoom)*(Math.random()*1.6+.2), y = view.y+GAME_CONFIG.canvas.height/(2*zoom)*(Math.random()*1.6+.2);
             at(name,x,y,.2,{ gap:4000, voices:1 });
         }
@@ -526,7 +630,7 @@ const SFX = (() => {
         try { localStorage.setItem(storageKey,JSON.stringify(levels)); } catch {}
     }
 
-    let previewIndex = 0, previewWorld = 0;
+    let previewIndex = 0, previewWorld = 0, previewCall = 0;
     function preview(bus, army) {
         if (!ensureContext()) return;
         const play = () => {
@@ -535,7 +639,11 @@ const SFX = (() => {
                 const sounds = ['clash','chop','hammer','mine','collapse','bow'];
                 if (!at(sounds[previewWorld++ % sounds.length],NaN,NaN,.8,{gap:0,voices:4})) effect('foundation',.85);
             }
-            else if (bus==='alerts') announce('warship');
+            else if (bus==='alerts') {
+                const names = ['attack','age','base','storm','research','victory'];
+                stop('alerts'); stop('voices');
+                call(names[previewCall++ % names.length],LAN_RULES.isCivilization(army) ? army : localArmy());
+            }
             else if (bus==='ambience') {
                 const map = gameState.waterLayout || 'river-valley';
                 if (sceneName===map) { sceneName=null; quiet(); }
@@ -543,7 +651,7 @@ const SFX = (() => {
             }
             else if (bus==='voices') {
                 const bank = LAN_RULES.isCivilization(army) ? army : localArmy();
-                const names = ['infantry.attack.0','worker.select.0','ranged.move.1','crew.select','rider.attack.0','chat.0.a','worker.annoyed.1'];
+                const names = ['infantry.attack.0','worker.select.0','ranged.move.1','crew.select','rider.attack.0','priest.select.0','herald.attack.0','chat.0.a','worker.annoyed.1'];
                 const name = names[previewIndex++ % names.length];
                 stop('voices');
                 submit({bus,bank,name,priority:1,volume:.94,expires:performance.now()+2400});
@@ -567,7 +675,7 @@ const SFX = (() => {
                 for (const [id,civ] of Object.entries(LAN_RULES.civilizations)) {
                     army.add(new Option(civ.name,id));
                 }
-                army.addEventListener('change',()=>{ previewIndex=0; });
+                army.addEventListener('change',()=>{ previewIndex=previewCall=0; });
             }
             for (const bus of Object.keys(levels)) {
                 const slider = document.getElementById('sound-'+bus);
@@ -585,7 +693,7 @@ const SFX = (() => {
     }
 
     return {
-        ensureContext,prepare,signal,guestSounds,receive,speak,setLevel,preview,at,scene,chatter,
+        ensureContext,prepare,signal,guestSounds,receive,speak,setLevel,preview,at,scene,chatter,suffer,
         // For checks and the console: what is loaded and playing.
         state: ()=>({ context:ctx?.state, rate:ctx?.sampleRate, banks:[...banks.keys()], families:families.size,
             ambience:bed.map(layer=>layer.name+' '+layer.gain.gain.value.toFixed(2)), playing, scene:sceneName, counts:{...counts} }),
@@ -607,7 +715,12 @@ const SFX = (() => {
         arrowHit: (x,y)=>{ if (!at('arrowHit',x,y,.3,{gap:70})) effect('arrow',.28,110); },
         siegeFire: unit=>{ const [x,y] = centre(unit); if (!at('launch',x,y,.62,{gap:250})) effect('siegeFire',.49,280); },
         // The same field recording near and far: whole and slow for the roll, quick for the crack.
-        thunder: (x,y)=>{ at('thunder',x,y,.95,{gap:380,voices:3,rate:1.12}); at('smash',x,y,.4,{gap:200,voices:2,rate:1.5}); },
+        thunder: (x,y)=>{ at('thunder',x,y,.95,{gap:380,voices:3,rate:1.12}); at('smash',x,y,.4,{gap:200,voices:2,rate:1.5}); startle(x,y); },
+        // A prayer or a bargain taking hold, heard where it falls.
+        omen: (kind,x,y)=>{
+            const name = { storm:'gather', drought:'parch', worm:'gnaw', blunt:'blunt', sleep:'sleep' }[kind];
+            if (name) at(name,x,y,.6,{gap:900,voices:1,spread:0});
+        },
         siegeHit: (x,y)=>{ if (!at('smash',x,y,.62,{gap:120})) effect('impact',.33,110); },
         resourceDeposit: (unit)=>{
             const [x,y] = centre(unit), goods = unit?.gatherType;

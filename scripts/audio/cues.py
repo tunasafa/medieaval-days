@@ -1,4 +1,5 @@
-"""Original notification motifs and close-up sounds, rendered once at build time."""
+"""Cues every people shares: a unit made ready, clicks and orders. What happens to a people
+as a whole is told on its own instruments (calls.py)."""
 import numpy as np
 from scipy import signal
 from pack import RATE, pack, room
@@ -62,10 +63,6 @@ def phrase(voice, pitches, beat, length, volume, start=0):
 
 if __name__ == '__main__':
     pack('signals', {
-        'attack': score((0,'drum',94,.41,.83), *phrase('horn',[220,293.66],.24,.32,.78),
-                        (.53,'horn',293.66,.59,1),(.53,'drum',89,.47,.68)),
-        'base': score(*phrase('bell',[493.88]*3,.27,1.10,.88),(.04,'horn',123.47,1.1,.65),
-                      (.52,'drum',77,.66,1)),
         'catapult': score(*phrase('wood',[134,151,131,157],.081,.19,.68),
                           (.24,'drum',76,.55,.92),(.34,'steel',461,.55,.64),(.4,'horn',146.83,.48,.42)),
         'ballista': score(*phrase('wood',[174,196,217],.067,.18,.7),
@@ -78,15 +75,7 @@ if __name__ == '__main__':
         'infantry': score(*phrase('drum',[134,138,99],.112,.32,.95),(.22,'steel',647,.38,.38)),
         'ranged': score(*phrase('string',[293.66,440,587.33],.09,.47,.9),(.18,'wood',167,.25,.5)),
         'worker': score(*phrase('wood',[285,339],.116,.22,.59),(.14,'string',493.88,.45,.74)),
-        'complete': score((0,'wood',160,.25,.74),(.145,'steel',521,.36,.53),(.26,'bell',659.25,.8,.67)),
-        'research': score(*phrase('string',[392,493.88,587.33],.135,.69,.79),(.4,'bell',784,.83,.5)),
-        'age': score(*phrase('horn',[196,293.66,392],.255,.42,.71),(.5,'bell',587.33,1.1,.54),
-                     (.5,'drum',98,.61,.8)),
-        'victory': score(*phrase('horn',[196,261.63,329.63,392],.215,.35,.74),
-                         (.86,'horn',523.25,.95,.8),(.86,'horn',392,.93,.6),(.82,'bell',784,1.46,.63),
-                         *phrase('drum',[98,121,103],.43,.57,.67)),
-        'defeat': score((0,'bell',196,2.24,.86),(.22,'horn',233.08,.82,.59),(.9,'horn',146.83,1.19,.87)),
-        'loss': score((0,'drum',85,.7,.9),(.04,'wash',219,.53,.58),*phrase('wood',[164,99,81],.11,.22,.74)),
+        'priest': score((0,'bell',587.33,.9,.6),*phrase('string',[440,587.33],.14,.6,.7,.1)),
         'click': score((0,'wood',472,.09,.7)),
         'order': score(*phrase('wood',[298,352],.061,.12,.8)),
         'ship': score((0,'bell',639,.35,.78),(.025,'wash',860,.24,.31)),
@@ -97,7 +86,5 @@ if __name__ == '__main__':
         'arrow': score((0,'wood',245,.12,.71),(.02,'wind',2450,.085,.38)),
         'siegeFire': score((0,'wood',129,.19,.8),(.018,'wind',300,.35,.6)),
         'impact': score((0,'drum',72,.52,.86),(0,'wind',267,.21,.56)),
-        'death': score((0,'wood',125,.22,.6),(.045,'wind',580,.17,.68)),
-        'wave': score(*phrase('drum',[132,119,128,112,97],.13,.37,.76),
-                      (.24,'horn',164.81,.94,.62))
+        'death': score((0,'wood',125,.22,.6),(.045,'wind',580,.17,.68))
     })

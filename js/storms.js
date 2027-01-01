@@ -137,7 +137,10 @@ const Storms = (() => {
             if (told.has(id)) continue;
             told.add(id);
             const goal = { x, y }, near = thing => getDistance(goal, thing.width ? getCombatCenter(thing) : thing) < STORM.warned;
-            if (owner !== me && (getBuildingsForPlayer(me).some(near) || getUnitsForPlayer(me).some(near))) showNotification('A storm is walking towards your people! Priests can drive it back.', true);
+            if (owner !== me && (getBuildingsForPlayer(me).some(near) || getUnitsForPlayer(me).some(near))) {
+                showNotification('A storm is walking towards your people! Priests can drive it back.', true);
+                if (typeof SFX !== 'undefined') SFX.signal(me, 'storm');
+            }
         }
     }
 

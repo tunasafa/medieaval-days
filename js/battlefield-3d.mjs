@@ -42,7 +42,8 @@ let ghost = null, wallGhost = null;
 let overlaySize = '', lastCamera = [], visionVersion = -1, visionMoving = false, visionGoal, visibilityPixels;
 let focusX = 0, focusY = 0, focusHeight = null, reach = 0, groundHalfDepth = 0;
 let hoverPoint = null, hoveredUnit = null, lastNow = 0, landRevision = -1;
-let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0;
+let frameCost = 16, resolution = 1, resolutionAt = 0, slowChecks = 0, roof = Infinity, roofAt = 0;
+let stirredAt = -Infinity;             // when something in view last moved
 
 // Graphics levels. Auto starts where js/machine.js places this computer and steps down
 // while even the coarsest resolution of a level cannot keep up. Normal is the floor.
@@ -1326,6 +1327,8 @@ function drawUnits(now, delta) {
         performer.unit = unit;
         performer.seen = now;
         performer.visible = shown;
+        // Someone at work or on the way: the view is not at rest (see `stirring`).
+        if (shown && unit.state && unit.state !== 'idle') stirredAt = now;
         performer.step(now, delta, x, z, shown ? effects : null);
         if (performer.line) passenger(unit.way, performer.line.at);
         if (!shown) continue;
@@ -1603,12 +1606,16 @@ function tuneResolution(now, elapsed) {
         if (slowChecks >= 2 && graphicsChoice === 'auto' && level < LEVELS.length - 1) {
             saveGraphics({ auto: level + 1, card: graphicsCard });
             applyLevel(level + 1);
-        } else if (frameCost > 25) {
+        } else if (frameCost > 20.5 && resolution > lowest) {
+            // Now and then a picture misses its turn: an uneven pace shows far more than a shade
+            // less sharpness does. What proved too fine is not tried again for a while.
+            roof = resolution - 0.05; roofAt = now;
             // On Normal, half the edge smoothing goes before any sharpness does.
             if (level === NORMAL && upscaler?.samples > 2) upscaler.setSmoothing(2);
-            else resolution = Math.max(lowest, resolution - 0.2);
+            else resolution = Math.max(lowest, resolution - (frameCost > 25 ? 0.2 : 0.08));
+            frameCost = Math.min(frameCost, 18);
         }
-        else if (frameCost < 18.5 && resolution < best) resolution = Math.min(best, resolution + 0.1);
+        else if (frameCost < 17.6 && resolution < Math.min(best, now - roofAt < 60000 ? roof : best)) resolution = Math.min(best, resolution + 0.06);
         if (frameCost > 34 && resolution <= 0.9) occlusion.enabled = false;
         resolutionAt = now;
     }
@@ -1912,6 +1919,8 @@ window.Battlefield3D = { render, project: (x, y, height) => { updateCamera(); re
         // Each model drawn: how many, and the triangles in one.
         batches: Object.fromEntries([...batches].filter(([, b]) => b.visible).map(([key, b]) => [key, [b.count, (Math.min(b.geometry.drawRange.count, (b.geometry.index || b.geometry.attributes.position).count) / 3) | 0]])) }),
     viewKey: () => `${yaw},${pitch}`,
+    // Is anything in view on the move? The game loop draws such a view at full pace.
+    stirring: now => now - stirredAt < 400 || ProjectileSystem.getCount() > 0 || !!gameState.storms?.length,
     active: () => !!renderer && !contextLost, failed: () => unavailable, contextLost: () => contextLost,
     graphics: () => ({ choice: graphicsChoice, level: renderer ? LEVELS[level].name : '', card: graphicsCard, live: !!renderer, recoveryMode,
         // Drawn straight onto the screen (Safari), edge smoothing belongs to the drawing surface: a change waits for a reload.

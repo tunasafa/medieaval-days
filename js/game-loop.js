@@ -9,8 +9,8 @@ let __gameFrameAt = null;
 let __simulationAccumulator = 0;
 let __gameBackgroundTimer = null;
 
-// Milliseconds from one picture to the next. A moving view is drawn sixty times a second,
-// a resting one thirty times, and a paused game ten times, so the machine can stay cool.
+// Milliseconds from one picture to the next. Sixty pictures a second while the view or anything
+// in it moves, thirty when all is still, ten while paused, so the machine can stay cool.
 const __view = { key: '', movedAt: -Infinity, pace: 16 };
 function framePace() { return __view.pace; }
 
@@ -22,7 +22,7 @@ function updateFramePace(now) {
         __view.movedAt = now;
     }
     const alone = typeof Multiplayer === 'undefined' || (!Multiplayer.isHost && !Multiplayer.isClient);
-    __view.pace = gameState.ui?.modalOpen && alone ? 100 : now - __view.movedAt < 700 || anyKeyHeld() ? 16 : 33;
+    __view.pace = gameState.ui?.modalOpen && alone ? 100 : now - __view.movedAt < 700 || anyKeyHeld() || (typeof Battlefield3D !== 'undefined' && Battlefield3D.stirring?.(now)) ? 16 : 33;
 }
 
 function anyKeyHeld() {

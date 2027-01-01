@@ -8,10 +8,10 @@ The 3D battlefield draws everything from code: land, water, plants, buildings, p
 
 | Civilization | Architecture | Yards and details |
 | --- | --- | --- |
-| Valmere | Flanders and Burgundy: stepped gables, steep roofs of glazed tile laid in diamonds, square town towers, oak framing | Post fences, flower beds, straw training figures, horses |
+| Valmere | Flanders and Burgundy: stepped gables, steep roofs of glazed tile laid in diamonds, square town towers, oak framing | Post fences, flower beds, a fountain (no other people has one), straw training figures, horses |
 | Shamsar | Agha Bozorg in Kashan and the stone mansions of Mardin and Midyat: a great brick dome, slim tiled minarets, terraces, arcades, ribbed domes, wind towers | Palms, pools, striped awnings, camels and an elephant at the craftery |
 | Ferrgard | Leaning stone walls, stacked iron-plate roofs with a crest of blades, blunt turrets with ember slits | Plate-topped walls, hanging embers, cypresses, boar pens |
-| Noctharn | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, fountains, bare trees |
+| Noctharn | Dark lancet halls, spires, rose windows and violet light | Iron fences, statues, a still dark pool, bare trees |
 | Skarnvik | Viking halls with bowed sides and ship-shaped roofs of thatch, turf or shingle, slanting posts, dragon-head gables | Stake palisades hung with shields, painted rune stones, bear pens |
 
 Everything is measured against someone on foot, who stands 47 tall. Doors are at least 36 and grow with their storey (`RISE` in `js/render/architecture.mjs`). Trees have a height for each kind (`grownHeight` in `js/render/nature.mjs`), from olives at about 100 to spruces at 214, and wild ones differ from it by a sixth at most (`treeGrowth` in `js/solids.js`). Ships are drawn at `AFLOAT` (`js/render/figures.mjs`), which makes their crews life-sized; `HULLS` in `js/sailing.js` must hold the same lengths.
@@ -127,7 +127,7 @@ New modules must also be listed in the import map in `index.html`.
 
 ## Performance
 
-The shader moves cloth and hanging lanterns in both the colour and shadow passes. `Form.drape` measures each vertex from the fixed edge so the hem and emblem move with the fabric. `Form.suspend` measures down from a fixed hook to the end of the cord. The lamp and tassel below it swing together, with longer drops taking more time per swing. The fourth byte of `make` selects the effect on solid models.
+Small things on buildings keep still: flags hang in fixed folds, windows and lamps shine steadily, and basins barely stir. `Form.drape` measures each vertex from the fixed edge so the hem and emblem follow the folds. `Form.suspend` makes a hung lamp break and light up as one. The fourth byte of `make` selects the effect on solid models.
 
 The Crown university's armillary sphere turns inside a stationary ring. Noctharn telescope sweeps an arc with its dome. `Form.turntable` stores the axis, sweep and speed in `rim`, so both instruments can move inside the existing building mesh. Wrap the instrument and its mount in `Form.assembly` to make them break and repair together even when their parts share no vertices.
 

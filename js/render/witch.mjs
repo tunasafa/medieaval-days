@@ -57,7 +57,7 @@ function porch(f) {
         f.use(OAK, 'logs').box(s * 17, -2, 49, 6, 48, 7);
         for (const y of [6, 34]) f.use(IRON, 'iron').box(s * 17, y, 49, 7.4, 4, 8);
         const x = s * 27;
-        f.suspend(x, 41, 58, 18, 8, () => {
+        f.suspend(() => {
             f.use(IRON, 'metal').cyl(x, 30, 58, 0.6, 11, { seg: 5 });
             signalLamp(f, x, 20, 58, { s: 0.54, light: 0xe9a5ff });
         });
@@ -88,7 +88,7 @@ export const witchHouse = () => build('witch:house', f => {
         // Bunches of herbs and strings of brass charms caught under the eaves.
         for (let i = 0; i < 3; i++) {
             const x = s * (33 + i * 5), y = 44 - (i % 2) * 5;
-            f.suspend(x, 44, 45, 16, 10, () => {
+            f.suspend(() => {
                 f.use(0xb39565, 'cloth').beam([x, 44, 45], [x, y - 16, 45], 0.65);
                 f.use(i === 1 ? 0x9ca14d : 0xb27aa7, 'leaf').beam([x, y - 10, 45], [x + 1, y - 20, 45], 1, 2.6);
                 f.use(BRASS, 'bronze').ball(x, y - 12, 45, 1.6, { seg: 6, rings: 3 });

@@ -101,20 +101,11 @@ export class Form {
         return this;
     }
 
-    // Below the cord, every part of the lantern moves the same distance.
-    // Store the lever arm, phase and drop to the centre of mass in rim.
-    suspend(x, top, z, drop, cord, draw) {
+    // Something hung from a hook: its parts break off and light up as one.
+    suspend(draw) {
         const first = this.position.length / 3;
         this.assembly(draw);
-        const hook = new THREE.Vector3(x, top, z).applyMatrix4(this.matrix);
-        const phase = THREE.MathUtils.euclideanModulo(hook.x * 0.045 + hook.z * 0.027, 2 * Math.PI);
-        for (let i = first; i < this.position.length / 3; i++) {
-            this.make[i * 4 + 3] = DETAIL.pendant;
-            this.rim[i * 4] = THREE.MathUtils.clamp(hook.y - this.position[i * 3 + 1], 0, cord) * 16;
-            this.rim[i * 4 + 1] = phase * 1024;
-            this.rim[i * 4 + 2] = 0;
-            this.rim[i * 4 + 3] = drop * 16;
-        }
+        for (let i = first; i < this.position.length / 3; i++) this.make[i * 4 + 3] = DETAIL.lantern;
         return this;
     }
 

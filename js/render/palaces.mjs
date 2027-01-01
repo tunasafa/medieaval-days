@@ -38,19 +38,17 @@ function hedges(f, x, z, w, d, hex = 0x4a6432) {
     for (const s of SIDES) f.box(x, -2, z + s * d / 2, w + 8, 13, 8).box(x + s * w / 2, -2, z, 8, 13, d - 8);
 }
 
-function fountain(f, stone, surface, water = 0x3f8fb0) {
+// Valmere's alone: the other peoples have water of their own kind in their courts.
+function fountain(f, stone, surface) {
+    const water = 0x3f8fb0;
     f.use(stone, surface).lathe(0, 0, 95, [[46, -4], [46, 8], [43, 14], [38, 14], [38, 6]], { seg: 20 });
     f.use(water, 'glaze', { detail: DETAIL.pool }).cyl(0, 4, 95, 38, 6, { seg: 20 });
     f.use(stone, surface).lathe(0, 9, 95, [[9, 0], [5, 8], [5, 20], [24, 27], [24, 30], [0, 30]], { seg: 16 });
     f.use(water, 'glaze', { detail: DETAIL.pool }).cyl(0, 38, 95, 22, 2, { seg: 16 });
     f.use(stone, surface).lathe(0, 38, 95, [[4, 0], [3, 14], [12, 19], [12, 21], [0, 21]], { seg: 12 });
-    f.use(water, 'glaze', { detail: DETAIL.pool }).cyl(0, 58, 95, 10.5, 2, { seg: 12 });
     f.use(stone, surface).cyl(0, 58, 95, 8.4, 5, { seg: 12 });
     f.use(0xb19c79, 'bronze').cyl(0, 61, 95, 8.8, 1.5, { seg: 12, cap: false });
-    for (let i = 0; i < 6; i++) f.at(0, 0, 95, () => {
-        spill(f, 10, 60, 7, 20);
-        spill(f, 22, 40, 10, 30);
-    }, { ry: i * PI / 3 });
+    for (let i = 0; i < 6; i++) f.at(0, 0, 95, () => spill(f, 22, 40, 10, 30), { ry: i * PI / 3 });
 }
 
 // ------------------------------------------------------------- Valmere: a town palace of Flanders and Burgundy inside a castle wall
@@ -346,7 +344,6 @@ export function emiratePalace(f, { e, EMIRATE, arch }) {
         for (const [x, z, length, ry] of [[0, -76, 256, 0], [0, 76, 256, PI], [-128, 0, 152, PI / 2], [128, 0, 152, -PI / 2]]) f.at(x, 0, z, () => { const n = round(length / 21); for (let i = 0; i < n; i++) arch(f, (i + 0.5 - n / 2) * length / n, 5, 0.3, 12, 17, carved, shade, { glow: 0, rim: 1.6, point: 0.42, surface: 'sandstone' }); }, { ry });
         f.use(carved, 'limestone').box(0, -4, 0, 112, 14, 72).use(water, 'glaze', { detail: DETAIL.pool }).box(0, 0, 0, 100, 11.4, 60);
         for (const p of SIDES) for (const q of SIDES) { f.at(0, 4, 0, () => garden(f, p * 92, q * 48, 54, 40, q > 0 ? [0xe8d9a0, 0x5d8236, 0xc9502e] : [0xd2527a, 0x5d8236, 0xe8a63a])); tree(f, p * 100, q * 50, 'round', 0.72); }
-        f.at(0, 6, 0, () => f.at(0, 0, -57, () => { fountain(f, pale, 'sandstone', water); f.use(gold, 'metal').lathe(0, 63, 95, [[5, 0], [3, 5], [6.8, 10], [4, 15], [0, 24]], { seg: 12 }); }), { s: 0.6 });
     });
     beast(f, -258, 316, 'camel', 0.7, 1.1); beast(f, 262, 314, 'camel', 2.4, 1.1);
 }
@@ -529,7 +526,14 @@ export function nightPalace(f, { n, NIGHT, arch, GLOW }) {
     f.use(stone, 'ashlar').box(0, 100, 250, 200, 16, 22, { bottom: true }).gableWall(0, 116, 250, 196, 52, 20, { turn: true }).use(NIGHT.roof, 'slate', { team: 0.3 }).gable(0, 116, 250, 196, 52, 20, { turn: true, over: 7, thick: 4 });
     rose(f, 0, 134, 260.5, 13, trim, 0xe7d9ff, { glass: 'moon' }); n.pinnacle(f, 0, 168, 250, 1.2);
     for (const s of SIDES) { for (let i = 1; i < 6; i++) f.cone(s * (98 - i * 17) , 120 + i * 9.2 + 6, 258, 2, 8, { seg: 4 }); f.use(silver, 'metal'); emblem(f, { ...NIGHT, sign: silver }, s * 52, 122, 261.6, 7); f.use(trim, 'ashlar'); }
-    fountain(f, trim, 'ashlar', 0x4a3f78); f.guest('statue:elite', 0, 63, 95, { s: 1.05 }); for (let i = 0; i < 4; i++) f.at(0, 0, 95, () => gargoyle(f, 0, 12, 33, 0, 0.62, trim), { ry: i * PI / 2 + PI / 4 });
+    // A dark mirror of still water, eight-sided, with the statue on a stepped plinth in the middle and a gargoyle on every other corner
+    f.at(0, 0, 95, () => {
+        f.use(trim, 'ashlar').lathe(0, 0, 0, [[62, -4], [62, 5], [57, 5], [57, 13], [49, 13], [49, 4]], { seg: 8, sharp: true });
+        f.use(0x2c2748, 'glaze', { detail: DETAIL.pool }).cyl(0, 2, 0, 50, 6, { seg: 8 });
+        f.use(trim, 'ashlar').cyl(0, 2, 0, 22, 12, { seg: 8 }).cyl(0, 14, 0, 16, 10, { seg: 8 }).cyl(0, 24, 0, 11, 16, { seg: 8, r2: 9.5 }).cyl(0, 40, 0, 12.5, 4, { seg: 8 });
+        for (let i = 0; i < 4; i++) f.at(0, 0, 0, () => gargoyle(f, 0, 16, 48, 0, 0.62, trim), { ry: i * PI / 2 + PI / 4 });
+        f.guest('statue:elite', 0, 44, 0, { s: 1.05 });
+    });
 }
 
 // ------------------------------------------------------------- Skarnvik: the royal seat of a high king of the north

@@ -5,7 +5,7 @@ import { glazing, sash, rose, lancet, corbels, courses, knotwork, armillary, obs
 import { DETAIL, LAYER, layerScale } from './surfaces.mjs';
 import { Form } from './shapes.mjs';
 import { shell, diamonds, stepped, steeple, ribbed, striped, bow } from './forms.mjs';
-import { door, crate, barrel, hay, logPile, rail, yard, paving, banner, wallBanner, spill, pennant, torch, signalLamp, dummy, rack, targetButt, anvil, forge, trough, well, cart, wheel, drying, laundry,
+import { door, crate, barrel, hay, logPile, rail, yard, paving, banner, wallBanner, pennant, torch, signalLamp, dummy, rack, targetButt, anvil, forge, trough, well, cart, wheel, drying, laundry,
     garden, tree, crane, stall, tent, beast, campfire, boatHull, jetty } from './props.mjs';
 
 export const WALL_HEIGHT = 109;
@@ -297,7 +297,6 @@ const kingdom = {
         });
         for (const s of [-1, 1]) { garden(f, s * 86, 88, 56, 42, [0x5d8236, 0x8f7fc0, 0xd9b23c]); tree(f, s * 124, 44, 'cypress', 1.1); }
         f.use(KINGDOM.trim, 'ashlar').lathe(0, 0, 94, [[20, -3], [20, 9], [16, 9], [16, 3]], { seg: 14 }).use(0x4d8a94, 'glaze', { detail: DETAIL.pool }).cyl(0, 2, 94, 16, 4, { seg: 14 }).use(KINGDOM.trim, 'ashlar').cyl(0, 4, 94, 4, 22, { r2: 2.6, seg: 8 }).ball(0, 28, 94, 5, { seg: 8 });
-        for (let i = 0; i < 4; i++) f.at(0, 0, 94, () => spill(f, 4, 28, 8, 22), { ry: i * Math.PI / 2 });
         yard(f, -150, 40, 150, 134, KINGDOM, { gap: 70 });
     },
     navy(f) {
@@ -642,7 +641,7 @@ const r = {
         };
         if (drop > 7) {
             const cord = drop - 7;
-            f.suspend(x, y + drop, z, drop, cord, () => { lamp(); f.use(0x33373b, 'metal').cyl(x, y + 7, z, 0.8, cord, { seg: 4, cap: false }); });
+            f.suspend(() => { lamp(); f.use(0x33373b, 'metal').cyl(x, y + 7, z, 0.8, cord, { seg: 4, cap: false }); });
         } else { lamp(); f.use(0x33373b, 'metal').cyl(x, y - 17, z, 2.3, 11, { seg: 6 }); }
     },
     // Two slabs of rock leaning together under one bar of iron
@@ -1352,16 +1351,13 @@ export function buildingModel(building, people) {
     if (!built.has(key)) {
         const sx = building.width / w, sz = building.height / h, sy = (sx + sz) / 2;
         const scaled = base.clone().scale(sx, sy, sz);
-        // Geometry.scale moves positions but the pivot and cord lengths are
+        // Geometry.scale moves positions, but the pivots of turning instruments are
         // stored separately in the rim attribute, in sixteenths of a unit.
         const { make, rim } = scaled.attributes;
         for (let i = 0; i < make.count; i++) {
             const detail = make.getW(i);
             if (detail === DETAIL.turntable) {
                 rim.setXY(i, 32768 + Math.round((rim.getX(i) - 32768) * sx), 32768 + Math.round((rim.getY(i) - 32768) * sz));
-            } else if (detail === DETAIL.pendant) {
-                rim.setX(i, Math.round(rim.getX(i) * sy));
-                rim.setW(i, Math.max(1, Math.round(rim.getW(i) * sy)));
             }
         }
         // The mouths of chimneys, light sources and other attachments must

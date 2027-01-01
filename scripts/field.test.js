@@ -128,7 +128,7 @@ test('every civilization has its own model for every building, inside the triang
     }
 });
 
-test('landmarks and farm props retain their moving cloth and suspended fittings',async()=>{
+test('landmarks and farm props retain their cloth and hung lamps',async()=>{
     const { villageModel, mootModel, mootStone } = await import('../js/render/village.mjs');
     const { witchHouse } = await import('../js/render/witch.mjs');
     const { cornerModel, scarecrowModel, farmPortrait } = await import('../js/render/farms.mjs');
@@ -149,7 +149,7 @@ test('landmarks and farm props retain their moving cloth and suspended fittings'
     check(villageModel(),13000,'banner');
     check(mootModel(),5000,'pennant','banner');
     check(mootStone(),300);
-    check(witchHouse(),13000,'banner','pendant');
+    check(witchHouse(),13000,'banner');
     for (const people of peoples) {
         check(cornerModel(people),500,'pennant');
         check(scarecrowModel(people),1500,'pennant');
@@ -179,7 +179,6 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
     for (const people of peoples) {
         const model=buildingModel({...building(type),type},people);
         const { make,rim,uv }=model.attributes, layers=new Set(), lights=new Set(), cloth=new Map(), details=new Set();
-        const suspension=new Set();
         for (let i=0;i<make.count;i++) {
             const layer=make.getX(i), detail=make.getW(i);
             layers.add(layer);
@@ -195,10 +194,6 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
                 if (!cloth.has(detail)) cloth.set(detail,new Set());
                 cloth.get(detail).add(detail===DETAIL.pennant?rim.getX(i):rim.getY(i));
             }
-            if (detail===DETAIL.pendant) {
-                assert.ok(rim.getW(i)>rim.getX(i),'lantern drop must exceed cord length');
-                suspension.add(rim.getX(i));
-            }
         }
         for (const name of materials[people]) assert.ok(layers.has(LAYER[name]),people+' lacks '+name);
         assert.ok(Math.max(...lights)-Math.min(...lights)>50,people+' has uniform windows');
@@ -208,13 +203,14 @@ test('palaces carry lit and shaded panes, anchored cloth and working courtyard e
         }
         const vents=new Set(model.userData.vents.map(v=>v[3]));
         if (people==='iron-host') {
-            assert.ok(suspension.has(0) && suspension.size>1,'lanterns need fixed hooks and moving bodies');
             assert.ok(vents.has('lantern') && details.has(DETAIL.lantern),'standing lamps stay mounted');
         }
         if (people==='iron-host' || people==='warlike-clan') {
             assert.ok(vents.has('brazier') && details.has(DETAIL.hearth),people+' lacks fire');
         } else {
-            assert.ok(vents.has('spray') && details.has(DETAIL.stream) && details.has(DETAIL.pool),people+' lacks running water');
+            // Water of a different kind for each: a fountain runs in Valmere only, the others keep still pools.
+            assert.ok(details.has(DETAIL.pool),people+' lacks water');
+            for (const runs of [vents.has('spray'),details.has(DETAIL.stream)]) assert.equal(runs,people==='kingdom',people+' running water');
         }
     }
 });
@@ -230,8 +226,8 @@ test('all buildings have fitted panes and workshops also face the rear yard',asy
         let lit=false, rear=false;
         for (let i=0;i<make.count;i++) {
             const detail=make.getW(i);
-            // A hanging lamp stores the swing of its cord in rim instead of a window frame.
-            if (detail===DETAIL.lantern || detail===DETAIL.pendant || detail===DETAIL.turntable) continue;
+            // Lamps and turning instruments have no window frame.
+            if (detail===DETAIL.lantern || detail===DETAIL.turntable) continue;
             if (detail!==DETAIL.screen && !glass.has(make.getX(i))) continue;
             assert.ok(rim.getZ(i)>0 && rim.getW(i)>0,label+' pane has no frame');
             assert.ok(rim.getX(i)<=rim.getZ(i) && rim.getY(i)<=rim.getW(i),label+' pane outside frame');
@@ -298,7 +294,6 @@ test('rooftop instruments turn about their mounts and break off as a unit',async
 
 test('lights, statues and debris stay on the building when a saved plot has different proportions',async()=>{
     const { buildingModel } = await import('../js/render/architecture.mjs');
-    const { DETAIL } = await import('../js/render/surfaces.mjs');
     const { building } = world(), type='town-center', plot=building(type);
     const original=buildingModel({...plot,type},'iron-host');
     const narrow=buildingModel({type,width:plot.width*0.75,height:plot.height*0.5},'iron-host');
@@ -308,13 +303,6 @@ test('lights, statues and debris stay on the building when a saved plot has diff
     for (const list of ['guests','pieces']) {
         assert.ok(original.userData[list].some(p=>p.y>0));
         original.userData[list].forEach((p,i)=>assert.equal(narrow.userData[list][i].y,p.y*sy));
-    }
-    const { make,rim }=original.attributes, scaled=narrow.attributes.rim;
-    for (let i=0;i<make.count;i++) {
-        if (make.getW(i)!==DETAIL.pendant) continue;
-        assert.equal(scaled.getX(i),Math.round(rim.getX(i)*sy));
-        assert.equal(scaled.getW(i),Math.round(rim.getW(i)*sy));
-        assert.equal(scaled.getY(i),rim.getY(i),'swing phase changes with plot size');
     }
 });
 

@@ -60,9 +60,14 @@ const GAME_CONFIG = {
         bridgeBankApron: 64,   // land overlap on each bank so paths connect cleanly
         bridgeMaxSpan: 960     // maximum river width one bridge placement can cross
     },
+    // What every player begins with, in every kind of match.
+    startingResources: { food: 300, wood: 250, stone: 125, gold: 100 },
     // Computer kingdoms, in one choice: how hard they press (AIManager, js/ai.js) and how cleverly they play (js/wits.js).
     // Their soldiers are as strong as anybody's.
-    //   waveMs    the time between their waves; size: of each group in one; growth: how fast waves turn to stronger troops
+    //   peaceMs   before their first wave; waveMs: the time between waves
+    //   men       soldiers in the first wave, more: how many join with every minute after it, most: in any wave
+    //             (one computer's; several share the work, see launchWave in js/ai.js)
+    //   growth    how fast waves turn to stronger troops
     //   units     the most soldiers a kingdom keeps
     //   workers   the most they keep; workers gather real goods, and everything below is paid with those
     //   study     the shortest time between two inventions, new days or new buildings
@@ -73,13 +78,13 @@ const GAME_CONFIG = {
     //   counter   choose troops against those they have seen; muster: gather before the attack; guard: come home to defend
     //   raid      send riders against fields and workers; retreat: break off a lost fight
     difficulties: {
-        easy: { name: 'Easy', waveMs: 90000, size: 0.6, growth: 0.6, units: 60, workers: 0, study: Infinity,
-            note: 'Small attacks, every minute and a half. They only march straight at you.' },
-        medium: { name: 'Medium', waveMs: 60000, size: 1, growth: 1, units: 120, workers: 5, study: 150000, rebuild: true, schemes: true, goal: 8, aim: 'near',
-            note: 'An attack every minute. They farm, build and invent at an easy pace.' },
-        hard: { name: 'Hard', waveMs: 45000, size: 1.5, growth: 1.25, units: 120, workers: 11, study: 60000, rebuild: true, extras: ['defenseTower', 'farm', 'house', 'defenseTower', 'farm', 'house', 'defenseTower'],
+        easy: { name: 'Easy', peaceMs: 360000, waveMs: 120000, men: 3, more: 0.6, most: 14, growth: 0.6, units: 60, workers: 0, study: Infinity,
+            note: 'Six minutes of peace, then a small attack every two minutes. They only march straight at you.' },
+        medium: { name: 'Medium', peaceMs: 240000, waveMs: 90000, men: 4, more: 1, most: 24, growth: 1, units: 120, workers: 5, study: 150000, rebuild: true, schemes: true, goal: 8, aim: 'near',
+            note: 'Four minutes of peace, then attacks that keep growing. They farm, build and invent at an easy pace.' },
+        hard: { name: 'Hard', peaceMs: 180000, waveMs: 60000, men: 4, more: 1.2, most: 36, growth: 1.4, units: 120, workers: 11, study: 60000, rebuild: true, extras: ['defenseTower', 'farm', 'house', 'defenseTower', 'farm', 'house', 'defenseTower'],
             schemes: true, goal: 18, arms: true, aim: 'weak', counter: true, muster: true, guard: true, raid: true, retreat: true,
-            note: 'Large attacks, every 45 seconds. They counter your troops, raid your fields and develop fast.' }
+            note: 'Three minutes of peace, then an attack every minute, soon large. They counter your troops, raid your fields and develop fast.' }
     },
     defaultDifficulty: 'medium',
     // What wins the match (js/goals.js). The last palace standing always wins too. `need` is in minutes, by length.

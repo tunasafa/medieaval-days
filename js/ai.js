@@ -410,11 +410,21 @@ const AIManager = (function() {
         if ((sinceFerries += deltaTime) >= 500) { sinceFerries = 0; tendFerries(); }
         if (typeof Wits !== 'undefined') Wits.tick(deltaTime);
         timeSinceLastWave += deltaTime;
-        if (timeSinceLastWave >= difficulty().waveMs) {
+        if (timeSinceLastWave >= (waveCount ? difficulty().waveMs : difficulty().peaceMs)) {
             timeSinceLastWave = 0;
             waveCount++;
             launchWave();
         }
+    }
+
+    // So many soldiers, in the mix for that many minutes of war. Everybody left over by rounding is on foot.
+    function waveOf(size, age) {
+        const share = age < 3 ? { militia: 0.6, archer: 0.4 } : age < 9 ? { warrior: 0.4, archer: 0.4, cavalry: 0.2 } : { warrior: 0.3, crossbowman: 0.3, cavalry: 0.2, elite: 0.2 };
+        const total = Math.max(2, Math.round(size)), groups = Object.entries(share).map(([type, part]) => ({ type, count: Math.floor(total * part) }));
+        groups[0].count += total - groups.reduce((sum, { count }) => sum + count, 0);
+        if (age >= 9 && total >= 8) groups.push({ type: waveCount % 2 ? 'catapult' : waveCount % 4 ? 'vehicle' : 'ballista', count: Math.ceil(total / 16) });
+        if (age >= 3 && total >= 5) groups.push({ type: 'priest', count: 1 });
+        return groups.filter(({ count }) => count);
     }
 
     function launchWave() {
@@ -424,28 +434,11 @@ const AIManager = (function() {
         );
         if (enemyTCs.length === 0) return;
 
-        // Later waves are stronger; how much later depends on the difficulty.
-        const { size, growth, units } = difficulty(), stage = Math.ceil(waveCount * growth);
-        const composition = [];
-        if (stage <= 2) {
-            composition.push({ type: 'militia', count: stage + 2 });
-            composition.push({ type: 'archer', count: stage });
-        } else if (stage <= 5) {
-            composition.push({ type: 'warrior', count: 4 });
-            composition.push({ type: 'archer', count: 4 });
-            composition.push({ type: 'cavalry', count: 2 });
-        } else {
-            composition.push({ type: 'warrior', count: 4 });
-            composition.push({ type: 'crossbowman', count: 4 });
-            composition.push({ type: 'cavalry', count: 3 });
-            composition.push({ type: 'elite', count: 2 });
-            composition.push({ type: 'catapult', count: 1 });
-            composition.push({ type: waveCount % 2 ? 'vehicle' : 'ballista', count: 1 });
-        }
-
-        if (stage > 2) composition.push({ type: 'priest', count: 1 });
-
-        for (const group of composition) group.count = Math.max(1, Math.round(group.count * size));
+        // Waves grow with the minutes since the first, in number and in kind.
+        const { men, more, most, growth, waveMs, units } = difficulty(), minutes = (waveCount - 1) * waveMs / 60000;
+        // Several computers march at the same time: each sends fewer, or nobody could stand against three.
+        const size = Math.min(most, men + more * minutes) / enemyTCs.length ** 0.75;
+        const composition = waveOf(size, minutes * growth);
 
         let spawnedCount = 0;
         enemyTCs.forEach(enemyTC => {

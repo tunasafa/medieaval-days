@@ -1372,29 +1372,29 @@ test('four hours of reinforcements deploy in front, stay capped, and replace los
         for(let minute=0;minute<240;minute++) AIManager.tick(60000);`, context);
     assert.equal(vm.runInContext('gameState.enemyUnits.length', context), 120);
     assert.equal(vm.runInContext('gameState.enemyUnits.every(unit => unit.y > 6100)', context), true);
-    vm.runInContext('gameState.enemyUnits.splice(0,10); AIManager.tick(60000)', context);
+    vm.runInContext('gameState.enemyUnits.splice(0,10); AIManager.tick(90000)', context);
     assert.equal(vm.runInContext('gameState.enemyUnits.length', context), 120);
 });
 
-test('difficulty sets how often, how many and how strong the waves are; medium plays as before', () => {
-    const play = difficulty => {
+test('every difficulty begins with peace, its waves keep growing, and several computers share the work', () => {
+    const play = (difficulty, rivals = 1) => {
         const context = load(['js/config.js', 'js/game-state.js', 'js/utilities.js', 'js/units.js', 'js/ai.js'], { tilemap: null, showNotification: () => {} });
         return JSON.parse(vm.runInContext(`gameState.difficulty=${JSON.stringify(difficulty)};
             gameState.buildings.push({id:1,player:'player',type:'town-center',x:2000,y:2000,width:100,height:100});
-            gameState.enemyBuildings.push({id:2,player:'enemy-1',type:'town-center',x:6000,y:6000,width:100,height:100});
-            const waves=[]; let before=0, siegeAt=0;
-            for(let second=1;second<=1200;second++) { AIManager.tick(1000); const n=gameState.enemyUnits.length;
-                if(n>before) waves.push([second,n-before]); before=n;
-                if(!siegeAt && gameState.enemyUnits.some(u=>u.type==='catapult')) siegeAt=second; }
-            JSON.stringify({first:waves[0], sixth:waves[5], siegeAt, most:before})`, context));
+            for(let i=1;i<=${rivals};i++) gameState.enemyBuildings.push({id:i+1,player:'enemy-'+i,type:'town-center',x:4000+i*1500,y:6000,width:100,height:100});
+            const waves=[], engines=new Set(['catapult','ballista','vehicle']); let siegeAt=0;
+            for(let second=1;second<=1500;second++) { AIManager.tick(1000); const n=gameState.enemyUnits.length;
+                if(n) { waves.push([second,n]); if(!siegeAt&&gameState.enemyUnits.some(unit=>engines.has(unit.type))) siegeAt=second; }
+                gameState.enemyUnits.length=0; }                                     // every wave is beaten at once
+            JSON.stringify({ first:waves[0], gap:waves[1][0]-waves[0][0], last:waves.at(-1)[1], grows:waves.every(([,n],i)=>!i||n>=waves[i-1][1]-1), siegeAt })`, context));
     };
-    const easy = play('easy'), medium = play('medium'), hard = play('hard');
-    assert.deepEqual(medium, { first: [60, 4], sixth: [360, 15], siegeAt: 360, most: 120 });
-    assert.deepEqual([easy.first[0], hard.first[0]], [90, 45]);
-    assert.ok(easy.sixth[1] < medium.sixth[1] && medium.sixth[1] < hard.sixth[1], 'waves grow with the difficulty');
-    assert.ok(easy.siegeAt > medium.siegeAt && medium.siegeAt > hard.siegeAt, 'siege engines come sooner when it is hard');
-    assert.ok(easy.most <= 60 && hard.most === 120);
-    assert.deepEqual(play('nonsense'), medium);
+    const [easy, medium, hard] = ['easy', 'medium', 'hard'].map(level => play(level));
+    assert.deepEqual([easy, medium, hard].map(({ first, gap }) => [...first, gap]), [[360, 3, 120], [240, 4, 90], [180, 4, 60]]);
+    for (const level of [easy, medium, hard]) assert.ok(level.grows && level.last > level.first[1] * 2, JSON.stringify(level));
+    assert.ok(easy.last < medium.last && medium.last < hard.last && hard.siegeAt < medium.siegeAt && (!easy.siegeAt || medium.siegeAt < easy.siegeAt), JSON.stringify([easy, medium, hard]));
+    const three = play('medium', 3);
+    assert.ok(three.last > medium.last && three.last < medium.last * 2, JSON.stringify([medium, three]));
+    assert.deepEqual(play('unknown'), medium);
 });
 
 test('attackers take turns to search, and a long search is carried on without changing its result', () => {

@@ -149,7 +149,6 @@ function buildingInteractionBounds(building) {
         height: Math.max(...parts.map(part => part.y + part.height)) - y };
 }
 const HUMAN_FACTIONS = ['player', 'player2'];
-const DEFAULT_RESOURCE_POOL = { food: 999999, wood: 999999, stone: 999999, gold: 999999 };
 const DEFAULT_POPULATION_POOL = { current: 0, max: 5 };
 let nextEntityId = Date.now() * 1024;
 
@@ -359,7 +358,7 @@ function getHostileBuildings(entity) {
     );
 }
 
-function cloneResourcePool(source = DEFAULT_RESOURCE_POOL) {
+function cloneResourcePool(source = GAME_CONFIG.startingResources) {
     return {
         food: Number(source.food) || 0,
         wood: Number(source.wood) || 0,
@@ -378,12 +377,12 @@ const realmOf = owner => (gameState.realms ||= {})[owner] ||= {
 function ensurePlayerEconomy(owner = 'player') {
     if (isRealm(owner)) return;
     if (owner === 'player2') {
-        if (!gameState.p2Resources) gameState.p2Resources = cloneResourcePool(gameState.resources || DEFAULT_RESOURCE_POOL);
+        if (!gameState.p2Resources) gameState.p2Resources = cloneResourcePool();
         if (!gameState.p2ResourceRates) gameState.p2ResourceRates = { food: 0, wood: 0, stone: 0, gold: 0 };
         if (!gameState.p2Population) gameState.p2Population = { ...DEFAULT_POPULATION_POOL };
         if (!gameState.p2CurrentAge) gameState.p2CurrentAge = 'Hearth Days';
     } else {
-        gameState.resources = gameState.resources || cloneResourcePool(DEFAULT_RESOURCE_POOL);
+        gameState.resources = gameState.resources || cloneResourcePool();
         gameState.resourceRates = gameState.resourceRates || { food: 0, wood: 0, stone: 0, gold: 0 };
         gameState.population = gameState.population || { current: 0, max: 5 };
         gameState.currentAge = gameState.currentAge || 'Hearth Days';

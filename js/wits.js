@@ -298,8 +298,9 @@ const Wits = (() => {
             if (field) { send(riders, field); rest = rest.filter(unit => !riders.includes(unit)); }
         }
         if (!gathers || rest.length < 4) return;
-        // Whoever waits at home joins in, and all meet short of the enemy's town.
-        for (const unit of armyOf(owner)) if (unit.state === 'idle' && !unit.envoy && !rest.includes(unit) && !unit.leg && getDistance(unit, here) < 1500 && rest.length < 60) rest.push(unit);
+        // Whoever waits at home joins in, but for a dozen who guard the town, and all meet short of the enemy's.
+        const home = armyOf(owner).filter(unit => unit.state === 'idle' && !unit.envoy && !rest.includes(unit) && !unit.leg && getDistance(unit, here) < 1500);
+        rest.push(...home.slice(12, 12 + Math.max(0, 60 - rest.length)));
         const way = getDistance(here, there), short = 1900;
         if (way < short * 1.7 || !Terrain.sameLand(here.x, here.y, there.x, there.y)) { mind.groups.push({ units: rest, target, began: rest.length, phase: 'attack' }); send(rest, target); return; }
         const spot = clampTargetToAllowed(rest[0], there.x + (here.x - there.x) / way * short, there.y + (here.y - there.y) / way * short);

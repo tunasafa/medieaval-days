@@ -24,7 +24,7 @@ const LAN_RULES = Object.freeze({
     rivalsOf({ player, player2 }, count) {
         return ['iron-host', 'emirate', 'night-court', 'warlike-clan', 'kingdom'].filter(id => id !== player && id !== player2).slice(0, count);
     },
-    startingResources: Object.freeze({ food: 300, wood: 250, stone: 125, gold: 100 })
+    sandboxResources: Object.freeze({ food: 999999, wood: 999999, stone: 999999, gold: 999999 })       // only when the host picks the sandbox
 });
 
 if (typeof module !== 'undefined') module.exports = LAN_RULES;

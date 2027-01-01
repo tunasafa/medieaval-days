@@ -218,8 +218,7 @@ async function main() {
         const hostState = await evaluate(host, '({time:gameState.gameTime,over:gameState.gameOver,connected:Multiplayer.connected,network:window.networkStats})');
         assert(joined.owner === 'player2' && joined.time > 0, JSON.stringify({ joined, hostState, errors }));
         if (lan) {
-            const expected = lanPreset === 'standard' ? lanRules.startingResources
-                : { food: 999999, wood: 999999, stone: 999999, gold: 999999 };
+            const expected = lanPreset === 'standard' ? await evaluate(host, 'GAME_CONFIG.startingResources') : { ...lanRules.sandboxResources };
             for (const client of clients) {
                 const lineup = await evaluate(client, `({ host: getFactionConfig('player'), guest: getFactionConfig('player2'),
                     resources: gameState.resources, guestResources: gameState.p2Resources, towns: getAllBuildings().length,
@@ -555,8 +554,9 @@ async function verifyAudio(host,guest,lineup) {
             window.originalStart = proto.start;
             window.heard = [];
             proto.start = function(time,offset,duration) {
-                const bank = this.buffer === voice.buffer ? voice : sounds;
-                const cue = Object.entries(bank.cues).find(([,range])=>range[0]===offset)?.[0];
+                // Anything else is a people's own call, from a bank of its own (the alarm, here).
+                const bank = [voice, sounds].find(({ buffer }) => buffer === this.buffer);
+                const cue = bank ? Object.entries(bank.cues).find(([,range])=>range[0]===offset)?.[0] : 'call';
                 heard.push(cue);
                 return originalStart.call(this,time,offset,duration);
             };
@@ -571,7 +571,7 @@ async function verifyAudio(host,guest,lineup) {
         SFX.unitTrained({player:'player2',type:'warship'});
         SFX.unitTrained({player:'player',type:'catapult'});`);
     await waitFor(guest,"heard.includes('warship')",50);
-    assert.deepEqual(await evaluate(guest,'heard'),['worker.select.0','attack','warship']);
+    assert.deepEqual(await evaluate(guest,'heard'),['worker.select.0','call','warship']);
     assert.deepEqual(await evaluate(host,'heard'),['worker.select.0','catapult']);
     for (const client of [host,guest]) {
         await evaluate(client,'AudioBufferSourceNode.prototype.start=originalStart; true');

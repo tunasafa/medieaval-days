@@ -1,5 +1,5 @@
 const gameState = {
-    resources: { food: 999999, wood: 999999, stone: 999999, gold: 999999 },
+    resources: { ...GAME_CONFIG.startingResources },
     resourceRates: { food: 0, wood: 0, stone: 0, gold: 0 },
     population: { current: 1, max: 5 },
     p2Resources: null,

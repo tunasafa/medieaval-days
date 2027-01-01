@@ -1117,7 +1117,7 @@ async function beginGameFromMenu() {
         if (lanMatch) {
             const lobby = await Multiplayer.lockLanMatch();
             Multiplayer.applyLanLineup(lobby);
-            const resources = lobby.preset === 'standard' ? LAN_RULES.startingResources : DEFAULT_RESOURCE_POOL;
+            const resources = lobby.preset === 'standard' ? GAME_CONFIG.startingResources : LAN_RULES.sandboxResources;
             gameState.resources = cloneResourcePool(resources);
             gameState.p2Resources = cloneResourcePool(resources);
         }

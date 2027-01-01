@@ -15,6 +15,8 @@
         document.write(`<link rel="stylesheet" href="css/style.css${assetVersion}">
             <link rel="stylesheet" href="css/menu.css${assetVersion}">
             <script type="importmap">${JSON.stringify({ imports: modules })}<\/script>`);
+        // The language first of all, so that the page is never seen in another one.
+        document.write(`<script src="js/language.js${assetVersion}"><\/script><script src="js/language-tr.js${assetVersion}"><\/script><script>Language.start()<\/script>`);
         // Opt-in previews for the battlefield and its menus.
         const hud = new URLSearchParams(location.search).get('hud');
         if (hud === 'crown' || hud === 'journal') {
@@ -44,6 +46,10 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path class="out" d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/><path class="in" d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6"/></svg>
             </button>
             <label title="Your browser goes full screen at your first click"><input type="checkbox" id="start-full-screen">Start in full screen</label>
+            <div class="menu-language" role="group" aria-label="Language">
+                <button type="button" data-language="tr" lang="tr" translate="no">Türkçe</button>
+                <button type="button" data-language="en" lang="en" translate="no">English</button>
+            </div>
         </div>
     </div>
     <div class="game-container">
@@ -226,6 +232,10 @@
                 <button class="modal-close" id="settings-close" aria-label="Close settings"><i class="goods close"></i></button>
             </div>
             <label class="settings-row">
+                <span>Language</span>
+                <select id="setting-language" translate="no"></select>
+            </label>
+            <label class="settings-row">
                 <span>Scroll at the screen edge</span>
                 <input type="checkbox" id="setting-edge-scrolling" checked>
             </label>
@@ -401,7 +411,7 @@
                 <div class="mp-section">
                     <button id="btn-mp-host" class="plank">Host room</button>
                     <p id="mp-host-info" class="mp-host-info">
-                        Share room <strong id="mp-room-code">MEDIEVAL</strong>
+                        Share room <strong id="mp-room-code" translate="no">MEDIEVAL</strong>
                     </p>
                 </div>
                 <div class="mp-section">

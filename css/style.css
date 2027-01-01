@@ -2,6 +2,9 @@
    come from scripts/bake-ui.js. */
 @font-face { font-family: Almendra; src: url("../assets/fonts/almendra.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: Alegreya; src: url("../assets/fonts/alegreya.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+/* The Turkish letters these two lack (scripts/bake-turkish-fonts.py), fetched only when one is on screen. */
+@font-face { font-family: Almendra; src: url("../assets/fonts/almendra-tr.woff2") format("woff2"); font-weight: 700; font-display: swap; unicode-range: U+11E-11F, U+130, U+15E-15F; }
+@font-face { font-family: Alegreya; src: url("../assets/fonts/alegreya-tr.woff2") format("woff2"); font-weight: 400 800; font-display: swap; unicode-range: U+11E-11F, U+130, U+15E-15F; }
 
 :root {
     --night: #140d08;
@@ -12,6 +15,7 @@
     --leaf: #7db553;
     --short: #ff9373;
     --display: Almendra, "Palatino Linotype", Palatino, serif;
+    --caps: "Fell Caps", var(--display);
     --text: Alegreya, "Palatino Linotype", Palatino, serif;
     --stone: url("../assets/ui/stone.webp") 0 0 / 600px 180px;
     --oak: url("../assets/ui/oak.webp") 0 0 / 360px 180px;
@@ -304,6 +308,7 @@ dd { font-weight: 700; text-align: right; }
 #btn-age-up { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 44px; padding: 0 5px; border: 6px solid transparent; border-image: url("../assets/ui/button.webp") 24 fill / 11px; color: var(--gold); font: 700 18px/1 var(--display); text-align: left; text-shadow: 0 1px 2px #000; }
 #btn-age-up:hover:not(:disabled) { border-image-source: url("../assets/ui/button-on.webp"); }
 #btn-age-up > span { position: relative; white-space: nowrap; }
+html[lang="tr"] #btn-age-up { font-size: 15px; }
 #btn-age-up .cost { flex-direction: column; gap: 0; padding: 1px 4px; border-radius: 3px; background: rgba(12, 7, 4, 0.55); font: 700 13px/1.15 var(--text); }
 .age-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: linear-gradient(rgba(190, 52, 32, 0.8), rgba(122, 22, 14, 0.85)); }
 .realm-tools { display: grid; gap: 4px; grid-template-columns: repeat(5, 1fr); height: 34px; }
@@ -413,9 +418,11 @@ small { color: var(--dim); font-size: 14px; }
 .game-over > :not(.game-over-art) { position: relative; }
 .game-over h2 { width: 34em; aspect-ratio: 1200 / 289; margin: 0 0 auto; background: url("../assets/ui/end/victory.webp") center / contain no-repeat; font-size: 1em; color: transparent; text-shadow: none; }
 .game-over.defeat h2 { background-image: url("../assets/ui/end/defeat.webp"); }
-.game-over h2.plain { width: auto; aspect-ratio: auto; background: none; font: 6em/1.3 "Fell Caps", var(--display); color: #f6eedb; text-shadow: inherit; }
-.game-over p { margin: 0; font: 1.75em/1.3 "Fell Caps", var(--display); letter-spacing: 0.02em; }
-.game-over button { padding: 0.2em 0.6em; font: 2.3em/1.2 "Fell Caps", var(--display); letter-spacing: 0.03em; color: #ffd98a; text-shadow: inherit; }
+html[lang="tr"] .game-over h2:not(.plain) { background-image: url("../assets/ui/end/victory-tr.webp"); }
+html[lang="tr"] .game-over.defeat h2:not(.plain) { background-image: url("../assets/ui/end/defeat-tr.webp"); }
+.game-over h2.plain { width: auto; aspect-ratio: auto; background: none; font: 6em/1.3 var(--caps); color: #f6eedb; text-shadow: inherit; }
+.game-over p { margin: 0; font: 1.75em/1.3 var(--caps); letter-spacing: 0.02em; }
+.game-over button { padding: 0.2em 0.6em; font: 2.3em/1.2 var(--caps); letter-spacing: 0.03em; color: #ffd98a; text-shadow: inherit; }
 .game-over button:is(:hover, :focus-visible) { outline: none; color: #fff0c4; }
 
 /* ---- Smaller windows */

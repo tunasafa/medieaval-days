@@ -66,7 +66,7 @@ function setTextIfChanged(id, value) {
     const el = document.getElementById(id);
     if (!el) return;
     const text = String(value);
-    if (el.textContent !== text) el.textContent = text;
+    if (Language.textOf(el) !== text) el.textContent = text;
 }
 
 function updateUI(force = false) {
@@ -172,7 +172,7 @@ function updateTrainingLine(building) {
     const note = !queue.length ? 'Nobody in training. Right-click the ground to choose where new units gather.' :
         population.current >= population.max ? 'Waiting for room. Build more houses.' : 'In training. Click to cancel.';
     const label = panel.firstElementChild, line = panel.lastElementChild, key = queue.map(item => item.type).join();
-    if (label.textContent !== note) label.textContent = note;
+    if (Language.textOf(label) !== note) label.textContent = note;
     if (line.dataset.shown !== key) {
         line.dataset.shown = key;
         line.replaceChildren(...queue.map((item, index) => {
@@ -318,7 +318,7 @@ function updateRealmSummary() {
     const jobs = document.querySelector('.jobs');
     if (!jobs) return;
     const name = jobs.previousElementSibling, realm = getFactionName({ player: getLocalPlayerId() });
-    if (name.textContent !== realm) name.textContent = realm;
+    if (Language.textOf(name) !== realm) name.textContent = realm;
     const counts = {};
     for (const unit of getUnitsForPlayer(getLocalPlayerId())) { const job = jobOf(unit); counts[job] = (counts[job] || 0) + 1; }
     for (const button of jobs.children) {
@@ -1321,6 +1321,7 @@ function setupUiControls() {
     updateSelectionInfo();
     const mainMenuBtn = document.getElementById('btn-main-menu');
     if (mainMenuBtn) mainMenuBtn.addEventListener('click', () => toggleMainMenu());
+    Language.setup();
     setupSoloMenu();
     const menuSettingsBtn = document.getElementById('btn-menu-settings');
     if (menuSettingsBtn) menuSettingsBtn.addEventListener('click', () => toggleSettingsModal(true));

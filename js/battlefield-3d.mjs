@@ -1556,7 +1556,7 @@ function drawOverlay(ctx) {
     }
     ParticleSystem.draw(ctx, null, (x, y) => onScreen(x, y) && FogOfWar.isVisible(x, y) ? project(x, y, Terrain.elevation(x, y) + 52) : null);
     if (hoveredUnit) {
-        const { text, x, z, height } = hoveredUnit, marker = project(x, z, height);
+        const { x, z, height } = hoveredUnit, text = Language.translate(hoveredUnit.text), marker = project(x, z, height);
         ctx.save();
         ctx.font = '12px system-ui';
         const width = Math.ceil(ctx.measureText(text).width) + 18;

@@ -145,7 +145,7 @@ const Villages = (() => {
 
     // ---- The panel over the battlefield ----
     let panel = null, shown = null;
-    const put = (element, text) => { if (element.textContent !== text) element.textContent = text; };
+    const put = (element, text) => { if (Language.textOf(element) !== text) element.textContent = text; };
     function open(village) {
         Witch.close();
         if (!panel) {

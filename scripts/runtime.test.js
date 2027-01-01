@@ -1652,7 +1652,7 @@ test('a LAN host waiting alone may change civilization and rules, and any page m
 });
 
 test('the LAN launchers start the bundled server, fetch Node.js only from nodejs.org and keep their line endings', () => {
-    const root = path.join(__dirname, '..'), read = name => fs.readFileSync(path.join(root, name), 'utf8');
+    const root = path.join(__dirname, '..'), read = name => fs.readFileSync(path.join(__dirname, '..', name), 'utf8');
     const windows = read('Start LAN.cmd'), unix = read('Start LAN.command'), fetcher = read('scripts/lan/get-node.ps1');
     assert.ok(!/(^|[^\r])\n/.test(windows), 'Start LAN.cmd needs Windows line endings');
     assert.ok(!unix.includes('\r'), 'Start LAN.command needs Unix line endings');
@@ -2037,6 +2037,35 @@ test('a side lives while one of its palaces stands, and the end is the same for 
     assert.deepEqual(play(friends, ['player', 'player2']), [[false], { winner: null, reason: 'palaces' }]);
     assert.deepEqual(play(null, ['player']), [[false], { winner: null, reason: 'palaces' }]);
     assert.deepEqual(play(null, ['player2', 'enemy-2', 'enemy-3']), [[true], { winner: 'player', reason: 'palaces' }]);
+});
+
+test('everything the game says has Turkish words, and a text is put together from its parts', () => {
+    const page = { documentElement: { nodeType: 9 }, querySelectorAll: () => [], getElementById: () => null };
+    const context = loadRealms({ document: page, navigator: { language: 'tr-TR' }, localStorage: { getItem: () => null, setItem() {} }, MutationObserver: class { observe() {} disconnect() {} } });
+    for (const file of ['js/language.js', 'js/language-tr.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), context);
+    const say = text => vm.runInContext(`Language.translate(${JSON.stringify(text)})`, context);
+    assert.equal(say('Resume'), 'Resume');
+    vm.runInContext('Language.start()', context);
+    assert.equal(say('Resume'), 'Devam et');
+    // Names, notes and inventions, and every text written into the page.
+    const texts = JSON.parse(vm.runInContext(`(() => {
+        const out = [], walk = value => { for (const [key, part] of Object.entries(value)) {
+            if (part && typeof part === 'object') walk(part);
+            else if (typeof part === 'string' && ['name', 'note', 'desc', 'creed', 'plural'].includes(key)) out.push(part.replace('{n}', '5')); } };
+        for (const table of [GAME_CONFIG, CIVILIZATIONS, GAME_UPGRADES]) walk(table);
+        for (const people of Object.values(CIVILIZATIONS)) out.push(...Object.values(people.buildings));
+        return JSON.stringify(out); })()`, context));
+    const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8').replace(/<!--[\s\S]*?-->|<script[\s\S]*?<\/script>|<kbd[\s\S]*?<\/kbd>|<[^>]*translate="no"[^>]*>[^<]*/g, '');
+    texts.push(...[...html.matchAll(/>([^<>]*[A-Za-z]{2}[^<>]*)</g), ...html.matchAll(/(?:title|aria-label)="([^"]+)"/g)].map(match => match[1].replace(/&amp;/g, '&')));
+    assert.ok(texts.length > 400, `${texts.length} texts`);
+    texts.forEach(say);
+    assert.deepEqual(JSON.parse(vm.runInContext('JSON.stringify([...Language.missing])', context)), [], 'add these to js/language-tr.js');
+    assert.equal(say('The Banner Days need 800 food and 200 gold.'), 'Sancak Günleri için gereken: 800 yiyecek, 200 altın.');
+    assert.equal(say('Red deer · 60 food · fights back'), 'Kızıl geyik · 60 yiyecek · karşılık verir');
+    assert.equal(say('  3 worker(s) sent to repair the Castle. '), '  3 işçi onarıma gönderildi: Kale. ');
+    assert.equal(say('Music: Castle by Gumichan01'), 'Müzik: Castle by Gumichan01');
+    assert.equal(say('Nobody wrote this. Connected.'), 'Nobody wrote this. Bağlandı.');
+    assert.equal(say('12/40'), '12/40');
 });
 
 test('whoever quits a match against a friend has lost it', () => {

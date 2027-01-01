@@ -133,5 +133,7 @@ if __name__=='__main__':
         title(['Medieval','Days'],sys.argv[2],OUT/'title.webp')
         title(['Victory'],sys.argv[3],END/'victory.webp',metal=GOLD)
         title(['Defeat'],sys.argv[3],END/'defeat.webp',metal=IRON)
+        title(['Zafer'],sys.argv[3],END/'victory-tr.webp',metal=GOLD)
+        title(['Bozgun'],sys.argv[3],END/'defeat-tr.webp',metal=IRON)
     elif sys.argv[1]=='endings': paint(Path(sys.argv[2]),sys.argv[3:],ENDINGS,END)
     else: paint(Path(sys.argv[2]),sys.argv[3:])

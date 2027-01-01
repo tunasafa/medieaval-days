@@ -278,8 +278,8 @@ const Farms = (() => {
         const text = list.querySelector('.farm-text');
         if (!text) return;
         const { share, text: words } = status(farm), hands = `${farm.crop?.hands || 0} of ${FARM.crew}`, count = list.querySelector('.farm-hands');
-        if (text.textContent !== words) text.textContent = words;
-        if (count.textContent !== hands) count.textContent = hands;
+        if (Language.textOf(text) !== words) text.textContent = words;
+        if (Language.textOf(count) !== hands) count.textContent = hands;
         list.querySelector('.farm-share').style.width = `${Math.round(share * 100)}%`;
         document.getElementById('btn-farm-hand').disabled = (farm.crop?.hands || 0) >= FARM.crew;
     }

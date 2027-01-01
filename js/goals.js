@@ -225,7 +225,7 @@ const Goals = (() => {
         panel.querySelector('.match-gifts').hidden = !ally;
         for (const part of panel.querySelectorAll('h2, p, ul')) part.hidden = !playing;
         if (!playing) return;
-        const put = (element, text) => { if (element.textContent !== text) element.textContent = text; };
+        const put = (element, text) => { if (Language.textOf(element) !== text) element.textContent = text; };
         const mine = sideOf(getLocalPlayerId()), title = panel.querySelector('h2');
         put(title, GAME_CONFIG.goals[own.kind].name);
         title.classList.toggle('place', !!own.site);

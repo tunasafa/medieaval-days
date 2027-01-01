@@ -186,7 +186,7 @@ const Witch = (() => {
         refresh();
     }
     function close() { if (!panel || panel.hidden) return false; panel.hidden = true; return true; }
-    const put = (element, text) => { if (element.textContent !== text) element.textContent = text; };
+    const put = (element, text) => { if (Language.textOf(element) !== text) element.textContent = text; };
     function refresh() {
         const owed = Math.ceil(gameState.doom?.[getLocalPlayerId()]?.points || 0), box = document.getElementById('doom-box');
         if (box) { box.hidden = !owed; put(document.getElementById('doom-count'), `${owed}`); }

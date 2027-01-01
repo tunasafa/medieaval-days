@@ -2,6 +2,9 @@
    gold in the corner, and the four choices along the foot. The pictures are shown as
    painted, with no shade over them: the lettering brings its own shadow. */
 @font-face { font-family: "Fell Caps"; src: url("../assets/fonts/im-fell-english-sc.woff2") format("woff2"); font-display: swap; }
+/* In these capitals a small i has no dot, which in Turkish is another letter: here it has one. */
+@font-face { font-family: "Fell Caps TR"; src: url("../assets/fonts/fell-tr.woff2") format("woff2"); font-display: swap; }
+html[lang="tr"] { --caps: "Fell Caps TR", "Fell Caps", var(--display); }
 .main-menu {
     position: fixed;
     inset: 0;
@@ -43,7 +46,7 @@ body:not(.match-menu) {
         color: #f6eedb;
         white-space: nowrap;
         text-shadow: 0 0.08em 0.1em #000, 0 0 0.2em #000, 0 0 0.4em #000, 0 0 0.8em #000, 0 0 1.5em #000c;
-        & span { display: block; font: 2.3em/1.1 "Fell Caps", var(--display); letter-spacing: 0.03em; }
+        & span { display: block; font: 2.3em/1.1 var(--caps); letter-spacing: 0.03em; }
         &:is(:enabled:hover, :focus-visible) {
             outline: none;
             color: #ffd98a;
@@ -98,6 +101,20 @@ body:not(.match-menu) {
     & input { width: 1.15em; height: 1.15em; margin: 0; accent-color: #d9a544; cursor: pointer; }
     & button:is(:hover, :focus-visible) { outline: none; background: #2a2f38; color: #fff0c4; border-color: #ffe2a0; }
     & label:is(:hover, :focus-within) { color: #ffd98a; }
+}
+.menu-language {
+    display: flex;
+    gap: 0.35em;
+    & button {
+        width: auto;
+        height: auto;
+        min-height: max(32px, 2em);
+        padding: 0 0.7em;
+        font: 600 max(14px, 1.05em)/1.2 var(--text);
+        color: #f6eedb;
+        border-color: #d9b06a66;
+    }
+    & button[aria-pressed="true"] { background: #7c2416; border-color: #f0c878; color: #fff3d0; }
 }
 @media (prefers-reduced-motion: no-preference) {
     body:not(.match-menu) .menu-actions button { transition: color 150ms, text-shadow 200ms; }

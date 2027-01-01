@@ -65,6 +65,7 @@ It's a showcase of what has been built so far rather than a story-driven game. A
 - **Carts**: workers carry goods on their backs, then with a pull cart, then with a cart drawn by their people's own riding beast. Each step carries more and goes faster, most of all on roads.
 - **Ploughs**: fields are dug by hand at first. Later one worker and a beast plough a whole field, and an iron plough makes it bear half as much food again.
 - **Ways**: paths appear where your workers walk most. Lay gravel and then paving on them, and everybody walks faster there, enemies too.
+- **Two languages**: English and Turkish, chosen in the start menu or in Settings, also in the middle of a match. Two friends may each play in their own. To change or add words, see `js/language-tr.js`.
 - **Scaffolds and hoists**: every building and wall goes up inside a scaffold that grows deck by deck. Inventions brace it, then add a hoist that lifts the loads. Each step builds and mends faster.
 - **Fishing from the shore**: send workers to the water's edge with spears, and later with thrown nets. Fishing boats learn to close a ring of net round a whole shoal.
 - **Damage you can see**: buildings lose battlements and roofs as they are hit, and villagers can repair them.

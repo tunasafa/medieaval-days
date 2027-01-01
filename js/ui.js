@@ -910,6 +910,7 @@ function closeOpenModal() {
     setModalOpen('settings-modal', false);
     setModalOpen('mp-modal', false);
     setModalOpen('solo-modal', false);
+    setModalOpen('leave-modal', false);
     return hadOpen;
 }
 
@@ -927,6 +928,11 @@ function syncMainMenuButtons() {
             startBtn.lastElementChild.textContent = gameState.ui.hasStarted ? 'Resume' : 'Solo game';
             startBtn.disabled = false;
         }
+    }
+    if (gameState.ui.hasStarted) {
+        // During a match: back to it, its own lobby, start over (alone only), settings, and out.
+        const shown = { mp: gameState.matchMode === 'online', lan: gameState.matchMode === 'lan', restart: gameState.matchMode === 'singleplayer', quit: true };
+        for (const [name, show] of Object.entries(shown)) document.getElementById(`btn-menu-${name}`).hidden = !show;
     }
     const menuBtn = document.getElementById('btn-main-menu');
     if (menuBtn) {
@@ -1139,6 +1145,45 @@ async function beginGameFromMenu() {
     }
 }
 
+// ---- Restart and Quit game ----
+// Both load the page anew, so nothing of the old match can linger. Restart leaves the choices of the
+// solo menu behind for the new page, which starts with them at once.
+const RESTART_KEY = 'medieval-days-restart';
+function askToLeave(restart) {
+    const online = gameState.matchMode !== 'singleplayer' && Multiplayer.connected && !gameState.gameOver;
+    const allied = online && onSameSide('player', 'player2');
+    document.getElementById('leave-title').textContent = restart ? 'Restart this match?' : 'Quit this match?';
+    document.getElementById('leave-note').textContent = restart ? 'You begin again with the same settings. This match will be lost.'
+        : !online ? 'You go back to the main menu. This match will be lost.'
+        : !allied ? 'Quitting is surrender: you lose this match.'
+        : Multiplayer.isHost ? 'You lose this match, and it ends for your friend too.' : 'You lose this match, and your friend fights on alone.';
+    const go = document.getElementById('leave-go');
+    go.textContent = restart ? 'Restart' : 'Quit game';
+    go.onclick = () => leaveMatch(restart);
+    setModalOpen('leave-modal', true);
+    document.getElementById('leave-stay').focus();
+}
+async function leaveMatch(restart) {
+    document.querySelectorAll('#leave-modal button').forEach(button => { button.disabled = true; });
+    try {
+        if (restart) sessionStorage.setItem(RESTART_KEY, JSON.stringify(Object.fromEntries(new FormData(document.getElementById('solo-form')))));
+        if (document.fullscreenElement) sessionStorage.setItem('medieval-days-full-screen', 'yes');
+    } catch { /* Without storage it ends in the main menu. */ }
+    // A moment for the word to reach the other player.
+    if (Multiplayer.quitMatch()) await new Promise(done => setTimeout(done, 500));
+    // Without the room of an invite link, which would open the lobby again.
+    const hud = new URLSearchParams(location.search).get('hud');
+    location.replace(location.pathname + (hud ? `?hud=${encodeURIComponent(hud)}` : ''));
+}
+function restartIfAsked() {
+    let choices = null;
+    try { choices = JSON.parse(sessionStorage.getItem(RESTART_KEY)); sessionStorage.removeItem(RESTART_KEY); } catch { /* optional */ }
+    if (!choices) return;
+    for (const input of document.querySelectorAll('#solo-form input[type="radio"]')) if (choices[input.name] === input.value) input.checked = true;
+    updateSoloSetup();
+    beginGameFromMenu();
+}
+
 function toggleMainMenu(forceOpen = null) {
     const menu = document.getElementById('main-menu');
     if (!menu) return false;
@@ -1279,6 +1324,11 @@ function setupUiControls() {
     setupSoloMenu();
     const menuSettingsBtn = document.getElementById('btn-menu-settings');
     if (menuSettingsBtn) menuSettingsBtn.addEventListener('click', () => toggleSettingsModal(true));
+    document.getElementById('btn-menu-restart').addEventListener('click', () => askToLeave(true));
+    document.getElementById('btn-menu-quit').addEventListener('click', () => askToLeave(false));
+    document.getElementById('leave-stay').addEventListener('click', () => setModalOpen('leave-modal', false));
+    // Once the renderer, a module, is there too.
+    window.addEventListener('load', restartIfAsked, { once: true });
     const techBtn = document.getElementById('btn-tech-tree');
     if (techBtn) techBtn.addEventListener('click', () => toggleTechTreeModal());
     const settingsBtn = document.getElementById('btn-settings');
@@ -1479,14 +1529,18 @@ function checkWinConditions() {
 
 const END_ART = { victory: ['beacon', 'banner'], defeat: ['crown', 'burning'] };
 
-function endGame(victory, message) {
+function endGame(victory, message, title = victory ? 'Victory!' : 'Defeat!') {
     if (typeof SFX !== 'undefined') SFX.signal(getLocalPlayerId(),victory ? 'victory' : 'defeat');
     if (typeof Music !== 'undefined') Music.end(victory);
     gameState.gameOver = true;
+    // It may come while a friend's menu is open.
+    closeOpenModal();
+    if (isMainMenuOpen()) toggleMainMenu(false);
     const gameOverDiv = document.getElementById('gameOver');
     const gameOverText = document.getElementById('gameOverText');
     const gameOverSubtext = document.getElementById('gameOverSubtext');
-    gameOverText.textContent = victory ? 'Victory!' : 'Defeat!';
+    gameOverText.textContent = title;
+    gameOverText.classList.toggle('plain', !['Victory!', 'Defeat!'].includes(title));
     gameOverDiv.classList.toggle('defeat', !victory);
     gameOverSubtext.textContent = message;
     gameOverDiv.style.display = 'flex';

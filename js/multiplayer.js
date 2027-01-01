@@ -462,9 +462,21 @@ const Multiplayer = (() => {
         };
     }
 
+    // Quit game: the other player is told, and nothing of this match is sent or taken in from here on.
+    // By both roads, since the page closes soon after. True if there was anybody to tell.
+    let matchClosed = false, quitHeard = false;
+    function quitMatch() {
+        if (!_connected || matchClosed || gameState.gameOver) return false;
+        sendGameplayMessage(_role === 'host' ? { type: 'host-quit' } : { type: 'command', action: 'QUIT' }, { alwaysRelay: true });
+        matchClosed = true;
+        stopBroadcasting();
+        return true;
+    }
+
     function disconnect(options = {}) {
         const quiet = !!options.quiet;
         manualDisconnect = true;
+        matchClosed = false;
         rejectConnection(new Error('Connection closed.'));
         finishLanStart(new Error('LAN connection closed.'));
         lanLobby = null;
@@ -550,7 +562,8 @@ const Multiplayer = (() => {
                 closePeer(message.playerId);
                 updateConnectedFlag();
                 emitStatus('Friend left the room.', 'neutral');
-                showMultiplayerNotice('Friend left the multiplayer room.');
+                if (!gameState.gameOver && !quitHeard) showMultiplayerNotice('Friend left the multiplayer room.');
+                quitHeard = false;
                 break;
 
             case 'host-disconnected':
@@ -560,7 +573,7 @@ const Multiplayer = (() => {
                     lanLobby = null;
                 }
                 emitStatus('Host disconnected.', 'error');
-                showMultiplayerNotice('Host disconnected. Game cannot continue.');
+                if (!gameState.gameOver) showMultiplayerNotice('Host disconnected. Game cannot continue.');
                 break;
 
             case 'signal':
@@ -855,8 +868,16 @@ const Multiplayer = (() => {
                 break;
 
             case 'state-snapshot':
-                if (_role === 'client') receiveSnapshot(message.state);
+                if (_role === 'client' && !matchClosed) receiveSnapshot(message.state);
                 break;
+
+            case 'host-quit':
+                if (_role !== 'client' || matchClosed || gameState.gameOver || !gameState.ui.hasStarted) break;
+                matchClosed = true;
+                pendingStates = [];
+                Goals.quit('player');
+                break;
+
             case 'snapshot-ack':
                 // A guest whose world went wrong asks for everything again; one copy on its way
                 // (sent within the second) is answer enough.
@@ -1635,6 +1656,11 @@ const Multiplayer = (() => {
             x >= 0 && x < GAME_CONFIG.world.width && y >= 0 && y < GAME_CONFIG.world.height;
 
         switch (command.action) {
+            case 'QUIT':
+                quitHeard = true;
+                Goals.quit(owner);
+                break;
+
             case 'MOVE': {
                 if (!validPoint(command.targetX, command.targetY)) break;
                 const units = getOwnedCommandUnits(command.unitIds, owner);
@@ -1944,6 +1970,7 @@ const Multiplayer = (() => {
         startBroadcasting,
         stopBroadcasting,
         updateClient,
+        quitMatch,
         canStartLanMatch,
         lockLanMatch,
         updateLanSetup,

@@ -127,11 +127,13 @@ body:not(.match-menu) {
     flex: none;
     width: 1.08em;
     height: 1.08em;
-    background: url("../assets/ui/menu/icons.svg") left center / 400% 100% no-repeat;
+    background: url("../assets/ui/menu/icons.svg") left center / 600% 100% no-repeat;
 }
-:where(.match-menu) #btn-menu-mp::before { background-position: 33.333% center; }
-:where(.match-menu) #btn-menu-lan::before { background-position: 66.667% center; }
-:where(.match-menu) #btn-menu-settings::before { background-position: right; }
+:where(.match-menu) #btn-menu-mp::before { background-position: 20% center; }
+:where(.match-menu) #btn-menu-lan::before { background-position: 40% center; }
+:where(.match-menu) #btn-menu-settings::before { background-position: 60% center; }
+:where(.match-menu) #btn-menu-restart::before { background-position: 80% center; }
+:where(.match-menu) #btn-menu-quit::before { background-position: right; }
 :where(.match-menu) .menu-actions button::after {
     content: "";
     margin-left: auto;
@@ -150,6 +152,13 @@ body:not(.match-menu) {
 :where(.match-menu) .menu-actions button:is(:enabled:hover, :focus-visible) { background-color: #3a6a7c91; color: white; }
 :where(.match-menu) .menu-actions button:enabled:active { transform: translateY(1px); }
 :where(.match-menu) .menu-actions button:disabled { filter: grayscale(0.7); opacity: 0.65; }
+
+.leave-panel {
+    width: min(430px, calc(100vw - 32px));
+    text-align: center;
+    & p { margin: 0.8em 0 1.3em; line-height: 1.45; }
+    & .leave-choices { display: flex; justify-content: center; gap: 12px; }
+}
 
 .graphics-requirement, .browser-advice {
     position: relative;

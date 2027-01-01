@@ -1,6 +1,7 @@
 // Two friends against computer kingdoms, in two real browsers over the LAN server: the lobby, sides,
 // shared sight, goods for a friend, computer workers, the goal and the ending on both screens.
-//   node scripts/teams-soak.js [friends|versus] [hill|palaces]
+// Or, with host-quits or guest-quits: what the other one sees when a player chooses Quit game.
+//   node scripts/teams-soak.js [friends|versus|none] [hill|palaces|host-quits|guest-quits]
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -9,6 +10,7 @@ const path = require('node:path');
 const { connect, evaluate, fetchJson, delay } = require('./perf-smoke');
 
 const [alliance = 'friends', goal = 'hill'] = process.argv.slice(2);
+const quits = goal.endsWith('-quits');
 const browserPath = process.env.CHROME_BIN || '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser';
 const debugPort = Number(process.env.CDP_PORT || 9226), serverPort = Number(process.env.SOAK_SIGNAL_PORT || 9106);
 const profile = `/tmp/medieval-teams-${process.pid}`;
@@ -50,7 +52,7 @@ async function main() {
             const set = (id, value) => { const list = document.getElementById(id); list.value = value; list.dispatchEvent(new Event('change')); };
             document.getElementById('btn-menu-lan').click();
             document.getElementById('mp-room-input').value = 'TEAM';
-            for (const [id, value] of Object.entries({ 'lan-civilization': 'night-court', 'mp-enemy-count': '2', 'mp-difficulty': 'hard', 'mp-goal': '${goal}', 'mp-length': 'short', 'mp-map': 'river-valley' })) set(id, value);
+            for (const [id, value] of Object.entries({ 'lan-civilization': 'night-court', 'mp-enemy-count': '2', 'mp-difficulty': 'hard', 'mp-goal': '${quits ? 'palaces' : goal}', 'mp-length': 'short', 'mp-map': 'river-valley' })) set(id, value);
             document.getElementById('btn-mp-host').click();
         })()`);
         await waitFor(host, '!!Multiplayer.lanLobby');
@@ -59,10 +61,35 @@ async function main() {
         await waitFor(host, `Multiplayer.lanLobby.computers === 2 && Multiplayer.lanLobby.alliance === '${alliance}'`);
         await evaluate(guest, `document.getElementById('lan-civilization').value = 'random'; document.getElementById('btn-mp-join').click()`);
         await waitFor(host, 'Multiplayer.canStartLanMatch()');
-        await waitFor(guest, `document.getElementById('lan-lineup').textContent.includes('against 2 computer kingdoms')`);
+        await waitFor(guest, alliance === 'none' ? 'Multiplayer.connected && !!Multiplayer.lanLobby' : `document.getElementById('lan-lineup').textContent.includes('against 2 computer kingdoms')`);
         await evaluate(host, `document.getElementById('btn-mp-start-game').click()`);
         await waitFor(guest, 'gameState.ui.hasStarted && getAllBuildings().length > 0 && !!gameState.goal');
         await waitFor(host, 'gameState.gameTime > 2500');
+
+        if (quits) {
+            const [leaver, other] = goal === 'host-quits' ? [host, guest] : [guest, host];
+            await evaluate(leaver, "document.getElementById('btn-main-menu').click()");
+            const menu = await evaluate(leaver, "[...document.querySelectorAll('.menu-actions button')].filter(button => button.offsetParent).map(button => button.textContent.trim())");
+            assert.deepEqual(menu, ['Resume', 'LAN multiplayer', 'Settings', 'Quit game']);
+            await evaluate(leaver, "document.getElementById('btn-menu-quit').click(); document.getElementById('leave-go').click()");
+            await waitFor(leaver, "document.readyState === 'complete' && typeof gameState !== 'undefined' && !gameState.ui.hasStarted && isMainMenuOpen() && !document.querySelector('.modal-overlay.open')");
+            const told = () => evaluate(other, "({ over: gameState.gameOver, title: gameState.gameOver ? document.getElementById('gameOverText').textContent : '', note: document.getElementById(gameState.gameOver ? 'gameOverSubtext' : 'notification').textContent, time: gameState.gameTime })");
+            await delay(700);
+            const first = await told();
+            await delay(1500);
+            const then = await told();
+            if (goal === 'host-quits') assert.deepEqual([then.over, then.title], [true, alliance === 'none' ? 'Victory!' : 'Match over']);
+            else {
+                assert.equal(then.over, false, 'the computers are still to be beaten');
+                assert.ok(then.time > first.time, 'the match runs on');
+                assert.match(then.note, alliance === 'none' ? /has surrendered/ : /fight on alone/);
+                await evaluate(other, "getAllBuildings().filter(building => building.type === 'town-center' && isComputerFaction(building)).forEach(building => { building.health = 0; handleBuildingDestruction(building); })");
+                await waitFor(other, 'gameState.gameOver');
+                assert.equal((await told()).title, 'Victory!');
+            }
+            assert.deepEqual(errors, [], 'no browser errors');
+            return console.log(JSON.stringify({ passed: true, alliance, goal, note: then.note }));
+        }
 
         const view = `({ sides: gameState.sides, people: gameState.civilizations, goal: gameState.goal.kind, hostile: areHostile('player', 'player2'), rivals: areHostile('enemy-2', 'enemy-3'),
             sees: getAllUnits().some(unit => unit.player === getRemoteHumanPlayerId() && canPlayerSeeEntity(unit)), gifts: !document.querySelector('.match-gifts').hidden })`;

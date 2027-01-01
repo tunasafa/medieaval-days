@@ -23,7 +23,9 @@ const Goals = (() => {
     const goal = () => gameState.goal;
     const kind = () => goal()?.kind || 'palaces';
     const isSoldier = unit => unit.type !== 'villager' && unit.type !== 'priest' && !GAME_CONFIG.units[unit.type]?.vessel;
-    const palaces = () => getAllBuildings().filter(building => building.type === 'town-center' && building.health > 0);
+    // Whoever quits a match has lost it: their palaces no longer count, unless an ally fights on.
+    const quitters = new Set();
+    const palaces = () => getAllBuildings().filter(building => building.type === 'town-center' && building.health > 0 && !quitters.has(building.player));
     const standing = () => [...new Set(palaces().map(sideOf))];
     const membersOf = side => ['player', 'player2', ...GAME_CONFIG.enemyFactions.map(({ id }) => id)].filter(id => sideOf(id) === side);
 
@@ -37,6 +39,7 @@ const Goals = (() => {
         const chosen = read(wanted, GAME_CONFIG.goals, GAME_CONFIG.defaultGoal), length = read(wantedLength, GAME_CONFIG.matchLengths, 'normal'), minutes = GAME_CONFIG.goals[chosen].need?.[length];
         gameState.goal = { kind: chosen, length, need: minutes ? minutes * 60000 : 0, held: {}, renown: {}, holder: null, taker: null, taking: 0, site: null };
         gameState.outcome = null;
+        quitters.clear();
     }
 
     // The hill lies as near the middle and as fair to every town as the land allows, on open ground.
@@ -137,10 +140,23 @@ const Goals = (() => {
         if (sides.length === 1) finish(sides[0], 'palaces');
         else if (!sides.includes(mine)) finish(null, 'palaces');
     }
+    // A player chose Quit game. The match runs on the computer of 'player', so without them it ends.
+    function quit(owner) {
+        if (gameState.outcome || quitters.has(owner) || !['player', 'player2'].includes(owner)) return;
+        const ally = friend(owner);
+        if (owner === 'player') return finish(ally ? null : sideOf('player2'), ally ? 'left' : 'quit');
+        if (ally) return showNotification('Your friend has left. Their kingdom stands, but you fight on alone.', true);
+        quitters.add(owner);
+        const sides = standing();
+        if (sides.length === 1) finish(sides[0], 'quit');
+        else showNotification(`${nameOf(sideOf(owner))} has surrendered.`);
+    }
     function announce() {
         const { winner, reason } = gameState.outcome, mine = sideOf(getLocalPlayerId());
         const won = winner ? winner === mine : standing().includes(mine);
+        if (reason === 'left') return endGame(false, 'Your friend has left, and the match ran on their computer.', 'Match over');
         const words = {
+            quit: ['Your rival has surrendered.', `${nameOf(winner)} won: a rival has surrendered.`],
             palaces: [won && !winner ? 'Your rival has lost their last palace.' : 'Every rival kingdom has fallen.', winner && gameState.sides && !palaces().some(isLocalPlayerEntity) ? 'Your side has no palace left.' : 'Your last palace has fallen.'],
             hill: ['The Moot Hill is yours for good.', `${nameOf(winner)} held the Moot Hill to the end.`],
             villages: ['The free villages have chosen you.', `The free villages have chosen ${nameOf(winner)}.`],
@@ -242,5 +258,5 @@ const Goals = (() => {
     const whole = table => Object.fromEntries(Object.entries(table).map(([side, value]) => [side, Math.floor(value / 1000) * 1000]));
     const snapshot = () => { const own = goal(); return own ? { ...own, held: whole(own.held), taking: Math.floor(own.taking / 1000) * 1000 } : null; };
 
-    return { choose, describe, settle, covers, earn, felled, friendsOf, update, checkPalaces, finish, announce, send, friend, nameOf, colourOf, membersOf, watch, drawOnMap, reset, snapshot, isSoldier };
+    return { choose, describe, settle, covers, earn, felled, friendsOf, update, checkPalaces, quit, finish, announce, send, friend, nameOf, colourOf, membersOf, watch, drawOnMap, reset, snapshot, isSoldier };
 })();

@@ -82,8 +82,11 @@ function setupMenuFullScreen() {
         try { localStorage.setItem(FULL_SCREEN_KEY, option.checked ? 'yes' : 'no'); } catch { /* optional */ }
         if (option.checked && !document.fullscreenElement) toggleFullscreen();
     });
+    // A page that loads anew leaves full screen: after Restart or Quit game the next click goes back.
+    let again = false;
+    try { again = sessionStorage.getItem('medieval-days-full-screen') === 'yes'; sessionStorage.removeItem('medieval-days-full-screen'); } catch { /* optional */ }
     document.addEventListener('click', event => {
-        if (option.checked && !document.fullscreenElement && !event.target.closest?.('.menu-screen')) toggleFullscreen();
+        if ((option.checked || again) && !document.fullscreenElement && !event.target.closest?.('.menu-screen')) toggleFullscreen();
     }, { capture: true, once: true });
 }
 

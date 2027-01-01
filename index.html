@@ -34,7 +34,9 @@
                 <button id="btn-menu-start" class="primary"><span>Solo game</span></button>
                 <button id="btn-menu-mp"><span>Online multiplayer</span></button>
                 <button id="btn-menu-lan"><span>LAN multiplayer</span></button>
+                <button id="btn-menu-restart" hidden><span>Restart</span></button>
                 <button id="btn-menu-settings"><span>Settings</span></button>
+                <button id="btn-menu-quit" hidden><span>Quit game</span></button>
             </div>
         </div>
         <div class="menu-screen">
@@ -203,6 +205,17 @@
                 <button class="modal-close" id="tech-tree-close" aria-label="Close book of crafts"><i class="goods close"></i></button>
             </div>
             <div class="tech-tree-content" id="tech-tree-content"></div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="leave-modal" role="alertdialog" aria-labelledby="leave-title" aria-describedby="leave-note" aria-hidden="true">
+        <div class="panel leave-panel">
+            <h2 id="leave-title"></h2>
+            <p id="leave-note"></p>
+            <div class="leave-choices">
+                <button type="button" class="plank" id="leave-stay">Keep playing</button>
+                <button type="button" class="plank go" id="leave-go"></button>
+            </div>
         </div>
     </div>
 

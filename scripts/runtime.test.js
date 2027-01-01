@@ -2039,6 +2039,21 @@ test('a side lives while one of its palaces stands, and the end is the same for 
     assert.deepEqual(play(null, ['player2', 'enemy-2', 'enemy-3']), [[true], { winner: 'player', reason: 'palaces' }]);
 });
 
+test('whoever quits a match against a friend has lost it', () => {
+    const play = (sides, towns, who, me = 'player') => JSON.parse(vm.runInContext(`${TOWN}
+        const ends = []; endGame = won => ends.push(won); showNotification = () => {}; getLocalPlayerId = () => '${me}'; gameState.sides = ${JSON.stringify(sides)}; Goals.choose('palaces');
+        for (const [i, player] of ${JSON.stringify(towns)}.entries()) town(player, 1000 + i * 3000);
+        Goals.quit('${who}'); Goals.quit('${who}'); Goals.checkPalaces(); JSON.stringify([ends, gameState.outcome])`, loadRealms({ endGame: null, Multiplayer: { isMultiplayer: true, isClient: me !== 'player' } })));
+    const friends = { player: 'friends', player2: 'friends' }, two = ['player', 'player2'], all = [...two, 'enemy-2'];
+    assert.deepEqual(play(null, two, 'player2'), [[true], { winner: 'player', reason: 'quit' }]);
+    assert.deepEqual(play(null, two, 'player', 'player2'), [[true], { winner: 'player2', reason: 'quit' }]);
+    assert.deepEqual(play(null, all, 'player', 'player2'), [[true], { winner: 'player2', reason: 'quit' }], 'the match ran on the computer of the one who left');
+    assert.deepEqual(play(null, all, 'player2'), [[], null], 'a computer kingdom is still to be beaten');
+    assert.deepEqual(play(friends, all, 'player2'), [[], null], 'the friend fights on');
+    assert.deepEqual(play(friends, all, 'player', 'player2'), [[false], { winner: null, reason: 'left' }]);
+    assert.deepEqual(play(null, all, 'enemy-2'), [[], null]);
+});
+
 test('friends send each other goods, and only friends', () => {
     const result = JSON.parse(vm.runInContext(`gameState.resources = { food: 150, wood: 0, stone: 0, gold: 0 }; gameState.p2Resources = { food: 0, wood: 0, stone: 0, gold: 0 };
         const out = [Goals.send('player', 'food')]; gameState.sides = alliedSides('friends', 1);

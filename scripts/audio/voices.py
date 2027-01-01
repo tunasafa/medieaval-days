@@ -3,6 +3,7 @@
     python scripts/audio/voices.py audition /path/to/takes [people ...]
     python scripts/audio/voices.py rouse /path/to/takes [people ...]
     python scripts/audio/voices.py record /path/to/takes [people ...]
+    python scripts/audio/voices.py mend /path/to/takes [people ...]
 
 Audition designs every speaker from the description in cast.py, has them talk in the language
 they learned first, and carries that voice over to English in several ways. A listener model
@@ -10,6 +11,7 @@ says how foreign each attempt sounds and writes down what it understood; the att
 strongest accent that is still understood word for word becomes the speaker's voice.
 Rouse has the speaker raise that voice, for battle cries and alarms.
 Record speaks every line in that voice, again and again until the listener has heard it right.
+Mend tries the lines again that came out unclear or lost their accent, and keeps what is better.
 """
 import difflib
 import json
@@ -187,27 +189,32 @@ def tidy(pcm):
     return np.tanh(2.2 * pcm * .12 / np.sqrt(np.mean(pcm ** 2)))
 
 
-def record(takes, names):
+def record(takes, names, mending=False):
     for name in names:
         tongue, native = TONGUE[name]
         own = tongue in ('Arabic', 'Norwegian', 'German')
         model = load('mlx-community/chatterbox-multilingual-v3' if own else QWEN + 'Base-8bit')
         # A strong accent may cost the listener a letter or two.
         good = .93 if tongue == 'English' else .85
-        report = {}
+        log = takes / name / 'report.json'
+        report = json.loads(log.read_text()) if log.exists() else {}
         for key, role, text in lines(CAST[name]):
             here = takes / name / role
             path, choice = takes / name / 'lines' / (key + '.wav'), json.loads((here / 'choice.json').read_text())
             cried = choice.get('cry') if any(kind in key for kind in CRIED) else None
             chosen, heard = (here / cried, CRY) if cried else (here / choice['take'], TRIAL)
+            words, best, tries = len(plain(text)), None, range(6)
             if path.exists():
-                continue
-            words, best = len(plain(text)), None
-            for attempt in range(6):
+                _, said, close, long, native_odds, _ = report.get(key, [0] * 6)
+                if not mending or (close >= good and native_odds < .6):
+                    continue
+                best = ((min(close, good), -native_odds), soundfile.read(path)[0], said, long, native_odds, 0, close)
+                tries = range(6, 18)
+            for attempt in tries:
                 seed(name, key, text, attempt)
                 if own:
                     # The last try falls back on plain spelling, in case nobody understood the other.
-                    written = SPELT[text] if tongue == 'German' and attempt < 5 else text
+                    written = SPELT[text] if tongue == 'German' and attempt != 5 else text
                     made = model.generate(text=written, ref_audio=str(chosen if cried and tongue != 'German' else here / 'native.wav'), lang_code=CODES[tongue], exaggeration=.7 if cried else .5, verbose=False)
                 else:
                     made = model.generate(text=text, ref_audio=str(chosen), ref_text=heard, lang_code=READ.get(name, 'English'), temperature=.85, max_tokens=90, verbose=False)
@@ -226,10 +233,13 @@ def record(takes, names):
             save(path, best[1])
             report[key] = [text, best[2], round(best[6], 2), round(best[3], 2), round(best[4], 2), best[5]]
             print(name, key, *report[key], sep=' | ', flush=True)
-        if report:
-            (takes / name / 'report.json').write_text(json.dumps(report, indent=1))
+            log.write_text(json.dumps(report, indent=1))
         del model
         mx.clear_cache()
+
+
+def mend(takes, names):
+    record(takes, names, True)
 
 
 def bundle(takes, names):
@@ -239,4 +249,4 @@ def bundle(takes, names):
 
 if __name__ == '__main__':
     step, takes, names = sys.argv[1], Path(sys.argv[2]), sys.argv[3:] or list(CAST)
-    {'audition': audition, 'rouse': rouse, 'record': record, 'bundle': bundle}[step](takes, names)
+    {'audition': audition, 'rouse': rouse, 'record': record, 'mend': mend, 'bundle': bundle}[step](takes, names)
